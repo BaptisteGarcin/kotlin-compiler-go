@@ -384,6 +384,54 @@ allocations, with no single site above 10%.
   (36 against 52 to 57 ms): 2 to 4% of the wall time, at or above the
   2% budget. The class files are identical.
 
+- **Engine work, part 2.** Four changes to the engine, each kept only if
+  it lowered both instructions and time, with the trees, diagnostics and
+  tokens checked against the engine before them on the three corpora
+  and by fuzzing:
+  - Sub-parsers (for an extension receiver and a `by` clause), the
+    receiver patterns and the lexer's stack are reused rather than
+    allocated: 384 allocations per pass over coroutines rather than
+    9,294 (2.6k rather than 40k for testdata).
+  - Switching the joining of complex tokens forgets the current token
+    only when it could read differently, `parseTypeRefContents` reads its
+    lookaheads only at `context` or `dynamic`, and `atHard` tests hard
+    keywords without the soft-keyword check: slow token reads fall from
+    0.32 to 0.23 per token.
+  - Checkpoints (`builder.checkpoint`, `markAt`) stand for the markers
+    that are mostly dropped: the heads of binary and postfix
+    expressions, type references, `errorIf` and receiver annotations.
+    A marker is made only when the node is: marks fall from 1.22 to 0.91
+    per token and drops from 0.47 to 0.08 (testdata).
+  - The lexer lexes words, whitespace and operators outside strings in a
+    loop that keeps its position in a local, including the operators
+    that start longer ones, which went through all of `lexMain`'s rules.
+
+  `BenchmarkEngine/events` (minima of 6 alternating runs) now takes 20.9
+  ms for coroutines rather than 23.0 (lex 5.5 to 4.3, grammar 12.7 to
+  11.6, writing 4.9) and 88 ms for testdata rather than 103 (lex 21.5 to
+  16, grammar 58 to 50, writing 23 to 22). Two changes cut instructions
+  but not time and were dropped: writing soft keywords by index into a
+  cleared buffer, and skipping indentation eight bytes at a time (most
+  whitespace tokens are one space).
+
+  `BenchmarkFrontends` (minima of 5 alternating runs) gives
+  `psi-compile` 44 ms for coroutines rather than 48 (`syntax` 27.5) and
+  208 ms for testdata rather than 212 (`syntax` 126 to 129): 1.6 times
+  `syntax`, with 104k and 470k allocations against 99k and 483k. psi's
+  instructions fall by 11%, but the lowering's are the same, and the
+  runtime (allocation and GC, for an AST of about the size `syntax`
+  builds) is 40% of the frontend's instructions. For `kc` on
+  kotlinx-coroutines-core at `-j 1` (40 runs, alternating `syntax` and
+  `psi-compile` before and after), the `parse` phase takes 89 ms against
+  93 before and `syntax`'s 68, and the wall time 748 ms against 718: 3 to
+  4%, over the 2% budget. At `-j 4`, where parsing overlaps indexing,
+  the wall times are the same within the noise (519 against 533 ms). The
+  class files are identical. G1 remains out of reach, and G2 holds at
+  `-j 4` but not at `-j 1`. Of `psi-compile`'s 44 ms for coroutines,
+  the engine takes 21 and the lowering, building the AST, 23, about
+  what `syntax`'s whole parse takes: closing the gap needs the AST built
+  with fewer allocations as much as a faster engine.
+
 ## analysis
 
 `analysis.AnalyzeArena(ctx, cfg, snapshots)` analyzes the snapshots as one
