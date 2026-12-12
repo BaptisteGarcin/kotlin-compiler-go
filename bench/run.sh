@@ -58,6 +58,7 @@ summary="$results/summary-$(echo $sizes | tr ' ' '-').md"
 	echo "- $(kotlinc -version 2>&1 | grep -v '^Picked up' | tail -1)"
 	echo "- kotlinc JVM options: $JAVA_OPTS"
 	echo "- Cooldown before each run (outside timing): $cooldown s"
+	echo "- kc frontend: ${KC_FRONTEND:-syntax}"
 	echo
 } >"$summary"
 

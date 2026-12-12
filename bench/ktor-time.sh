@@ -212,6 +212,7 @@ classes_kotlinc=$(find "$work/out-kotlinc" -name '*.class' | wc -l | tr -d ' ')
 	echo
 	echo "- Machine: $(uname -sm), $cpus CPUs"
 	echo "- Revision: $(git -C "$root" rev-parse --short HEAD)"
+	echo "- kc frontend: ${KC_FRONTEND:-syntax}"
 	echo "- $(go version)"
 	echo "- $(java -version 2>&1 | grep -v '^Picked up' | head -1)"
 	echo "- $(kotlinc -version 2>&1 | grep -v '^Picked up' | tail -1)"

@@ -128,6 +128,7 @@ classes_kotlinc=$(find "$work/out-kotlinc" -name '*.class' | wc -l | tr -d ' ')
 	echo "- $(kotlinc -version 2>&1 | grep -v '^Picked up' | tail -1)"
 	echo "- kotlinc JVM options: $JAVA_OPTS"
 	echo "- Cooldown before each run (outside timing): $cooldown s"
+	echo "- kc frontend: ${KC_FRONTEND:-syntax}"
 	echo
 	python3 "$root/bench/summarize.py" "$results/hyperfine-kotlinpoet.json" "kc -j 1" "kc -j $cpus" "kotlinc (cold JVM)"
 	echo
