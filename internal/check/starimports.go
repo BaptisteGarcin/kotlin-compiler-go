@@ -22,7 +22,17 @@ import (
 // nothing local, nested, explicitly imported or of the file's package
 // has the name.
 func (c *Checker) starClassifiers(name string) []classifier {
-	if kotlinTypes[name] || builtinClasses[name] || strings.Contains(name, ".") {
+	if kotlinTypes[name] || builtinClasses[name] {
+		return nil
+	}
+	return c.starNearest(name)
+}
+
+// starNearest is starClassifiers, also of the names of the classes built
+// into the compiler, as Map, which a qualifier resolves through the scopes
+// as any other name (see starQualifierDefault).
+func (c *Checker) starNearest(name string) []classifier {
+	if strings.Contains(name, ".") {
 		return nil
 	}
 	if c.scope != nil && c.scope.findClass(name) != nil {
@@ -148,7 +158,8 @@ func (c *Checker) starQualifierAmbiguity(id *syntax.Ident, x *syntax.Member) boo
 		return false
 	}
 	ks := c.starClassifiers(id.Name)
-	if len(ks) < 2 {
+	if len(ks) < 2 || c.starQualifierDefault(id.Name) != nil {
+		// The default import's, as a qualifier (see classRef).
 		return false
 	}
 	values := 0
@@ -187,6 +198,56 @@ func (c *Checker) defaultClassifier(name string) bool {
 		}
 	}
 	return ext.classIn("java/lang", javaLangHash, name) != nil
+}
+
+// defaultClass returns the class that a default import gives name, a
+// typealias's class for a typealias.
+func (c *Checker) defaultClass(name string) *types.ClassSym {
+	ext := c.u.ext
+	if ext.kotlin {
+		for _, r := range ext.defaultRefs() {
+			if c.renamedAway(r.name, name) {
+				continue
+			}
+			if cls := ext.pkgClassIn(r, name); cls != nil {
+				return cls
+			}
+			if a := ext.pkgAliasIn(r, name); a != nil {
+				return c.aliasClass(a)
+			}
+		}
+	}
+	if c.renamedAway("java.lang", name) {
+		return nil
+	}
+	return ext.classIn("java/lang", javaLangHash, name)
+}
+
+// starQualifierDefault returns the class that a default import gives
+// simple name name, the root of a qualifier, where the file's star
+// imports give two or more classifiers of it, the nearest that do. As
+// K2's resolveRootPartOfQualifier, which a receiver that resolves only to
+// classifiers is resolved by again, a qualifier skips a scope whose
+// classifiers are ambiguous for the next one: of import java.util.* and
+// import some.*, each with a Map, Map.of() is kotlin.collections.Map's,
+// and of is unresolved, even if some.Map has a companion with an of.
+func (c *Checker) starQualifierDefault(name string) *types.ClassSym {
+	if c.isVar(name) {
+		return nil
+	}
+	if kotlinTypes[name] {
+		return nil
+	}
+	n := 0
+	for _, k := range c.starNearest(name) {
+		if !hiddenClass(k.cls) {
+			n++
+		}
+	}
+	if n < 2 {
+		return nil
+	}
+	return c.defaultClass(name)
 }
 
 // starVisible reports whether a star import gives classifier k: not one

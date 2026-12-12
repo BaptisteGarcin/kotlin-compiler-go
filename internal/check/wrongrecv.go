@@ -146,6 +146,40 @@ func (c *Checker) wrongReceiver(p syntax.Pos, name string, bare bool) bool {
 	return true
 }
 
+// wrongReceiverOf is wrongReceiver for a call on a receiver of type rt.
+// On a type parameter's value, the standard library's default imports'
+// extensions are candidates too, whose receivers don't use their own
+// type parameters, as K2, which can't rule them out by the receiver's
+// class: r[1] of a T is MatchGroupCollection.get's wrong receiver, and
+// of that get's type, MatchGroup?.
+func (c *Checker) wrongReceiverOf(p syntax.Pos, name string, rt types.Type) bool {
+	if nn := rt.NonNull(); nn.K != types.TypeParam || c.stub(nn) != nil {
+		return c.wrongReceiver(p, name, false)
+	}
+	return c.wrongReceiver1(p, name, false, c.wrongRecvParamFuns)
+}
+
+// wrongRecvParamFuns is wrongRecvFuns with the extensions of the default
+// imports whose receivers don't use their type parameters.
+func (c *Checker) wrongRecvParamFuns(name string) []*types.FunSym {
+	out := c.wrongRecvFuns(name)
+	if !c.u.ext.kotlin {
+		return out
+	}
+	for _, r := range c.u.ext.defaultRefs() {
+		if c.renamedAway(r.name, name) {
+			continue
+		}
+		for _, f := range c.u.ext.pkgFunsWhereIn(r, name, false, extFuns, nil) {
+			own := f.Recv.Has(func(u types.Type) bool { return u.IsParam() && slices.Contains(f.TypeParams, u.Param()) })
+			if f.Ext && !own && !slices.Contains(out, f) && !c.hiddenFun(f) && !deprecatedHidden(f) {
+				out = append(out, f)
+			}
+		}
+	}
+	return out
+}
+
 // wrongReceiverProp is wrongReceiver for the read of a property.
 func (c *Checker) wrongReceiverProp(p syntax.Pos, name string, bare bool) bool {
 	return c.wrongReceiver1(p, name, bare, c.wrongRecvProps)

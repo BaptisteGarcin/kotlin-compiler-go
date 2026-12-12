@@ -3,6 +3,7 @@ package check
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
@@ -353,6 +354,7 @@ func (m *modChecker) decl(d syntax.Decl, s modScope) {
 			t = tCompanionExtProperty
 		}
 		m.blockExpect(d.Written, t, s)
+		m.dynamicReceiver(d.Recv, d.CompanionRecv, d.Annotations)
 		if !hasExpectActual(&d.Modifiers) {
 			m.mods(d.Written, t, s.parent, false, m.companionExt(&d.Modifiers, d.Recv != nil, s.parent)...)
 			if d.Mutable {
@@ -411,11 +413,31 @@ func (m *modChecker) decl(d syntax.Decl, s modScope) {
 
 func (m *modChecker) fun(d *syntax.FunDecl, t tgt, s modScope) {
 	m.blockExpect(d.Written, t, s)
+	m.dynamicReceiver(d.Recv, d.CompanionRecv, d.Annotations)
 	if !hasExpectActual(&d.Modifiers) {
 		m.mods(d.Written, t, s.parent, false, m.companionExt(&d.Modifiers, d.Recv != nil, s.parent)...)
 	}
 	m.params(d.Params, s)
 	m.body(d.Body, d.ExprBody, s, tFunction)
+}
+
+// dynamicReceiver reports the receiver of an extension function or
+// property of Kotlin/JS's dynamic type, as kotlinc's
+// FirDynamicReceiverChecker does next to the type's UNSUPPORTED, unless
+// the declaration is annotated @DynamicExtension.
+func (m *modChecker) dynamicReceiver(recv, companionRecv *syntax.TypeRef, as []syntax.Annotation) {
+	if recv == nil {
+		recv = companionRecv
+	}
+	if recv == nil || recv.Name != "dynamic" || recv.Args != nil || recv.Outer != nil || m.c.lookupClass("dynamic") != nil {
+		return
+	}
+	for _, a := range as {
+		if a.Name == "DynamicExtension" || strings.HasSuffix(a.Name, ".DynamicExtension") {
+			return
+		}
+	}
+	m.errorf(recv.P, "DYNAMIC_RECEIVER_NOT_ALLOWED", "dynamic receiver is prohibited")
 }
 
 // blockExpect reports expect written on a member of a companion block,

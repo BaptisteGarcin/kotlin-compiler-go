@@ -2837,6 +2837,9 @@ func (c *Checker) classRef(x syntax.Expr) *types.ClassSym {
 		if c.isVar(x.Name) {
 			return nil
 		}
+		if cls := c.starQualifierDefault(x.Name); cls != nil {
+			return cls // Map of import java.util.*, import some.*
+		}
 		if cls := c.findClass(x.Name); cls != nil {
 			return cls
 		}
@@ -2862,7 +2865,12 @@ func (c *Checker) classRef(x syntax.Expr) *types.ClassSym {
 			path += "/" + parts[i]
 			names = append(names, parts[i])
 		}
-		if first := c.findClass(id.Name); first != nil && !(c.defaultImported(id.Name, first) && c.u.isPackage(id.Name)) {
+		first := c.starQualifierDefault(id.Name) // Map.Entry of import java.util.*, import some.*
+		starDefault := first != nil
+		if first == nil {
+			first = c.findClass(id.Name)
+		}
+		if first != nil && !(c.defaultImported(id.Name, first) && c.u.isPackage(id.Name)) {
 			// As in K2, a first name that is a classifier in scope names
 			// it, not a package: in a package with a class a, a.b is a's
 			// nested b or nothing, even next to a package a with a class
@@ -2870,7 +2878,7 @@ func (c *Checker) classRef(x syntax.Expr) *types.ClassSym {
 			// default import: Package.Outer in a package Package isn't
 			// java.lang.Package's.
 			cls := first
-			if c.findClassifier(id.Name).alias != nil {
+			if !starDefault && c.findClassifier(id.Name).alias != nil {
 				// As in K2, a typealias gives a qualifier only its class's
 				// companion: Alias.Nested is unresolved.
 				cls = nil
@@ -4890,6 +4898,10 @@ func (c *Checker) namesJavaItself(x syntax.Expr, java *types.ClassSym) bool {
 	case *syntax.Member:
 		return c.qualifiedName(x) == name
 	case *syntax.Ident:
+		if c.starQualifierDefault(x.Name) != nil {
+			// Not by an ambiguous star import: the default import's.
+			return false
+		}
 		pkg, simple := name[:strings.LastIndexByte(name, '.')], name[strings.LastIndexByte(name, '.')+1:]
 		for _, imp := range c.file.Imports {
 			switch {
@@ -4999,7 +5011,7 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 				c.args(x, nil)
 				return types.InvalidType
 			}
-			if c.intersectionWrongRecv(fn.P, fn.Name, rt, false) || c.wrongReceiver(fn.P, fn.Name, false) {
+			if c.intersectionWrongRecv(fn.P, fn.Name, rt, false) || c.wrongReceiverOf(fn.P, fn.Name, rt) {
 				c.pclaWrongReceiver(x, fn.X, fn.P, fn.Name)
 				c.args(x, nil)
 				return c.wrongRecvRet

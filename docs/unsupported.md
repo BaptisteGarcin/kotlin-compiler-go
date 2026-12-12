@@ -909,24 +909,19 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 
 **Checking**
 
-- A value whose type comes from a call `kc` reports as unresolved or
-  inapplicable is of no type that further errors are reported against,
-  where K2 types it by the candidate it reports, a wrong receiver's:
-  `val index = references[1]` of an unresolved `references` is a
-  `MatchGroup?` in K2, by `MatchGroupCollection.get`, whose `return
-  index` from a function returning `Int` is a second error there
+- A call on a value of a type parameter's type that its bounds have no
+  member or extension of is the wrong receiver of the extensions of the
+  name, the default imports' among them, and of the one candidate's
+  type, as in K2: `r[1]` of a `T` is `MatchGroupCollection.get`'s,
+  a `MatchGroup?`. In a builder's lambda whose system a call failed,
+  `Unresolved().apply { }` also reports `apply`'s `T` uninferred, and
+  `references[1] = v` of its value is a wrong receiver of
+  `StringBuilder.set`, where K2 reports `NO_SET_METHOD`
   (`pcla/regresssions/exponentialErrorsInCSInitial.kt`).
-- A qualifier that names classes of two star imports (`import
-  java.util.*` and `import some.*`, each with a `Map`) is one of them
-  on `kc`, where K2 skips them both for the next scope's, the default
-  imports' `kotlin.collections.Map`: `Map.of()` resolves on `kc` and is
-  `UNRESOLVED_REFERENCE` in K2
-  (`resolve/ambiguousTypeReferences/qualifierForStaticCase.kt`).
 - `dynamic`, which only Kotlin/JS has, is `UNSUPPORTED` as in
-  `kotlinc`'s JVM compiler, but `kc` resolves no call on such a
-  receiver, where K2 still checks its arguments: `sam(name = null, name
-  = null)` in an extension on `dynamic` isn't reported as
-  `ARGUMENT_PASSED_TWICE` (`dynamicTypes/withInvisibleSynthesized.kt`).
+  `kotlinc`'s JVM compiler. Of the calls on such a receiver, K2 checks
+  only those of a simple name in an extension on `dynamic`, as `kc`
+  does; `kc` resolves none written on a `dynamic` value, `d.f(x)`.
 - Intersection types (`A & B`) are inferred only for the shared
   supertypes of Kotlin classes and generic Java ones (a Java class's
   non-generic interfaces only when nothing else is shared), smart casts between a class type, `String` or a

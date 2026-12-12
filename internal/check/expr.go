@@ -835,6 +835,10 @@ func (c *Checker) namedOnNonNull(t types.Type, name string) bool {
 		return true
 	case nn.K == types.Any, nn.K == types.Class && !nn.IsIntersection():
 		return c.hasNamed(nn, name)
+	case nn.K == types.TypeParam && c.stub(nn) == nil:
+		// By its bounds, as K2 resolves a call on a T & Any: x.foo() of
+		// a T, whose bound has no foo, is unresolved, not unsafe.
+		return c.hasNamed(nn, name)
 	}
 	return true
 }

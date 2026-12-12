@@ -315,7 +315,7 @@ func (c *Checker) builtinMember(x *syntax.Call, fn *syntax.Member, rt types.Type
 		if c.propertyCalled(x, fn, rt, false) {
 			return types.InvalidType
 		}
-		if c.intersectionWrongRecv(fn.P, fn.Name, rt, false) || c.wrongReceiver(fn.P, fn.Name, false) {
+		if c.intersectionWrongRecv(fn.P, fn.Name, rt, false) || c.wrongReceiverOf(fn.P, fn.Name, rt) {
 			c.pclaWrongReceiver(x, fn.X, fn.P, fn.Name)
 			c.args(x, nil)
 			return c.wrongRecvRet
