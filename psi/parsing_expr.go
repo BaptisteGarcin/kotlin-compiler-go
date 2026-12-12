@@ -237,7 +237,9 @@ func (e *exprParsing) parseBinaryExpression(maxPrecedence binaryOperationPrecede
 		panic("Shouldn't be here")
 	}
 
-	expression := e.mark()
+	// The marker Kotlin makes here, and precedes after each operation, is
+	// a checkpoint: it is mostly dropped.
+	expression := e.checkpoint()
 
 	e.parsePrefixExpression()
 
@@ -287,11 +289,10 @@ func (e *exprParsing) parseBinaryExpression(maxPrecedence binaryOperationPrecede
 			resultType = KindBINARY_EXPRESSION
 		}
 
-		expression.Done(resultType)
-		expression = expression.Precede()
+		e.markAt(expression).Done(resultType)
 	}
 
-	expression.Drop()
+	e.release(expression)
 
 	return minPrecedence
 }
@@ -344,8 +345,19 @@ func (e *exprParsing) parsePrefixExpression() {
  *   ;
  */
 func (e *exprParsing) parseDoubleColonSuffix(expression Marker) bool {
-	if !e.atHard(KindCOLONCOLON) {
+	k := e.parseDoubleColonSuffixKind()
+	if k == kNone {
 		return false
+	}
+	expression.Done(k)
+	return true
+}
+
+// parseDoubleColonSuffixKind is parseDoubleColonSuffix but for ending the
+// expression's marker: it returns the kind to end it with, or kNone.
+func (e *exprParsing) parseDoubleColonSuffixKind() Kind {
+	if !e.atHard(KindCOLONCOLON) {
+		return kNone
 	}
 
 	e.advance() // COLONCOLON
@@ -353,8 +365,7 @@ func (e *exprParsing) parseDoubleColonSuffix(expression Marker) bool {
 	if e.atHard(KindCLASS_KEYWORD) {
 		e.advance() // CLASS_KEYWORD
 
-		expression.Done(KindCLASS_LITERAL_EXPRESSION)
-		return true
+		return KindCLASS_LITERAL_EXPRESSION
 	}
 
 	e.parseSimpleNameExpression()
@@ -374,8 +385,7 @@ func (e *exprParsing) parseDoubleColonSuffix(expression Marker) bool {
 		lpar.Error("This syntax is reserved for future use; to call a reference, enclose it in parentheses: (foo::bar)(args)")
 	}
 
-	expression.Done(KindCALLABLE_REFERENCE_EXPRESSION)
-	return true
+	return KindCALLABLE_REFERENCE_EXPRESSION
 }
 
 func (e *exprParsing) skipQuestionMarksBeforeDoubleColon() {
@@ -407,7 +417,8 @@ func (e *exprParsing) skipQuestionMarksBeforeDoubleColon() {
  *   ;
  */
 func (e *exprParsing) parsePostfixExpression() {
-	expression := e.mark()
+	// As in parseBinaryExpression, Kotlin's marker is a checkpoint.
+	expression := e.checkpoint()
 
 	var firstExpressionParsed bool
 	if e.atHard(KindCOLONCOLON) {
@@ -421,9 +432,9 @@ func (e *exprParsing) parsePostfixExpression() {
 			break
 		} else if e.atHard(KindLBRACKET) {
 			e.parseArrayAccess()
-			expression.Done(KindARRAY_ACCESS_EXPRESSION)
+			e.markAt(expression).Done(KindARRAY_ACCESS_EXPRESSION)
 		} else if e.parseCallSuffix() {
-			expression.Done(KindCALL_EXPRESSION)
+			e.markAt(expression).Done(KindCALL_EXPRESSION)
 		} else if e.atHard(KindDOT) || e.atHard(KindSAFE_ACCESS) || e.atHard(KindERROR_SAFE_ACCESS) {
 			expressionType := KindSAFE_ACCESS_EXPRESSION
 			if e.atHard(KindDOT) {
@@ -434,27 +445,28 @@ func (e *exprParsing) parsePostfixExpression() {
 			e.advance() // DOT, SAFE_ACCESS or ERROR_SAFE_ACCESS
 
 			if !firstExpressionParsed {
-				expression.Drop()
-				expression = e.mark()
+				e.release(expression)
+				expression = e.checkpoint()
 				firstExpressionParsed = e.parseAtomicExpression()
 				continue
 			}
 
 			e.parseSelectorCallExpression()
 
-			expression.Done(expressionType)
+			e.markAt(expression).Done(expressionType)
 		} else if e.atSet(&epPostfixOperations) {
 			e.parseOperationReference()
-			expression.Done(KindPOSTFIX_EXPRESSION)
+			e.markAt(expression).Done(KindPOSTFIX_EXPRESSION)
 		} else {
 			e.skipQuestionMarksBeforeDoubleColon()
-			if !e.parseDoubleColonSuffix(expression) {
+			k := e.parseDoubleColonSuffixKind()
+			if k == kNone {
 				break
 			}
+			e.markAt(expression).Done(k)
 		}
-		expression = expression.Precede()
 	}
-	expression.Drop()
+	e.release(expression)
 }
 
 /*

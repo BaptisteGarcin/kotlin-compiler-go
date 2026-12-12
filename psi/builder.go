@@ -114,6 +114,9 @@ type builder struct {
 
 	// truncated and byClauses are the parsings over views of b, reused.
 	truncated, byClauses subParsings
+
+	// cps are the open checkpoints (see checkpoint), innermost last.
+	cps []openCheckpoint
 }
 
 func newBuilder(src string, types []Kind, starts []int32, soft []Kind, lazy bool) *builder {
@@ -127,6 +130,7 @@ func newBuilder(src string, types []Kind, starts []int32, soft []Kind, lazy bool
 func (b *builder) reset(src string, types []Kind, starts []int32, soft []Kind, lazy bool) {
 	markers, prods, msgs, remaps := b.markers[:0], b.prods[:0], b.msgs, b.remaps[:0]
 	truncated, byClauses := subParsings{list: b.truncated.list}, subParsings{list: b.byClauses.list}
+	cps := b.cps[:0]
 	newlines, join := append(b.newlines[:0], true), append(b.join[:0], true)
 	clear(msgs)
 	// Up to about 1.5 markers and 2 productions per token.
@@ -140,7 +144,7 @@ func (b *builder) reset(src string, types []Kind, starts []int32, soft []Kind, l
 		src: src, types: types, starts: starts, soft: soft, n: len(types),
 		markers: markers, prods: prods, msgs: msgs, remaps: remaps,
 		newlines: newlines, join: join, newlinesOn: true, joinOn: true, lazy: lazy, lastPrecede: -1,
-		truncated: truncated, byClauses: byClauses,
+		truncated: truncated, byClauses: byClauses, cps: cps,
 	}
 }
 
@@ -303,7 +307,7 @@ func (b *builder) lastLive() int {
 // anyLive reports whether a production isn't a dropped marker's. The
 // first is usually the file's.
 func (b *builder) anyLive() bool {
-	if len(b.prods) > 0 && b.prods[0].kind != prodDropped {
+	if len(b.prods) > 0 && b.prods[0].kind != prodDropped || len(b.cps) > 0 {
 		return true
 	}
 	return b.lastLive() >= 0
@@ -322,7 +326,9 @@ func (b *builder) compact() {
 }
 
 func (b *builder) error(msg string) {
-	if l := b.lastLive(); l >= 0 {
+	// An open checkpoint stands for its marker's start production, which
+	// is live: it is the last one unless a production follows it.
+	if l := b.lastLive(); l >= 0 && (len(b.cps) == 0 || l >= int(b.cps[len(b.cps)-1].prod)) {
 		if last := b.prods[l]; last.kind == prodError && int(last.lex) == b.cur {
 			return
 		}
@@ -427,6 +433,9 @@ func (m Marker) RollbackTo() {
 	if statsOn {
 		statRollback(m.b.cur - int(m.b.prods[i].lex))
 	}
+	if cps := m.b.cps; len(cps) > 0 && int(cps[len(cps)-1].prod) > i {
+		panic("psi: rollback past an open checkpoint")
+	}
 	m.b.cur = int(m.b.prods[i].lex)
 	m.b.st = stChecked
 	m.b.prods = m.b.prods[:i]
@@ -450,7 +459,95 @@ func (m Marker) Precede() Marker {
 	b.prods = append(b.prods, prod{})
 	copy(b.prods[i+1:], b.prods[i:])
 	b.prods[i] = prod{m: n, lex: b.prods[i+1].lex, kind: prodStart}
+	b.shiftCheckpoints(i)
 	return Marker{b, n}
+}
+
+// ---- checkpoints ----
+
+// A checkpoint stands for a marker that would be made where it is made
+// and usually dropped: mark, then Drop or Precede. Only if markAt makes
+// the marker is a start production added, where mark would have added
+// it, as Precede adds one; until then nothing is added, and Drop is
+// release. While it is open, a checkpoint counts as that marker's live
+// start production (anyLive, error), so the parse, and the tree, are the
+// same as with the marker.
+//
+// Checkpoints nest: release closes the innermost. No production before
+// an open checkpoint may be removed (RollbackTo of an older marker).
+type checkpoint int32
+
+// openCheckpoint is where a checkpoint's start production would be:
+// before the production at index prod, at token lex.
+// markers is the number of markers there were.
+type openCheckpoint struct{ prod, lex, markers int32 }
+
+// checkpoint is mark without the marker.
+func (b *builder) checkpoint() checkpoint {
+	if statsOn {
+		stats.checkpoints++
+	}
+	if b.cur < b.n && isWhitespaceOrComment(b.types[b.cur]) && b.anyLive() {
+		b.skipWhitespace()
+	}
+	b.cps = append(b.cps, openCheckpoint{int32(len(b.prods)), int32(b.cur), int32(len(b.markers))})
+	return checkpoint(len(b.cps) - 1)
+}
+
+// markAt makes a marker that starts at checkpoint c, which stays open:
+// it is the marker mark would have made there, or Precede since made
+// before it, so a marker made at c later encloses it.
+func (b *builder) markAt(c checkpoint) Marker {
+	if statsOn {
+		stats.marks++
+		stats.precedes++
+	}
+	cp := b.cps[c]
+	i := int(cp.prod)
+	n := int32(len(b.markers))
+	b.lastPrecede = n
+	b.markers = append(b.markers, markerData{bind: defaultBinders, prod: cp.prod})
+	b.prods = append(b.prods, prod{})
+	copy(b.prods[i+1:], b.prods[i:])
+	b.prods[i] = prod{m: n, lex: cp.lex, kind: prodStart}
+	// The checkpoints opened since are after the new production.
+	for j := int(c) + 1; j < len(b.cps); j++ {
+		b.cps[j].prod++
+	}
+	return Marker{b, n}
+}
+
+// release closes checkpoint c, the innermost open one.
+func (b *builder) release(c checkpoint) {
+	if int(c) != len(b.cps)-1 {
+		panic("psi: checkpoint released out of order")
+	}
+	b.cps = b.cps[:c]
+}
+
+// rollbackTo is RollbackTo of the marker checkpoint c stands for, which
+// it releases.
+func (b *builder) rollbackTo(c checkpoint) {
+	cp := b.cps[c]
+	if statsOn {
+		statRollback(b.cur - int(cp.lex))
+	}
+	b.release(c)
+	b.cur = int(cp.lex)
+	b.st = stChecked
+	b.prods = b.prods[:cp.prod]
+	if b.lastPrecede < cp.markers {
+		b.markers = b.markers[:cp.markers]
+	}
+}
+
+// shiftCheckpoints moves the open checkpoints after production index i,
+// where a production was inserted, past it. One at i is before it: the
+// production was added there after the checkpoint was opened.
+func (b *builder) shiftCheckpoints(i int) {
+	for j := len(b.cps) - 1; j >= 0 && int(b.cps[j].prod) > i; j-- {
+		b.cps[j].prod++
+	}
 }
 
 // SetCustomEdgeTokenBinders is Marker.setCustomEdgeTokenBinders.

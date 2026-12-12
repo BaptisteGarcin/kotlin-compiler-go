@@ -8,6 +8,7 @@ type engineStats struct {
 	rolledBack                      int
 	tokenTypes, ats, atSets, tts    int
 	tries, tryMemoHits, tryFailures int
+	checkpoints                     int
 	// maxMarkers and maxProds are the largest ratios of the markers and
 	// productions at the end of a parse to its tokens.
 	maxMarkers, maxProds, sumMarkers, sumProds  float64

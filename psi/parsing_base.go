@@ -63,6 +63,13 @@ func (p *abstractParsing) lookahead(k int) Kind { return p.b.lookAhead(k) }
 // mark calls the underlying builder's mark, which no view overrides.
 func (p *abstractParsing) mark() Marker { return p.marks.mark() }
 
+// checkpoint, markAt and release are the underlying builder's (see
+// builder.checkpoint).
+func (p *abstractParsing) checkpoint() checkpoint     { return p.marks.checkpoint() }
+func (p *abstractParsing) markAt(c checkpoint) Marker { return p.marks.markAt(c) }
+func (p *abstractParsing) release(c checkpoint)       { p.marks.release(c) }
+func (p *abstractParsing) rollbackTo(c checkpoint)    { p.marks.rollbackTo(c) }
+
 func (p *abstractParsing) eof() bool {
 	if b := p.base; b.st != stUnchecked {
 		return b.cur >= b.n
@@ -348,12 +355,13 @@ func (p *abstractParsing) errorUntil(msg string, s tokenSet) {
 	m.Error(msg)
 }
 
-func errorIf(m Marker, cond bool, msg string) {
+// errorIf is AbstractKotlinParsing.errorIf for a marker that is
+// checkpoint c: it is made only for the error.
+func (p *abstractParsing) errorIf(c checkpoint, cond bool, msg string) {
 	if cond {
-		m.Error(msg)
-	} else {
-		m.Drop()
+		p.markAt(c).Error(msg)
 	}
+	p.release(c)
 }
 
 // optionalMarker is AbstractKotlinParsing.OptionalMarker.

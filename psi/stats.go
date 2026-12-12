@@ -13,6 +13,9 @@ import (
 // spends it: go test -tags psistats -run TestEngineStats ./psi.
 const statsOn = true
 
+// The maps are ready for every test, not only TestEngineStats.
+func init() { stats.reset() }
+
 func (s *engineStats) reset() {
 	*s = engineStats{rollbackSites: map[string]int{}, dropSites: map[string]int{}, rollbackDistSites: map[string]int{}}
 }
@@ -48,6 +51,7 @@ func (s *engineStats) print(w io.Writer) {
 	fmt.Fprintf(w, "end markers %.2f/token (max %.2f), productions %.2f/token (max %.2f)\n",
 		s.sumMarkers/float64(s.tokens), s.maxMarkers, s.sumProds/float64(s.tokens), s.maxProds)
 	fmt.Fprintf(w, "try %d memo hits %d failures %d\n", s.tries, s.tryMemoHits, s.tryFailures)
+	fmt.Fprintf(w, "checkpoints %s\n", per(s.checkpoints))
 	top := func(name string, m map[string]int, extra map[string]int) {
 		type kv struct {
 			k string

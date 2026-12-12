@@ -1369,24 +1369,24 @@ func (p *kotlinParsing) parseProperty(mode declarationParsingMode) Kind {
 
 	p.b.disableJoiningComplexTokens()
 
-	receiver := p.mark()
+	receiver := p.checkpoint()
 	receiverTypeDeclared := p.parseReceiverType("property", kpPropertyNameFollowSet)
 
 	multiDeclaration := p.atHard(KindLPAR) || p.atHard(KindLBRACKET)
 
-	errorIf(receiver, multiDeclaration && receiverTypeDeclared, "Receiver type is not allowed on a destructuring declaration")
+	p.errorIf(receiver, multiDeclaration && receiverTypeDeclared, "Receiver type is not allowed on a destructuring declaration")
 
 	isNameOnTheNextLine := p.eol()
 	beforeName := p.mark()
 
 	if multiDeclaration {
-		multiDecl := p.mark()
+		multiDecl := p.checkpoint()
 		follow, mdMode := kpDestructuringPropertyNameFollowSet, multiDeclFull
 		if isShortForm {
 			follow, mdMode = kpPropertyNameFollowSet, multiDeclShort
 		}
 		p.parseMultiDeclarationEntry(follow, kpPropertyNameFollowMultiDeclarationRecoverySet, mdMode)
-		errorIf(multiDecl, !mode.destructuringAllowed(), "Destructuring declarations are only allowed for local variables/values")
+		p.errorIf(multiDecl, !mode.destructuringAllowed(), "Destructuring declarations are only allowed for local variables/values")
 	} else {
 		p.parseFunctionOrPropertyName(receiverTypeDeclared, "property", kpPropertyNameFollowSet,
 			kpPropertyNameFollowFunctionOrPropertyRecoverySet /*nameRequired = */, true)
@@ -1397,10 +1397,10 @@ func (p *kotlinParsing) parseProperty(mode declarationParsingMode) Kind {
 	noTypeReference := true
 	if p.atHard(KindCOLON) {
 		noTypeReference = false
-		typ := p.mark()
+		typ := p.checkpoint()
 		p.advance() // COLON
 		p.parseTypeRef()
-		errorIf(typ, multiDeclaration, "Type annotations are not allowed on destructuring declarations")
+		p.errorIf(typ, multiDeclaration, "Type annotations are not allowed on destructuring declarations")
 	}
 
 	p.parseTypeConstraintsGuarded(typeParametersDeclared)
@@ -1768,18 +1768,19 @@ func (p *kotlinParsing) parseFunctionFail(failIfIdentifierExists bool) Kind {
  *   (type "." | annotations)?
  */
 func (p *kotlinParsing) parseReceiverType(title string, nameFollow tokenSet) bool {
-	annotations := p.mark()
+	annotations := p.checkpoint()
 	annotationsPresent := p.parseAnnotations(annDefault)
 	lastDot := p.lastDotAfterReceiver()
 	receiverPresent := lastDot != -1
 	if annotationsPresent {
 		if receiverPresent {
-			annotations.RollbackTo()
+			p.rollbackTo(annotations)
 		} else {
-			annotations.Error("Annotations are not allowed in this position")
+			p.markAt(annotations).Error("Annotations are not allowed in this position")
+			p.release(annotations)
 		}
 	} else {
-		annotations.Drop()
+		p.release(annotations)
 	}
 
 	if !receiverPresent {
@@ -1992,9 +1993,9 @@ func (p *kotlinParsing) parseTypeParameterList(recoverySet tokenSet) bool {
  *   ;
  */
 func (p *kotlinParsing) parseTypeConstraintsGuarded(typeParameterListOccurred bool) {
-	err := p.mark()
+	err := p.checkpoint()
 	constraints := p.parseTypeConstraints()
-	errorIf(err, constraints && !typeParameterListOccurred, "Type constraints are not allowed when no type parameters declared")
+	p.errorIf(err, constraints && !typeParameterListOccurred, "Type constraints are not allowed when no type parameters declared")
 }
 
 func (p *kotlinParsing) parseTypeConstraints() bool {
@@ -2162,13 +2163,17 @@ func (p *kotlinParsing) parseTypeRefContents(extraRecoverySet tokenSet, allowSim
 	withContextReceiver := atContext && lookahead == KindLPAR
 	wasFunctionTypeParsed := false
 
-	contextReceiversStart := p.mark()
+	// contextReceiversStart and typeElementMarker are Kotlin's markers,
+	// mostly dropped, as checkpoints: a Precede of either is markAt, and
+	// a Precede and then a Done of typeElementMarker is markAt and Done,
+	// as the marker markAt makes is the one at the checkpoint.
+	contextReceiversStart := p.checkpoint()
 
 	if withContextReceiver {
 		p.parseContextParameterOrReceiverList(true)
 	}
 
-	typeElementMarker := p.mark()
+	typeElementMarker := p.checkpoint()
 
 	isDynamic := p.at(KindIDENTIFIER) && p.b.softKeyword() == KindDYNAMIC_KEYWORD
 	if isDynamic && !haveLookaheads {
@@ -2186,7 +2191,7 @@ func (p *kotlinParsing) parseTypeRefContents(extraRecoverySet tokenSet, allowSim
 			//   (A, B) -> C
 			// or
 			//   (a : A) -> C
-			p.parseFunctionType(contextReceiversStart.Precede())
+			p.parseFunctionType(p.markAt(contextReceiversStart))
 			wasFunctionTypeParsed = true
 		}
 	} else {
@@ -2206,15 +2211,13 @@ func (p *kotlinParsing) parseTypeRefContents(extraRecoverySet tokenSet, allowSim
 	// Disabling token merge is required for cases like
 	//    Int?.(Foo) -> Bar
 	p.b.disableJoiningComplexTokens()
-	typeElementMarker = p.parseNullableTypeSuffix(typeElementMarker)
+	p.parseNullableTypeSuffixAt(typeElementMarker)
 	p.b.restoreJoiningComplexTokensState()
 
 	wasIntersection := false
 	if allowSimpleIntersectionTypes && p.atHard(KindAND) {
-		leftTypeRef := typeElementMarker
-
-		typeElementMarker = typeElementMarker.Precede()
-		intersectionType := leftTypeRef.Precede()
+		leftTypeRef := p.markAt(typeElementMarker)
+		intersectionType := p.markAt(typeElementMarker)
 
 		leftTypeRef.Done(KindTYPE_REFERENCE)
 
@@ -2227,10 +2230,8 @@ func (p *kotlinParsing) parseTypeRefContents(extraRecoverySet tokenSet, allowSim
 
 	wasUnion := false
 	if allowUnionTypes && p.atHard(KindOR) {
-		firstTypeRef := typeElementMarker
-
-		typeElementMarker = typeElementMarker.Precede()
-		unionType := firstTypeRef.Precede()
+		firstTypeRef := p.markAt(typeElementMarker)
+		unionType := p.markAt(typeElementMarker)
 
 		firstTypeRef.Done(KindTYPE_REFERENCE)
 
@@ -2248,10 +2249,11 @@ func (p *kotlinParsing) parseTypeRefContents(extraRecoverySet tokenSet, allowSim
 		//  A.(B) -> C
 		//   ^
 
-		functionType := contextReceiversStart.Precede()
+		functionType := p.markAt(contextReceiversStart)
 
-		receiverTypeRef := typeElementMarker.Precede()
-		receiverType := receiverTypeRef.Precede()
+		// Kotlin precedes typeElementMarker, which is then dropped.
+		receiverTypeRef := p.markAt(typeElementMarker)
+		receiverType := p.markAt(typeElementMarker)
 		receiverTypeRef.Done(KindTYPE_REFERENCE)
 		receiverType.Done(KindFUNCTION_TYPE_RECEIVER)
 
@@ -2274,20 +2276,20 @@ func (p *kotlinParsing) parseTypeRefContents(extraRecoverySet tokenSet, allowSim
 				extraRecoverySet)))
 	}
 
-	typeElementMarker.Drop()
-	contextReceiversStart.Drop()
+	p.release(typeElementMarker)
+	p.release(contextReceiversStart)
 	return typeRefMarker
 }
 
-func (p *kotlinParsing) parseNullableTypeSuffix(typeElementMarker Marker) Marker {
+// parseNullableTypeSuffixAt is parseNullableTypeSuffix for a type element
+// marker that is checkpoint c: each "?" precedes the marker and ends it,
+// which is ending the marker at c.
+func (p *kotlinParsing) parseNullableTypeSuffixAt(c checkpoint) {
 	// ?: is joined regardless of joining state
 	for p.atHard(KindQUEST) && p.b.rawLookup(1) != KindCOLON {
-		precede := typeElementMarker.Precede()
 		p.advance() // QUEST
-		typeElementMarker.Done(KindNULLABLE_TYPE)
-		typeElementMarker = precede
+		p.markAt(c).Done(KindNULLABLE_TYPE)
 	}
-	return typeElementMarker
 }
 
 /*
