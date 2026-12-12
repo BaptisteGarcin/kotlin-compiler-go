@@ -310,7 +310,7 @@ func (e *exprParsing) parseLabeledExpression() {
  * operation? prefixExpression
  */
 func (e *exprParsing) parsePrefixExpression() {
-	if e.at(KindAT) {
+	if e.atHard(KindAT) {
 		if !e.parseLocalDeclaration( /* rollbackIfDefinitelyNotExpression = */ false, false) {
 			expression := e.mark()
 			e.kp.parseAnnotations(annDefault)
@@ -344,13 +344,13 @@ func (e *exprParsing) parsePrefixExpression() {
  *   ;
  */
 func (e *exprParsing) parseDoubleColonSuffix(expression Marker) bool {
-	if !e.at(KindCOLONCOLON) {
+	if !e.atHard(KindCOLONCOLON) {
 		return false
 	}
 
 	e.advance() // COLONCOLON
 
-	if e.at(KindCLASS_KEYWORD) {
+	if e.atHard(KindCLASS_KEYWORD) {
 		e.advance() // CLASS_KEYWORD
 
 		expression.Done(KindCLASS_LITERAL_EXPRESSION)
@@ -359,7 +359,7 @@ func (e *exprParsing) parseDoubleColonSuffix(expression Marker) bool {
 
 	e.parseSimpleNameExpression()
 
-	if e.at(KindLT) {
+	if e.atHard(KindLT) {
 		typeArgumentList := e.mark()
 		if e.kp.tryParseTypeArgumentList(epTypeArgumentListStoppers) {
 			typeArgumentList.Error("Type arguments are not allowed")
@@ -368,7 +368,7 @@ func (e *exprParsing) parseDoubleColonSuffix(expression Marker) bool {
 		}
 	}
 
-	if e.at(KindLPAR) && !e.newlineBefore() {
+	if e.atHard(KindLPAR) && !e.newlineBefore() {
 		lpar := e.mark()
 		e.parseCallSuffix()
 		lpar.Error("This syntax is reserved for future use; to call a reference, enclose it in parentheses: (foo::bar)(args)")
@@ -379,7 +379,7 @@ func (e *exprParsing) parseDoubleColonSuffix(expression Marker) bool {
 }
 
 func (e *exprParsing) skipQuestionMarksBeforeDoubleColon() {
-	if e.at(KindQUEST) {
+	if e.atHard(KindQUEST) {
 		k := 1
 		for e.lookahead(k) == KindQUEST {
 			k++
@@ -410,7 +410,7 @@ func (e *exprParsing) parsePostfixExpression() {
 	expression := e.mark()
 
 	var firstExpressionParsed bool
-	if e.at(KindCOLONCOLON) {
+	if e.atHard(KindCOLONCOLON) {
 		firstExpressionParsed = e.parseDoubleColonSuffix(e.mark())
 	} else {
 		firstExpressionParsed = e.parseAtomicExpression()
@@ -419,16 +419,16 @@ func (e *exprParsing) parsePostfixExpression() {
 	for {
 		if e.interruptedWithNewLine() {
 			break
-		} else if e.at(KindLBRACKET) {
+		} else if e.atHard(KindLBRACKET) {
 			e.parseArrayAccess()
 			expression.Done(KindARRAY_ACCESS_EXPRESSION)
 		} else if e.parseCallSuffix() {
 			expression.Done(KindCALL_EXPRESSION)
-		} else if e.at(KindDOT) || e.at(KindSAFE_ACCESS) || e.at(KindERROR_SAFE_ACCESS) {
+		} else if e.atHard(KindDOT) || e.atHard(KindSAFE_ACCESS) || e.atHard(KindERROR_SAFE_ACCESS) {
 			expressionType := KindSAFE_ACCESS_EXPRESSION
-			if e.at(KindDOT) {
+			if e.atHard(KindDOT) {
 				expressionType = KindDOT_QUALIFIED_EXPRESSION
-			} else if e.at(KindERROR_SAFE_ACCESS) {
+			} else if e.atHard(KindERROR_SAFE_ACCESS) {
 				expressionType = KindERROR_SAFE_ACCESS_EXPRESSION
 			}
 			e.advance() // DOT, SAFE_ACCESS or ERROR_SAFE_ACCESS
@@ -466,14 +466,14 @@ func (e *exprParsing) parsePostfixExpression() {
 func (e *exprParsing) parseCallSuffix() bool {
 	if e.parseCallWithClosure() {
 		// do nothing
-	} else if e.at(KindLPAR) {
+	} else if e.atHard(KindLPAR) {
 		e.parseValueArgumentList()
 		e.parseCallWithClosure()
-	} else if e.at(KindLT) {
+	} else if e.atHard(KindLT) {
 		typeArgumentList := e.mark()
 		if e.kp.tryParseTypeArgumentList(epTypeArgumentListStoppers) {
 			typeArgumentList.Done(KindTYPE_ARGUMENT_LIST)
-			if !e.newlineBefore() && e.at(KindLPAR) {
+			if !e.newlineBefore() && e.atHard(KindLPAR) {
 				e.parseValueArgumentList()
 			}
 			e.parseCallWithClosure()
@@ -558,7 +558,7 @@ func (e *exprParsing) parseAnnotatedLambda(preferBlock bool) bool {
 		e.parseLabelDefinition()
 	}
 
-	if !e.at(KindLBRACE) {
+	if !e.atHard(KindLBRACE) {
 		annotated.RollbackTo()
 		return false
 	}
@@ -581,7 +581,7 @@ func epDoneOrDrop(marker Marker, typ Kind, condition bool) {
 }
 
 func (e *exprParsing) isAtLabelDefinitionOrMissingIdentifier() bool {
-	return (e.at(KindIDENTIFIER) && e.b.rawLookup(1) == KindAT) || e.at(KindAT)
+	return (e.at(KindIDENTIFIER) && e.b.rawLookup(1) == KindAT) || e.atHard(KindAT)
 }
 
 /*
@@ -696,7 +696,7 @@ func (e *exprParsing) parseAtomicExpression() bool {
 func (e *exprParsing) parseStringTemplate() {
 	template := e.mark()
 
-	if e.at(KindINTERPOLATION_PREFIX) {
+	if e.atHard(KindINTERPOLATION_PREFIX) {
 		mark := e.mark()
 		e.advance() // INTERPOLATION_PREFIX
 		mark.Done(KindSTRING_INTERPOLATION_PREFIX)
@@ -705,13 +705,13 @@ func (e *exprParsing) parseStringTemplate() {
 	e.advance() // OPEN_QUOTE
 
 	for !e.eof() {
-		if e.at(KindCLOSING_QUOTE) || e.at(KindDANGLING_NEWLINE) {
+		if e.atHard(KindCLOSING_QUOTE) || e.atHard(KindDANGLING_NEWLINE) {
 			break
 		}
 		e.parseStringTemplateElement()
 	}
 
-	if e.at(KindDANGLING_NEWLINE) {
+	if e.atHard(KindDANGLING_NEWLINE) {
 		e.errorAndAdvance("Expecting '\"'")
 	} else {
 		e.expectMsg(KindCLOSING_QUOTE, "Expecting '\"'")
@@ -732,19 +732,19 @@ func (e *exprParsing) parseStringTemplate() {
  *   ;
  */
 func (e *exprParsing) parseStringTemplateElement() {
-	if e.at(KindREGULAR_STRING_PART) {
+	if e.atHard(KindREGULAR_STRING_PART) {
 		mark := e.mark()
 		e.advance() // REGULAR_STRING_PART
 		mark.Done(KindLITERAL_STRING_TEMPLATE_ENTRY)
-	} else if e.at(KindESCAPE_SEQUENCE) {
+	} else if e.atHard(KindESCAPE_SEQUENCE) {
 		mark := e.mark()
 		e.advance() // ESCAPE_SEQUENCE
 		mark.Done(KindESCAPE_STRING_TEMPLATE_ENTRY)
-	} else if e.at(KindSHORT_TEMPLATE_ENTRY_START) {
+	} else if e.atHard(KindSHORT_TEMPLATE_ENTRY_START) {
 		entry := e.mark()
 		e.advance() // SHORT_TEMPLATE_ENTRY_START
 
-		if e.at(KindTHIS_KEYWORD) {
+		if e.atHard(KindTHIS_KEYWORD) {
 			thisExpression := e.mark()
 			reference := e.mark()
 			e.advance() // THIS_KEYWORD
@@ -766,7 +766,7 @@ func (e *exprParsing) parseStringTemplateElement() {
 		}
 
 		entry.Done(KindSHORT_STRING_TEMPLATE_ENTRY)
-	} else if e.at(KindLONG_TEMPLATE_ENTRY_START) {
+	} else if e.atHard(KindLONG_TEMPLATE_ENTRY_START) {
 		longTemplateEntry := e.mark()
 
 		e.advance() // LONG_TEMPLATE_ENTRY_START
@@ -808,12 +808,12 @@ func (e *exprParsing) parseWhen() {
 
 	// Parse condition
 	e.b.disableNewlines()
-	if e.at(KindLPAR) {
+	if e.atHard(KindLPAR) {
 		e.advanceAt(KindLPAR)
 
 		atWhenStart := e.mark()
 		e.kp.parseAnnotationsList(epEqRParSet)
-		if e.at(KindVAL_KEYWORD) || e.at(KindVAR_KEYWORD) {
+		if e.atHard(KindVAL_KEYWORD) || e.atHard(KindVAR_KEYWORD) {
 			declType := e.kp.parseProperty(declLocal)
 
 			atWhenStart.Done(declType)
@@ -830,7 +830,7 @@ func (e *exprParsing) parseWhen() {
 	// Parse when block
 	e.b.enableNewlines()
 	if e.expectMsg(KindLBRACE, "Expecting '{'") {
-		for !e.eof() && !e.at(KindRBRACE) {
+		for !e.eof() && !e.atHard(KindRBRACE) {
 			e.parseWhenEntry()
 		}
 
@@ -851,16 +851,16 @@ func (e *exprParsing) parseWhen() {
 func (e *exprParsing) parseWhenEntry() {
 	entry := e.mark()
 
-	if e.at(KindELSE_KEYWORD) {
+	if e.atHard(KindELSE_KEYWORD) {
 		e.advance() // ELSE_KEYWORD
 
 		e.parseWhenEntryGuardOrSuggest()
 
-		if !e.at(KindARROW) {
+		if !e.atHard(KindARROW) {
 			e.errorUntil("Expecting '->'", epWhenElseArrowRecoverySet)
 		}
 
-		if e.at(KindARROW) {
+		if e.atHard(KindARROW) {
 			e.advance() // ARROW
 
 			if e.atSet(&epWhenConditionRecoverySet) {
@@ -868,7 +868,7 @@ func (e *exprParsing) parseWhenEntry() {
 			} else {
 				e.parseControlStructureBody()
 			}
-		} else if e.at(KindLBRACE) { // no arrow, probably it's simply missing
+		} else if e.atHard(KindLBRACE) { // no arrow, probably it's simply missing
 			e.parseControlStructureBody()
 		} else if !e.atSet(&epWhenConditionRecoverySet) {
 			e.errorAndAdvance("Expecting '->'")
@@ -886,15 +886,15 @@ func (e *exprParsing) parseWhenEntry() {
  */
 func (e *exprParsing) parseWhenEntryNotElse() {
 	for {
-		for e.at(KindCOMMA) {
+		for e.atHard(KindCOMMA) {
 			e.errorAndAdvance("Expecting a when-condition")
 		}
 		e.parseWhenCondition()
-		if !e.at(KindCOMMA) {
+		if !e.atHard(KindCOMMA) {
 			break
 		}
 		e.advance() // COMMA
-		if e.at(KindARROW) {
+		if e.atHard(KindARROW) {
 			break
 		}
 	}
@@ -952,9 +952,9 @@ func (e *exprParsing) parseWhenCondition() {
 }
 
 func (e *exprParsing) parseWhenEntryGuardOrSuggest() {
-	if e.at(KindANDAND) {
+	if e.atHard(KindANDAND) {
 		e.errorUntil("Unexpected '&&', use 'if' to introduce additional conditions; see https://kotl.in/guards-in-when", epLbraceRbraceArrowSet)
-	} else if e.at(KindIF_KEYWORD) {
+	} else if e.atHard(KindIF_KEYWORD) {
 		e.parseWhenEntryGuard()
 	}
 }
@@ -995,7 +995,7 @@ func (e *exprParsing) parseAsCollectionLiteralExpression(nodeType Kind, canBeEmp
 	e.b.disableNewlines()
 	e.advance() // LBRACKET
 
-	if !canBeEmpty && e.at(KindRBRACKET) {
+	if !canBeEmpty && e.atHard(KindRBRACKET) {
 		e.error(missingElementErrorMessage)
 	} else {
 		e.parseInnerExpressions(missingElementErrorMessage)
@@ -1009,12 +1009,12 @@ func (e *exprParsing) parseAsCollectionLiteralExpression(nodeType Kind, canBeEmp
 
 func (e *exprParsing) parseInnerExpressions(missingElementErrorMessage string) {
 	for {
-		if e.at(KindRBRACKET) {
+		if e.atHard(KindRBRACKET) {
 			break
 		}
 		e.parseExpressionMsg(missingElementErrorMessage)
 
-		if !e.at(KindCOMMA) {
+		if !e.atHard(KindCOMMA) {
 			break
 		}
 		e.advance() // COMMA
@@ -1043,17 +1043,17 @@ func (e *exprParsing) parseContractEffectList() {
 
 func (e *exprParsing) parseContractEffects() {
 	for {
-		if e.at(KindCOMMA) {
+		if e.atHard(KindCOMMA) {
 			e.errorAndAdvance("Expecting a contract effect")
 		}
-		if e.at(KindRBRACKET) {
+		if e.atHard(KindRBRACKET) {
 			break
 		}
 		effect := e.mark()
 		e.parseExpression()
 		effect.Done(KindCONTRACT_EFFECT)
 
-		if !e.at(KindCOMMA) {
+		if !e.atHard(KindCOMMA) {
 			break
 		}
 		e.advance() // COMMA
@@ -1199,14 +1199,14 @@ func (e *exprParsing) parseFunctionLiteralParameterList() {
 	parameterList := e.mark()
 
 	for !e.eof() {
-		if e.at(KindARROW) {
+		if e.atHard(KindARROW) {
 			break
 		}
 		parameter := e.mark()
 
-		if e.at(KindCOLON) {
+		if e.atHard(KindCOLON) {
 			e.error("Expecting parameter name")
-		} else if e.at(KindLPAR) || e.at(KindLBRACKET) {
+		} else if e.atHard(KindLPAR) || e.atHard(KindLBRACKET) {
 			destructuringDeclaration := e.mark()
 			e.kp.parseMultiDeclarationEntry(epTokenSetToFollowAfterDestructuringDeclarationInLambda,
 				epTokenSetToFollowAfterDestructuringDeclarationInLambdaRecovery,
@@ -1217,15 +1217,15 @@ func (e *exprParsing) parseFunctionLiteralParameterList() {
 			e.expectRS(KindIDENTIFIER, "Expecting parameter name", &epArrowSet)
 		}
 
-		if e.at(KindCOLON) {
+		if e.atHard(KindCOLON) {
 			e.advance() // COLON
 			e.kp.parseTypeRefRS(epArrowCommaSet)
 		}
 		parameter.Done(KindVALUE_PARAMETER)
 
-		if e.at(KindARROW) {
+		if e.atHard(KindARROW) {
 			break
-		} else if e.at(KindCOMMA) {
+		} else if e.atHard(KindCOMMA) {
 			e.advance() // COMMA
 		} else {
 			e.error("Expecting '->' or ','")
@@ -1246,21 +1246,21 @@ func (e *exprParsing) parseStatements() {
 
 // parseStatementsScript is parseStatements(isScriptTopLevel).
 func (e *exprParsing) parseStatementsScript(isScriptTopLevel bool) {
-	for e.at(KindSEMICOLON) {
+	for e.atHard(KindSEMICOLON) {
 		e.advance() // SEMICOLON
 	}
-	for !e.eof() && !e.at(KindRBRACE) {
+	for !e.eof() && !e.atHard(KindRBRACE) {
 		if !e.atSet(&epStatementFirst) {
 			e.errorAndAdvance("Expecting an element")
 		}
 		if e.atSet(&epStatementFirst) {
 			e.parseStatement(isScriptTopLevel)
 		}
-		if e.at(KindSEMICOLON) {
-			for e.at(KindSEMICOLON) {
+		if e.atHard(KindSEMICOLON) {
+			for e.atHard(KindSEMICOLON) {
 				e.advance() // SEMICOLON
 			}
-		} else if e.at(KindRBRACE) {
+		} else if e.atHard(KindRBRACE) {
 			break
 		} else if !isScriptTopLevel && !e.newlineBefore() {
 			severalStatementsError := "Unexpected tokens (use ';' to separate expressions on the same line)"
@@ -1300,7 +1300,7 @@ func (e *exprParsing) parseStatement(isScriptTopLevel bool) {
  *  ;
  */
 func (e *exprParsing) parseBlockLevelExpression() {
-	if e.at(KindAT) {
+	if e.atHard(KindAT) {
 		expression := e.mark()
 		e.kp.parseAnnotations(annDefault)
 
@@ -1371,7 +1371,7 @@ func (e *exprParsing) parseDoWhile() {
 
 	e.advance() // DO_KEYWORD
 
-	if !e.at(KindWHILE_KEYWORD) {
+	if !e.atHard(KindWHILE_KEYWORD) {
 		e.parseLoopBody()
 	}
 
@@ -1414,18 +1414,18 @@ func (e *exprParsing) parseFor() {
 	if e.expectRS(KindLPAR, "Expecting '(' to open a loop range", &epExpressionFirst) {
 		e.b.disableNewlines()
 
-		if !e.at(KindRPAR) {
+		if !e.atHard(KindRPAR) {
 			parameter := e.mark()
 
-			if !e.at(KindIN_KEYWORD) {
+			if !e.atHard(KindIN_KEYWORD) {
 				e.kp.parseModifierList(epInKeywordRParColonSet)
 			}
 
-			if e.at(KindVAL_KEYWORD) || e.at(KindVAR_KEYWORD) {
+			if e.atHard(KindVAL_KEYWORD) || e.atHard(KindVAR_KEYWORD) {
 				e.advance() // VAL_KEYWORD or VAR_KEYWORD
 			}
 
-			if e.at(KindLPAR) || e.at(KindLBRACKET) {
+			if e.atHard(KindLPAR) || e.atHard(KindLBRACKET) {
 				destructuringDeclaration := e.mark()
 				e.kp.parseMultiDeclarationEntry(epInKeywordLBraceSet, epInKeywordLBraceRecoverySet,
 					// No var in destructured loop parameter
@@ -1434,7 +1434,7 @@ func (e *exprParsing) parseFor() {
 			} else {
 				e.expectRS(KindIDENTIFIER, "Expecting a variable name", &epColonInKeywordSet)
 
-				if e.at(KindCOLON) {
+				if e.atHard(KindCOLON) {
 					e.advance() // COLON
 					e.kp.parseTypeRefRS(epInKeywordSet)
 				}
@@ -1470,7 +1470,7 @@ func (e *exprParsing) parseControlStructureBody() {
  */
 func (e *exprParsing) parseLoopBody() {
 	body := e.mark()
-	if !e.at(KindSEMICOLON) {
+	if !e.atHard(KindSEMICOLON) {
 		e.parseControlStructureBody()
 	}
 	body.Done(KindBODY)
@@ -1508,7 +1508,7 @@ func (e *exprParsing) parseTry() {
 			e.expectRS(KindLPAR, "Expecting '('", &epTryCatchRecoveryTokenSet)
 			if !e.atSet(&epTryCatchRecoveryTokenSet) {
 				e.kp.parseValueParameter( /*typeRequired = */ true)
-				if e.at(KindCOMMA) {
+				if e.atHard(KindCOMMA) {
 					e.advance() // trailing comma
 				}
 				e.expectRS(KindRPAR, "Expecting ')'", &epTryCatchRecoveryTokenSet)
@@ -1518,7 +1518,7 @@ func (e *exprParsing) parseTry() {
 			parameters.Done(KindVALUE_PARAMETER_LIST)
 		}
 
-		if e.at(KindLBRACE) {
+		if e.atHard(KindLBRACE) {
 			e.kp.parseBlock()
 		} else {
 			e.error("Expecting a block: { ... }")
@@ -1557,20 +1557,20 @@ func (e *exprParsing) parseIf() {
 	e.parseCondition()
 
 	thenBranch := e.mark()
-	if !e.at(KindELSE_KEYWORD) && !e.at(KindSEMICOLON) {
+	if !e.atHard(KindELSE_KEYWORD) && !e.atHard(KindSEMICOLON) {
 		e.parseControlStructureBody()
 	}
-	if e.at(KindSEMICOLON) && e.lookahead(1) == KindELSE_KEYWORD {
+	if e.atHard(KindSEMICOLON) && e.lookahead(1) == KindELSE_KEYWORD {
 		e.advance() // SEMICOLON
 	}
 	thenBranch.Done(KindTHEN)
 
 	// lookahead for arrow is needed to prevent capturing of whenEntry like "else -> "
-	if e.at(KindELSE_KEYWORD) && e.lookahead(1) != KindARROW {
+	if e.atHard(KindELSE_KEYWORD) && e.lookahead(1) != KindARROW {
 		e.advance() // ELSE_KEYWORD
 
 		elseBranch := e.mark()
-		if !e.at(KindSEMICOLON) {
+		if !e.atHard(KindSEMICOLON) {
 			e.parseControlStructureBody()
 		}
 		elseBranch.Done(KindELSE)
@@ -1630,7 +1630,7 @@ func (e *exprParsing) parseReturn() {
  * labelReference?
  */
 func (e *exprParsing) parseLabelReferenceWithNoWhitespace() {
-	if e.at(KindAT) && !e.newlineBefore() {
+	if e.atHard(KindAT) && !e.newlineBefore() {
 		if whiteSpaceOrCommentSet.has(e.b.rawLookup(-1)) {
 			e.error("There should be no space or comments before '@' in label reference")
 		}
@@ -1645,7 +1645,7 @@ func (e *exprParsing) parseLabelDefinition() {
 	labelWrap := e.mark()
 	mark := e.mark()
 
-	if e.at(KindAT) {
+	if e.atHard(KindAT) {
 		e.errorAndAdvance("Expecting identifier before '@' in label definition")
 		labelWrap.Drop()
 		mark.Drop()
@@ -1704,7 +1704,7 @@ func (e *exprParsing) parseParenthesizedExpression() {
 
 	e.b.disableNewlines()
 	e.advance() // LPAR
-	if e.at(KindRPAR) {
+	if e.atHard(KindRPAR) {
 		e.error("Expecting an expression")
 	} else {
 		e.parseExpression()
@@ -1741,7 +1741,7 @@ func (e *exprParsing) parseSuperExpression() {
 	e.advance() // SUPER_KEYWORD
 	superReference.Done(KindREFERENCE_EXPRESSION)
 
-	if e.at(KindLT) {
+	if e.atHard(KindLT) {
 		// This may be "super < foo" or "super<foo>", thus the backtracking
 		supertype := e.mark()
 
@@ -1750,7 +1750,7 @@ func (e *exprParsing) parseSuperExpression() {
 
 		e.kp.parseTypeRef()
 
-		if e.at(KindGT) {
+		if e.atHard(KindGT) {
 			e.advance() // GT
 			supertype.Drop()
 		} else {
@@ -1774,13 +1774,13 @@ func (e *exprParsing) parseValueArgumentList() {
 	e.b.disableNewlines()
 
 	if e.expectRS(KindLPAR, "Expecting an argument list", &epExpressionFollow) {
-		if !e.at(KindRPAR) {
+		if !e.atHard(KindRPAR) {
 			for {
 				e.parseValueArgument()
-				if e.at(KindCOLON) && e.lookahead(1) == KindIDENTIFIER {
+				if e.atHard(KindCOLON) && e.lookahead(1) == KindIDENTIFIER {
 					e.errorAndAdvanceN("Unexpected type specification", 2)
 				}
-				if !e.at(KindCOMMA) {
+				if !e.atHard(KindCOMMA) {
 					if e.atSet(&kpExpressionFirst) {
 						e.error("Expecting ','")
 						continue
@@ -1789,7 +1789,7 @@ func (e *exprParsing) parseValueArgumentList() {
 					}
 				}
 				e.advance() // COMMA
-				if e.at(KindRPAR) {
+				if e.atHard(KindRPAR) {
 					break
 				}
 			}
@@ -1816,7 +1816,7 @@ func (e *exprParsing) parseValueArgument() {
 		argName.Done(KindVALUE_ARGUMENT_NAME)
 		e.advance() // EQ
 	}
-	if e.at(KindMUL) {
+	if e.atHard(KindMUL) {
 		e.advance() // MUL
 	}
 	e.parseExpressionMsg("Expecting an argument")

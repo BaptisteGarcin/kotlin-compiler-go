@@ -114,7 +114,7 @@ func (r *receiverLParPattern) processToken(offset int, topLevel bool) bool {
 	if topLevel && p.atSet(&kpDefinitelyOutOfReceiverSet) {
 		return true
 	}
-	return topLevel && !p.at(KindQUEST) && !p.at(KindLPAR) && !p.at(KindRPAR)
+	return topLevel && !p.atHard(KindQUEST) && !p.atHard(KindLPAR) && !p.atHard(KindRPAR)
 }
 
 // receiverNotLParPattern is lastDotAfterReceiverNotLParPattern, a
@@ -134,7 +134,7 @@ func (r *receiverNotLParPattern) processToken(offset int, topLevel bool) bool {
 
 func (r *receiverNotLParPattern) stopAt(topLevel bool) bool {
 	p := r.p
-	if topLevel && (p.atSet(&kpDefinitelyOutOfReceiverSet) || p.at(KindLPAR)) {
+	if topLevel && (p.atSet(&kpDefinitelyOutOfReceiverSet) || p.atHard(KindLPAR)) {
 		return true
 	}
 	if topLevel && p.at(KindIDENTIFIER) {
@@ -198,7 +198,7 @@ func (p *kotlinParsing) parseBlockCodeFragment() {
 	marker := p.mark()
 	blockMarker := p.mark()
 
-	if p.at(KindPACKAGE_KEYWORD) || p.at(KindIMPORT_KEYWORD) {
+	if p.atHard(KindPACKAGE_KEYWORD) || p.at(KindIMPORT_KEYWORD) {
 		err := p.mark()
 		p.parsePreamble()
 		err.Error("Package directive and imports are forbidden in code fragments")
@@ -270,7 +270,7 @@ func (p *kotlinParsing) parsePreamble() {
 	packageDirective := p.mark()
 	p.parseModifierList(kpEmpty)
 
-	if p.at(KindPACKAGE_KEYWORD) {
+	if p.atHard(KindPACKAGE_KEYWORD) {
 		p.advance() // PACKAGE_KEYWORD
 
 		p.parsePackageName()
@@ -305,7 +305,7 @@ func (p *kotlinParsing) parsePackageName() {
 			break
 		}
 
-		if p.at(KindDOT) {
+		if p.atHard(KindDOT) {
 			p.advance() // DOT
 			qualifiedExpression.Error("Package name must be a '.'-separated identifier list")
 			qualifiedExpression = p.mark()
@@ -326,7 +326,7 @@ func (p *kotlinParsing) parsePackageName() {
 			qualifiedExpression = precedingMarker
 		}
 
-		if p.at(KindDOT) {
+		if p.atHard(KindDOT) {
 			p.advance() // DOT
 
 			if simpleName && !simpleNameFound {
@@ -369,7 +369,7 @@ func (p *kotlinParsing) parseImportDirective() {
 	p.advance() // IDENTIFIER
 	reference.Done(KindREFERENCE_EXPRESSION)
 
-	for p.at(KindDOT) && p.lookahead(1) != KindMUL {
+	for p.atHard(KindDOT) && p.lookahead(1) != KindMUL {
 		p.advance() // DOT
 
 		if p.closeImportWithErrorIfNewline(importDirective, nil, "Import must be placed on a single line") {
@@ -390,10 +390,10 @@ func (p *kotlinParsing) parseImportDirective() {
 	}
 	qualifiedName.Drop()
 
-	if p.at(KindDOT) {
+	if p.atHard(KindDOT) {
 		p.advance() // DOT
 		p.advance() // MUL
-		if p.at(KindAS_KEYWORD) {
+		if p.atHard(KindAS_KEYWORD) {
 			as := p.mark()
 			p.advance() // AS_KEYWORD
 			if p.closeImportWithErrorIfNewline(importDirective, nil, "Expecting identifier") {
@@ -405,7 +405,7 @@ func (p *kotlinParsing) parseImportDirective() {
 			as.Precede().Error("Cannot rename all imported items to one identifier")
 		}
 	}
-	if p.at(KindAS_KEYWORD) {
+	if p.atHard(KindAS_KEYWORD) {
 		alias := p.mark()
 		p.advance() // AS_KEYWORD
 		if p.closeImportWithErrorIfNewline(importDirective, &alias, "Expecting identifier") {
@@ -455,7 +455,7 @@ func (p *kotlinParsing) parseImportDirectives() {
  *   ;
  */
 func (p *kotlinParsing) parseTopLevelDeclaration() {
-	if p.at(KindSEMICOLON) {
+	if p.atHard(KindSEMICOLON) {
 		p.advance() // SEMICOLON
 		return
 	}
@@ -466,7 +466,7 @@ func (p *kotlinParsing) parseTopLevelDeclaration() {
 
 	declType := p.parseCommonDeclaration(detector, nameRequired, declMemberOrTopLevel)
 
-	if declType == kNone && p.at(KindLBRACE) {
+	if declType == kNone && p.atHard(KindLBRACE) {
 		p.error("Expecting a top level declaration")
 		p.parseBlock()
 		declType = KindFUN
@@ -549,7 +549,7 @@ func (p *kotlinParsing) doParseModifierListBody(tokenConsumer func(Kind), modifi
 	annotationParsingMode annotationParsingMode, noModifiersBefore tokenSet, localDeclaration bool) bool {
 	empty := true
 	for !p.eof() {
-		if p.at(KindAT) && annotationParsingMode.allowAnnotations() {
+		if p.atHard(KindAT) && annotationParsingMode.allowAnnotations() {
 			beforeAnnotationMarker := p.mark()
 
 			isAnnotationParsed := p.parseAnnotationOrList(annotationParsingMode)
@@ -624,7 +624,7 @@ func (p *kotlinParsing) tryParseModifier(tokenConsumer func(Kind), noModifiersBe
 	if p.atSet(&modifierKeywords) {
 		lookahead := p.lookahead(1)
 
-		if p.at(KindFUN_KEYWORD) && lookahead != KindINTERFACE_KEYWORD {
+		if p.atHard(KindFUN_KEYWORD) && lookahead != KindINTERFACE_KEYWORD {
 			marker.RollbackTo()
 			return false
 		}
@@ -739,7 +739,7 @@ func (p *kotlinParsing) parseAnnotations(mode annotationParsingMode) bool {
  *   ;
  */
 func (p *kotlinParsing) parseAnnotationOrList(mode annotationParsingMode) bool {
-	if p.at(KindAT) {
+	if p.atHard(KindAT) {
 		nextRawToken := p.b.rawLookup(1)
 		tokenToMatch := nextRawToken
 		isTargetedAnnotation := false
@@ -789,17 +789,17 @@ func (p *kotlinParsing) parseAnnotationList(mode annotationParsingMode) bool {
 
 	p.advance() // LBRACKET
 
-	if !p.at(KindIDENTIFIER) && !p.at(KindAT) {
+	if !p.at(KindIDENTIFIER) && !p.atHard(KindAT) {
 		p.error("Expecting a list of annotations")
 	} else {
-		for p.at(KindIDENTIFIER) || p.at(KindAT) {
-			if p.at(KindAT) {
+		for p.at(KindIDENTIFIER) || p.atHard(KindAT) {
+			if p.atHard(KindAT) {
 				p.errorAndAdvance("No '@' needed in annotation list") // AT
 				continue
 			}
 
 			p.parseAnnotation(annDefault)
-			for p.at(KindCOMMA) {
+			for p.atHard(KindCOMMA) {
 				p.errorAndAdvance("No commas needed to separate annotations")
 			}
 		}
@@ -816,7 +816,7 @@ func (p *kotlinParsing) parseAnnotationList(mode annotationParsingMode) bool {
 func (p *kotlinParsing) parseAnnotationTargetIfNeeded(mode annotationParsingMode) bool {
 	expectedAnnotationTargetBeforeColon := "Expected annotation target before ':'"
 
-	if p.at(KindCOLON) {
+	if p.atHard(KindCOLON) {
 		// recovery for "@:ann"
 		p.errorAndAdvance(expectedAnnotationTargetBeforeColon) // COLON
 		return true
@@ -877,7 +877,7 @@ func generateAnnotationTargetErrorMessage(keyword Kind) string {
 func (p *kotlinParsing) parseAnnotation(mode annotationParsingMode) bool {
 	annotation := p.mark()
 
-	atAt := p.at(KindAT)
+	atAt := p.atHard(KindAT)
 	if atAt {
 		p.advance() // AT
 	}
@@ -895,7 +895,7 @@ func (p *kotlinParsing) parseAnnotation(mode annotationParsingMode) bool {
 
 	p.parseTypeArgumentList()
 
-	if p.at(KindLPAR) &&
+	if p.atHard(KindLPAR) &&
 		!valVar.has(p.lookahead(1)) &&
 		!(whiteSpaceOrCommentSet.has(p.b.rawLookup(-1)) && mode.withSignificantWhitespaceBeforeArguments()) {
 		p.expr.parseValueArgumentList()
@@ -911,7 +911,7 @@ func (p *kotlinParsing) parseAnnotation(mode annotationParsingMode) bool {
 		 * In both cases, parser should rollback to start parsing of annotation and tries parse it with significant whitespace.
 		 * A marker is set here which means that we must to rollback.
 		 */
-		if mode.typeContext() && (p.getLastToken() != KindRPAR || p.at(KindARROW)) {
+		if mode.typeContext() && (p.getLastToken() != KindRPAR || p.atHard(KindARROW)) {
 			annotation.Done(KindANNOTATION_ENTRY)
 			return false
 		}
@@ -985,7 +985,7 @@ func (p *kotlinParsing) parseClassOrObject(object bool, nameMode nameParsingMode
 		p.advance() // CONSTRUCTOR_KEYWORD
 	}
 
-	if p.at(KindLPAR) {
+	if p.atHard(KindLPAR) {
 		p.parseValueParameterList(false /* typeRequired  = */, true, kpLbraceRbraceSet)
 		primaryConstructorMarker.Done(KindPRIMARY_CONSTRUCTOR)
 	} else if hasConstructorModifiers || hasConstructorKeyword {
@@ -1003,7 +1003,7 @@ func (p *kotlinParsing) parseClassOrObject(object bool, nameMode nameParsingMode
 		primaryConstructorMarker.Drop()
 	}
 
-	if p.at(KindCOLON) {
+	if p.atHard(KindCOLON) {
 		p.advance() // COLON
 		p.parseDelegationSpecifierList()
 	}
@@ -1012,7 +1012,7 @@ func (p *kotlinParsing) parseClassOrObject(object bool, nameMode nameParsingMode
 	p.parseTypeConstraintsGuarded(typeParametersDeclared)
 	whereMarker.error("Where clause is not allowed for objects")
 
-	if p.at(KindLBRACE) {
+	if p.atHard(KindLBRACE) {
 		if enumClass {
 			p.parseEnumClassBody()
 		} else {
@@ -1044,7 +1044,7 @@ func (p *kotlinParsing) parseObject(nameMode nameParsingMode, optionalBody bool)
  *   ;
  */
 func (p *kotlinParsing) parseEnumClassBody() {
-	if !p.at(KindLBRACE) {
+	if !p.atHard(KindLBRACE) {
 		return
 	}
 
@@ -1053,7 +1053,7 @@ func (p *kotlinParsing) parseEnumClassBody() {
 
 	p.advance() // LBRACE
 
-	if !p.parseEnumEntries() && !p.at(KindRBRACE) {
+	if !p.parseEnumEntries() && !p.atHard(KindRBRACE) {
 		p.error("Expecting ';' after the last enum entry or '}' to close enum class body")
 	}
 	p.parseMembers()
@@ -1070,11 +1070,11 @@ func (p *kotlinParsing) parseEnumClassBody() {
 //	: enumEntry{","}?
 //	;
 func (p *kotlinParsing) parseEnumEntries() bool {
-	for !p.eof() && !p.at(KindRBRACE) {
+	for !p.eof() && !p.atHard(KindRBRACE) {
 		switch p.parseEnumEntry() {
 		case kpEnumEntryFailed:
 			// Special case without any enum entries but with possible members after semicolon
-			if p.at(KindSEMICOLON) {
+			if p.atHard(KindSEMICOLON) {
 				p.advance()
 				return true
 			}
@@ -1112,7 +1112,7 @@ func (p *kotlinParsing) parseEnumEntry() kpParseEnumEntryResult {
 	if !p.atSet(&kpSoftKeywordsAtMemberStart) && p.at(KindIDENTIFIER) {
 		p.advance() // IDENTIFIER
 
-		if p.at(KindLPAR) {
+		if p.atHard(KindLPAR) {
 			// Arguments should be parsed here
 			// Also, "fake" constructor call tree is created,
 			// with empty type name inside
@@ -1132,14 +1132,14 @@ func (p *kotlinParsing) parseEnumEntry() kpParseEnumEntryResult {
 			delegatorSuperCall.Done(KindSUPER_TYPE_CALL_ENTRY)
 			initializerList.Done(KindINITIALIZER_LIST)
 		}
-		if p.at(KindLBRACE) {
+		if p.atHard(KindLBRACE) {
 			p.parseClassBody()
 		}
-		commaFound := p.at(KindCOMMA)
+		commaFound := p.atHard(KindCOMMA)
 		if commaFound {
 			p.advance()
 		}
-		semicolonFound := p.at(KindSEMICOLON)
+		semicolonFound := p.atHard(KindSEMICOLON)
 		if semicolonFound {
 			p.advance()
 		}
@@ -1184,7 +1184,7 @@ func (p *kotlinParsing) parseClassBody() {
  *   ;
  */
 func (p *kotlinParsing) parseMembers() {
-	for !p.eof() && !p.at(KindRBRACE) {
+	for !p.eof() && !p.atHard(KindRBRACE) {
 		p.parseMemberDeclaration()
 	}
 }
@@ -1195,7 +1195,7 @@ func (p *kotlinParsing) parseMembers() {
  *   ;
  */
 func (p *kotlinParsing) parseMemberDeclaration() {
-	if p.at(KindSEMICOLON) {
+	if p.atHard(KindSEMICOLON) {
 		p.advance() // SEMICOLON
 		return
 	}
@@ -1234,7 +1234,7 @@ func (p *kotlinParsing) parseMemberDeclarationRest(modifierDetector *modifierDet
 
 	if p.at(KindINIT_KEYWORD) {
 		p.advance() // init
-		if p.at(KindLBRACE) {
+		if p.atHard(KindLBRACE) {
 			p.parseBlock()
 		} else {
 			p.mark().Error("Expecting '{' after 'init'")
@@ -1243,7 +1243,7 @@ func (p *kotlinParsing) parseMemberDeclarationRest(modifierDetector *modifierDet
 	} else if p.at(KindCONSTRUCTOR_KEYWORD) {
 		p.parseSecondaryConstructor()
 		declType = KindSECONDARY_CONSTRUCTOR
-	} else if p.at(KindLBRACE) {
+	} else if p.atHard(KindLBRACE) {
 		p.error("Expecting member declaration")
 		p.parseBlock()
 		declType = KindFUN
@@ -1266,25 +1266,25 @@ func (p *kotlinParsing) parseCompanionBlock() Kind {
 func (p *kotlinParsing) parseSecondaryConstructor() {
 	p.advance() // CONSTRUCTOR_KEYWORD
 
-	if p.at(KindLPAR) {
+	if p.atHard(KindLPAR) {
 		p.parseValueParameterList(false /*typeRequired = */, true, kpValueArgsRecoverySet)
 	} else {
 		p.errorWithRecovery("Expecting '('", kpRS(orSet(kpValueArgsRecoverySet, newSet(KindCOLON))))
 	}
 
-	if p.at(KindCOLON) {
+	if p.atHard(KindCOLON) {
 		p.advance() // COLON
 
 		delegationCall := p.mark()
 
-		if p.at(KindTHIS_KEYWORD) || p.at(KindSUPER_KEYWORD) {
+		if p.atHard(KindTHIS_KEYWORD) || p.atHard(KindSUPER_KEYWORD) {
 			p.parseThisOrSuper()
 			p.expr.parseValueArgumentList()
 		} else {
 			p.error("Expecting a 'this' or 'super' constructor call")
 			var beforeWrongDelegationCallee Marker
 			hasBefore := false
-			if !p.at(KindLPAR) {
+			if !p.atHard(KindLPAR) {
 				beforeWrongDelegationCallee = p.mark()
 				hasBefore = true
 				p.advance() // wrong delegation callee
@@ -1292,7 +1292,7 @@ func (p *kotlinParsing) parseSecondaryConstructor() {
 			p.expr.parseValueArgumentList()
 
 			if hasBefore {
-				if p.at(KindLBRACE) {
+				if p.atHard(KindLBRACE) {
 					beforeWrongDelegationCallee.Drop()
 				} else {
 					beforeWrongDelegationCallee.RollbackTo()
@@ -1308,7 +1308,7 @@ func (p *kotlinParsing) parseSecondaryConstructor() {
 		emptyDelegationCall.Done(KindCONSTRUCTOR_DELEGATION_CALL)
 	}
 
-	if p.at(KindLBRACE) {
+	if p.atHard(KindLBRACE) {
 		p.parseBlock()
 	}
 }
@@ -1360,19 +1360,19 @@ func (p *kotlinParsing) parseTypeAlias() Kind {
  *   ;
  */
 func (p *kotlinParsing) parseProperty(mode declarationParsingMode) Kind {
-	isShortForm := p.at(KindVAL_KEYWORD) || p.at(KindVAR_KEYWORD)
+	isShortForm := p.atHard(KindVAL_KEYWORD) || p.atHard(KindVAR_KEYWORD)
 	if isShortForm {
 		p.advance()
 	}
 
-	typeParametersDeclared := p.at(KindLT) && p.parseTypeParameterList(kpIdentifierEqColonSemicolonSet)
+	typeParametersDeclared := p.atHard(KindLT) && p.parseTypeParameterList(kpIdentifierEqColonSemicolonSet)
 
 	p.b.disableJoiningComplexTokens()
 
 	receiver := p.mark()
 	receiverTypeDeclared := p.parseReceiverType("property", kpPropertyNameFollowSet)
 
-	multiDeclaration := p.at(KindLPAR) || p.at(KindLBRACKET)
+	multiDeclaration := p.atHard(KindLPAR) || p.atHard(KindLBRACKET)
 
 	errorIf(receiver, multiDeclaration && receiverTypeDeclared, "Receiver type is not allowed on a destructuring declaration")
 
@@ -1395,7 +1395,7 @@ func (p *kotlinParsing) parseProperty(mode declarationParsingMode) Kind {
 	p.b.restoreJoiningComplexTokensState()
 
 	noTypeReference := true
-	if p.at(KindCOLON) {
+	if p.atHard(KindCOLON) {
 		noTypeReference = false
 		typ := p.mark()
 		p.advance() // COLON
@@ -1463,7 +1463,7 @@ func (p *kotlinParsing) parsePropertyDelegateOrAssignment() bool {
 	if p.at(KindBY_KEYWORD) {
 		p.parsePropertyDelegate()
 		return true
-	} else if p.at(KindEQ) {
+	} else if p.atHard(KindEQ) {
 		p.advance() // EQ
 		p.expr.parseExpression()
 		return true
@@ -1495,7 +1495,7 @@ func (p *kotlinParsing) parseMultiDeclarationEntry(follow, recoverySet tokenSet,
 	//   [val a: X, var b] = foo()
 	p.b.disableNewlines()
 
-	isParentheses := p.at(KindLPAR)
+	isParentheses := p.atHard(KindLPAR)
 	closingBrace := KindRBRACKET
 	if isParentheses {
 		closingBrace = KindRPAR
@@ -1505,7 +1505,7 @@ func (p *kotlinParsing) parseMultiDeclarationEntry(follow, recoverySet tokenSet,
 
 	if !p.atSet(&follow) {
 		for {
-			if p.at(KindCOMMA) {
+			if p.atHard(KindCOMMA) {
 				p.errorAndAdvance("Expecting a name")
 			} else if p.at(closingBrace) { // For declaration similar to `val () = somethingCall()`
 				p.error("Expecting a name")
@@ -1515,13 +1515,13 @@ func (p *kotlinParsing) parseMultiDeclarationEntry(follow, recoverySet tokenSet,
 
 			switch mode {
 			case multiDeclFull:
-				if p.at(KindVAL_KEYWORD) || p.at(KindVAR_KEYWORD) {
+				if p.atHard(KindVAL_KEYWORD) || p.atHard(KindVAR_KEYWORD) {
 					p.advance()
 				} else {
 					p.errorWithRecovery("Expecting val or var keyword", &recoverySet)
 				}
 			case multiDeclFullValOnly:
-				if p.at(KindVAL_KEYWORD) {
+				if p.atHard(KindVAL_KEYWORD) {
 					p.advance()
 				} else {
 					p.errorWithRecovery("Expecting val keyword", &recoverySet)
@@ -1532,20 +1532,20 @@ func (p *kotlinParsing) parseMultiDeclarationEntry(follow, recoverySet tokenSet,
 
 			p.expectRS(KindIDENTIFIER, "Expecting a name", &recoverySet)
 
-			if p.at(KindCOLON) {
+			if p.atHard(KindCOLON) {
 				p.advance() // COLON
 				p.parseTypeRefRS(follow)
 			}
 
 			// Renaming is only allowed in name-based destructuring
-			if p.at(KindEQ) && closingBrace == KindRPAR {
+			if p.atHard(KindEQ) && closingBrace == KindRPAR {
 				p.advance()
 				p.expr.parseSimpleNameExpression()
 			}
 
 			property.Done(KindDESTRUCTURING_DECLARATION_ENTRY)
 
-			if !p.at(KindCOMMA) {
+			if !p.atHard(KindCOMMA) {
 				break
 			}
 			p.advance() // COMMA
@@ -1612,7 +1612,7 @@ func (p *kotlinParsing) parsePropertyComponent(notAllowedKind *kpPropertyCompone
 
 	p.advance() // GET_KEYWORD, SET_KEYWORD or FIELD_KEYWORD
 
-	if !p.at(KindLPAR) && propertyComponentKind != kpComponentField {
+	if !p.atHard(KindLPAR) && propertyComponentKind != kpComponentField {
 		// Account for Jet-114 (val a : int get {...})
 		if !p.atSet(&kpAccessorFirstOrPropertyEnd) {
 			p.errorUntil("Accessor body expected", orSet(kpAccessorFirstOrPropertyEnd, newSet(KindLBRACE, KindLPAR, KindEQ)))
@@ -1632,26 +1632,26 @@ func (p *kotlinParsing) parsePropertyComponent(notAllowedKind *kpPropertyCompone
 			p.parseModifierList(kpCommaColonRparSet)
 			p.expectRS(KindIDENTIFIER, "Expecting parameter name", &kpRparColonLbraceEqSet)
 
-			if p.at(KindCOLON) {
+			if p.atHard(KindCOLON) {
 				p.advance() // COLON
 				p.parseTypeRef()
 			}
 			setterParameter.Done(KindVALUE_PARAMETER)
-			if p.at(KindCOMMA) {
+			if p.atHard(KindCOMMA) {
 				p.advance() // COMMA
 			}
 		}
-		if !p.at(KindRPAR) {
+		if !p.atHard(KindRPAR) {
 			p.errorUntil("Expecting ')'", newSet(KindRPAR, KindCOLON, KindLBRACE, KindRBRACE, KindEQ, kEOLOrSemicolon))
 		}
-		if p.at(KindRPAR) {
+		if p.atHard(KindRPAR) {
 			p.advance()
 		}
 		parameterList.Done(KindVALUE_PARAMETER_LIST)
 	}
 	p.b.restoreNewlinesState()
 
-	if p.at(KindCOLON) {
+	if p.atHard(KindCOLON) {
 		p.advance()
 
 		p.parseTypeRef()
@@ -1660,7 +1660,7 @@ func (p *kotlinParsing) parsePropertyComponent(notAllowedKind *kpPropertyCompone
 	if propertyComponentKind != kpComponentField {
 		p.parseFunctionContract()
 		p.parseFunctionBody()
-	} else if p.at(KindEQ) {
+	} else if p.atHard(KindEQ) {
 		p.advance()
 		p.expr.parseExpression()
 		p.consumeIf(KindSEMICOLON)
@@ -1695,13 +1695,13 @@ func (p *kotlinParsing) parseFunctionFail(failIfIdentifierExists bool) Kind {
 	p.advance() // FUN_KEYWORD
 
 	// Recovery for the case of class A { fun| }
-	if p.at(KindRBRACE) {
+	if p.atHard(KindRBRACE) {
 		p.error("Function body expected")
 		return KindFUN
 	}
 
 	typeParameterListOccurred := false
-	if p.at(KindLT) {
+	if p.atHard(KindLT) {
 		p.parseTypeParameterList(kpLbracketLbraceRbraceLparSet)
 		typeParameterListOccurred = true
 	}
@@ -1720,7 +1720,7 @@ func (p *kotlinParsing) parseFunctionFail(failIfIdentifierExists bool) Kind {
 
 	p.b.restoreJoiningComplexTokensState()
 
-	if p.at(KindLT) {
+	if p.atHard(KindLT) {
 		err := p.mark()
 		p.parseTypeParameterList(kpLparValueParametersFollowSet)
 		if typeParameterListOccurred {
@@ -1735,13 +1735,13 @@ func (p *kotlinParsing) parseFunctionFail(failIfIdentifierExists bool) Kind {
 		typeParameterListOccurred = true
 	}
 
-	if p.at(KindLPAR) {
+	if p.atHard(KindLPAR) {
 		p.parseValueParameterList(false /* typeRequired  = */, false, kpValueParametersFollowSet)
 	} else {
 		p.error("Expecting '('")
 	}
 
-	if p.at(KindCOLON) {
+	if p.atHard(KindCOLON) {
 		p.advance() // COLON
 
 		p.parseTypeRef()
@@ -1755,9 +1755,9 @@ func (p *kotlinParsing) parseFunctionFail(failIfIdentifierExists bool) Kind {
 		p.parseFunctionContract()
 	}
 
-	if p.at(KindSEMICOLON) {
+	if p.atHard(KindSEMICOLON) {
 		p.advance() // SEMICOLON
-	} else if p.at(KindEQ) || p.at(KindLBRACE) {
+	} else if p.atHard(KindEQ) || p.atHard(KindLBRACE) {
 		p.parseFunctionBody()
 	}
 
@@ -1799,7 +1799,7 @@ func (p *kotlinParsing) parseReceiverType(title string, nameFollow tokenSet) boo
 
 func (p *kotlinParsing) lastDotAfterReceiver() int {
 	var pattern tokenStreamPattern
-	if p.at(KindLPAR) {
+	if p.atHard(KindLPAR) {
 		pattern = &p.lastDotAfterReceiverLParPattern
 	} else {
 		pattern = &p.lastDotAfterReceiverNotLParPattern
@@ -1834,9 +1834,9 @@ func (p *kotlinParsing) parseFunctionOrPropertyName(receiverFound bool, title st
  *   ;
  */
 func (p *kotlinParsing) parseFunctionBody() {
-	if p.at(KindLBRACE) {
+	if p.atHard(KindLBRACE) {
 		p.parseBlock()
-	} else if p.at(KindEQ) {
+	} else if p.atHard(KindEQ) {
 		p.advance() // EQ
 		p.expr.parseExpression()
 		p.consumeIf(KindSEMICOLON)
@@ -1903,12 +1903,12 @@ func (p *kotlinParsing) parseDelegationSpecifierList() {
 	list := p.mark()
 
 	for {
-		if p.at(KindCOMMA) {
+		if p.atHard(KindCOMMA) {
 			p.errorAndAdvance("Expecting a delegation specifier")
 			continue
 		}
 		p.parseDelegationSpecifier()
-		if !p.at(KindCOMMA) {
+		if !p.atHard(KindCOMMA) {
 			break
 		}
 		p.advance() // COMMA
@@ -1939,7 +1939,7 @@ func (p *kotlinParsing) parseDelegationSpecifier() {
 		p.byClauseParsing().expr.parseExpression()
 		p.releaseByClause()
 		delegator.Done(KindDELEGATED_SUPER_TYPE_ENTRY)
-	} else if p.at(KindLPAR) {
+	} else if p.atHard(KindLPAR) {
 		reference.Done(KindCONSTRUCTOR_CALLEE)
 		p.expr.parseValueArgumentList()
 		delegator.Done(KindSUPER_TYPE_CALL_ENTRY)
@@ -1956,23 +1956,23 @@ func (p *kotlinParsing) parseDelegationSpecifier() {
  */
 func (p *kotlinParsing) parseTypeParameterList(recoverySet tokenSet) bool {
 	result := false
-	if p.at(KindLT) {
+	if p.atHard(KindLT) {
 		list := p.mark()
 
 		p.b.disableNewlines()
 		p.advance() // LT
 
 		for {
-			if p.at(KindCOMMA) {
+			if p.atHard(KindCOMMA) {
 				p.errorAndAdvance("Expecting type parameter declaration")
 			}
 			p.parseTypeParameter()
 
-			if !p.at(KindCOMMA) {
+			if !p.atHard(KindCOMMA) {
 				break
 			}
 			p.advance() // COMMA
-			if p.at(KindGT) {
+			if p.atHard(KindGT) {
 				break
 			}
 		}
@@ -2014,11 +2014,11 @@ func (p *kotlinParsing) parseTypeConstraintList() {
 	list := p.mark()
 
 	for {
-		if p.at(KindCOMMA) {
+		if p.atHard(KindCOMMA) {
 			p.errorAndAdvance("Type constraint expected")
 		}
 		p.parseTypeConstraint()
-		if !p.at(KindCOMMA) {
+		if !p.atHard(KindCOMMA) {
 			break
 		}
 		p.advance() // COMMA
@@ -2076,7 +2076,7 @@ func (p *kotlinParsing) parseTypeParameter() {
 
 	p.expectRS(KindIDENTIFIER, "Type parameter name expected", &kpEmpty)
 
-	if p.at(KindCOLON) {
+	if p.atHard(KindCOLON) {
 		p.advance() // COLON
 		p.parseTypeRef()
 	}
@@ -2130,7 +2130,7 @@ func (p *kotlinParsing) parseParenthesizedType() bool {
 		p.advance()                                                                           // LPAR
 		p.parseTypeRefContents(kpEmpty /* allowSimpleIntersectionTypes */, true, true).Drop() // parenthesized types, no reference element around it is needed
 
-		if p.at(KindRPAR) && p.lookahead(1) != KindARROW {
+		if p.atHard(KindRPAR) && p.lookahead(1) != KindARROW {
 			// It's a parenthesized type
 			//    (A)
 			p.advance()
@@ -2149,10 +2149,17 @@ func (p *kotlinParsing) parseTypeRefContents(extraRecoverySet tokenSet, allowSim
 
 	p.parseTypeModifierList()
 
-	lookahead := p.lookahead(1)
-	lookahead2 := p.lookahead(2)
+	// The lookaheads are those of the type's first token, read only where
+	// they are tested: they don't depend on its remapping, and at an
+	// IDENTIFIER, at(DYNAMIC_KEYWORD) holds only if it spells "dynamic".
+	var lookahead, lookahead2 Kind
+	haveLookaheads := false
 	typeBeforeDot := true
-	withContextReceiver := p.at(KindCONTEXT_KEYWORD) && lookahead == KindLPAR
+	atContext := p.at(KindCONTEXT_KEYWORD)
+	if atContext {
+		lookahead, lookahead2, haveLookaheads = p.lookahead(1), p.lookahead(2), true
+	}
+	withContextReceiver := atContext && lookahead == KindLPAR
 	wasFunctionTypeParsed := false
 
 	contextReceiversStart := p.mark()
@@ -2163,13 +2170,17 @@ func (p *kotlinParsing) parseTypeRefContents(extraRecoverySet tokenSet, allowSim
 
 	typeElementMarker := p.mark()
 
-	if p.at(KindIDENTIFIER) && !(lookahead == KindDOT && lookahead2 == KindIDENTIFIER) && lookahead != KindLT && p.at(KindDYNAMIC_KEYWORD) {
+	isDynamic := p.at(KindIDENTIFIER) && p.b.softKeyword() == KindDYNAMIC_KEYWORD
+	if isDynamic && !haveLookaheads {
+		lookahead, lookahead2 = p.lookahead(1), p.lookahead(2)
+	}
+	if isDynamic && !(lookahead == KindDOT && lookahead2 == KindIDENTIFIER) && lookahead != KindLT && p.at(KindDYNAMIC_KEYWORD) {
 		dynamicType := p.mark()
 		p.advance() // DYNAMIC_KEYWORD
 		dynamicType.Done(KindDYNAMIC_TYPE)
-	} else if p.at(KindIDENTIFIER) || p.at(KindPACKAGE_KEYWORD) || p.atParenthesizedMutableForPlatformTypes(0) {
+	} else if p.at(KindIDENTIFIER) || p.atHard(KindPACKAGE_KEYWORD) || p.atParenthesizedMutableForPlatformTypes(0) {
 		p.parseUserType()
-	} else if p.at(KindLPAR) {
+	} else if p.atHard(KindLPAR) {
 		if !p.parseParenthesizedType() {
 			// This must be a function type
 			//   (A, B) -> C
@@ -2182,7 +2193,7 @@ func (p *kotlinParsing) parseTypeRefContents(extraRecoverySet tokenSet, allowSim
 		// Deviation: Kotlin says "Type expected" for a star projection
 		// used as a type too; psi names it, as lint relies on.
 		msg := "Type expected"
-		if p.at(KindMUL) {
+		if p.atHard(KindMUL) {
 			msg = starProjectionNotAType
 		}
 		p.errorWithRecovery(msg,
@@ -2199,7 +2210,7 @@ func (p *kotlinParsing) parseTypeRefContents(extraRecoverySet tokenSet, allowSim
 	p.b.restoreJoiningComplexTokensState()
 
 	wasIntersection := false
-	if allowSimpleIntersectionTypes && p.at(KindAND) {
+	if allowSimpleIntersectionTypes && p.atHard(KindAND) {
 		leftTypeRef := typeElementMarker
 
 		typeElementMarker = typeElementMarker.Precede()
@@ -2215,7 +2226,7 @@ func (p *kotlinParsing) parseTypeRefContents(extraRecoverySet tokenSet, allowSim
 	}
 
 	wasUnion := false
-	if allowUnionTypes && p.at(KindOR) {
+	if allowUnionTypes && p.atHard(KindOR) {
 		firstTypeRef := typeElementMarker
 
 		typeElementMarker = typeElementMarker.Precede()
@@ -2223,7 +2234,7 @@ func (p *kotlinParsing) parseTypeRefContents(extraRecoverySet tokenSet, allowSim
 
 		firstTypeRef.Done(KindTYPE_REFERENCE)
 
-		for p.at(KindOR) {
+		for p.atHard(KindOR) {
 			p.advance() // |
 			p.parseTypeRefFull(extraRecoverySet /* allowSimpleUnionTypes */, true /* allowUnionTypes */, false)
 		}
@@ -2232,7 +2243,7 @@ func (p *kotlinParsing) parseTypeRefContents(extraRecoverySet tokenSet, allowSim
 		wasUnion = true
 	}
 
-	if typeBeforeDot && p.at(KindDOT) && !wasIntersection && !wasUnion && !wasFunctionTypeParsed {
+	if typeBeforeDot && p.atHard(KindDOT) && !wasIntersection && !wasUnion && !wasFunctionTypeParsed {
 		// This is a receiver for a function type
 		//  A.(B) -> C
 		//   ^
@@ -2246,7 +2257,7 @@ func (p *kotlinParsing) parseTypeRefContents(extraRecoverySet tokenSet, allowSim
 
 		p.advance() // DOT
 
-		if p.at(KindLPAR) {
+		if p.atHard(KindLPAR) {
 			p.parseFunctionType(functionType)
 		} else {
 			functionType.Drop()
@@ -2270,7 +2281,7 @@ func (p *kotlinParsing) parseTypeRefContents(extraRecoverySet tokenSet, allowSim
 
 func (p *kotlinParsing) parseNullableTypeSuffix(typeElementMarker Marker) Marker {
 	// ?: is joined regardless of joining state
-	for p.at(KindQUEST) && p.b.rawLookup(1) != KindCOLON {
+	for p.atHard(KindQUEST) && p.b.rawLookup(1) != KindCOLON {
 		precede := typeElementMarker.Precede()
 		p.advance() // QUEST
 		typeElementMarker.Done(KindNULLABLE_TYPE)
@@ -2292,7 +2303,7 @@ func (p *kotlinParsing) parseNullableTypeSuffix(typeElementMarker Marker) Marker
 func (p *kotlinParsing) parseUserType() {
 	userType := p.mark()
 
-	if p.at(KindPACKAGE_KEYWORD) {
+	if p.atHard(KindPACKAGE_KEYWORD) {
 		keyword := p.mark()
 		p.advance() // PACKAGE_KEYWORD
 		keyword.Error("Expecting an element")
@@ -2315,7 +2326,7 @@ func (p *kotlinParsing) parseUserType() {
 
 		p.recoverOnPlatformTypeSuffix()
 
-		if !p.at(KindDOT) {
+		if !p.atHard(KindDOT) {
 			break
 		}
 		if p.lookahead(1) == KindLPAR && !p.atParenthesizedMutableForPlatformTypes(1) {
@@ -2369,7 +2380,7 @@ func (p *kotlinParsing) recoverOnParenthesizedWordForPlatformTypes(offset int, w
 
 func (p *kotlinParsing) recoverOnPlatformTypeSuffix() {
 	// Recovery for platform types
-	if p.at(KindEXCL) {
+	if p.atHard(KindEXCL) {
 		err := p.mark()
 		p.advance() // EXCL
 		err.Error("Unexpected token")
@@ -2380,7 +2391,7 @@ func (p *kotlinParsing) recoverOnPlatformTypeSuffix() {
  *  (optionalProjection type){","}
  */
 func (p *kotlinParsing) parseTypeArgumentList() {
-	if !p.at(KindLT) {
+	if !p.atHard(KindLT) {
 		return
 	}
 
@@ -2404,22 +2415,22 @@ func (p *kotlinParsing) tryParseTypeArgumentList(extraRecoverySet tokenSet) bool
 		// Annotations on other kinds of type arguments should be parsed as common type annotations (within parseTypeRef call)
 		p.parseTypeArgumentModifierList()
 
-		if p.at(KindMUL) {
+		if p.atHard(KindMUL) {
 			p.advance() // MUL
 		} else {
 			p.parseTypeRefRS(extraRecoverySet)
 		}
 		projection.Done(KindTYPE_PROJECTION)
-		if !p.at(KindCOMMA) {
+		if !p.atHard(KindCOMMA) {
 			break
 		}
 		p.advance() // COMMA
-		if p.at(KindGT) {
+		if p.atHard(KindGT) {
 			break
 		}
 	}
 
-	atGT := p.at(KindGT)
+	atGT := p.atHard(KindGT)
 	if !atGT {
 		p.error("Expecting a '>'")
 	} else {
@@ -2492,23 +2503,23 @@ func (p *kotlinParsing) valueParameterLoop(inFunctionTypeContext bool, recoveryS
 
 	noError := true
 
-	if !p.at(KindRPAR) && !p.atSet(&recoverySet) {
+	if !p.atHard(KindRPAR) && !p.atSet(&recoverySet) {
 		for {
 			offsetBefore := p.b.currentOffset()
-			if p.at(KindRPAR) {
+			if p.atHard(KindRPAR) {
 				break
 			}
 
 			noError = parseParameter() && noError
 
-			if p.at(KindCOMMA) {
+			if p.atHard(KindCOMMA) {
 				p.advance() // COMMA
-			} else if p.at(KindCOLON) {
+			} else if p.atHard(KindCOLON) {
 				// recovery for the case "fun bar(x: Array<Int> : Int)" when we've just parsed "x: Array<Int>"
 				// error should be reported in the `parseValueParameter` call
 				continue
 			} else {
-				if !p.at(KindRPAR) {
+				if !p.atHard(KindRPAR) {
 					p.error("Expecting comma or ')'")
 					noError = false
 				}
@@ -2552,7 +2563,7 @@ func (p *kotlinParsing) parseValueParameterRB(rollbackOnFailure, typeRequired bo
 
 	p.parseModifierList(kpNoModifierBeforeForValueParameter)
 
-	if p.at(KindVAR_KEYWORD) || p.at(KindVAL_KEYWORD) {
+	if p.atHard(KindVAR_KEYWORD) || p.atHard(KindVAL_KEYWORD) {
 		p.advance() // VAR_KEYWORD | VAL_KEYWORD
 	}
 
@@ -2573,7 +2584,7 @@ func (p *kotlinParsing) parseValueParameterRB(rollbackOnFailure, typeRequired bo
 func (p *kotlinParsing) parseFunctionParameterRest(typeRequired bool) bool {
 	noErrors := true
 
-	if p.at(KindCOMMA) || p.at(KindRPAR) {
+	if p.atHard(KindCOMMA) || p.atHard(KindRPAR) {
 		p.error("Expecting a parameter declaration")
 		noErrors = false
 	} else if p.at(KindIDENTIFIER) && p.lookahead(1) == KindLT {
@@ -2581,7 +2592,7 @@ func (p *kotlinParsing) parseFunctionParameterRest(typeRequired bool) bool {
 		p.error("Parameter name expected")
 		noErrors = false
 		p.parseTypeRef()
-	} else if p.at(KindCOLON) {
+	} else if p.atHard(KindCOLON) {
 		// Recovery for the case 'fun foo(: Int) {}'
 		p.error("Parameter name expected")
 		// We keep noErrors == true so that unnamed parameters starting with ":" are not rolled back during parsing of functional types
@@ -2590,7 +2601,7 @@ func (p *kotlinParsing) parseFunctionParameterRest(typeRequired bool) bool {
 	} else {
 		p.expectRS(KindIDENTIFIER, "Parameter name expected", &kpParameterNameRecoverySet)
 
-		if p.at(KindCOLON) {
+		if p.atHard(KindCOLON) {
 			p.advance() // COLON
 
 			if p.at(KindIDENTIFIER) && p.lookahead(1) == KindCOLON {
@@ -2607,7 +2618,7 @@ func (p *kotlinParsing) parseFunctionParameterRest(typeRequired bool) bool {
 		}
 	}
 
-	if p.at(KindEQ) {
+	if p.atHard(KindEQ) {
 		p.advance() // EQ
 		p.expr.parseExpression()
 	}

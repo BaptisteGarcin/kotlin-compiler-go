@@ -494,19 +494,30 @@ func (b *builder) restoreNewlinesState() {
 func (b *builder) disableJoiningComplexTokens() {
 	b.join = append(b.join, false)
 	b.joinOn = false
-	b.forget()
+	b.forgetJoin()
 }
 
 func (b *builder) enableJoiningComplexTokens() {
 	b.join = append(b.join, true)
 	b.joinOn = true
-	b.forget()
+	b.forgetJoin()
 }
 
 func (b *builder) restoreJoiningComplexTokensState() {
 	b.join = b.join[:len(b.join)-1]
 	b.joinOn = b.join[len(b.join)-1]
-	b.forget()
+	b.forgetJoin()
+}
+
+// forgetJoin forgets the current token's type when the joining mode has
+// changed and the type can depend on it: when the token starts a joined
+// one. The lexer makes no joined kind and remapCurrentToken sets only
+// keywords and IDENTIFIER, so any other token reads the same, and is as
+// simple, in both modes.
+func (b *builder) forgetJoin() {
+	if b.cur < b.n && joinStarts[b.types[b.cur]] {
+		b.forget()
+	}
 }
 
 func (b *builder) joining() bool { return b.joinOn }

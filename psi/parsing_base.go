@@ -209,6 +209,15 @@ func (p *abstractParsing) at(k Kind) bool {
 	return p.atRest(k)
 }
 
+// atHard is at for a kind k that hardKind holds, which the caller
+// knows: a known token is k or not, and nothing is remapped.
+func (p *abstractParsing) atHard(k Kind) bool {
+	if b := p.base; b.st >= stKnown {
+		return b.curTT == k
+	}
+	return p.atRest(k)
+}
+
 func (p *abstractParsing) atRest(k Kind) bool {
 	b := p.base
 	if b.st < stKnown && p.direct {
