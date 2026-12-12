@@ -300,7 +300,7 @@ func (l *lowerer) expr1(n nref) syntax.Expr {
 				syntax.AnnotateLambda(lam, a)
 			}
 		}
-		syntax.Annotate(&l.annotated, x, as)
+		l.annotate(x, as)
 		return x
 	case psi.KindCLASS_LITERAL_EXPRESSION:
 		return l.classLit(n)
@@ -536,6 +536,7 @@ func (l *lowerer) missingOperandExpr(e nref) syntax.Expr {
 		l.missingOps = map[syntax.Expr]bool{}
 	}
 	l.missingOps[x] = true
+	l.noteExprKey(x)
 	return x
 }
 
@@ -695,6 +696,7 @@ func (l *lowerer) call(n nref) syntax.Expr {
 			l.qualTypeArgs = map[syntax.Expr]syntax.Pos{}
 		}
 		l.qualTypeArgs[x] = l.pos(child(n, psi.KindTYPE_ARGUMENT_LIST))
+		l.noteExprKey(x)
 		return x
 	}
 	return l.callOn(l.expr(callee), l.typeArgsOf(n), n)
@@ -765,6 +767,7 @@ func (l *lowerer) propTypeArg(x syntax.Expr, n nref) syntax.Expr {
 		l.propTypeArgLists = map[syntax.Expr][]*syntax.TypeArg{}
 	}
 	l.propTypeArgLists[x] = l.typeArgsOf(n)
+	l.noteExprKey(x)
 	return x
 }
 
@@ -1074,17 +1077,26 @@ func (l *lowerer) stringLit(n nref) syntax.Expr {
 			if !x.Valid() {
 				l.failAt(l.end(first(e)), "expected an expression")
 			}
-			annotated, anonFuns := l.annotated, l.anonFuns
-			inv, sh, dsl := l.suppressInvisible, l.suppressShadowed, l.suppressDSL
-			l.annotated, l.anonFuns = nil, 0
-			part := l.expr(x)
-			l.annotated, l.anonFuns = annotated, anonFuns
-			l.suppressInvisible, l.suppressShadowed, l.suppressDSL = inv, sh, dsl
-			s.Parts = append(s.Parts, syntax.TmplPart{X: part})
+			s.Parts = append(s.Parts, syntax.TmplPart{X: l.templatePart(x)})
 		}
 	}
 	flush()
 	return s
+}
+
+// templatePart lowers the expression of a string template entry. Its
+// annotations and anonymous functions aren't the file's, as kc's parser
+// parses the part on its own; the file's are restored even when it bails
+// out.
+func (l *lowerer) templatePart(x nref) syntax.Expr {
+	annotated, anonFuns := l.annotated, l.anonFuns
+	inv, sh, dsl := l.suppressInvisible, l.suppressShadowed, l.suppressDSL
+	defer func() {
+		l.annotated, l.anonFuns = annotated, anonFuns
+		l.suppressInvisible, l.suppressShadowed, l.suppressDSL = inv, sh, dsl
+	}()
+	l.annotated, l.anonFuns = nil, 0
+	return l.expr(x)
 }
 
 // lambda lowers a LAMBDA_EXPRESSION.
@@ -1274,7 +1286,7 @@ func (l *lowerer) anonFun(n nref, label string) *syntax.Lambda {
 		for _, a := range as {
 			syntax.AnnotateLambda(lam, a)
 		}
-		syntax.Annotate(&l.annotated, lam, as)
+		l.annotate(lam, as)
 	}
 	if tps := child(n, psi.KindTYPE_PARAMETER_LIST); tps.Valid() {
 		// As kotlinc, the function is kept, without them.

@@ -174,7 +174,7 @@ func (l *lowerer) bodyOf(n nref) *syntax.Block {
 		if x := exprChild(n); x.NumericKind() == psi.KindBLOCK {
 			as := l.annotationsOf(n)
 			b := l.block(x)
-			syntax.Annotate(&l.annotated, b, syntax.UseSiteAnnotations(as))
+			l.annotate(b, syntax.UseSiteAnnotations(as))
 			return b
 		}
 	}
@@ -273,9 +273,9 @@ func (l *lowerer) stmt(n nref) syntax.Stmt {
 			d.Init = l.expr(exprAfter(n, psi.KindEQ))
 		}
 		if hasKw {
-			syntax.Annotate(&l.annotated, d, m.Annotations)
+			l.annotate(d, m.Annotations)
 		}
-		syntax.Annotate(&l.annotated, d, as)
+		l.annotate(d, as)
 		return record(l, d, n)
 	case psi.KindFUN:
 		if !has(n, psi.KindIDENTIFIER) {
@@ -312,9 +312,9 @@ func (l *lowerer) stmt(n nref) syntax.Stmt {
 				syntax.AnnotateLambda(lam, a)
 			}
 		}
-		syntax.Annotate(&l.annotated, es.X, as)
+		l.annotate(es.X, as)
 	} else {
-		syntax.Annotate(&l.annotated, s, as)
+		l.annotate(s, as)
 	}
 	return s
 }
@@ -525,8 +525,8 @@ func (l *lowerer) localVar(n nref) *syntax.VarStmt {
 	if hasKw {
 		vs.Lateinit, vs.LateinitP = m.Lateinit, kwPos
 		vs.Mods = m.Written
-		syntax.Annotate(&l.annotated, vs, m.Annotations)
+		l.annotate(vs, m.Annotations)
 	}
-	syntax.Annotate(&l.annotated, vs, as)
+	l.annotate(vs, as)
 	return vs
 }

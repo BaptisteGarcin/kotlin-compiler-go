@@ -123,6 +123,13 @@ type lowerer struct {
 	missingOps map[syntax.Expr]bool
 	anonFuns   int
 
+	// attempts is the depth of attempt calls. While it is above 0, the
+	// writes to the maps above are logged in annUndo and exprUndo, so a
+	// bailout can take back those of the nodes it drops.
+	attempts int
+	annUndo  []annUndo
+	exprUndo []syntax.Expr
+
 	// hoisted are the ANNOTATED_EXPRESSIONs whose annotations were
 	// lowered as their statement's.
 	hoisted map[nodeID]bool
@@ -930,21 +937,87 @@ func inertError(n nref) bool {
 }
 
 // attempt runs lower, and reports whether it finished. If it bails out,
-// the error is recorded.
+// the error is recorded, and what lower wrote to the file's maps
+// (Annotated, PropTypeArgs and the like) is taken back: those entries
+// are of nodes that aren't in the tree.
 func (l *lowerer) attempt(lower func()) (ok bool) {
+	anns, exprs := len(l.annUndo), len(l.exprUndo)
+	l.attempts++
 	defer func() {
-		if r := recover(); r != nil {
+		r := recover()
+		if r != nil {
 			if _, isBailout := r.(bailout); !isBailout {
+				l.attempts--
 				panic(r)
 			}
 			if k := len(l.errs); k == 0 || *l.errs[k-1] != *l.err {
 				l.errs = append(l.errs, l.err)
 			}
+			l.undo(anns, exprs)
 			ok = false
+		}
+		if l.attempts--; l.attempts == 0 {
+			clear(l.annUndo)
+			l.annUndo, l.exprUndo = l.annUndo[:0], l.exprUndo[:0]
 		}
 	}()
 	lower()
 	return true
+}
+
+// annUndo is how to take back a write to an annotation map: m[key] was
+// old, or missing if !had.
+type annUndo struct {
+	m   map[any][]syntax.Annotation
+	key any
+	old []syntax.Annotation
+	had bool
+}
+
+// annotate is syntax.Annotate of the lowerer's annotations, logged for
+// attempt.
+func (l *lowerer) annotate(n any, as []syntax.Annotation) {
+	if len(as) == 0 {
+		return
+	}
+	if l.attempts > 0 {
+		if l.annotated == nil {
+			l.annotated = map[any][]syntax.Annotation{}
+		}
+		old, had := l.annotated[n]
+		l.annUndo = append(l.annUndo, annUndo{l.annotated, n, old, had})
+	}
+	syntax.Annotate(&l.annotated, n, as)
+}
+
+// noteExprKey logs, for attempt, that x was made a key of the maps of
+// expressions (missingOps, qualTypeArgs, propTypeArgs and
+// propTypeArgLists). x is a new node, so it had no entry before.
+func (l *lowerer) noteExprKey(x syntax.Expr) {
+	if l.attempts > 0 {
+		l.exprUndo = append(l.exprUndo, x)
+	}
+}
+
+// undo takes back the map writes logged after the first anns and exprs.
+func (l *lowerer) undo(anns, exprs int) {
+	for i := len(l.annUndo) - 1; i >= anns; i-- {
+		u := l.annUndo[i]
+		if u.had {
+			u.m[u.key] = u.old
+		} else {
+			delete(u.m, u.key)
+		}
+	}
+	clear(l.annUndo[anns:])
+	l.annUndo = l.annUndo[:anns]
+	for _, x := range l.exprUndo[exprs:] {
+		delete(l.missingOps, x)
+		delete(l.qualTypeArgs, x)
+		delete(l.propTypeArgs, x)
+		delete(l.propTypeArgLists, x)
+	}
+	l.exprUndo = l.exprUndo[:exprs]
 }
 
 // ---- tree helpers ----
