@@ -4863,9 +4863,9 @@ func (c *Checker) staticCall(x *syntax.Call, fn *syntax.Member, cls *types.Class
 	if len(ms) == 0 {
 		if cls.External && len(c.javaMethods(cls, fn.Name)) > 0 {
 			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "'%s' is not a static method of %s", fn.Name, cls.DisplayName())
-		} else if hiddenMethod(cls, fn.Name, true) && !c.file.SuppressInvisible {
+		} else if h := hiddenMethod(cls, fn.Name, true); h != nil && !c.file.SuppressInvisible {
 			// One of a Java source class the code can't see.
-			c.errorf(fn.P, "INVISIBLE_REFERENCE", "cannot access '%s': it is invisible in '%s'", fn.Name, cls.DisplayName())
+			c.hiddenMethodError(fn.P, h)
 		} else if c.companionWrongRecv(fn.P, fn.Name, true) {
 			// D.f(), for a companion extension of C.
 		} else if c.u.features.On(langfeat.CompanionExtensions) && !cls.External && c.wrongReceiver(fn.P, fn.Name, false) {
@@ -4986,9 +4986,9 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 			c.args(x, nil)
 			return types.InvalidType
 		}
-		if hiddenMethod(cls, fn.Name, false) && !c.file.SuppressInvisible {
+		if h := hiddenMethod(cls, fn.Name, false); h != nil && !c.file.SuppressInvisible {
 			// One of a Java source class the code can't see.
-			c.errorf(fn.P, "INVISIBLE_REFERENCE", "cannot access '%s': it is invisible in '%s'", fn.Name, cls.DisplayName())
+			c.hiddenMethodError(fn.P, h)
 		} else if !c.unseenMember(fn.P, cls, "fun", fn.Name) {
 			if c.propertyCalled(x, fn, rt, false) {
 				return types.InvalidType
@@ -5862,16 +5862,30 @@ func rootPos(x syntax.Expr) syntax.Pos {
 	return x.Pos()
 }
 
-// hiddenMethod reports whether Java source class cls, or a Java
-// superclass of it, has a method named name that Kotlin can't use (see
-// types.JavaHidden), a static one if static.
-func hiddenMethod(cls *types.ClassSym, name string, static bool) bool {
-	for s := cls; s != nil && s.JavaHidden != nil; s = s.Super {
-		if slices.ContainsFunc(s.JavaHidden.Methods, func(f *types.FunSym) bool { return f.Static == static && f.Name == name }) {
-			return true
+// hiddenMethod returns a method named name of class cls, or of a
+// superclass of it, a Java source class, that Kotlin can't use (see
+// types.JavaHidden), a static one if static; nil if there is none.
+func hiddenMethod(cls *types.ClassSym, name string, static bool) *types.FunSym {
+	for s := cls; s != nil; s = s.Super {
+		if s.JavaHidden == nil {
+			continue
+		}
+		if i := slices.IndexFunc(s.JavaHidden.Methods, func(f *types.FunSym) bool { return f.Static == static && f.Name == name }); i >= 0 {
+			return s.JavaHidden.Methods[i]
 		}
 	}
-	return false
+	return nil
+}
+
+// hiddenMethodError reports the call at p of f, a method of a Java source
+// class that Kotlin can't use (hiddenMethod), as K2 does: by its
+// visibility in the class that declares it.
+func (c *Checker) hiddenMethodError(p syntax.Pos, f *types.FunSym) {
+	what := "private"
+	if f.PackagePrivate || !f.Private {
+		what = "package-private"
+	}
+	c.errorf(p, "INVISIBLE_REFERENCE", "cannot access '%s': it is %s in '%s'", f.Name, what, f.Owner.DisplayName())
 }
 
 // inapplicableErr are the names of the errors of a call none of whose

@@ -361,6 +361,9 @@ if (gradle.parent == null) {
       freeArgs.filter { it.startsWith("-Xjspecify-annotations=") }.forEach { args += it }
       // How string templates are concatenated, as kotlinc's -Xstring-concat: the last one counts.
       freeArgs.filter { it.startsWith("-Xstring-concat=") }.forEach { args += it }
+      // The Java release whose API the JDK's classes are, as kotlinc's -Xjdk-release: the last
+      // one counts.
+      freeArgs.lastOrNull { it.startsWith("-Xjdk-release=") }?.let { args += it }
       // Language features, as kotlinc's -XXLanguage:+Name and the experimental features' own
       // flags, in order. kc fails a compile that turns on a feature it can't, and kotlinc then
       // compiles the module (see KC_STRICT).

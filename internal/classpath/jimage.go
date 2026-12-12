@@ -80,24 +80,41 @@ func (j *jimage) cache() *caches { return &j.c }
 // package of the JDK's internals, as sun.awt.image, isn't. A package of
 // no module, or whose module-info can't be read, counts as exported.
 func (j *jimage) exported(pkg string) (module string, ok bool) {
-	module = j.packages[pkg]
-	if _, has := j.moduleInfos[module]; !has {
+	return exportedFrom(pkg, j.packages, j.moduleInfos, j.exports)
+}
+
+func (j *jimage) hasPackage(pkg string) bool {
+	_, ok := j.packages[pkg]
+	return ok
+}
+
+// exportedFrom is a JDK's exported: packages are the modules of its
+// packages, infos the module-info classes of its modules and exports
+// what they export (moduleExports).
+func exportedFrom(pkg string, packages map[string]string, infos map[string]entry, exports func() map[string]bool) (module string, ok bool) {
+	module = packages[pkg]
+	if _, has := infos[module]; !has {
 		return module, true
 	}
-	ex := j.exports()
+	ex := exports()
 	if ex == nil || !ex[module+"/"] {
 		return module, true
 	}
 	return module, ex[module+"/"+pkg]
 }
 
-// readExports reads the image's module-info classes: for each module it
-// could read, module/ and module/package for each package it exports to
-// all modules.
+// readExports reads the image's module-info classes: see moduleExports.
 func (j *jimage) readExports() map[string]bool {
+	return moduleExports(j, j.moduleInfos)
+}
+
+// moduleExports reads the module-info classes of src, by module name:
+// for each module it could read, module/ and module/package for each
+// package it exports to all modules.
+func moduleExports(src source, infos map[string]entry) map[string]bool {
 	ex := map[string]bool{}
-	for module, e := range j.moduleInfos {
-		data, err := j.read(&e)
+	for module, e := range infos {
+		data, err := src.read(&e)
 		if err != nil {
 			continue
 		}

@@ -531,7 +531,7 @@ tests/annotations/DanglingNoBrackets.kt	rejects invalid	on an expected line
 tests/annotations/DanglingWithBrackets.kt	rejects invalid	on an expected line	
 tests/annotations/Deprecated.kt	accepts valid		
 tests/annotations/DeprecatedInJavaDoc.kt	accepts valid		
-tests/annotations/DeprecatedWithArguments.kt	skip	JDK_KIND	
+tests/annotations/DeprecatedWithArguments.kt	accepts valid		
 tests/annotations/DeprecationOnAny.kt	accepts valid		
 tests/annotations/InheritingAnnotationClass.kt	rejects invalid	on an expected line	
 tests/annotations/JavaAnnotationConstructors.kt	accepts valid		
@@ -1679,8 +1679,8 @@ tests/collectionLiterals/javaInterop/oneVarargNonGeneric.kt	rejects invalid	on a
 tests/collectionLiterals/javaInterop/oneVarargOverloadAndNotMatchingNonVararg.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/javaInterop/suspendness.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/javaInterop/twoVarargOverloads.kt	rejects invalid	on an expected line	
-tests/collectionLiterals/javaInterop/visibilities.kt	skip	JDK_KIND	
-tests/collectionLiterals/javaInterop/visibilitiesInClass.kt	skip	JDK_KIND	
+tests/collectionLiterals/javaInterop/visibilities.kt	rejects invalid	on an expected line	
+tests/collectionLiterals/javaInterop/visibilitiesInClass.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/kt81777/clAmbiguityWithLambdasInside.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/kt81777/enabledNestedCL.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/kt81777/inAnnotationDefaults.disabled.kt	rejects invalid	on an expected line	
@@ -6215,11 +6215,11 @@ tests/javac/typeParameters/TypeParametersInInnerAndOuterWithSameNames.kt	accepts
 tests/jvm/casesFromMT/dottedJdkNestedClassFqn.kt	accepts valid		
 tests/jvm/casesFromMT/inheritedInnerFromKotlinSupertype.kt	accepts valid		
 tests/jvm/casesFromMT/javaConstFieldFromKotlinTopLevel.kt	accepts valid		
-tests/jvm/casesFromMT/javaRecordExplicitCanonicalConstructor.kt	skip	JDK_KIND	
+tests/jvm/casesFromMT/javaRecordExplicitCanonicalConstructor.kt	accepts valid		
 tests/jvm/casesFromMT/javaTypeUseAnnotation.kt	accepts valid		
 tests/jvm/casesFromMT/javaUtilStarImportList.kt	accepts valid		
-tests/jvm/casesFromMT/nonAbstractSealedJava.kt	skip	JDK_KIND	
-tests/jvm/casesFromMT/sealedJavaCrossFilePermits.kt	skip	JDK_KIND	
+tests/jvm/casesFromMT/nonAbstractSealedJava.kt	accepts valid		
+tests/jvm/casesFromMT/sealedJavaCrossFilePermits.kt	accepts valid		
 tests/jvm/classpath/classFromJdkInLibrary.kt	rejects invalid	on an expected line	
 tests/jvm/classpath/dependencyOnItself.kt	accepts valid		
 tests/jvm/classpath/prohibitNestedClassesByDollarName.kt	rejects invalid	on an expected line	
@@ -6388,21 +6388,21 @@ tests/jvm/jvmDefault/nonDefaultInheritanceSuperCall.kt	skip	LANGUAGE
 tests/jvm/kt57104.kt	accepts valid		
 tests/jvm/kt57104_2.kt	accepts valid		
 tests/jvm/kt59590.kt	rejects invalid	on an expected line	
-tests/jvm/modules/dependOnManyModules.kt	skip	JDK_KIND	
-tests/jvm/modules/internalJdkPackageUsage.kt	skip	JDK_KIND	
-tests/jvm/modules/jdkModulesFromNamed.kt	skip	JDK_KIND	
-tests/jvm/modules/jdkModulesFromUnnamed.kt	skip	JDK_KIND	
-tests/jvm/modules/jdkReleaseFlag/conflictWithJvmTarget.kt	skip	JDK_KIND	
-tests/jvm/modules/jdkReleaseFlag/jdk11.kt	skip	JDK_KIND	
+tests/jvm/modules/dependOnManyModules.kt	skip	Java modules (module-info.java)	
+tests/jvm/modules/internalJdkPackageUsage.kt	rejects invalid	on an expected line	
+tests/jvm/modules/jdkModulesFromNamed.kt	skip	Java modules (module-info.java)	
+tests/jvm/modules/jdkModulesFromUnnamed.kt	accepts valid		
+tests/jvm/modules/jdkReleaseFlag/conflictWithJvmTarget.kt	accepts valid		
+tests/jvm/modules/jdkReleaseFlag/jdk11.kt	skip	Java modules (module-info.java)	
 tests/jvm/modules/jdkReleaseFlag/jdk11Release12.kt	skip	JDK_KIND	
-tests/jvm/modules/jdkReleaseFlag/jdk17.kt	skip	JDK_KIND	
-tests/jvm/modules/nonTransitiveDoesNotAffectExplicitDependency.kt	skip	JDK_KIND	
-tests/jvm/modules/simple.kt	skip	JDK_KIND	
-tests/jvm/modules/simpleUseNonExportedPackage.kt	skip	JDK_KIND	
-tests/jvm/modules/sourcelessSmartcastSourcefulOriginalExpression.kt	skip	JDK_KIND	
-tests/jvm/modules/unnamedDependsOnNamed.kt	skip	JDK_KIND	
-tests/jvm/modules/unnamedDependsOnNamed_allModulePath.kt	skip	JDK_KIND	
-tests/jvm/modules/unnamedDoesNotReadNotAdded.kt	skip	JDK_KIND	
+tests/jvm/modules/jdkReleaseFlag/jdk17.kt	skip	Java modules (module-info.java)	
+tests/jvm/modules/nonTransitiveDoesNotAffectExplicitDependency.kt	skip	Java modules (module-info.java)	
+tests/jvm/modules/simple.kt	skip	Java modules (module-info.java)	
+tests/jvm/modules/simpleUseNonExportedPackage.kt	skip	Java modules (module-info.java)	
+tests/jvm/modules/sourcelessSmartcastSourcefulOriginalExpression.kt	rejects invalid	on an expected line	
+tests/jvm/modules/unnamedDependsOnNamed.kt	skip	Java modules (module-info.java)	
+tests/jvm/modules/unnamedDependsOnNamed_allModulePath.kt	skip	Java modules (module-info.java)	
+tests/jvm/modules/unnamedDoesNotReadNotAdded.kt	skip	Java modules (module-info.java)	
 tests/jvm/multifileClasses/jvmSynthetic.kt	rejects invalid	on an expected line	
 tests/jvm/multipleBigArityFunsImplemented.kt	rejects invalid	on an expected line	
 tests/jvm/noWarningInLV1_5.kt	accepts valid		
@@ -6418,7 +6418,7 @@ tests/jvm/typeOf/suspendType.kt	rejects invalid	on an expected line
 tests/jvm/valueClasses/cloneable.kt	skip	IGNORE_FIR_DIAGNOSTICS	
 tests/jvmNameInvalidCharacters.kt	rejects invalid	on an expected line	
 tests/k2IrParentIssue.kt	accepts valid		
-tests/kt11167.kt	skip	JDK_KIND	
+tests/kt11167.kt	accepts valid		
 tests/kt13401.kt	rejects invalid	on an expected line	
 tests/kt310.kt	rejects invalid	on an expected line	
 tests/kt34440.kt	rejects invalid	on an expected line	
@@ -11490,7 +11490,7 @@ testsWithStdLib/resolve/ambiguousTypeReferences/constructorVsSyntheticValuesPrio
 testsWithStdLib/resolve/ambiguousTypeReferences/constructorVsTopLevel.kt	accepts valid		
 testsWithStdLib/resolve/ambiguousTypeReferences/qualifierEnumEntryOrCompanionMemberCase.kt	accepts valid		
 testsWithStdLib/resolve/ambiguousTypeReferences/qualifierEnumEntryOrCompanionMemberCase2.kt	rejects invalid	on an expected line	
-testsWithStdLib/resolve/ambiguousTypeReferences/qualifierForStaticCase.kt	skip	JDK_KIND	
+testsWithStdLib/resolve/ambiguousTypeReferences/qualifierForStaticCase.kt	rejects invalid	on an expected line	
 testsWithStdLib/resolve/ambiguousTypeReferences/qualifierOrStaticObjectCase.kt	rejects invalid	on an expected line	
 testsWithStdLib/resolve/ambiguousTypeReferences/qualifierStaticObjectOrCompanionMemberCase.kt	accepts valid		
 testsWithStdLib/resolve/ambiguousTypeReferences/qualifierStaticObjectOrCompanionMemberCase2.kt	rejects invalid	on an expected line	

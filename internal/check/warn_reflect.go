@@ -39,7 +39,7 @@ func (c *Checker) reflectionWarning(n *syntax.Member, x *syntax.Call) {
 	name := n.Name
 	switch {
 	case x != nil:
-		if x.Sym == nil || x.Sym.Ext || x.Sym.Static || x.Invoke {
+		if x.Sym == nil || x.Sym.Ext || x.Sym.Static || x.Invoke || c.uninferredLambdaArg(x) {
 			return
 		}
 		name = x.Sym.Name
@@ -65,6 +65,26 @@ func (c *Checker) reflectionWarning(n *syntax.Member, x *syntax.Call) {
 		c.warnf(n.P, "NO_REFLECTION_IN_CLASS_PATH", "Call uses reflection API which is not found in compilation classpath. Make sure you have kotlin-reflect.jar in the classpath.")
 		return
 	}
+}
+
+// uninferredLambdaArg reports whether a lambda passed to call x has a
+// parameter whose type couldn't be inferred: K2's call then has an
+// inference error, and no checker judges its callee.
+func (c *Checker) uninferredLambdaArg(x *syntax.Call) bool {
+	for _, a := range x.Args {
+		l, ok := unchecked(a).(*syntax.Lambda)
+		if !ok {
+			continue
+		}
+		for _, p := range l.Params {
+			for _, e := range c.errs {
+				if e.Pos == p.P && e.Name == "CANNOT_INFER_VALUE_PARAMETER_TYPE" {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // reflectionClass reports whether class name is of the package

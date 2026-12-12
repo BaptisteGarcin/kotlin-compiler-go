@@ -916,6 +916,12 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `MatchGroup?` in K2, by `MatchGroupCollection.get`, whose `return
   index` from a function returning `Int` is a second error there
   (`pcla/regresssions/exponentialErrorsInCSInitial.kt`).
+- A qualifier that names classes of two star imports (`import
+  java.util.*` and `import some.*`, each with a `Map`) is one of them
+  on `kc`, where K2 skips them both for the next scope's, the default
+  imports' `kotlin.collections.Map`: `Map.of()` resolves on `kc` and is
+  `UNRESOLVED_REFERENCE` in K2
+  (`resolve/ambiguousTypeReferences/qualifierForStaticCase.kt`).
 - `dynamic`, which only Kotlin/JS has, is `UNSUPPORTED` as in
   `kotlinc`'s JVM compiler, but `kc` resolves no call on such a
   receiver, where K2 still checks its arguments: `sam(name = null, name

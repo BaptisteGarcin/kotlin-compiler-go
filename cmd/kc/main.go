@@ -1,6 +1,6 @@
 // Command kc compiles a subset of Kotlin to JVM class files.
 //
-//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-Xstring-concat=mode] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-Xjvm-expose-boxed] [-Xallow-kotlin-package] [-XXLanguage:+Feature] [-Xname-based-destructuring=mode] [-Xexplicit-context-arguments] [-Xcontext-sensitive-resolution] [-Xcompanion-blocks] [-Xcompanion-blocks-and-extensions] [-Xcollection-literals] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] [-cpuprofile file] [-memprofile file] [-blockprofile file] [-features] files-or-dirs...
+//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-Xjdk-release=version] [-Xstring-concat=mode] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-Xjvm-expose-boxed] [-Xallow-kotlin-package] [-XXLanguage:+Feature] [-Xname-based-destructuring=mode] [-Xexplicit-context-arguments] [-Xcontext-sensitive-resolution] [-Xcompanion-blocks] [-Xcompanion-blocks-and-extensions] [-Xcollection-literals] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] [-cpuprofile file] [-memprofile file] [-blockprofile file] [-features] files-or-dirs...
 //	kc -serve [-libraries N]
 //	kc -version
 //
@@ -24,6 +24,7 @@ import (
 	"runtime/debug"
 	"runtime/pprof"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/check"
@@ -166,6 +167,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	// (Keep -Werror and -nowarn above: the flags from here are another
 	// change's.)
 	jvmTarget := flags.String("jvm-target", "1.8", "the JVM version the class files are for, as kotlinc's -jvm-target: 1.8, or 9 to 28. Inline functions of class files built for a higher one can't be inlined")
+	jdkRelease := flags.String("Xjdk-release", "", "compile against the API of this Java release, as kotlinc's -Xjdk-release and javac's --release: 1.8 or 8, or 9 and later, read from the JDK's lib/ct.sym; also the -jvm-target, unless given (1.8 for 8)")
 	stringConcat := flags.String("Xstring-concat", "", "how string templates are concatenated from -jvm-target 9, as kotlinc's -Xstring-concat: indy-with-constants (the default: StringConcatFactory.makeConcatWithConstants), indy (makeConcat) or inline (StringBuilder)")
 	explicitAPI := flags.String("Xexplicit-api", "disable", "kotlinc's explicit API mode: strict (errors) or warning (warnings) where a declaration of the public API doesn't say its visibility or its inferred type, or disable")
 	explicitReturnTypes := flags.String("XXexplicit-return-types", "disable", "as kotlinc's -XXexplicit-return-types: strict (errors) or warning (warnings) where a declaration of the public API doesn't say its inferred type, or disable")
@@ -225,7 +227,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	jvmExposeBoxed := flags.Bool("Xjvm-expose-boxed", false, "expose every declaration with value classes in its signature that @JvmExposeBoxed could expose, as kotlinc's -Xjvm-expose-boxed")
 	jvmDefault := flags.String("jvm-default", "enable", "how interfaces' bodies compile, as with kotlinc: enable (JVM default methods, also in DefaultImpls classes; kotlinc's default), no-compatibility (JVM default methods alone) or disable (DefaultImpls classes)")
 	flags.Usage = func() {
-		fmt.Fprintln(stderr, "usage: kc -version | kc -kotlin-version | kc [-d outdir] [-cp path] [-module-name name] [-parcelize] [-serialization] [-compose] [-metro] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-Xjvm-expose-boxed] [-Xallow-kotlin-package] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] files-or-dirs...")
+		fmt.Fprintln(stderr, "usage: kc -version | kc -kotlin-version | kc [-d outdir] [-cp path] [-module-name name] [-jvm-target version] [-Xjdk-release=version] [-parcelize] [-serialization] [-compose] [-metro] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-Xjvm-expose-boxed] [-Xallow-kotlin-package] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] files-or-dirs...")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
@@ -329,6 +331,16 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 			fmt.Fprintln(stderr, "kc: warning:", warning)
 		}
 	}
+	releaseNum, releaseTarget, releaseErrs := jdkReleaseFlag(*jdkRelease, *jvmTarget, isSet(flags, "jvm-target"))
+	if len(releaseErrs) > 0 {
+		for _, e := range releaseErrs {
+			fmt.Fprintln(stderr, "kc: error:", e)
+		}
+		return 2, nil
+	}
+	if releaseTarget != "" {
+		*jvmTarget = releaseTarget
+	}
 	if _, ok := classfile.TargetMajor(*jvmTarget); !ok {
 		fmt.Fprintf(stderr, "kc: unsupported -jvm-target %s: 1.8, or 9 to 28\n", *jvmTarget)
 		return 2, nil
@@ -342,7 +354,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	if major, _ := classfile.TargetMajor(*jvmTarget); major < classfile.Java9 && (*stringConcat == "indy" || *stringConcat == "indy-with-constants") && !*nowarn {
 		fmt.Fprintf(stderr, "kc: warning: `-Xstring-concat=%s` does nothing with JVM target `%s`.\n", *stringConcat, *jvmTarget)
 	}
-	opts := driver.Options{OutDir: *outDir, JVMTarget: *jvmTarget, StringConcat: *stringConcat, Jobs: *jobs, JDKHome: *jdkHome, NoJDK: *noJDK, ModuleName: *moduleName,
+	opts := driver.Options{OutDir: *outDir, JVMTarget: *jvmTarget, StringConcat: *stringConcat, Jobs: *jobs, JDKHome: *jdkHome, NoJDK: *noJDK, JDKRelease: releaseNum, ModuleName: *moduleName,
 		NoJVMDefault: *jvmDefault == "disable", JVMDefaultCompat: *jvmDefault == "enable", Parcelize: *parcelize, Serialization: *serialization, Compose: *compose, Metro: *metro, MetroOptions: metroOptions, Debug: *debug, OptIns: optIns,
 		ExtraWarnings: *wextra, ExperimentalWarnings: *experimental, ExplicitAPI: apiMode, ExplicitReturnTypes: returnTypesMode, ReturnValues: returnValueMode, MultiPlatform: *multiPlatform, JvmExposeBoxed: *jvmExposeBoxed, AllowKotlinPackage: *allowKotlinPackage, APIVersion: *apiVersion, JSR305: jsr305Settings, JSpecify: jspecifyLevel, NullabilityAnnotations: nullabilityLevels,
 		Features: languageFeatures, NoWarn: *nowarn, Libraries: libs, JavaTypes: true}
@@ -522,4 +534,64 @@ func splitArgFile(s string) ([]string, error) {
 		out = append(out, w.String())
 	}
 	return out, nil
+}
+
+// isSet reports whether the command line set the flag name.
+func isSet(flags *flag.FlagSet, name string) bool {
+	set := false
+	flags.Visit(func(f *flag.Flag) {
+		set = set || f.Name == name
+	})
+	return set
+}
+
+// jdkReleaseFlag reads -Xjdk-release=release as kotlinc does, with
+// -jvm-target's value jvmTarget, explicit if the command line gave it:
+// it returns the release's number, 0 if release is empty, the JVM target
+// it sets if any, and kotlinc's errors.
+func jdkReleaseFlag(release, jvmTarget string, explicit bool) (num int, target string, errs []string) {
+	if release == "" {
+		return 0, "", nil
+	}
+	switch release {
+	case "1.6", "1.7", "1.8":
+		num = int(release[2] - '0')
+	default:
+		n, err := strconv.Atoi(release)
+		if err != nil || n < 6 {
+			return 0, "", []string{"Unknown JDK release version: " + release}
+		}
+		num = n
+	}
+	if explicit && !compatibleTargetAndRelease(jvmTarget, release) {
+		suggestion := "Please remove the '-jvm-target' option"
+		if num < 8 {
+			suggestion = "Please change the value of the 'jvm-target' option to 1.8"
+		}
+		errs = append(errs, fmt.Sprintf("'-Xjdk-release=%s' option conflicts with '-jvm-target %s'. %s", release, jvmTarget, suggestion))
+	}
+	switch {
+	case num < 8:
+		if !explicit {
+			errs = append(errs, fmt.Sprintf("'-Xjdk-release=%s' option requires JVM target explicitly set to 1.8. Please specify the '-jvm-target' option", release))
+		}
+	case release == "8":
+		target = "1.8"
+	default:
+		target = release
+	}
+	if explicit {
+		target = ""
+	}
+	return num, target, errs
+}
+
+// compatibleTargetAndRelease is kotlinc's isCompatibleJvmTargetAndRelease:
+// -jvm-target 1.8 goes with -Xjdk-release 6 to 8, as the standard library
+// is built, and another target with its own release alone.
+func compatibleTargetAndRelease(jvmTarget, release string) bool {
+	if jvmTarget == "1.8" {
+		return slices.Contains([]string{"6", "1.6", "7", "1.7", "8", "1.8"}, release)
+	}
+	return jvmTarget == release
 }

@@ -312,8 +312,8 @@ func libraryKey(opts Options, entries []string) string {
 		jspecify = check.LevelStrict.String() // the default
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "jdk=%q friends=%q hidden=%t javatypes=%t serialization=%t parcelize=%t compose=%t nojvmdefault=%t jvmdefaultcompat=%t api=%q jsr305=%q jspecify=%q nullability=%q\n",
-		jdk, opts.FriendPaths, opts.KeepHidden, opts.JavaTypes, opts.Serialization, opts.Parcelize, opts.Compose,
+	fmt.Fprintf(&b, "jdk=%q release=%d friends=%q hidden=%t javatypes=%t serialization=%t parcelize=%t compose=%t nojvmdefault=%t jvmdefaultcompat=%t api=%q jsr305=%q jspecify=%q nullability=%q\n",
+		jdk, opts.JDKRelease, opts.FriendPaths, opts.KeepHidden, opts.JavaTypes, opts.Serialization, opts.Parcelize, opts.Compose,
 		opts.NoJVMDefault, opts.JVMDefaultCompat, opts.APIVersion, opts.JSR305.String(), jspecify, opts.NullabilityAnnotations.String())
 	stamp := func(path string) bool {
 		fi, err := os.Stat(path)
@@ -324,6 +324,9 @@ func libraryKey(opts Options, entries []string) string {
 		return true
 	}
 	if jdk != "" && !stamp(filepath.Join(jdk, "lib", "modules")) {
+		return ""
+	}
+	if jdk != "" && opts.JDKRelease != 0 && !stamp(filepath.Join(jdk, "lib", "ct.sym")) {
 		return ""
 	}
 	for _, p := range entries {

@@ -582,10 +582,37 @@ func (c *Checker) unresolvedCall(x *syntax.Call, fn *syntax.Ident, name string, 
 			c.args(x, nil)
 			return c.wrongRecvRet
 		}
-		c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
+		if h := c.hiddenThisMethod(name); h != nil {
+			c.hiddenMethodError(fn.P, h)
+		} else {
+			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
+		}
 	}
 	c.args(x, nil)
 	return types.InvalidType
+}
+
+// hiddenThisMethod returns a method named name that the class of this,
+// or the class the code is in, inherits from a Java source class and
+// can't use (hiddenMethod): sam() in a Kotlin subclass of a Java class
+// with a private sam is INVISIBLE_REFERENCE in K2, not unresolved.
+func (c *Checker) hiddenThisMethod(name string) *types.FunSym {
+	if c.file.SuppressInvisible {
+		return nil
+	}
+	var cls *types.ClassSym
+	if c.this != nil {
+		cls = c.classOf(c.this.Type)
+	} else {
+		cls = c.ownCls()
+	}
+	if cls == nil {
+		return nil
+	}
+	if h := hiddenMethod(cls, name, false); h != nil {
+		return h
+	}
+	return hiddenMethod(cls, name, true)
 }
 
 // callMember resolves a call of a qualified name, a.f().

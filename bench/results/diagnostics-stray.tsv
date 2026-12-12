@@ -47,7 +47,7 @@ tests/defaultArguments/inheritedDefaultValueWithIntersectionOverride.kt	rejects 
 tests/delegation/covariantOverrides/kt13952.kt	rejects invalid	kt13952.kt:17	RETURN_TYPE_MISMATCH_ON_OVERRIDE	return type of 'foo' is not a subtype of the return type of the overridden member 'foo' defined in 'IB'
 tests/destructuring/nameBasedDestructuringIllegalSyntaxShortForm.kt	rejects invalid	nameBasedDestructuringIllegalSyntaxShortForm.kt:99	WRONG_MODIFIER_TARGET	modifier 'lateinit' is not applicable to 'local variable'
 tests/destructuring/nameBasedDestructuringIllegalSyntaxShortForm.kt	rejects invalid	nameBasedDestructuringIllegalSyntaxShortForm.kt:99	WRONG_MODIFIER_TARGET	modifier 'lateinit' is not applicable to 'local variable'
-tests/dynamicTypes/withInvisibleSynthesized.kt	rejects invalid	k.kt:6	UNRESOLVED_REFERENCE	unresolved reference: sam
+tests/dynamicTypes/withInvisibleSynthesized.kt	rejects invalid	k.kt:6	INVISIBLE_REFERENCE	cannot access 'sam': it is private in 'J.C'
 tests/generics/innerClasses/innerClassGenericBounds.kt	rejects invalid	kt35566.kt:9	ASSIGNMENT_TYPE_MISMATCH	type mismatch: inferred type is M but L? was expected
 tests/generics/innerClasses/simpleOutUseSite.kt	rejects invalid	simpleOutUseSite.kt:33	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Outer.Inner<out String> but Outer.Inner<out Nothing> was expected
 tests/incompleteCode/incompleteAssignment.kt	rejects invalid	incompleteAssignment.kt:12	NO_RETURN_IN_FUNCTION_WITH_BLOCK_BODY	missing return statement in function 'sum'

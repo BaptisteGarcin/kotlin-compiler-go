@@ -57,7 +57,7 @@ type Path struct {
 	// image share, and isn't changed: a class classes has hides the
 	// JDK's, and jdkHidden counts them.
 	jdk       map[string]uint64
-	image     *jimage
+	image     jdkImage
 	jdkHidden int
 	// dups are the names of classes more than one entry of the class
 	// path has, of which the first is read: see Duplicated.
@@ -121,6 +121,19 @@ type Path struct {
 	Inline Counter
 }
 
+// A jdkImage is where a class path reads the JDK's classes from: its
+// module image (jimage), or its ct.sym's API of an earlier Java release
+// (ctSym). A class's location in it is a uint64 of its own: see Path.jdk.
+type jdkImage interface {
+	sharedSource
+	source
+	entry(loc uint64) entry
+	hasPackage(pkg string) bool
+	// exported reports whether the module of pkg exports it to all
+	// modules, and returns the module.
+	exported(pkg string) (module string, ok bool)
+}
+
 // Counter accumulates a count and a duration from several goroutines.
 type Counter struct {
 	n     atomic.Int64
@@ -148,6 +161,14 @@ func (c *Counter) Get() (int, time.Duration) {
 // The jars and the JDK's image are opened in the store the class paths of
 // the process share: see Retention.
 func Open(jdkHome string, entries []string, friends ...string) (*Path, error) {
+	return OpenRelease(jdkHome, 0, entries, friends...)
+}
+
+// OpenRelease is Open, with the JDK's API of an earlier Java release if
+// release isn't 0, as kotlinc's -Xjdk-release: the JDK's lib/ct.sym's,
+// which javac's --release reads. A release that is the JDK's own is its
+// module image's.
+func OpenRelease(jdkHome string, release int, entries []string, friends ...string) (*Path, error) {
 	start := time.Now()
 	// The JDK has about 28,000 classes in 1,000 packages.
 	p := &Path{
@@ -166,7 +187,7 @@ func Open(jdkHome string, entries []string, friends ...string) (*Path, error) {
 	if jdkHome != "" {
 		jdkDone = make(chan jdkResult, 1)
 		go func() {
-			f, err := acquireJDK(filepath.Join(jdkHome, "lib", "modules"))
+			f, err := acquireRelease(jdkHome, release)
 			jdkDone <- jdkResult{f, err}
 		}()
 	}
@@ -203,6 +224,27 @@ func Open(jdkHome string, entries []string, friends ...string) (*Path, error) {
 	}
 	p.IndexTime = time.Since(start)
 	return p, nil
+}
+
+// acquireRelease returns the shared classes of the JDK at jdkHome: its
+// module image's, or its API of release, if not 0: see OpenRelease.
+func acquireRelease(jdkHome string, release int) (*sharedFile, error) {
+	if release != 0 {
+		ctSym := filepath.Join(jdkHome, "lib", "ct.sym")
+		if _, err := os.Stat(ctSym); err != nil {
+			// kotlinc's message.
+			return nil, fmt.Errorf("This JDK does not have the 'ct.sym' file required for the '-Xjdk-release=%d' option: %s", release, jdkHome)
+		}
+		f, err := acquireCtSym(ctSym, release)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %s", err, jdkHome)
+		}
+		if !f.ownRelease {
+			return f, nil
+		}
+		files.release(f)
+	}
+	return acquireJDK(filepath.Join(jdkHome, "lib", "modules"))
 }
 
 func (p *Path) add(name string, e entry) {
@@ -320,7 +362,7 @@ func (p *Path) ModuleHidden(name string) (module string, hidden bool) {
 		}
 		return "", false
 	}
-	j, ok := e.src.(*jimage)
+	j, ok := e.src.(jdkImage)
 	if !ok {
 		return "", false
 	}
@@ -579,10 +621,8 @@ func (p *Path) HasPackage(pkg string) bool {
 	if p.packages[pkg] {
 		return true
 	}
-	if p.image != nil {
-		if _, ok := p.image.packages[pkg]; ok {
-			return true
-		}
+	if p.image != nil && p.image.hasPackage(pkg) {
+		return true
 	}
 	return p.base != nil && p.base.HasPackage(pkg)
 }

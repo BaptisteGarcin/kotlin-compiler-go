@@ -264,16 +264,25 @@ func TestLanguageFlagsPerModule(t *testing.T) {
 // A JDK_KIND that names the harness's JDK is a full JDK; others are skipped.
 func TestJDKKind(t *testing.T) {
 	tests := []struct {
-		directive string
-		full      bool
-		skip      string
+		path, directive string
+		full            bool
+		skip            string
+		release         string // the first module's -Xjdk-release
 	}{
-		{"", false, ""},
-		{"// FULL_JDK\n", true, ""},
-		{"// JDK_KIND: FULL_JDK_21\n", true, ""},
-		{"// JDK_KIND: FULL_JDK_17\n", false, "JDK_KIND"},
-		{"// JDK_KIND: FULL_JDK_11\n", false, "JDK_KIND"},
-		{"// JDK_KIND: MODIFIED_MOCK_JDK\n", false, "JDK_KIND"},
+		{"tests/a.kt", "", false, "", ""},
+		{"tests/a.kt", "// FULL_JDK\n", true, "", ""},
+		{"tests/a.kt", "// JDK_KIND: FULL_JDK_21\n", true, "", ""},
+		{"tests/a.kt", "// JDK_KIND: FULL_JDK_17\n", true, "", "17"},
+		{"tests/a.kt", "// JDK_KIND: FULL_JDK_11\n", true, "", "11"},
+		{"tests/a.kt", "// JDK_KIND: FULL_JDK_11\n// JVM_TARGET: 1.8\n", true, "", ""},
+		{"tests/a.kt", "// JDK_KIND: FULL_JDK_11\n// JDK_RELEASE: 9\n// JVM_TARGET: 10\n", true, "", "9"},
+		{"tests/a.kt", "// JDK_KIND: FULL_JDK_11\n// JDK_RELEASE: 12\n", true, "JDK_KIND", "12"},
+		{"tests/a.kt", "// JDK_KIND: FULL_JDK_21\n// JDK_RELEASE: 11\n", true, "", "11"},
+		{"tests/a.kt", "// JDK_KIND: FULL_JDK_11\nval z: <!JAVA_MODULE_DOES_NOT_EXPORT_PACKAGE!>sun.jvmstat.monitor.Monitor?<!> = null\n", true, "", ""},
+		{"tests/a.kt", "// JDK_KIND: FULL_JDK_25\n", false, "JDK_KIND", ""},
+		{"tests/a.kt", "// JDK_KIND: MODIFIED_MOCK_JDK\n", false, "JDK_KIND", ""},
+		{"tests/testsWithJava17/a.kt", "", true, "", "17"},
+		{"tests/testsWithJava17/a.kt", "// JVM_TARGET: 17\n", true, "", "17"},
 	}
 	dir := t.TempDir()
 	for i, tt := range tests {
@@ -281,7 +290,7 @@ func TestJDKKind(t *testing.T) {
 		if err := os.WriteFile(path, []byte(tt.directive+"fun f() {}\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		test, err := readTest(path, "tests/a.kt")
+		test, err := readTest(path, tt.path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -290,6 +299,10 @@ func TestJDKKind(t *testing.T) {
 		}
 		if got := diagSkip(test); got != tt.skip {
 			t.Errorf("%d: %q skips for %q, want %q", i, tt.directive, got, tt.skip)
+		}
+		m := test.modules[0]
+		if got := jdkRelease(test, m, moduleDirective(test, m, "JVM_TARGET")); got != tt.release {
+			t.Errorf("%d: %q release %q, want %q", i, tt.directive, got, tt.release)
 		}
 	}
 }

@@ -3,6 +3,7 @@ package classpath
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -78,9 +79,13 @@ type sharedFile struct {
 	once sync.Once
 	err  error
 	jar  *jar
-	// image is a JDK image and jdk its classes: see Path.jdk.
-	image *jimage
+	// image is a JDK's module image, or its ct.sym's API of a release,
+	// and jdk its classes: see Path.jdk.
+	image jdkImage
 	jdk   map[string]uint64
+	// ownRelease is set on a ct.sym's release that is the JDK's own,
+	// whose API is its module image's: image is nil.
+	ownRelease bool
 
 	// The fields below are guarded by the store's mu.
 	refs   int
@@ -318,6 +323,31 @@ func acquireJDK(path string) (*sharedFile, error) {
 			return err
 		}
 		f.image, f.jdk = j, classes
+		return nil
+	})
+}
+
+// acquireCtSym returns the shared API of release in the JDK's ct.sym at
+// path: see openCtSym. Its image is nil, and ownRelease set, if release
+// is the JDK's own.
+func acquireCtSym(path string, release int) (*sharedFile, error) {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	key := keyOf(path, fi)
+	// Each release of the file is a file of the store's.
+	key.path += "!release=" + strconv.Itoa(release)
+	return files.acquire(key, func(f *sharedFile) error {
+		s, classes, own, err := openCtSym(path, release)
+		if err != nil {
+			return err
+		}
+		if release == own {
+			f.ownRelease = true
+			return nil
+		}
+		f.image, f.jdk = s, classes
 		return nil
 	})
 }

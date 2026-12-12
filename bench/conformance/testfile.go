@@ -26,6 +26,9 @@ type test struct {
 	// test infrastructure records the exception kotlinc's frontend throws
 	// on it.
 	fails bool
+	// jdkInternals is set on a test whose markup expects
+	// JAVA_MODULE_DOES_NOT_EXPORT_PACKAGE: see usesJDKInternals.
+	jdkInternals bool
 }
 
 type module struct {
@@ -149,6 +152,9 @@ func readTest(abs, rel string) (*test, error) {
 		}
 	}
 	t.modules = mods
+	// Read before the diagnostics mode strips the markup: see
+	// usesJDKInternals.
+	t.jdkInternals = t.marks("JAVA_MODULE_DOES_NOT_EXPORT_PACKAGE")
 	return t, nil
 }
 

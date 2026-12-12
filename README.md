@@ -3,7 +3,7 @@
 `kc` is a Kotlin compiler for the JVM, written in Go. On real libraries
 it compiles 10x faster or more than `kotlinc` in a warm Gradle daemon, and
 uses a seventh to a tenth of the memory. The libraries it builds pass their own test
-suites ([Survey of real code](docs/survey.md)). It passes all 7,045
+suites ([Survey of real code](docs/survey.md)). It passes all 7,058
 `kotlinc` box tests that it runs, and agrees with `kotlinc` on every
 diagnostics test it runs ([Conformance](docs/conformance.md)).
 
@@ -46,10 +46,10 @@ How each number is measured, and the full tables with CPU time, are in
   error, the errors that type checking finds, and only a few of those
   checkers' errors (opt-in and deprecation, for example), which is why it
   reports only 99.9% of the errors the diagnostics tests expect on their
-  lines, 97.4% under `kotlinc`'s names. Of the
+  lines, 97.6% under `kotlinc`'s names. Of the
   warnings, it reports more than 170 kinds, such as deprecations, opt-ins,
   useless and unchecked casts, unreachable code and unnecessary safe
-  calls: 99.2% of those the diagnostics tests expect.
+  calls: 99.3% of those the diagnostics tests expect.
 - **Anything but the JVM.** There is no Kotlin/Native, JS or Wasm, and no
   language versions.
 - **Incremental compilation, a Gradle plugin and IDE support.**
@@ -167,6 +167,7 @@ Arguments can be files or directories. Flags:
 | `-cp`, `-classpath` | jars and directories to compile against |
 | `-jdk-home` | JDK whose classes to use, after the class path's (default: `$JAVA_HOME`, or the JDK of `java` on `PATH`) |
 | `-no-jdk` | don't use JDK classes |
+| `-Xjdk-release` | compile against an earlier Java release's API, as `kotlinc`'s `-Xjdk-release` and `javac`'s `--release`: `1.8` or `8`, or `9` and later, read from the JDK's `lib/ct.sym`. It is also the JVM target, as with `kotlinc`, which refuses another `-jvm-target` |
 | `-module-name` | module name, as in `kotlinc` (default `main`) |
 | `-friend-paths` | class path entries whose internal declarations are visible (`kotlinc`'s `-Xfriend-paths`) |
 | `-opt-in` | opt in to a requirement marker by qualified name, as `kotlinc`'s `-opt-in`; may be repeated |
@@ -219,7 +220,7 @@ init script below ([Benchmark](docs/benchmark.md#results)).
 
 ### Use it in a Gradle build
 
-There is no Gradle plugin. [tools/gradle/use-kc.init.gradle.kts](tools/gradle/use-kc.init.gradle.kts) is an init script that makes every Kotlin/JVM compile task of a build run `kc` instead of `kotlinc`: `compileKotlin`, Android's `compile<Variant>Kotlin`, and a multiplatform module's `compileAndroidMain` and `compileKotlinJvm`. `kc` gets the task's own sources, Java sources, class path, friend paths, module name, `-jvm-default` mode, JVM target, explicit API mode, API version (`apiVersion` and `-api-version`), the markers it opts in to (`optIn` and `-opt-in`), `-Xjvm-expose-boxed`, `-Xjsr305`, `-Xjspecify-annotations`, `-XXLanguage`, `-Xname-based-destructuring`, `-Xexplicit-context-arguments` and `-Xcontext-sensitive-resolution` among its free arguments (a language feature `kc` can't turn on fails its compile, and `kotlinc` then compiles the module, see `KC_STRICT`), `-Xmulti-platform` for a multiplatform module and Compose, kotlinx.serialization, Parcelize and Metro plugins, with Metro's options. A module compiles against its class path and then the JDK of its Java toolchain, so an Android module's `android.jar` stands in for the JDK's classes. Dexing, R8, javac and packaging then use `kc`'s classes. It is meant for fast local builds; CI and release builds should keep `kotlinc`.
+There is no Gradle plugin. [tools/gradle/use-kc.init.gradle.kts](tools/gradle/use-kc.init.gradle.kts) is an init script that makes every Kotlin/JVM compile task of a build run `kc` instead of `kotlinc`: `compileKotlin`, Android's `compile<Variant>Kotlin`, and a multiplatform module's `compileAndroidMain` and `compileKotlinJvm`. `kc` gets the task's own sources, Java sources, class path, friend paths, module name, `-jvm-default` mode, JVM target, explicit API mode, API version (`apiVersion` and `-api-version`), the markers it opts in to (`optIn` and `-opt-in`), `-Xjvm-expose-boxed`, `-Xjsr305`, `-Xjspecify-annotations`, `-Xjdk-release`, `-XXLanguage`, `-Xname-based-destructuring`, `-Xexplicit-context-arguments` and `-Xcontext-sensitive-resolution` among its free arguments (a language feature `kc` can't turn on fails its compile, and `kotlinc` then compiles the module, see `KC_STRICT`), `-Xmulti-platform` for a multiplatform module and Compose, kotlinx.serialization, Parcelize and Metro plugins, with Metro's options. A module compiles against its class path and then the JDK of its Java toolchain, so an Android module's `android.jar` stands in for the JDK's classes. Dexing, R8, javac and packaging then use `kc`'s classes. It is meant for fast local builds; CI and release builds should keep `kotlinc`.
 
 ```sh
 KC=$PWD/bin/kc ./gradlew assembleDebug --init-script /path/to/kotlin-compiler-go/tools/gradle/use-kc.init.gradle.kts

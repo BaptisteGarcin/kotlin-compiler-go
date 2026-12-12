@@ -354,6 +354,10 @@ func (c *Checker) invisibleFun(p syntax.Pos, f *types.FunSym) {
 		c.invisibleMember(p, f.Name, f.Owner)
 		return
 	}
+	if f.PackagePrivate && f.Owner != nil {
+		c.errorf(p, "INVISIBLE_REFERENCE", "cannot access '%s': it is package-private in '%s'", f.Name, f.Owner.DisplayName())
+		return
+	}
 	c.errorf(p, "INVISIBLE_REFERENCE", "cannot access '%s': it is %s", f.Name, visibilityOf(memberVisibility(f), f.Owner))
 }
 
@@ -510,7 +514,10 @@ func hiddenGetter(cls *types.ClassSym, name string) *types.FunSym {
 		return nil
 	}
 	getter := types.GetterName(name)
-	for s := cls; s != nil && s.JavaHidden != nil; s = s.Super {
+	for s := cls; s != nil; s = s.Super {
+		if s.JavaHidden == nil {
+			continue
+		}
 		for _, f := range s.JavaHidden.Methods {
 			if !f.Static && f.Name == getter && len(f.Params) == 0 && len(f.TypeParams) == 0 {
 				return f

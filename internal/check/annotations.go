@@ -101,6 +101,18 @@ var javaAnnotationReplacements = map[string]string{
 	"java/lang/annotation/Documented": "kotlin.annotation.MustBeDocumented",
 }
 
+// deprecatedSinceOrForRemoval reports whether a, Java's @Deprecated,
+// passes since or forRemoval, the only arguments it takes: by name, as
+// Java's annotations take them.
+func deprecatedSinceOrForRemoval(a *syntax.Annotation) bool {
+	for _, arg := range a.Args {
+		if arg.Name == "since" || arg.Name == "forRemoval" {
+			return true
+		}
+	}
+	return false
+}
+
 // checkAnnotations is annotations, or localAnnotations if local is set.
 func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym, site annotSite, local bool) {
 	seen := map[repeatKey]*syntax.Annotation{}
@@ -144,7 +156,9 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 		case "kotlin/annotation/Target":
 			kotlinTarget = true
 		}
-		if k := javaAnnotationReplacements[cls.Name]; k != "" && cls.External {
+		// Java's @Deprecated with since or forRemoval, which Kotlin's has no
+		// counterpart of, isn't, as kotlinc 2.5 has it (KT-33232).
+		if k := javaAnnotationReplacements[cls.Name]; k != "" && cls.External && !(cls.Name == "java/lang/Deprecated" && deprecatedSinceOrForRemoval(a)) {
 			c.warnf(a.P, "DEPRECATED_JAVA_ANNOTATION", "This annotation is deprecated in Kotlin. Use '@%s' instead.", k)
 		}
 		if cls.Retention != types.NoRetention {

@@ -323,8 +323,15 @@ Four things differ from the test infrastructure:
   `LANGUAGE_FEATURE_TOGGLED_IDENTICAL`, the same markup for both), and
   skips the test when the features are mixed or one isn't a feature.
 - **The JDK.** A test with `JDK_KIND: FULL_JDK_21` runs as one with
-  `FULL_JDK`, since the harness runs on JDK 21; other JDK versions and
-  `MODIFIED_MOCK_JDK` are skipped.
+  `FULL_JDK`, since the harness runs on JDK 21. One with an earlier JDK,
+  `FULL_JDK_11` or `FULL_JDK_17`, or in `tests/testsWithJava17/`, which
+  the test infrastructure compiles against JDK 17, runs against that
+  release's API with `-Xjdk-release`, as does a module with
+  `JDK_RELEASE`. The JDK's `ct.sym` has only the API, so a test of an
+  earlier JDK that uses its internals (it expects
+  `JAVA_MODULE_DOES_NOT_EXPORT_PACKAGE`) runs against JDK 21's. A test
+  whose `JDK_RELEASE` is later than its JDK, a later JDK
+  (`FULL_JDK_25`) and `MODIFIED_MOCK_JDK` are skipped.
 - **`ALLOW_KOTLIN_PACKAGE`.** A test with the directive runs with
   `-Xallow-kotlin-package`, as do those of `withAllowedKotlinPackage/`:
   they declare classes of the `kotlin` package themselves, as the
@@ -480,30 +487,29 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 11,608) | 10,496 | |
-| rejects invalid | 5,595 | 53.3% |
-| accepts valid | 4,901 | 46.7% |
+| run (of 11,608) | 10,508 | |
+| rejects invalid | 5,600 | 53.3% |
+| accepts valid | 4,908 | 46.7% |
 | rejects valid | 0 | |
 | parse/unsupported | 0 | |
 | accepts invalid | 0 | |
 | crash | 0 | |
 
 `kc` agrees with `kotlinc` on every diagnostics test it runs.
-Of the 14 expected errors it doesn't report on their lines
+Of the 15 expected errors it doesn't report on their lines
 ([diagnostics-missed.tsv](../bench/results/diagnostics-missed.tsv)),
 all in tests it rejects, 5 are of the test environment (a name or
 import only the minimal standard library or mock JDK `kotlinc` is given
-there lacks), 4 are in code `kc`'s parser recovery leaves out, and 5 are
+there lacks), 4 are in code `kc`'s parser recovery leaves out, and 6 are
 differences [unsupported.md](unsupported.md) describes.
 
-It reports 29,646 of the 29,660 expected errors (99.95%) on their
-lines, 28,952 of them (97.6%) under the names `kotlinc` gives them (the
+It reports 29,674 of the 29,689 expected errors (99.95%) on their
+lines, 28,983 of them (97.6%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 5,592 of the 5,634 expected warnings (99.3%), with 5 warnings on
-lines that expect none: two of a JDK 17 test that `kc` runs on a later
-JDK, which deprecates more, one of the test infrastructure's mock JDK,
-whose `Object.finalize` isn't deprecated, and two where `kotlinc`
+and 5,593 of the 5,635 expected warnings (99.3%), with 2 warnings on
+lines that expect none: one of the test infrastructure's mock JDK,
+whose `Object.finalize` isn't deprecated, and one where `kotlinc`
 resolves a call to another function (see
 [unsupported.md](unsupported.md)). It reports 91 errors on lines that
 expect none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),

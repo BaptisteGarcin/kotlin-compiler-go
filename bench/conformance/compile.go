@@ -194,10 +194,24 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 		if mode := returnValueMode(t, m); mode != "" {
 			args = append(args, "-Xreturn-value-checker="+mode)
 		}
-		if target := moduleDirective(t, m, "JVM_TARGET"); target != "" {
+		target := moduleDirective(t, m, "JVM_TARGET")
+		if target == "" {
+			target = c.jvmTarget
+		}
+		// The API of an earlier Java release, as the test's JDK_RELEASE
+		// or JDK has it. Its JVM target is the release's, as kotlinc's
+		// -Xjdk-release makes it, unless the module's is the release's
+		// too: the test infrastructure sets JDK_RELEASE alone, which
+		// kotlinc's command line refuses with another -jvm-target.
+		release := jdkRelease(t, m, target)
+		if release != "" {
+			args = append(args, "-Xjdk-release="+release)
+			if target != release && !(target == "1.8" && slices.Contains([]string{"6", "1.6", "7", "1.7", "8", "1.8"}, release)) {
+				target = ""
+			}
+		}
+		if target != "" {
 			args = append(args, "-jvm-target", target)
-		} else if c.jvmTarget != "" {
-			args = append(args, "-jvm-target", c.jvmTarget)
 		}
 		// The Java sources are a source root, the module's directory, as
 		// the test infrastructure's java-sources directory: kotlinc finds

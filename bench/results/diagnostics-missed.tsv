@@ -13,3 +13,4 @@ tests/problems/invalidCode.kt	c.kt:3	UNRESOLVED_IMPORT	environment
 tests/problems/invalidCode.kt	c.kt:5	UNRESOLVED_IMPORT	environment
 tests/renderingOfTypesWithSameName.kt	renderingOfTypesWithSameName.kt:20	ARGUMENT_TYPE_MISMATCH	missing-check
 testsWithStdLib/kt9078.kt	kt9078.kt:7	UNRESOLVED_REFERENCE	environment
+testsWithStdLib/resolve/ambiguousTypeReferences/qualifierForStaticCase.kt	test.kt:8	UNRESOLVED_REFERENCE	missing-check

@@ -93,6 +93,13 @@ fun bar() {
     listOf(1, 2, 3).maxOf({ it }, In<String>(), In<Int>())
 }
 `, []string{"5:error", "5:error", "6:INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING"}},
+		{"a reflection call whose lambda's parameter isn't inferred", `
+fun foo(action: (Int) -> Unit) {}
+fun f() {
+    ::foo.call({ x -> x })
+    ::foo.call({ x: Int -> x })
+}
+`, []string{"4:error", "5:NO_REFLECTION_IN_CLASS_PATH"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkWarnings(t, tc.src); !slices.Equal(got, tc.want) {

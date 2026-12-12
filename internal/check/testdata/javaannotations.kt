@@ -21,3 +21,10 @@ annotation class A4
 
 @java.lang.Deprecated fun g() {} // DEPRECATED_JAVA_ANNOTATION
 @Deprecated("use h") fun h() {}
+
+// Java's since and forRemoval, which Kotlin's @Deprecated has no
+// counterpart of, keep Java's annotation, written defaults too.
+@java.lang.Deprecated(forRemoval = true) fun i() {}
+@java.lang.Deprecated(since = "1.0") fun j() {}
+@java.lang.Deprecated(forRemoval = false) fun k() {}
+@java.lang.Deprecated() fun l() {} // DEPRECATED_JAVA_ANNOTATION

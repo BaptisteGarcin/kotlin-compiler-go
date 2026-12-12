@@ -27,8 +27,10 @@ type jarClass struct {
 
 func (j *jar) cache() *caches { return &j.c }
 
-func (j *jar) read(e *entry) ([]byte, error) {
-	f := e.zf
+func (j *jar) read(e *entry) ([]byte, error) { return readZip(e.zf) }
+
+// readZip reads the bytes of the zip entry f.
+func readZip(f *zip.File) ([]byte, error) {
 	rc, err := f.Open()
 	if err != nil {
 		return nil, err

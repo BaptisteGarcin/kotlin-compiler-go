@@ -64,6 +64,10 @@ type Options struct {
 	JavaTypes bool
 	JDKHome   string // JDK whose classes are used; found automatically if empty
 	NoJDK     bool   // don't use JDK classes
+	// JDKRelease, if not 0, is the Java release whose API the JDK's
+	// classes are, as kotlinc's -Xjdk-release: its lib/ct.sym's, unless
+	// it is the JDK's own release.
+	JDKRelease int
 	// ModuleName is the module's name, which the JVM names of internal
 	// members end with, as with kotlinc's -module-name; "main" if empty.
 	ModuleName string
@@ -302,7 +306,10 @@ func openClassPath(opts Options) (*classpath.Path, error) {
 		// Without a JDK, programs can use everything but Java classes.
 		jdk, _ = classpath.FindJDK()
 	}
-	return classpath.Open(jdk, opts.ClassPath, opts.FriendPaths...)
+	if jdk == "" {
+		return classpath.Open("", opts.ClassPath, opts.FriendPaths...)
+	}
+	return classpath.OpenRelease(jdk, opts.JDKRelease, opts.ClassPath, opts.FriendPaths...)
 }
 
 // newLibrary returns the library over cp, set up as opts says.

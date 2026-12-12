@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -71,8 +72,8 @@ func diagSkip(t *test) string {
 	if r := toggledSkip(t); r != "" {
 		return r
 	}
-	if t.has("JDK_KIND") && !t.fullJDK() {
-		return "JDK_KIND"
+	if r := jdkSkip(t); r != "" {
+		return r
 	}
 	for _, f := range t.files() {
 		if path.Base(f.name) == "module-info.java" {
@@ -209,10 +210,74 @@ func toggledSkip(t *test) string {
 const harnessJDK = 21
 
 // fullJDK reports whether kotlinc's test infrastructure compiles t
-// against a real JDK, as the harness does: FULL_JDK, or a JDK_KIND that
-// names the harness's JDK.
+// against a real JDK, as the harness does: FULL_JDK, or a JDK_KIND or a
+// directory that names the harness's JDK or an earlier one, whose API
+// the harness compiles against with -Xjdk-release (see jdkRelease).
 func (t *test) fullJDK() bool {
-	return t.has("FULL_JDK") || t.anyOf("JDK_KIND", fmt.Sprintf("FULL_JDK_%d", harnessJDK))
+	n := t.testJDK()
+	return t.has("FULL_JDK") || n != 0 && n <= harnessJDK
+}
+
+// testJDK returns the release of the real JDK kotlinc's test
+// infrastructure compiles t against, if t names one: a JDK_KIND of
+// FULL_JDK_n, or 17 for tests/testsWithJava17/, as
+// JvmDiagnosticConfiguration has it; 0 if neither.
+func (t *test) testJDK() int {
+	for _, v := range t.values("JDK_KIND") {
+		if n, ok := strings.CutPrefix(v, "FULL_JDK_"); ok {
+			if n, err := strconv.Atoi(n); err == nil {
+				return n
+			}
+		}
+	}
+	if strings.HasPrefix(t.path, "tests/testsWithJava17/") {
+		return 17
+	}
+	return 0
+}
+
+// jdkRelease returns the -Xjdk-release module m is compiled with, or ""
+// for the harness's JDK's own API: its JDK_RELEASE, or the release of
+// the test's JDK (testJDK) if earlier than the harness's, whose API the
+// harness's JDK's ct.sym has, unless the module's JVM target is another,
+// which -Xjdk-release would conflict with.
+func jdkRelease(t *test, m *module, jvmTarget string) string {
+	if r := moduleDirective(t, m, "JDK_RELEASE"); r != "" {
+		return r
+	}
+	// A test of the JDK's internals runs against the harness's JDK's:
+	// see jdkSkip.
+	if n := t.testJDK(); n != 0 && n < harnessJDK && !t.usesJDKInternals() {
+		r := strconv.Itoa(n)
+		if jvmTarget == "" || jvmTarget == r {
+			return r
+		}
+	}
+	return ""
+}
+
+// usesJDKInternals reports whether t uses a package the JDK's modules
+// don't export, which ct.sym, the API alone, lacks: a test of an earlier
+// JDK that does runs against the harness's own JDK, whose internals are
+// mostly the same.
+func (t *test) usesJDKInternals() bool {
+	return t.jdkInternals
+}
+
+// jdkSkip returns why the harness can't compile t against the JDK
+// kotlinc's test infrastructure does, or "": a JDK later than the
+// harness's, or a release the test's JDK doesn't have.
+func jdkSkip(t *test) string {
+	n := t.testJDK()
+	if t.has("JDK_KIND") && !t.fullJDK() {
+		return "JDK_KIND"
+	}
+	for _, m := range t.modules {
+		if r, err := strconv.Atoi(moduleDirective(t, m, "JDK_RELEASE")); err == nil && n != 0 && r > n {
+			return "JDK_KIND"
+		}
+	}
+	return ""
 }
 
 // marks reports whether the markup of one of the test's files names the
