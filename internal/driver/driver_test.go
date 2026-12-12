@@ -35,12 +35,12 @@ func stdlib() string {
 	return path
 }
 
-// skipPSIGrammar skips a test of srcs under the psi frontend if one of
+// skipPSIGrammar skips a test of srcs under a psi frontend if one of
 // them is Kotlin kc parses but stock Kotlin 2.5.0's grammar, which psi
 // follows, doesn't.
 func skipPSIGrammar(t *testing.T, srcs ...string) {
 	t.Helper()
-	if f, _ := frontendOf(Options{}); f != "psi" {
+	if f, _ := frontendOf(Options{}); f == "syntax" {
 		return
 	}
 	for _, path := range srcs {
@@ -623,6 +623,9 @@ func TestRetained(t *testing.T) {
 		}
 	}
 	heap := func() uint64 {
+		// Twice: what sync.Pools cache (the psi-compile frontend's
+		// lower.Compilers) survives one collection.
+		runtime.GC()
 		runtime.GC()
 		var m runtime.MemStats
 		runtime.ReadMemStats(&m)

@@ -30,8 +30,10 @@ JDK, -cp    ─(concurrently with parsing)─▶ index class names
 
 The front end is `internal/syntax`'s parser by default. With
 `Options.Frontend` (or `KC_FRONTEND`) set to `psi`, files are parsed by
-`psi` and lowered by `internal/lower` instead; both give the same AST, and
-CI runs the test suite through each. The shared desugarings (delegated
+`psi` and lowered by `internal/lower` instead; set to `psi-compile`, psi's
+parse is lowered as it goes, without building the tree
+(`lower.Compiler`), and a file with syntax errors as with `psi`. All three
+give the same AST, and CI runs the test suite through each. The shared desugarings (delegated
 properties, callable references, modifiers) are in
 `internal/syntax/build.go`.
 

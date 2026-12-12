@@ -31,8 +31,10 @@ import (
 
 type Options struct {
 	// Frontend picks the parser: "syntax", kc's token parser, the
-	// default, or "psi", which parses a lossless psi tree and lowers it.
-	// If empty, $KC_FRONTEND picks it.
+	// default; "psi", which parses a lossless psi tree and lowers it; or
+	// "psi-compile", psi's grammar without the tree, lowered as it
+	// parses (lower.Compiler), and as "psi" for a file with errors. If
+	// empty, $KC_FRONTEND picks it.
 	Frontend  string
 	OutDir    string
 	Jobs      int
@@ -1012,10 +1014,10 @@ func frontendOf(opts Options) (string, error) {
 	switch f {
 	case "", "syntax":
 		return "syntax", nil
-	case "psi":
-		return "psi", nil
+	case "psi", "psi-compile":
+		return f, nil
 	}
-	return "", fmt.Errorf("unknown frontend %q: want syntax or psi", f)
+	return "", fmt.Errorf("unknown frontend %q: want syntax, psi or psi-compile", f)
 }
 
 // MetroPluginID is the id of Metro's compiler plugin, whose options
@@ -1075,6 +1077,15 @@ func reportLost(lost func(string, *syntax.Lost), paths, srcs []string, files []*
 // it, as it does type arguments without a call (Unit<Int>, C<Int>.x,
 // which kc's parser doesn't take), else recovered.
 func parse(frontend, path, src string) (f *syntax.File, errs, soft []*syntax.Error) {
+	if frontend == "psi-compile" {
+		c := compilers.Get().(*lower.Compiler)
+		f, lerrs, ok := c.File(path, src)
+		compilers.Put(c)
+		if ok && len(lerrs) == 0 {
+			return f, nil, nil
+		}
+		frontend = "psi"
+	}
 	if frontend != "psi" {
 		f, perrs := syntax.Parse(path, src)
 		if len(perrs) == 0 && !f.AmbiguousLT {
@@ -1104,6 +1115,10 @@ func parse(frontend, path, src string) (f *syntax.File, errs, soft []*syntax.Err
 	}
 	return f, nil, nil
 }
+
+// compilers are the lower.Compilers of the psi-compile frontend, which
+// keep their buffers between files.
+var compilers = sync.Pool{New: func() any { return new(lower.Compiler) }}
 
 // lowerWhole returns the file of psi tree s of source src, which has no
 // syntax errors but which kc's parser rejects, as lower.File lowers it,
