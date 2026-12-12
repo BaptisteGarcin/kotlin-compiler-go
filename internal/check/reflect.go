@@ -60,6 +60,13 @@ func (c *Checker) classLit(x *syntax.ClassLit, java bool) types.Type {
 		return types.InvalidType
 	}
 	arg := types.Arg{T: t}
+	if t.IsParam() && !x.Bound {
+		// T::class of a reified T is a KClass<T & Any>, as in K2, and
+		// T::class.java is both a Class<T> and a Class<T & Any>.
+		if arg.T = t.NonNull(); java && arg.T.D {
+			arg.T = t.Platform()
+		}
+	}
 	if x.Bound {
 		arg.V = types.Out // the value's class may be a subclass
 	}
@@ -130,6 +137,17 @@ func (c *Checker) nestedShadowsTypeParam(name string, tp *types.TypeParamSym) bo
 	return false
 }
 
+// classOverParam reports whether the left side ref of a class literal,
+// which names type parameter tp, names a class instead: as in K2, T::class
+// of a type parameter that isn't reified is a class named T in scope, if
+// there is one, fun <T> f() { T::class } in a class with a nested class T.
+func (c *Checker) classOverParam(ref *syntax.TypeRef, tp *types.TypeParamSym, callable bool) bool {
+	if tp.Reified || callable || ref.Args != nil || ref.Outer != nil || strings.Contains(ref.Name, ".") {
+		return false
+	}
+	return c.lookupClass(ref.Name) != nil
+}
+
 // classLitType resolves the class on the left of :: in a class literal or,
 // if ref, a callable reference. A generic class without type arguments is
 // star-projected: List::class is a KClass<List<*>>. In class literals,
@@ -139,7 +157,7 @@ func (c *Checker) classLitType(ref *syntax.TypeRef, callable bool) types.Type {
 	// ambiguous here: HashMap::class is kotlin.collections.HashMap's.
 	defer func(old bool) { c.starFallback = old }(c.starFallback)
 	c.starFallback = true
-	if tp := c.lookupTypeParam(ref.Name); tp != nil && !c.nestedShadowsTypeParam(ref.Name, tp) {
+	if tp := c.lookupTypeParam(ref.Name); tp != nil && !c.nestedShadowsTypeParam(ref.Name, tp) && !c.classOverParam(ref, tp, callable) {
 		if ref.Nullable && !callable {
 			c.errorf(ref.P, "NULLABLE_TYPE_IN_CLASS_LITERAL_LHS", "type in a class literal must not be nullable")
 			return types.InvalidType

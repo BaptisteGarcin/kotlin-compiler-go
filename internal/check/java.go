@@ -1385,6 +1385,9 @@ func (c *Checker) resolveImports() {
 	// The explicit imports of classes and type aliases, by the name they
 	// import: two of one name conflict, even of one class.
 	classifiers := map[string][]syntax.Pos{}
+	// The class or the typealias a library's classifier import names, by
+	// its position.
+	libClassifiers := map[syntax.Pos]classifier{}
 	for _, imp := range c.file.Imports {
 		c.noteImport(imp)
 		name := strings.ReplaceAll(imp.Path, ".", "/")
@@ -1493,7 +1496,7 @@ func (c *Checker) resolveImports() {
 		fs := ext.pkgFuns(pkg, simple)
 		if cls != nil {
 			c.imports[alias] = cls
-			c.classImports = append(c.classImports, memberImport{owner: cls, name: simple, p: imp.P, path: pkg})
+			c.classImports = append(c.classImports, memberImport{owner: cls, name: simple, p: imp.P, path: pkg, funs: slices.ContainsFunc(fs, c.funVisible)})
 			if c.libraryAliasPath(imp.Path, cls) {
 				if c.aliasClassImports == nil {
 					c.aliasClassImports = map[string]bool{}
@@ -1533,6 +1536,7 @@ func (c *Checker) resolveImports() {
 		}
 		if cls != nil || ta != nil {
 			classifiers[alias] = append(classifiers[alias], imp.P)
+			libClassifiers[imp.P] = classifier{cls: cls, alias: ta}
 		}
 		if ta != nil && cls == nil && len(fs) == 0 && v == nil && len(gs) == 0 {
 			// As kotlinc (ForbidTypeAliasWithMissingDependencyType),
@@ -1633,8 +1637,14 @@ func (c *Checker) resolveImports() {
 		if ps := classifiers[alias]; !imp.Star && len(ps) > 1 && slices.Contains(ps, imp.P) {
 			// The same class imported twice is still the class, as
 			// kotlinc resolves it, for all the error.
+			// So is a library's class imported with a typealias of it,
+			// kotlin.Throws and kotlin.jvm.Throws, as in K2.
+			same := func(o *syntax.Import) bool {
+				a, b := libClassifiers[imp.P], libClassifiers[o.P]
+				return c.classifierClass(a) != nil && c.classifierClass(a) == c.classifierClass(b)
+			}
 			c.conflictingImports[alias] = c.conflictingImports[alias] || slices.ContainsFunc(c.file.Imports, func(o *syntax.Import) bool {
-				return slices.Contains(ps, o.P) && o.Path != imp.Path
+				return slices.Contains(ps, o.P) && o.Path != imp.Path && !same(o)
 			})
 			c.errorf(imp.P, "CONFLICTING_IMPORT", "conflicting import: imported name '%s' is ambiguous", imp.Path[strings.LastIndexByte(imp.Path, '.')+1:])
 		}
@@ -5952,4 +5962,16 @@ func (c *Checker) lambdasFitMember(cl callee, x *syntax.Call) bool {
 		}
 	}
 	return true
+}
+
+// classifierClass returns the class that k names, a typealias's expanded
+// to, or nil.
+func (c *Checker) classifierClass(k classifier) *types.ClassSym {
+	if k.cls != nil {
+		return k.cls
+	}
+	if k.alias != nil {
+		return c.aliasClass(k.alias)
+	}
+	return nil
 }

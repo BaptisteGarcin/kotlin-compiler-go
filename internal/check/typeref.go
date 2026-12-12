@@ -120,7 +120,7 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 		return t
 	}
 	var t types.Type
-	if tp := c.lookupTypeParam(ref.Name); tp != nil && !(c.classLitLHS && c.nestedShadowsTypeParam(ref.Name, tp)) {
+	if tp := c.lookupTypeParam(ref.Name); tp != nil && !(c.classLitLHS && (c.nestedShadowsTypeParam(ref.Name, tp) || c.classLitRef == ref && c.classOverParam(ref, tp, false))) {
 		if ref.Args != nil {
 			c.errorf(ref.Args[0].P, "TYPE_ARGUMENTS_NOT_ALLOWED", "type arguments are not allowed for type parameters")
 			return types.InvalidType
@@ -310,7 +310,11 @@ func (c *Checker) resolveFuncType(ref *syntax.TypeRef) types.Type {
 			if ctx[i] = c.resolveType(p); ctx[i].K == types.Invalid && !p.Placeholder {
 				return types.InvalidType
 			}
-			if reservedContext(ctx[i]) && !c.done[reservedRef{ref}] {
+			// A typealias's expansion is checked as written, as in K2: a
+			// context parameter of another typealias's type isn't, typealias
+			// F = context(MyContext) () -> Unit.
+			viaAlias := len(c.u.aliasStack) > 0 && p.Ret == nil && len(p.Args) == 0 && c.lookupAlias(p.Name) != nil
+			if reservedContext(ctx[i]) && !viaAlias && !c.done[reservedRef{ref}] {
 				c.done[reservedRef{ref}] = true
 				c.reservedContextError(ref.P)
 			}

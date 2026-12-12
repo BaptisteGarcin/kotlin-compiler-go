@@ -29,6 +29,7 @@ type memberImport struct {
 	path  string
 	star  bool           // by import C.*
 	imp   *syntax.Import // an explicit import's, which an ImportRecorder is told of
+	funs  bool           // the import names visible functions of the package too
 }
 
 // checkMemberImports reports the member imports that name nothing. They
@@ -307,8 +308,11 @@ func (c *Checker) checkClassImport(ci memberImport) {
 			// import p.Foo.Nested of a package-private p.Foo.
 			c.errorf(ci.p, "INVISIBLE_REFERENCE", "cannot access '%s': it is package-private in '%s'", o.DisplayName(), o.DisplayName())
 		}
-	case cls.Internal:
+	case cls.Internal && !ci.funs:
+		// One that names a function of the package too isn't: an
+		// internal class Source and a fun Source(i: Int), as in K2.
 		c.errorf(ci.p, "INVISIBLE_REFERENCE", "cannot access '%s': it is internal in module", ci.name)
+	case cls.Internal:
 	case ci.path != c.file.Package:
 		c.errorf(ci.p, "INVISIBLE_REFERENCE", "cannot access '%s': it is private in file", ci.name)
 	}

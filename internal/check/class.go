@@ -194,6 +194,10 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 		c.errorf(st.Type.P, "SINGLETON_IN_SUPERTYPE", "this type is final, so it cannot be inherited from")
 	} else if class && (sc.Final || anno) {
 		c.errorf(st.Type.P, "FINAL_SUPERTYPE", "this type is final, so it cannot be inherited from")
+	} else if class && st.Call != nil && sc.Entries != nil && !enclosedBy(cd.Sym, sc) {
+		// An enum class that a misplaced modality modifier leaves open:
+		// its constructor is private to it.
+		c.errorf(st.Type.P, "INVISIBLE_REFERENCE", "cannot access 'constructor()': it is private in '%s'", sc.DisplayName())
 	}
 	switch {
 	case twice:
@@ -3609,4 +3613,14 @@ func (c *Checker) composeOverrideMismatch(p *types.VarSym, pos syntax.Pos) {
 	}
 	sig := "get(): " + p.Type.String()
 	c.errorf(pos, "CONFLICTING_OVERLOADS", "conflicting overloads:\n%s\n%s", sig, sig)
+}
+
+// enclosedBy reports whether class k is outer, or nested in it.
+func enclosedBy(k, outer *types.ClassSym) bool {
+	for ; k != nil; k = k.Outer {
+		if k == outer {
+			return true
+		}
+	}
+	return false
 }

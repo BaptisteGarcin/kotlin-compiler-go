@@ -421,7 +421,10 @@ func (c *Checker) callInClass(x *syntax.Call, fn *syntax.Ident, name string, wan
 		// One being inferred gives way to a function of its name:
 		// val navOptions = navOptions { }.
 		ensureVar(p)
-		if c.invokable(p.Type) {
+		if c.invokable(p.Type) && !(p.Cyclic && c.anyMayTake(c.visible(c.topFunsFor(name, x), x), x)) {
+			// One a cycle left an error type for gives way to a
+			// top-level function of its name, as in K2: val bar =
+			// test() next to val test = bar().
 			return c.invoke(x, want, sink), true
 		}
 	} else if own && p != nil {

@@ -704,6 +704,21 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 	return values, ok
 }
 
+// namesAlias reports whether class literal x names a typealias by a
+// simple name: A::class.
+func (c *Checker) namesAlias(x *syntax.ClassLit) bool {
+	name := ""
+	switch {
+	case x.Ref != nil && x.Ref.Outer == nil && !strings.Contains(x.Ref.Name, "."):
+		name = x.Ref.Name
+	case x.Ref == nil:
+		if id, ok := x.X.(*syntax.Ident); ok {
+			name = id.Name
+		}
+	}
+	return name != "" && c.lookupAlias(name) != nil
+}
+
 // isArrayLiteral reports whether x is a literal [a, b].
 func isArrayLiteral(x syntax.Expr) bool {
 	call, ok := x.(*syntax.Call)
@@ -1075,9 +1090,10 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 			}
 			name, msg := c.rules().nonConstArgError(bad)
 			c.errorf(syntax.StartPos(bad), name, "%s", msg) // at its first line, as kotlinc
-		} else if lit, ok := x.(*syntax.ClassLit); ok && vt.K == types.Invalid {
-			// A::class of a typealias of an unresolved class, whose
-			// error is the alias's: kotlinc has no class to write.
+		} else if lit, ok := x.(*syntax.ClassLit); ok && vt.K == types.Invalid && !c.namesAlias(lit) {
+			// A::class of a class that doesn't resolve: kotlinc has no
+			// class to write. Not of a typealias of one, whose error is
+			// the alias's, as kotlinc's command line.
 			p := lit.P
 			if lit.Ref != nil {
 				p = lit.Ref.P

@@ -128,7 +128,11 @@ own tests.
     null-marked code makes not null, which stays a platform type, being
     both the mutable collection and the read-only one: the result of a
     Java method, a Java field, or a `val` initialized with them, where
-    K2's type is `(Mutable)List<T>`.
+    K2's type is `(Mutable)List<T>`. Not of a lambda's parameter of type
+    `V` of an extension on `ConcurrentMap<K, V>` called on a
+    `ConcurrentHashMap<String, Int>`, which K2 warns of as an `Int`
+    until language version 2.6 (KTLC-416), where `kc` has an `Int!`
+    (`testsWithStdLib/problems/LambdaInConcurrentMap.kt`).
   - `TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` and
     `RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS`, of the
     nullability that the Java annotations `kotlinc` only warns by
@@ -358,13 +362,17 @@ own tests.
     always jumps, in the right operand of `true ||` and `false &&` and
     in the body of `while (false)`, not after a loop whose only `break`
     is in such an operand, nor the dead code of a class's
-    initialization order;
+    initialization order; once for each statement, where its dead code
+    starts, as `kotlinc`'s command line prints it, though the test data
+    marks each range of it apart, as the arguments after one of type
+    `Nothing` on a later line (`deadCode/commentsInDeadCode.kt`);
     `ASSIGNED_VALUE_IS_NEVER_READ` and
     `VARIABLE_INITIALIZER_IS_REDUNDANT` only where no statement that
     may read the value comes before it is overwritten or out of scope,
-    through `if`, `when`, `try` and loops without `break` or
-    `continue`, a catch taken as entered after any statement of the
-    `try`, and, for a variable a lambda, a local function or a local
+    through `if`, `when`, `try` and loops, and through a `break` or
+    `continue` only where it is a statement of its own (not in an `if`
+    or a `when`, nor after the value is written in the same statement),
+    a catch taken as entered after any statement of the `try`, and, for a variable a lambda, a local function or a local
     class reads, only before the first of them and outside loops, and
     in a lambda that only assigns it only where nothing reads it after
     the lambda, and in an inline one only through `if`, `when` and
@@ -651,7 +659,12 @@ own tests.
   - A collection literal whose expected type is a builder's variable,
     `getOrPut(k) { [] }`, bounds it by a `List`, where K2 postpones it:
     after `this[0] = mutableSetOf<String>()`, the `add` of its result
-    is unresolved.
+    is unresolved. One passed with a builder's value that a smart cast
+    in the lambda makes an intersection, `expectThroughTV([42], x)`
+    after `x as B` of `x = get()`, infers the builder's variable from the
+    smart cast, `B`, so that a later `put(A.of())` is a mismatch, and
+    without a `put` infers it, where K2 leaves it uninferred
+    (`collectionLiterals/userTypes/intersectionExpectedTypes.kt`).
   - A fork of the constraint system over a builder's variables waits
     for its lambda's constraints. A call's variable that captures an
     `out` projection of a builder's variable is reported as uninferred,
@@ -896,6 +909,18 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 
 **Checking**
 
+- A value whose type comes from a call `kc` reports as unresolved or
+  inapplicable is of no type that further errors are reported against,
+  where K2 types it by the candidate it reports, a wrong receiver's:
+  `val index = references[1]` of an unresolved `references` is a
+  `MatchGroup?` in K2, by `MatchGroupCollection.get`, whose `return
+  index` from a function returning `Int` is a second error there
+  (`pcla/regresssions/exponentialErrorsInCSInitial.kt`).
+- `dynamic`, which only Kotlin/JS has, is `UNSUPPORTED` as in
+  `kotlinc`'s JVM compiler, but `kc` resolves no call on such a
+  receiver, where K2 still checks its arguments: `sam(name = null, name
+  = null)` in an extension on `dynamic` isn't reported as
+  `ARGUMENT_PASSED_TWICE` (`dynamicTypes/withInvisibleSynthesized.kt`).
 - Intersection types (`A & B`) are inferred only for the shared
   supertypes of Kotlin classes and generic Java ones (a Java class's
   non-generic interfaces only when nothing else is shared), smart casts between a class type, `String` or a
@@ -1023,6 +1048,12 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   setter's, takes `Nothing` for an invariant argument that a star or an
   `in` projection captures (`setW(w)` of a `KC<in String>`); a Kotlin
   property's assignment keeps the projection, as K2 approximates it.
+  A call's result is approximated too where it is the receiver of
+  another call, where K2 keeps its captures: `mapper.get().bar(out)` of
+  a `Mapper.Impl<*, *>`, whose `get()` is a `Foo<Out<I>>`, takes any
+  `Out<*>`, where K2's `bar` takes only an `Out` of the capture of `I`
+  (`tests/renderingOfTypesWithSameName.kt`); stored in a `val` first,
+  K2 takes it too.
 - Of K2's captured types, `kc` has only those of reading an explicit
   backing field through a stable receiver whose type projects the
   field's type parameters, `o.num` for an `o: C<*>`: the receiver is
@@ -1135,6 +1166,13 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   K2 rejects `n2<String>(null)` for a `<T extends @Nullable Object> void
   n2(T)`, and `val h: HC<String> = HC(null)` for a class `HC<T extends
   @Nullable Object>` whose constructor takes a `T`, which `kc` compiles.
+  An annotation of a Java source is its Java class, also where a Kotlin
+  source of the program redeclares the class (an error): K2 may resolve
+  it to the Kotlin one and read it by that one's targets, so that a
+  `@NotNull` method of a Java class, whose Kotlin redeclaration is a
+  type annotation, annotates its result array's element, and the array
+  is nullable as in the method it overrides
+  (`jsr305/overrideWithTypeUseInClasspathWithArray.kt`).
 - Of Java members, only those of the program's Java sources count
   toward an inherited member that must be overridden because it has
   several implementations; a class-path Java class's do not.

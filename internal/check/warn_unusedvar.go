@@ -569,8 +569,19 @@ func (u *unusedVars) unreadAfter(sym *types.VarSym, v *localVar, loc stmtLoc) bo
 		}
 	}
 	b, i := loc.block, loc.index
+scan:
 	for {
-		for _, st := range b.Stmts[i+1:] {
+		for k, st := range b.Stmts[i+1:] {
+			if j := loopJump(st); j != nil {
+				// A break or continue goes on after its loop, or at the
+				// end of its body, through the finally blocks between.
+				l, unread, done := u.jumpTo(stmtLoc{b, i + 1 + k}, j, sym, v)
+				if done {
+					return unread
+				}
+				b, i = l.block, l.index
+				continue scan
+			}
 			switch u.effect(st, sym) {
 			case kills:
 				return true
@@ -591,6 +602,13 @@ func (u *unusedVars) unreadAfter(sym *types.VarSym, v *localVar, loc stmtLoc) bo
 			}
 			b, i = l.block, l.index
 		case *syntax.Try:
+			if b == p.Finally && u.tryLeaves(p) {
+				// The end of a finally block after a block and catches
+				// that each return or throw goes on with that jump: the
+				// enclosing tries' catches and finally blocks are
+				// checked above.
+				return true
+			}
 			// The end of its block or a catch goes through the finally
 			// block.
 			if p.Finally != nil && b != p.Finally {
@@ -630,6 +648,82 @@ func (u *unusedVars) unreadAfter(sym *types.VarSym, v *localVar, loc stmtLoc) bo
 	}
 }
 
+// isTrueLit reports whether e is the literal true.
+func isTrueLit(e syntax.Expr) bool {
+	l, ok := unchecked(e).(*syntax.BoolLit)
+	return ok && l.Val
+}
+
+// loopJump returns statement st if it is a bare break or continue of a
+// loop the checker found, or nil.
+func loopJump(st syntax.Stmt) *syntax.Jump {
+	es, ok := st.(*syntax.ExprStmt)
+	if !ok {
+		return nil
+	}
+	j, ok := es.X.(*syntax.Jump)
+	if !ok || j.Loop == nil || j.Kind != syntax.BREAK && j.Kind != syntax.CONTINUE {
+		return nil
+	}
+	return j
+}
+
+// jumpTo follows break or continue j, at loc, for unreadAfter: up from
+// its block to its loop, through the finally blocks of the tries it
+// leaves, which may overwrite or read variable sym's value. A break goes
+// on after the loop, and a continue at the end of its body, to its
+// condition, as the end of the body does. It returns where to go on
+// from, or, if done, whether the value is certainly never read.
+func (u *unusedVars) jumpTo(loc stmtLoc, j *syntax.Jump, sym *types.VarSym, v *localVar) (next stmtLoc, unread, done bool) {
+	body := u.loopBody(j.Loop)
+	if body == nil {
+		return stmtLoc{}, false, true
+	}
+	b := loc.block
+	for b != body {
+		if b == v.block {
+			return stmtLoc{}, true, true // out of v's scope
+		}
+		p := u.blockParent[b]
+		switch p := p.(type) {
+		case *syntax.Try:
+			if p.Finally != nil && b != p.Finally {
+				switch u.blockEffect(p.Finally, sym) {
+				case kills:
+					return stmtLoc{}, true, true
+				case reads:
+					return stmtLoc{}, false, true
+				}
+			}
+		case *syntax.If, *syntax.When, *syntax.While, *syntax.For:
+		default:
+			return stmtLoc{}, false, true // a lambda's
+		}
+		l, ok := u.stmtOf(p)
+		if !ok {
+			return stmtLoc{}, false, true
+		}
+		b = l.block
+	}
+	if j.Kind == syntax.CONTINUE {
+		// As the end of the body: its condition, then the body again.
+		if w, ok := j.Loop.(*syntax.While); ok && readsVar(w.Cond, sym) {
+			return stmtLoc{}, false, true
+		}
+		if u.blockEffect(body, sym) == reads {
+			return stmtLoc{}, false, true
+		}
+	}
+	if body == v.block {
+		return stmtLoc{}, true, true
+	}
+	l, ok := u.stmtOf(j.Loop)
+	if !ok {
+		return stmtLoc{}, false, true
+	}
+	return l, false, false
+}
+
 // loopBody returns the body of loop n, a while or a for.
 func (u *unusedVars) loopBody(n any) *syntax.Block {
 	switch n := n.(type) {
@@ -648,11 +742,12 @@ func (u *unusedVars) effect(st syntax.Stmt, sym *types.VarSym) int {
 	}
 	switch st := st.(type) {
 	case *syntax.While:
-		// A loop without break or continue: its body runs at least once
-		// after do, and while (true) never ends; otherwise the value may
-		// pass it, but not be read in it.
+		// Its body runs at least once after do and in while (true);
+		// a while (true) without break never ends; otherwise the value
+		// may pass the loop, but not be read in it.
 		switch {
-		case st.Do:
+		case st.Do || isTrueLit(st.Cond):
+			// So does while (true)'s, with a break.
 			switch u.blockEffect(st.Body, sym) {
 			case kills:
 				return kills
@@ -744,6 +839,22 @@ func (u *unusedVars) tryKills(x *syntax.Try, sym *types.VarSym) bool {
 	return u.blockKills(x.Body, sym) && catchesKill && (x.Finally == nil || !readsVar(x.Finally, sym))
 }
 
+// tryLeaves reports whether try statement x's block and each of its
+// catches end in a return or a throw on every path, so that its finally
+// block is entered only on the way out of the function.
+func (u *unusedVars) tryLeaves(x *syntax.Try) bool {
+	none := &types.VarSym{} // a variable that nothing reads or writes
+	if !u.blockKills(x.Body, none) {
+		return false
+	}
+	for _, ct := range x.Catches {
+		if !u.blockKills(ct.Body, none) {
+			return false
+		}
+	}
+	return true
+}
+
 // blockKills reports whether block b overwrites variable sym, or leaves
 // the function, before it may read it.
 func (u *unusedVars) blockKills(b *syntax.Block, sym *types.VarSym) bool {
@@ -762,13 +873,22 @@ func (u *unusedVars) blockEffect(b *syntax.Block, sym *types.VarSym) int {
 	return passes
 }
 
-// breaksOut reports whether node n has a break or a continue, which may take
-// a value to a read after the loop or in its next iteration.
+// breaksOut reports whether node n has a break or a continue of a loop
+// around it, which may take a value to a read after the loop or in its
+// next iteration. One of a loop in n stays in n.
 func breaksOut(n any) bool {
 	found := false
+	inner := map[syntax.Stmt]bool{}
 	syntax.Inspect(n, func(m any) bool {
-		if j, ok := m.(*syntax.Jump); ok && (j.Kind == syntax.BREAK || j.Kind == syntax.CONTINUE) {
-			found = true
+		switch m := m.(type) {
+		case *syntax.While:
+			inner[m] = true
+		case *syntax.For:
+			inner[m] = true
+		case *syntax.Jump:
+			if (m.Kind == syntax.BREAK || m.Kind == syntax.CONTINUE) && (m.Loop == nil || !inner[m.Loop]) {
+				found = true
+			}
 		}
 		return !found
 	})

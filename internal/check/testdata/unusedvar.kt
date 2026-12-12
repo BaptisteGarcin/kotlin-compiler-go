@@ -490,3 +490,155 @@ fun inl5() {
     invokeInline { foo = 3 }
     use(foo)
 }
+fun finallyAfterThrow() {
+    var n: Int
+    try {
+        n = 1 // ASSIGNED_VALUE_IS_NEVER_READ
+        throw Exception()
+    } finally {
+        n = 2 // ASSIGNED_VALUE_IS_NEVER_READ
+    }
+    n.hashCode() // RETURN_VALUE_NOT_USED UNREACHABLE_CODE
+}
+fun finallyAfterCatchReturns() {
+    var n: Int // CAN_BE_VAL_DELAYED_INITIALIZATION VARIABLE_NEVER_READ
+    try {
+        return
+    } catch (e: Exception) {
+        throw e
+    } finally {
+        n = 3 // ASSIGNED_VALUE_IS_NEVER_READ
+    }
+}
+fun finallyReadByOuterCatch(): Int {
+    var n = 0
+    try {
+        try {
+            throw Exception()
+        } finally {
+            n = 2
+        }
+    } catch (e: Exception) {
+        return n
+    }
+}
+fun breakThroughFinally(flag: Boolean): Int {
+    var n = 0
+    while (flag) {
+        try {
+            n = 1 // ASSIGNED_VALUE_IS_NEVER_READ
+            break
+        } finally {
+            n = 2
+        }
+    }
+    return n
+}
+fun continueThroughFinally(flag: Boolean): Int {
+    var n = 0
+    while (flag) {
+        try {
+            n = 1 // ASSIGNED_VALUE_IS_NEVER_READ
+            continue
+        } finally {
+            n = 2
+        }
+    }
+    return n
+}
+fun breakFinallyReads(flag: Boolean): Int {
+    var n = 0
+    while (flag) {
+        try {
+            n = 1
+            break
+        } finally {
+            use(n)
+            n = 2
+        }
+    }
+    return n
+}
+fun labeledBreakThroughFinally(flag: Boolean): Int {
+    var n = 0
+    outer@ while (flag) {
+        try {
+            while (flag) {
+                try {
+                    n = 1 // ASSIGNED_VALUE_IS_NEVER_READ
+                    break@outer
+                } finally {
+                    use(0)
+                }
+            }
+        } finally {
+            n = 3
+        }
+    }
+    return n
+}
+fun breakToFinallyOutsideLoop(flag: Boolean): Int {
+    var n = 0 // VARIABLE_INITIALIZER_IS_REDUNDANT
+    try {
+        while (flag) {
+            n = 1 // ASSIGNED_VALUE_IS_NEVER_READ
+            break
+        }
+    } finally {
+        n = 2
+    }
+    return n
+}
+fun breakInIfThroughFinally(flag: Boolean): Int {
+    var n = 0
+    while (flag) {
+        try {
+            n = 1
+            if (flag) break
+            use(n)
+        } finally {
+            n = 2
+        }
+    }
+    return n
+}
+fun innerBreakThenRead(flag: Boolean) {
+    var n = 0
+    while (flag) {
+        while (flag) {
+            n = 1
+            break
+        }
+        use(n)
+        n = 5
+    }
+}
+fun labeledContinueOuter() {
+    var n = 0
+    outer@ for (i in 0..3) {
+        use(n)
+        for (j in 0..3) {
+            n = i
+            continue@outer
+        }
+    }
+}
+fun declaredInLoopBody(flag: Boolean) {
+    while (flag) {
+        var m = 1
+        try {
+            m = 2
+            break
+        } finally {
+            use(m)
+        }
+    }
+}
+fun whileTrueKillsThenBreaks(): Int {
+    var n = 0 // VARIABLE_INITIALIZER_IS_REDUNDANT
+    while (true) {
+        n = 1
+        break
+    }
+    return n
+}

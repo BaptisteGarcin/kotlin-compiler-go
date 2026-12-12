@@ -527,6 +527,18 @@ var primitives = map[string]bool{
 // typ parses a type, with its array dimensions but not a varargs ....
 func (p *parser) typ() *Type {
 	t := &Type{Annotations: p.modifiers().Annotations}
+	if p.accept("?") {
+		// A wildcard outside type arguments, void f(? x), which javac
+		// rejects: kotlinc's Java model reads ? extends T and ? super T as
+		// T, and ? as Object.
+		if p.isWord("extends") || p.isWord("super") {
+			p.next()
+			return p.typ()
+		}
+		t.Segs = []Seg{{Name: "java"}, {Name: "lang"}, {Name: "Object"}}
+		t.addDims(p.dims())
+		return t
+	}
 	if name := p.tok().text; p.tok().kind == tIdent && primitives[name] {
 		p.next()
 		t.Prim = name

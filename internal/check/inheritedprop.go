@@ -13,6 +13,11 @@ func (c *Checker) inheritedPropImpl(d *syntax.ClassDecl, cls, s *types.ClassSym,
 	if q == nil || q.Abstract || q.Owner == nil || q.Owner == cls || q.Owner.IsSubclassOf(s) {
 		return
 	}
+	if sup := cls.Super; sup != nil && !sup.External && sup.IsSubclassOf(s) && (sup == q.Owner || sup.IsSubclassOf(q.Owner)) {
+		// The program's superclass inherits both, and is where K2 reports
+		// them: class C : BaseStr() of an abstract BaseStr with the error.
+		return
+	}
 	this := cls.This()
 	pt, qt := c.memberSubst(this, s).Apply(p.Type), c.memberSubst(this, q.Owner).Apply(q.Type)
 	if pt.K == types.Invalid || qt.K == types.Invalid {
