@@ -69,33 +69,50 @@ func tokenize(src string, kinds []Kind, starts []int32, soft []Kind, stack []lex
 	d, m := 0, 0
 	for {
 		// The commonest tokens outside strings and comments, as lexMain
-		// lexes them, without next's dispatch.
-		var k Kind
-		if p := lx.pos; lx.state == stInitial && p < len(src) {
-			c := src[p]
-			switch {
-			case asciiIdentStart[c]:
-				lx.soft = 0
-				k = lx.lexWord(p, lx.identEnd(p+1))
-			case asciiSpace[c]:
-				j := p + 1
-				for j < len(src) && asciiSpace[src[j]] {
-					j++
+		// lexes them, without next's dispatch and with the position in a
+		// local.
+		if lx.state == stInitial {
+			p := lx.pos
+			for p < len(src) {
+				c := src[p]
+				var k, sk Kind
+				var e int
+				switch {
+				case asciiIdentStart[c]:
+					k, sk, e = wordKind(src, p, identEnd(src, p+1))
+				case asciiSpace[c]:
+					e = p + 1
+					for e < len(src) && asciiSpace[src[e]] {
+						e++
+					}
+					k = KindWHITE_SPACE
+				case simpleOps[c] != 0:
+					k, e = simpleOps[c], p+1
+					if dk := opNesting[c]; dk != 0 {
+						d += int(dk)
+						m = max(m, d)
+					}
+				case opStart[c]:
+					if c == '.' && p+1 < len(src) && isDigit(src[p+1]) {
+						goto slow // a number
+					}
+					k, e = singleOps[c], p+1
+					for _, op := range multiOpsByFirst[c] {
+						if strings.HasPrefix(src[p:], op.text) {
+							k, e = op.kind, p+len(op.text)
+							break
+						}
+					}
+				default:
+					goto slow
 				}
-				lx.pos, lx.soft, k = j, 0, KindWHITE_SPACE
-			case simpleOps[c] != 0:
-				lx.pos, lx.soft, k = p+1, 0, simpleOps[c]
-			}
-			if k != 0 {
 				kinds = append(kinds, k)
 				starts = append(starts, int32(p))
-				soft = append(soft, lx.soft)
-				if dk := nestingDelta[k]; dk != 0 {
-					d += int(dk)
-					m = max(m, d)
-				}
-				continue
+				soft = append(soft, sk)
+				p = e
 			}
+		slow:
+			lx.pos = p
 		}
 		k, ok := lx.next()
 		if !ok {
@@ -118,6 +135,14 @@ var nestingDelta = func() (t [1 << 16]int8) {
 	}
 	for _, k := range []Kind{KindRPAR, KindRBRACE, KindRBRACKET, KindLONG_TEMPLATE_ENTRY_END} {
 		t[k] = -1
+	}
+	return t
+}()
+
+// opNesting is nestingDelta of simpleOps, by character.
+var opNesting = func() (t [256]int8) {
+	for c, k := range simpleOps {
+		t[c] = nestingDelta[k]
 	}
 	return t
 }()
@@ -202,17 +227,24 @@ func (lx *lexer) matchIdent(i int) int {
 }
 
 // identEnd returns the end of the identifier part starting at j.
-func (lx *lexer) identEnd(j int) int {
-	for j < len(lx.src) && asciiIdentPart[lx.src[j]] {
+func (lx *lexer) identEnd(j int) int { return identEnd(lx.src, j) }
+
+// identEnd returns the end of the identifier part of src starting at j.
+func identEnd(src string, j int) int {
+	for j < len(src) && asciiIdentPart[src[j]] {
 		j++
 	}
-	for {
-		r, n := lx.runeAt(j)
-		if n == 0 || !isIdentPart(r) {
-			return j
+	if j == len(src) || src[j] < utf8.RuneSelf {
+		return j
+	}
+	for j < len(src) {
+		r, n := utf8.DecodeRuneInString(src[j:])
+		if !isIdentPart(r) {
+			break
 		}
 		j += n
 	}
+	return j
 }
 
 // asciiIdentStart and asciiIdentPart are isLetter and isIdentPart for
@@ -480,6 +512,32 @@ var simpleOps = func() (t [256]Kind) {
 	return t
 }()
 
+// opStart holds the characters that start operators lexMain lexes with
+// multiOps or singleOps alone (but '.', which starts numbers too), and
+// whose operators don't change the bracket nesting.
+var opStart = func() (t [256]bool) {
+	for c := range 128 {
+		if singleOps[c] == 0 || len(multiOpsByFirst[c]) == 0 || isDigit(byte(c)) || asciiIdentStart[c] || asciiSpace[c] ||
+			strings.IndexByte("\"$/#'`!", byte(c)) >= 0 || nestingDelta[singleOps[c]] != 0 {
+			continue
+		}
+		t[c] = true
+		for _, op := range multiOpsByFirst[c] {
+			t[c] = t[c] && nestingDelta[op.kind] == 0
+		}
+	}
+	return t
+}()
+
+// lineEnd returns the offset of the first '\n' of src at or after i, or
+// len(src).
+func lineEnd(src string, i int) int {
+	if j := strings.IndexByte(src[i:], '\n'); j >= 0 {
+		return i + j
+	}
+	return len(src)
+}
+
 func (lx *lexer) lexMain() (Kind, bool) {
 	p := lx.pos
 	c := lx.src[p]
@@ -555,11 +613,7 @@ func (lx *lexer) lexMain() (Kind, bool) {
 			lx.pos += 2
 			return 0, false
 		case lx.has(p, "//"):
-			j := p
-			for j < len(lx.src) && lx.src[j] != '\n' {
-				j++
-			}
-			lx.pos = j
+			lx.pos = lineEnd(lx.src, p)
 			return KindEOL_COMMENT, true
 		}
 	}
@@ -629,19 +683,25 @@ func (lx *lexer) lexMain() (Kind, bool) {
 // lexWord returns the kind of the identifier or keyword [p, e), and
 // moves past it.
 func (lx *lexer) lexWord(p, e int) Kind {
+	k, soft, e := wordKind(lx.src, p, e)
+	lx.pos, lx.soft = e, soft
+	return k
+}
+
+// wordKind returns the kind of the identifier or keyword src[p:e], the
+// soft keyword it spells, if any, and its end.
+func wordKind(src string, p, e int) (k, soft Kind, end int) {
 	// "as?" is longer than the keyword "as".
-	if e == p+2 && lx.src[p] == 'a' && lx.src[p+1] == 's' && lx.at(e) == '?' {
-		lx.pos = e + 1
-		return KindAS_SAFE
+	if e == p+2 && src[p] == 'a' && src[p+1] == 's' && e < len(src) && src[e] == '?' {
+		return KindAS_SAFE, 0, e + 1
 	}
-	lx.pos = e
-	if k, soft, ok := lookupKeyword(lx.src[p:e]); ok {
-		if !soft {
-			return k
+	if k, isSoft, ok := lookupKeyword(src[p:e]); ok {
+		if !isSoft {
+			return k, 0, e
 		}
-		lx.soft = k
+		return KindIDENTIFIER, k, e
 	}
-	return KindIDENTIFIER
+	return KindIDENTIFIER, 0, e
 }
 
 // matchChar returns the end of {CHARACTER_LITERAL} at p.
