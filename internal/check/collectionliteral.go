@@ -508,14 +508,15 @@ type clArgRes struct {
 	sys *system
 }
 
-// clFlowProbe checks the calls among the elements of collection literal
-// x, an argument checked after the call's other arguments (see
-// clCandidates), and of the literals nested in it, in order, for what
-// they tell the data flow: a contract's smart cast reaches the arguments
-// after the literal, y of f([checkList(y)], y.size), as kotlinc's data
-// flow follows the code's order. Their diagnostics are taken back: the
-// literal is checked again once its class is known. Calls with lambdas,
-// which may run later, aren't.
+// clFlowProbe checks the elements of collection literal x, an argument
+// checked after the call's other arguments (see clCandidates), and of the
+// literals nested in it, in order, for what they tell the data flow: a
+// contract's smart cast or a cast's reaches the arguments after the
+// literal, y of f([checkList(y)], y.size) and of foo([y as String], y),
+// as kotlinc's data flow follows the code's order. Their diagnostics are
+// taken back: the literal is checked again once its class is known.
+// Elements with lambdas or object expressions, which may run later, and
+// with jumps or assignments, aren't.
 func (c *Checker) clFlowProbe(x *syntax.Call) {
 	n, nw := len(c.errs), len(c.warns)
 	savedSink := c.sink
@@ -523,13 +524,20 @@ func (c *Checker) clFlowProbe(x *syntax.Call) {
 	var walk func(l *syntax.Call)
 	walk = func(l *syntax.Call) {
 		for _, a := range l.Args {
-			e, ok := a.(*syntax.Call)
-			switch {
-			case !ok || hasLambda(e.Args):
-			case e.CL || e.Literal:
+			if e, ok := a.(*syntax.Call); ok && (e.CL || e.Literal) {
 				walk(e)
-			default:
-				c.value(e, noWant)
+				continue
+			}
+			probe := true
+			syntax.Inspect(a, func(n any) bool {
+				switch n.(type) {
+				case *syntax.Lambda, *syntax.ObjectExpr, *syntax.Jump, *syntax.Assign:
+					probe = false
+				}
+				return probe
+			})
+			if probe {
+				c.value(a, noWant)
 			}
 		}
 	}

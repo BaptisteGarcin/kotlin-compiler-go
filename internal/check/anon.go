@@ -514,11 +514,11 @@ func (c *Checker) anonName() string {
 }
 
 // approx returns the type that a declaration whose value is an object
-// expression has: its supertype, or Any, as Kotlin approximates it for
-// declarations visible outside, in type arguments too: Inv<Any> for
-// Inv(object { }).
+// expression, or an instance of a local class, has: its supertype, or
+// Any, as Kotlin approximates them for declarations visible outside, in
+// type arguments too: Inv<Any> for Inv(object { }).
 func approx(t types.Type) types.Type {
-	if n := t.NonNull(); n.K != types.Class || !n.C.Anonymous {
+	if n := t.NonNull(); n.K != types.Class || !localClass(n.C) {
 		return mapTypeArgs(t, approx)
 	}
 	return approxTop(t)
@@ -527,17 +527,35 @@ func approx(t types.Type) types.Type {
 // approxTop returns t approximated as approx does, but not in its type
 // arguments: the type of a property's delegate, Lazy<anonymous> for
 // by lazy { object { } }, whose value the property's type is.
+//
+// As K2's (ApproximateLocalTypesInPublicDeclarations), it is the first
+// of its supertypes, breadth first, that isn't local, but Any: Base for
+// run { class L : Base(); L() }, whose type the code outside can't name.
 func approxTop(t types.Type) types.Type {
 	n := t.NonNull()
-	if n.K != types.Class || !n.C.Anonymous {
+	if n.K != types.Class || !localClass(n.C) {
 		return t
 	}
 	a := types.AnyType
-	if len(n.C.Supers) > 0 {
-		// In terms of the type arguments for the type parameters it sees:
-		// ReadOnlyProperty<Any, Wrapper<Boolean>> for wrapper(true)'s
-		// object : ReadOnlyProperty<Any, Wrapper<T>>.
-		a = classSubst(n).Apply(n.C.Supers[0])
+	seen := map[*types.ClassSym]bool{}
+	for queue := []types.Type{n}; len(queue) > 0; queue = queue[1:] {
+		u := queue[0]
+		if seen[u.C] {
+			continue
+		}
+		seen[u.C] = true
+		if !localClass(u.C) {
+			a = u
+			break
+		}
+		for _, st := range u.C.Supers {
+			// In terms of the type arguments for the type parameters it
+			// sees, but Any: ReadOnlyProperty<Any, Wrapper<Boolean>> for
+			// wrapper(true)'s object : ReadOnlyProperty<Any, Wrapper<T>>.
+			if st = classSubst(u).Apply(st); st.K == types.Class {
+				queue = append(queue, st)
+			}
+		}
 	}
 	switch {
 	case t.P:
@@ -553,9 +571,10 @@ func approxTop(t types.Type) types.Type {
 // keepsAnon reports whether a declaration with modifiers m, in class cls
 // or at the top level if it is nil, has an object expression's own type,
 // as in Kotlin, where only the code that sees it uses it: a private one
-// that isn't inline, or one of a local class or an object expression.
+// that isn't inline, or one of a local class or an object expression, or
+// of a class nested in one.
 func keepsAnon(m *syntax.Modifiers, cls *types.ClassSym) bool {
-	return m.Visibility == syntax.Private && !m.Inline || cls != nil && (cls.Local || cls.Anonymous)
+	return m.Visibility == syntax.Private && !m.Inline || cls != nil && localClass(cls)
 }
 
 // getterKeepsAnon makes the getter of property d, whose type is the

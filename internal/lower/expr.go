@@ -1245,7 +1245,9 @@ func (l *lowerer) anonFun(n psi.NodeRef, label string) *syntax.Lambda {
 		names := map[string]bool{}
 		for _, tp := range kids(tps) {
 			if tp.NumericKind() == psi.KindTYPE_PARAMETER {
-				names[ident(child(tp, psi.KindIDENTIFIER))] = true
+				name := ident(child(tp, psi.KindIDENTIFIER))
+				names[name] = true
+				lam.AnonTParams = append(lam.AnonTParams, name)
 			}
 		}
 		for _, c := range kids(child(n, psi.KindTYPE_CONSTRAINT_LIST)) {

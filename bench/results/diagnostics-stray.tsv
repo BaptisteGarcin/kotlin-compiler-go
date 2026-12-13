@@ -1,14 +1,10 @@
 foreignAnnotationsTests/java8Tests/jsr305/typeArguments.kt	rejects invalid	main.kt:17	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Map<String, Int?> but MutableMap<String, Int>! was expected
-tests/BinaryCallsOnNullableValues.kt	rejects invalid	BinaryCallsOnNullableValues.kt:25	UNSAFE_OPERATOR_CALL	only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type Int?
-tests/BinaryCallsOnNullableValues.kt	rejects invalid	BinaryCallsOnNullableValues.kt:26	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Int? but Int was expected
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:6	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:9	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:12	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:13	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/callResolution/eagerLambdaAnalysis/multipleLambdaArgumentsAndSam.kt	rejects invalid	multipleLambdaArgumentsAndSam.kt:21	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'foo' take (T, lambda)
 tests/callResolution/eagerLambdaAnalysis/samAndLambda.kt	rejects invalid	samAndLambda.kt:130	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'c' take (lambda)
-tests/collectionLiterals/cfg/clArgumentInfluencesOverload.kt	rejects invalid	clArgumentInfluencesOverload.kt:14	NONE_APPLICABLE	none of the 2 candidates for 'foo' takes (<error>, Any)
-tests/collectionLiterals/cfg/clArgumentInfluencesOverload.kt	rejects invalid	clArgumentInfluencesOverload.kt:15	NONE_APPLICABLE	none of the 2 candidates for 'bar' takes (<error>, Any)
 tests/collectionLiterals/cfg/varIsMutatedInLambdaInCL_3.kt	rejects invalid	varIsMutatedInLambdaInCL_3.kt:35	SMARTCAST_IMPOSSIBLE	smart cast to 'Int' is impossible, because 'x' is a local variable that is mutated in a capturing closure
 tests/collectionLiterals/collectionLiteralsDisabled/arrayLiteralInNestedAnnotationCall.disabled.kt	rejects invalid	arrayLiteralInNestedAnnotationCall.disabled.kt:20	TYPE_INTERSECTION_AS_REIFIED_ERROR	type argument for reified type parameter 'T' was inferred to the intersection of ['Comparable<*>' & 'Serializable']. Reification of an intersection type results in the common supertype being used. This may lead to subtle issues and an explicit type argument is encouraged
 tests/collectionLiterals/multipleOverloads/callableReferenceAndCollectionLiteral.kt	rejects invalid	callableReferenceAndCollectionLiteral.kt:13	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'myForEach' take (<error>, lambda)
@@ -20,8 +16,6 @@ tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	
 tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:59	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'bc' take (<error>)
 tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:59	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:59	CANNOT_INFER_PARAMETER_TYPE	not enough information to infer type arguments of ::materializeNumber: specify the expected function type
-tests/collectionLiterals/operatorOfChecks/localTypeApproximation.kt	rejects invalid	localTypeApproximation.kt:8	INCONSISTENT_RETURN_TYPES_IN_OF_OVERLOADS	return types of operator 'of' overloads must be 'Outer.Companion.of.Child'
-tests/collectionLiterals/operatorOfChecks/localTypeApproximation.kt	rejects invalid	localTypeApproximation.kt:9	RETURN_TYPE_MISMATCH_OF_OPERATOR_OF	return type of operator 'of' must be 'Outer'
 tests/collectionLiterals/stdlibTypes/collectionLiteralsAsGenericVarargArgument.kt	rejects invalid	collectionLiteralsAsGenericVarargArgument.kt:9	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 tests/collectionLiterals/stdlibTypes/collectionLiteralsAsGenericVarargArgument.kt	rejects invalid	collectionLiteralsAsGenericVarargArgument.kt:9	ARGUMENT_TYPE_MISMATCH	the spread operator can only be applied to arrays, not to List<T>
 tests/collectionLiterals/stdlibTypes/collectionLiteralsAsGenericVarargArgument.kt	rejects invalid	collectionLiteralsAsGenericVarargArgument.kt:9	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is List<String> but Array<out <error>> was expected
@@ -53,9 +47,6 @@ tests/invalidAnnotation.kt	rejects invalid	invalidAnnotation.kt:8	ABSTRACT_MEMBE
 tests/problems/invalidCode.kt	rejects invalid	e.kt:9	FINAL_SUPERTYPE	this type is final, so it cannot be inherited from
 tests/problems/invalidCode.kt	rejects invalid	e.kt:9	SUPERTYPE_NOT_INITIALIZED	this type has a constructor, and thus must be initialized here
 tests/problems/invalidCode.kt	rejects invalid	a.kt:3	SYNTAX	expected identifier, found newline
-tests/properties/javaFieldAndKotlinProperty/javaProtectedFieldAndKotlinInvisiblePropertyReference.kt	rejects invalid	Derived.kt:13	JAVA_FIELD_SHADOWED_BY_KOTLIN_PROPERTY	This variable access is resolved to Java field, but it is clashed with Kotlin property 'val a: String' with backing field which leads to the incorrect bytecode generation and failure at runtime. So such calls are prohibited until corresponding bug will be fixed. See https://youtrack.jetbrains.com/issue/KT-56386 for more details.
-tests/properties/javaFieldAndKotlinProperty/javaProtectedFieldAndKotlinInvisiblePropertyReference.kt	rejects invalid	Derived.kt:13	UNRESOLVED_REFERENCE	unresolved reference: set
-tests/resolve/dslMarker/dslMarkerWithTypealiasRecursion.kt	rejects invalid	dslMarkerWithTypealiasRecursion.kt:15	UNRESOLVED_REFERENCE	unresolved reference: body
 tests/richErrors/errorSafeCallResolution.kt	rejects invalid	test.kt:5	-	the JVM back end can't write a union type in the signature of function 'memberFun'
 tests/richErrors/samConversionToUnionType.kt	rejects invalid	test.kt:7	-	the JVM back end can't write a union type in the signature of function 'foo'
 tests/richErrors/typealiasToRichError.kt	rejects invalid	test.kt:5	-	the JVM back end can't write a union type in the signature of function 'test'
@@ -63,7 +54,6 @@ tests/scopes/kotlinAccessorsLikeFunctionsThrowJavaClass.kt	rejects invalid	A.kt:
 tests/scopes/kotlinAccessorsLikeFunctionsThrowJavaClass.kt	rejects invalid	A.kt:7	CONFLICTING_JVM_DECLARATIONS	platform declaration clash: the following declarations have the same JVM signature (getScope()Ljava/lang/String;)
 tests/suppress/complexSuppress.kt	rejects invalid	complexSuppress.kt:6	UNRESOLVED_REFERENCE	unresolved reference: undefined
 tests/suppress/complexSuppress.kt	rejects invalid	complexSuppress.kt:13	UNRESOLVED_REFERENCE	unresolved reference: undefined
-tests/typeParameters/anonymousFunction.kt	rejects invalid	anonymousFunction.kt:8	UNRESOLVED_REFERENCE	unresolved or unsupported type: T
 tests/visibility/checkCastToInaccessibleInterface.kt	rejects invalid	test2/source.kt:12	MULTIPLE_VARARG_PARAMETERS	multiple vararg-parameters are prohibited
 tests/visibility/checkCastToInaccessibleInterface.kt	rejects invalid	test2/source.kt:12	MULTIPLE_VARARG_PARAMETERS	multiple vararg-parameters are prohibited
 testsWithStdLib/coroutines/inference/plusAssignWithLambda2.kt	rejects invalid	plusAssignWithLambda2.kt:19	ASSIGN_OPERATOR_AMBIGUITY	assignment operators ambiguity: 'plusAssign' and 'plus' both apply

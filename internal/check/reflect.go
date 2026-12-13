@@ -777,7 +777,11 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		if unbound {
 			ps = []types.Type{recvType}
 		}
-		return c.kpropLambda(x, propForm(ps), recv != nil)
+		ps, rt, ok := c.kpropLambda(x, propForm(ps), recv != nil)
+		if ok {
+			c.takeRefShadow()
+		}
+		return ps, rt, ok
 	case w.known:
 		ps := slices.Clone(w.params)
 		if unbound && r.X != nil && (len(ps) == 0 || !c.subtype(ps[0], recvType)) {
@@ -843,6 +847,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 						c.errorf(p, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity for %s: specify the expected type", refString(r))
 						return nil, types.InvalidType, false
 					}
+					c.takeRefShadow()
 					return ps, rt, ok
 				}
 				c.errs, x.KProp = c.errs[:n], nil
@@ -1844,6 +1849,32 @@ func (c *Checker) kpropType(x *syntax.Lambda, ps []types.Type, rt types.Type) ty
 // kpropLambda checks a property reference's lambda, f, and its setter's,
 // and sets x.KProp. bound is set on x::p.
 func (c *Checker) kpropLambda(x *syntax.Lambda, f refForm, bound bool) ([]types.Type, types.Type, bool) {
+	// A Java field that an invisible Kotlin property shadows is reported
+	// of a bound reference only, as kotlinc's
+	// FirFieldReferenceShadowedByInvisibleKotlinProperty, which needs a
+	// dispatch receiver: this::a, not Derived::a. Either keeps its type.
+	var notes []shadowNote
+	saved := c.shadowNotes
+	c.shadowNotes = &notes
+	ps, rt, ok := c.kpropLambda1(x, f, bound)
+	c.shadowNotes = saved
+	c.refShadow = nil
+	if ok && bound && len(notes) > 0 {
+		c.refShadow = &notes[0] // reported once the reference is taken
+	}
+	return ps, rt, ok
+}
+
+// takeRefShadow reports the shadowed Java field that the property
+// reference kpropLambda last checked uses, if any, once it is taken.
+func (c *Checker) takeRefShadow() {
+	if n := c.refShadow; n != nil {
+		c.refShadow = nil
+		c.fieldShadowed(n.p, n.shadow)
+	}
+}
+
+func (c *Checker) kpropLambda1(x *syntax.Lambda, f refForm, bound bool) ([]types.Type, types.Type, bool) {
 	p := x.P
 	lambdaOf := func(params []types.Type, body syntax.Stmt) *syntax.Lambda {
 		l := &syntax.Lambda{Arrow: true, Body: &syntax.Block{P: p, Stmts: []syntax.Stmt{body}}}

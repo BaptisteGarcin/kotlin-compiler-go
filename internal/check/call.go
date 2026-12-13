@@ -681,6 +681,8 @@ type candidate struct {
 // expectation, after an error).
 func (c *Checker) args(x *syntax.Call, cl *callee) []types.Type {
 	ts := make([]types.Type, len(x.Args))
+	indep := c.indepArgs && cl == nil
+	c.indepArgs = false
 	plain := cl != nil && c.plainArgs(x)
 	was := c.argLambdaNarrows(x)
 	if len(was) > 0 {
@@ -752,7 +754,11 @@ func (c *Checker) args(x *syntax.Call, cl *callee) []types.Type {
 				lens[v] = len(c.nestedAssigns[v])
 			}
 		}
-		ts[i] = c.argValue(&x.Args[i], want, f)
+		if l, ok := x.Args[i].(*syntax.Lambda); ok && indep {
+			ts[i] = c.value(l, noWant)
+		} else {
+			ts[i] = c.argValue(&x.Args[i], want, f)
+		}
 		c.elaArg = savedArg
 		if holds != nil {
 			c.pop()
@@ -776,6 +782,16 @@ func (c *Checker) args(x *syntax.Call, cl *callee) []types.Type {
 	}
 	flush()
 	return ts
+}
+
+// unresolvedArgs checks the arguments of call x, whose callee is
+// unresolved, as K2 resolves them: each on its own, without an expected
+// type, so that a lambda's parameter without a type and a reference to a
+// generic function report that nothing infers them, and a reference's
+// name is resolved: undefined({ x -> }, ::listOf, ::nonexistent).
+func (c *Checker) unresolvedArgs(x *syntax.Call) {
+	c.indepArgs = true
+	c.args(x, nil)
 }
 
 // nestedAssign is the types a lambda argument assigns to var v, which
@@ -2088,6 +2104,10 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		sys.lambdas = append(sys.lambdas, pendingLambda{l, params[i], c.holdsInScope(c.argScope(x.Args, i), x, f, best.amap, best.paramIndex(i)), c.ownParamArg(&best.callee, x, i), false, best.varResult(i), best.exactSAMResult(i), slices.Clip(c.lambdas)})
 	}
 	sys.fixups = append(sys.fixups, func(s *system) { c.uninferredDNNArgs(x, best, ts, s) })
+	if c.argWant == syntax.Expr(x) && want.K != types.Invalid && !want.HasVars() {
+		ret := best.sub.ApplyIn(f.Ret)
+		sys.fixups = append(sys.fixups, func(s *system) { c.uninferredNullArg(x, ret, want, s) })
+	}
 	if best.ext.K != types.Invalid {
 		recvParam := best.sub.ApplyIn(f.Recv)
 		sys.fixups = append(sys.fixups, func(s *system) {
@@ -5591,6 +5611,36 @@ func (c *Checker) uninferredDNNArgs(x *syntax.Call, best *candidate, ts []types.
 		if nullAt(t, best.params[i]) && !slices.ContainsFunc(c.errs, func(e *syntax.Error) bool { return e.Pos == p }) {
 			c.errorf(p, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is %s, but %s was expected", t, best.params[i])
 		}
+	}
+}
+
+// uninferredNullArg reports call x, an argument whose parameter's type
+// is want, if its result's type ret has a variable that couldn't be
+// inferred made nullable, K?, where want has a type that isn't null, as
+// K2 does: its error type for K stays nullable, so that it doesn't fit,
+// A<String, K?> for an A<String, R & Any>, or Array<K?> for an
+// Array<out String>.
+func (c *Checker) uninferredNullArg(x *syntax.Call, ret, want types.Type, s *system) {
+	var nullAt func(r, w types.Type) bool
+	nullAt = func(r, w types.Type) bool {
+		if r.K == types.TypeVar && r.N {
+			tv := s.byVar[r.Param()]
+			return tv != nil && tv.uninferred && w.K != types.Invalid && w.K != types.TypeVar && !types.MayBeNull(w)
+		}
+		w = w.Flex()
+		if r.K != types.Class || w.K != types.Class || r.C != w.C || r.A == nil || w.A == nil || len(r.A.List) != len(w.A.List) {
+			return false
+		}
+		for j, wa := range w.A.List {
+			if ra := r.A.List[j]; ra.V == types.Inv && (wa.V == types.Inv || wa.V == types.Out) && nullAt(ra.T, wa.T) {
+				return true
+			}
+		}
+		return false
+	}
+	p := syntax.StartPos(x)
+	if nullAt(ret, want) && !slices.ContainsFunc(c.errs, func(e *syntax.Error) bool { return e.Pos == p && e.Name == "ARGUMENT_TYPE_MISMATCH" }) {
+		c.errorf(p, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is %s, but %s was expected", s.apply(ret), want)
 	}
 }
 

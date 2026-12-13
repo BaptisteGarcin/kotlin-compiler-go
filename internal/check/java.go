@@ -5078,6 +5078,7 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 				return types.InvalidType
 			}
 			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
+			c.indepArgs = true
 		}
 		c.args(x, nil)
 		return types.InvalidType

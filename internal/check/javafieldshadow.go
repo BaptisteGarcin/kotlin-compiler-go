@@ -33,9 +33,20 @@ func (c *Checker) shadowedField(cls *types.ClassSym, f *types.VarSym, p syntax.P
 	if shadow == nil {
 		shadow = companionShadow(cls, f.Name)
 	}
-	if shadow != nil {
+	switch {
+	case shadow == nil:
+	case c.shadowNotes != nil:
+		*c.shadowNotes = append(*c.shadowNotes, shadowNote{p, shadow})
+	default:
 		c.fieldShadowed(p, shadow)
 	}
+}
+
+// shadowNote is a use of a shadowed Java field in a property reference,
+// at p, which kpropLambda reports once it knows the reference is bound.
+type shadowNote struct {
+	p      syntax.Pos
+	shadow *types.VarSym
 }
 
 // companionShadow returns the property with a backing field named name of

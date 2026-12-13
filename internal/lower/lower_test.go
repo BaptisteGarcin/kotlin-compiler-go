@@ -405,3 +405,25 @@ func TestMissingDelegationCallee(t *testing.T) {
 		t.Errorf("delegation callee %v, want super", d.Fun)
 	}
 }
+
+// TestAnonymousFunctionTypeParams checks that an anonymous function's type
+// parameters, an error, are kept by name, which the checker keeps in scope
+// of its body as kotlinc does.
+func TestAnonymousFunctionTypeParams(t *testing.T) {
+	src := "fun test() {\n    val anon = fun <T, U> (x: Any) {}\n}\n"
+	f, _, _ := FileRecovering(psi.Parse("A.kt", src))
+	stmt := f.Decls[0].(*syntax.FunDecl).Body.Stmts[0]
+	var lam *syntax.Lambda
+	syntax.Inspect(stmt, func(n any) bool {
+		if l, ok := n.(*syntax.Lambda); ok && l.Anon {
+			lam = l
+		}
+		return lam == nil
+	})
+	if lam == nil {
+		t.Fatal("no anonymous function")
+	}
+	if got := strings.Join(lam.AnonTParams, ","); got != "T,U" {
+		t.Errorf("type parameters %q, want T,U", got)
+	}
+}

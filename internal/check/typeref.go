@@ -187,6 +187,8 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 					// placeholder projection, allowed only as a call's
 					// type argument.
 					c.errorf(ref.P, "PLACEHOLDER_PROJECTION_IN_TYPEREF", "type arguments are inferred only in calls, not in type references")
+				} else if c.anonTypeParam(ref) {
+					// A type parameter of an anonymous function, reported.
 				} else if !c.enumEntryType(ref) {
 					c.errorf(ref.P, "UNRESOLVED_REFERENCE", "unresolved or unsupported type: %s", ref.Name)
 				}
@@ -603,4 +605,20 @@ func (c *Checker) defNotNull(ref *syntax.TypeRef) types.Type {
 		*c.boundDefNotNull = append(*c.boundDefNotNull, boundDNN{ref, t.Param()}) // checked again once the bounds are
 	}
 	return t.NonNull() // T & Any
+}
+
+// anonTypeParam reports whether ref names a type parameter of an
+// anonymous function being checked, which the function's error
+// (TYPE_PARAMETERS_NOT_ALLOWED) leaves an error type: val y: T = x in
+// fun <T> (x: T): T { ... }.
+func (c *Checker) anonTypeParam(ref *syntax.TypeRef) bool {
+	if strings.Contains(ref.Name, ".") || ref.Args != nil {
+		return false
+	}
+	for _, l := range c.lambdas {
+		if slices.Contains(l.AnonTParams, ref.Name) {
+			return true
+		}
+	}
+	return false
 }

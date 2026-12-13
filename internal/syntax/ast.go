@@ -2272,6 +2272,10 @@ type Lambda struct {
 	AnonRecv *TypeRef
 	AnonRet  *TypeRef
 	AnonUnit bool
+	// AnonTParams are the names of an anonymous function's type
+	// parameters, an error: kotlinc keeps them in scope of its types and
+	// body, as kc does, as error types.
+	AnonTParams []string
 	// AnonNamed is set on an anonymous function written with a name,
 	// fun f() {}, an error: kotlinc's tree has a local function there,
 	// and the expression's value is Unit.

@@ -1,6 +1,7 @@
 package check
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
@@ -58,7 +59,7 @@ func (c *Checker) equality(p syntax.Pos, op syntax.Kind, xt, yt types.Type) type
 			name := "=="
 			if op == syntax.EQ_EQ_EQ || op == syntax.NOT_EQ_EQ {
 				name = "==="
-				if types.IsPrimitiveKind(xt.Flex().NonNull().K) || types.IsPrimitiveKind(yt.Flex().NonNull().K) {
+				if primitiveIdentity(xt) || primitiveIdentity(yt) {
 					// p === 20, as K2's FirEqualityCompatibilityChecker.
 					c.errorf(p, "FORBIDDEN_IDENTITY_EQUALS", "identity equality for arguments of types '%s' and '%s' is prohibited", xt, yt)
 					return types.InvalidType
@@ -93,6 +94,17 @@ func (c *Checker) equality(p syntax.Pos, op syntax.Kind, xt, yt types.Type) type
 		return xt
 	}
 	return xt.Nullable()
+}
+
+// primitiveIdentity reports whether t is a primitive type, or an
+// intersection with one, Int & String of x = "a" for an x: Int?, whose
+// identity K2 doesn't compare (FORBIDDEN_IDENTITY_EQUALS).
+func primitiveIdentity(t types.Type) bool {
+	t = t.Flex().NonNull()
+	if t.IsIntersection() {
+		return slices.ContainsFunc(t.Param().Bounds, func(b types.Type) bool { return types.IsPrimitiveKind(b.NonNull().K) })
+	}
+	return types.IsPrimitiveKind(t.K)
 }
 
 // identityForbidden reports whether t is of a value class that kotlinc

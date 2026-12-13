@@ -2084,6 +2084,8 @@ func (c *Checker) assign(s *syntax.Assign) {
 			}
 			if len(c.errs) == n {
 				vt = c.refAssignedType(s.Value, vt)
+			} else {
+				vt = c.mismatchAssignedType(v, vt)
 			}
 			c.assignedVar(v, vt, true)
 			c.assignedNested(v, vt)
@@ -2110,11 +2112,14 @@ func (c *Checker) assign(s *syntax.Assign) {
 	}
 	if mutable && builtinOperand(rt) && !classBound(rt) &&
 		(rt != tt || s.Op == syntax.PLUS_EQ && types.MayBeNull(rt) && !rt.P && rt.NonNull() == types.StringType ||
-			builtinNullable(rt) && !c.assignExt(tt, s) && c.extOp(rt, opNames[arithOf(s.Op)], s.Value)) {
+			builtinNullable(rt) && !c.assignExt(tt, s) && c.extOp(rt, opNames[arithOf(s.Op)], s.Value) ||
+			s.Op == syntax.PLUS_EQ && v != nil && c.knownNull(s.Target)) {
 		// x op= v on an x that a smart cast narrows, an Int? known to be
 		// an Int, on a String?, whose + is String?.plus, or on an Int?
 		// with an operator extension Int?.plus: x = x op v, which reads x
-		// with its smart-cast type and narrows it to the result's.
+		// with its smart-cast type and narrows it to the result's. So is
+		// x += v on a local var known to be null, whose + is null's
+		// String?.plus, as in K2: a String, which x: Int? doesn't take.
 		op := arithOf(s.Op)
 		s.Stmts, _ = c.reassign(s.P, s.Target, tt, func(read syntax.Expr) syntax.Expr {
 			b := &syntax.Binary{Op: op, X: read, Y: s.Value}
@@ -2203,6 +2208,25 @@ func (c *Checker) assign(s *syntax.Assign) {
 	default:
 		s.OpType = op
 	}
+}
+
+// mismatchAssignedType returns the type local var v is smart cast to
+// after an assignment of a value of type vt that doesn't fit it, which
+// was reported: as K2, the intersection of v's type and vt, where kc
+// infers one (see narrowedIntersection), so that x = "a" of an x: Int?
+// is followed by x.length and x.inc() without errors. Else vt.
+func (c *Checker) mismatchAssignedType(v *types.VarSym, vt types.Type) types.Type {
+	switch vt.K {
+	case types.Invalid, types.Null, types.Nothing:
+		return vt
+	}
+	if c.subtype(vt, v.Type) {
+		return vt
+	}
+	if i, ok := c.narrowedIntersection(v.Type, vt); ok {
+		return i
+	}
+	return vt
 }
 
 // refAssignedType returns the type a local var of function type vt is
@@ -2486,6 +2510,13 @@ func (c *Checker) targetCast(x syntax.Expr, t types.Type) types.Type {
 		return t
 	}
 	return k.t
+}
+
+// knownNull reports whether a smart cast knows target x to be null, as
+// after x = null.
+func (c *Checker) knownNull(x syntax.Expr) bool {
+	k, ok := c.narrowKeyOf(x)
+	return ok && k.t.K == types.Null
 }
 
 // builtinIncDec reports whether x++ on a value of type t is built in, as

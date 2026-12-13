@@ -62,6 +62,49 @@ func builtinBound(x syntax.Expr, t types.Type) (syntax.Expr, types.Type) {
 	return checked(x, b), b
 }
 
+// opBound returns operand x of an operator named name as the component
+// of its intersection type t that has the operator, and that component:
+// the one built-in type whose built-in operators have it, or the
+// component intersectionView gives. x..2 of an Int & String x, after a
+// mismatched x = "a" of an x: Int?, is Int's rangeTo, as in K2, not the
+// generic Comparable one. Otherwise it returns x and t.
+func (c *Checker) opBound(x syntax.Expr, t types.Type, name string) (syntax.Expr, types.Type) {
+	if name == "" || !t.IsIntersection() {
+		return x, t
+	}
+	b, n := types.InvalidType, 0
+	for _, u := range t.Param().Bounds {
+		if u = u.NonNull(); builtinOpOf(u, name) {
+			b, n = u, n+1
+		}
+	}
+	if n != 1 {
+		var ok bool
+		if b, ok = c.intersectionView(t, name); !ok {
+			return x, t
+		}
+	}
+	if types.MayBeNull(t) {
+		b = b.Nullable()
+	}
+	return checked(x, b), b
+}
+
+// builtinOpOf reports whether built-in type t has built-in operator name:
+// a number's arithmetic, ranges and comparison, a Char's plus, minus,
+// ranges and comparison, a String's plus and comparison.
+func builtinOpOf(t types.Type, name string) bool {
+	switch {
+	case t.IsNumeric():
+		return slices.Contains([]string{"plus", "minus", "times", "div", "rem", "rangeTo", "rangeUntil", "compareTo"}, name)
+	case t == types.CharType:
+		return slices.Contains([]string{"plus", "minus", "rangeTo", "rangeUntil", "compareTo"}, name)
+	case t == types.StringType:
+		return name == "plus" || name == "compareTo"
+	}
+	return false
+}
+
 // intersectionView returns the type of an intersection t, of smart
 // casts, whose member or extension name a call or a property read on it
 // finds, where kc's

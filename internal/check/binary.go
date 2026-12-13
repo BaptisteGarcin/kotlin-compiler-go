@@ -508,6 +508,7 @@ func (c *Checker) binaryRange(x *syntax.Binary, want types.Type, allowRange bool
 		// a..b on other types than Int and Char: a.rangeTo(b), and the
 		// standard library's a until b and a downTo b for UInt.
 		xt = c.value(x.X, types.IntType)
+		x.X, xt = c.opBound(x.X, xt, map[syntax.Kind]string{syntax.RANGE: "rangeTo", syntax.RANGE_LT: "rangeUntil"}[x.Op])
 		x.X, xt = builtinBound(x.X, xt)
 		if xt.Flex().K == types.Nothing {
 			// (return) downTo 1u: the other bound's range.
@@ -624,6 +625,11 @@ func (c *Checker) binaryIn(x *syntax.Binary) types.Type {
 	}
 	elem := rt.RangeElem()
 	vt := c.value(x.X, elem)
+	if vt.IsIntersection() && c.subtype(vt, elem) {
+		// An Int & String x is an Int, which the range's own contains
+		// takes, as in K2.
+		x.X, vt = checked(x.X, elem), elem
+	}
 	x.X, vt = builtinBound(x.X, vt)
 	if c.programContains(vt, elem) {
 		// The program's contains, as ClosedRange<Int>.contains(Long),
@@ -710,6 +716,7 @@ func (c *Checker) binaryOperator(x *syntax.Binary, want types.Type) types.Type {
 	// A builder's element is its type, which may be a built-in one:
 	// get(0) + "y" in buildList { add("x") } (see fixedStub).
 	xt := c.fixedStub(c.value(x.X, opWant)).Flex()
+	x.X, xt = c.opBound(x.X, xt, binaryOpName(x.Op))
 	x.X, xt = builtinBound(x.X, xt)
 	if !builtinOperand(xt) {
 		switch x.Op {

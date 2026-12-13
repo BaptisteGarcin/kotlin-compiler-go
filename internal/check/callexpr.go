@@ -595,6 +595,7 @@ func (c *Checker) unresolvedCall(x *syntax.Call, fn *syntax.Ident, name string, 
 			c.hiddenMethodError(fn.P, h)
 		} else {
 			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
+			c.indepArgs = true
 		}
 	}
 	c.args(x, nil)
@@ -690,7 +691,7 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 	}
 	if pkg != nil {
 		c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
-		c.args(x, nil)
+		c.unresolvedArgs(x)
 		return types.InvalidType
 	}
 	if k := c.builtinQualifier(fn.X); k != nil && len(c.companionExtsOf(k, fn.Name)) > 0 {
@@ -729,6 +730,14 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 	if p := c.orderDependent; p != nil && p.Owner != nil {
 		c.warnf(fn.P, "IMPLICIT_PROPERTY_TYPE_MAKES_BEHAVIOR_ORDER_DEPENDANT",
 			"the resolution result depends on the declaration order. This can lead to false-positive errors in the IDE. Specify the type of '%s' defined in '%s' explicitly", p.Name, p.Owner.DisplayName())
+	}
+	if _, lt, found := c.scope.lookup(fn.Name); !ok && found && lt.K == types.Invalid && !c.memberExtFirst(fn, x) {
+		// x.f() of a local whose type is an error, as a function type
+		// with an unresolved receiver, reported where it is written:
+		// K2 invokes it with x, without more errors.
+		c.value(fn.X, noWant)
+		c.args(x, nil)
+		return types.InvalidType
 	}
 	if (ok || c.extRefLocal(fn.Name)) && !fn.Safe && !c.memberExtFirst(fn, x) {
 		// x.f() calls a function value with a receiver: f(x).
@@ -793,6 +802,11 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 		if rt.K == types.Invalid && len(c.errs) == nerr {
 			c.errorRecvCall(x, fn)
 		}
+		// A call on a receiver as written whose type is an error has no
+		// candidate, as a collection literal's listOf without the
+		// standard library's package, but not one on an implicit
+		// receiver, whose call goes on to the next level of scope.
+		c.indepArgs = rt.K == types.Invalid && (fn.Written || x.CL)
 		c.args(x, nil)
 		if len(c.errs) == nerr+1 && c.errs[nerr].Name == "UNRESOLVED_REFERENCE_WRONG_RECEIVER" && c.errs[nerr].Pos == fn.P && rt.NonNull().K == types.TypeParam {
 			// Of the one candidate a value of a type parameter's

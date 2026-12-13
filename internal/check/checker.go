@@ -1076,6 +1076,14 @@ type state struct {
 	// nor for other constructor calls and enum entries, whose arguments
 	// codegen evaluates first if they have a try.
 	ctorArgs bool
+	// shadowNotes is set while a property reference's get and set are
+	// checked: the shadowed Java fields they use go to it, and
+	// kpropLambda reports them of a bound reference.
+	shadowNotes *[]shadowNote
+	refShadow   *shadowNote
+	// indepArgs is set for the next args of a call with no callee,
+	// whose arguments K2 resolves each on its own (see unresolvedArgs).
+	indepArgs bool
 	// base is the number of lambdas outside the function being checked:
 	// in a local function, its frame and those around it, which return,
 	// break and continue can't leave.
