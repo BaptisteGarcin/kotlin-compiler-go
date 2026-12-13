@@ -69,7 +69,8 @@ func (c *Checker) apiDecl(d syntax.Decl, owner *types.ClassSym) {
 		}
 		cls := d.Sym
 		for _, cp := range d.CtorParams {
-			if !cp.IsProp || cp.PropSym == nil || cp.Override || d.Data || d.Annotation {
+			// Nor do those of a full value class's constructor.
+			if !cp.IsProp || cp.PropSym == nil || cp.Override || d.Data || d.Annotation || cls.FullValue {
 				continue
 			}
 			if apiVis(propEffVis(cp.PropSym, cls), &cp.Modifiers, cls, false) {

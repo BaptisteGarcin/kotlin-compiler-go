@@ -185,7 +185,7 @@ name-based destructuring ones, `ExplicitContextArguments`,
 `ContextSensitiveResolutionUsingExpectedType`, `CompanionBlocks`,
 `CompanionExtensions`, `CollectionLiterals`,
 `CollectionLiteralsBasedAnnotationResolution`, `EagerLambdaAnalysis`,
-`InferThrowableTypeParameterToUpperBound`, `RichErrors` and `StrictEquals`) don't: the harness passes them as
+`InferThrowableTypeParameterToUpperBound`, `RichErrors`, `StrictEquals` and `FullValueClasses`) don't: the harness passes them as
 `-XXLanguage:+Feature` or `-Feature`, to `-kotlinc` too. The test infrastructure also gives
 some directories' tests a feature without a `LANGUAGE` line (its
 `forTestsMatching` blocks, see *Diagnostics tests*); no box test
@@ -481,15 +481,15 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 | Box tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 7,740) | 7,058 | |
-| pass | 7,058 | 100% |
+| run (of 7,740) | 7,097 | |
+| pass | 7,097 | 100% |
 | any other result | 0 | |
 
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 11,608) | 10,508 | |
-| rejects invalid | 5,600 | 53.3% |
-| accepts valid | 4,908 | 46.7% |
+| run (of 11,608) | 10,531 | |
+| rejects invalid | 5,621 | 53.4% |
+| accepts valid | 4,910 | 46.6% |
 | rejects valid | 0 | |
 | parse/unsupported | 0 | |
 | accepts invalid | 0 | |
@@ -503,11 +503,11 @@ import only the minimal standard library or mock JDK `kotlinc` is given
 there lacks), 4 are in code `kc`'s parser recovery leaves out, and 6 are
 differences [unsupported.md](unsupported.md) describes.
 
-It reports 29,677 of the 29,689 expected errors (99.96%) on their
-lines, 29,028 of them (97.8%) under the names `kotlinc` gives them (the
+It reports 29,912 of the 29,924 expected errors (99.96%) on their
+lines, 29,272 of them (97.8%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 5,610 of the 5,635 expected warnings (99.6%), with 2 warnings on
+and 5,642 of the 5,667 expected warnings (99.6%), with 2 warnings on
 lines that expect none: one of the test infrastructure's mock JDK,
 whose `Object.finalize` isn't deprecated, and one where `kotlinc`
 resolves a call to another function (see
@@ -522,8 +522,8 @@ that turn one on with `LANGUAGE`, and those of the directories the test
 infrastructure turns one on for (multiplatform projects), as well
 as `tests/jvm/javaDirect/` (16 tests, `-Xjava-direct`). Those that turn
 on the name-based destructuring features, explicit context arguments,
-context-sensitive resolution, collection literals, rich errors or strict
-equality run with them (`kcFeatures`), as do all 150 diagnostics tests
+context-sensitive resolution, collection literals, rich errors, strict
+equality or full value classes run with them (`kcFeatures`), as do all 150 diagnostics tests
 of `contextSensitiveResolutionUsingExpectedType/`, 244 of the
 249 of `collectionLiterals/` (the others need a JDK kind or an API
 version the harness doesn't give, or crash `kotlinc`) and the 11 box tests of

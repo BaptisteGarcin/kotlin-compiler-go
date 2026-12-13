@@ -120,7 +120,7 @@ func (c *Checker) declareClass(d *syntax.ClassDecl, name string, outer *types.Cl
 	}
 	sym := new(types.ClassSym)
 	*sym = types.ClassSym{Name: name, Methods: map[string][]*types.FunSym{}, Decl: d, Annotation: d.Annotation,
-		Value: d.Value && !d.Interface && !d.Object, Fun: d.Fun, Data: d.Data,
+		Value: d.Value && !d.Interface && !d.Object && !c.fullValue(d), FullValue: c.fullValue(d), Fun: d.Fun, Data: d.Data,
 		Interface: d.Interface || d.Annotation, Abstract: d.Abstract || d.Interface || d.Annotation || d.Sealed,
 		// An enum class is final, but for a misplaced modality modifier,
 		// which K2 takes as its modality: a nested class of a sealed enum

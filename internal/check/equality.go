@@ -108,9 +108,11 @@ func primitiveIdentity(t types.Type) bool {
 }
 
 // identityForbidden reports whether t is of a value class that kotlinc
-// forbids === on: not a generic one, which it allows.
+// forbids === on: not a generic one, which it allows. A final full value
+// class, or value object, has no identity either; an abstract or sealed
+// one's values may be of ordinary classes that extend it.
 func identityForbidden(t types.Type) bool {
-	return types.IsValue(t) && len(t.C.TypeParams) == 0
+	return (types.IsValue(t) || t.K == types.Class && t.C != nil && t.C.FullValue && t.C.Final) && len(t.C.TypeParams) == 0
 }
 
 // equalityError reports that values of types xt and yt can't be compared

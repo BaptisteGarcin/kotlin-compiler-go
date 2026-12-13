@@ -319,7 +319,7 @@ func (c *Checker) classBound(cls *types.ClassSym, depth int) (types.Type, *types
 		if len(bs) > 0 {
 			t = c.intersect(bs)
 		}
-	case (cls.Data || cls.Value) && !cls.Interface && !c.finalSuperEquals(cls):
+	case (cls.Data || cls.Value || cls.FullValue && cls.Final) && !cls.Interface && !c.finalSuperEquals(cls):
 		// The generated equals.
 		t = starProjected(cls)
 	default:
@@ -587,7 +587,7 @@ func (c *Checker) effectiveEquals(s *types.ClassSym) (superEquals, bool) {
 	if own != nil {
 		return superEquals{decl: s, bound: b, abstract: own.Abstract}, true
 	}
-	if (s.Data || s.Value) && !s.Interface && b.K != types.Invalid {
+	if (s.Data || s.Value || s.FullValue && s.Final) && !s.Interface && b.K != types.Invalid {
 		return superEquals{decl: s, bound: b}, true // generated
 	}
 	if s.Interface {
@@ -656,7 +656,7 @@ func (c *Checker) equalityBoundOverrides(d *syntax.ClassDecl) {
 			return
 		}
 	}
-	generated := (cls.Data || cls.Value) && !cls.Interface && !c.finalSuperEquals(cls)
+	generated := (cls.Data || cls.Value || cls.FullValue && cls.Final) && !cls.Interface && !c.finalSuperEquals(cls)
 	if own == nil && !generated && c.implBoundMismatch(d, pos, sig, !bound.IsIntersection()) {
 		return
 	}

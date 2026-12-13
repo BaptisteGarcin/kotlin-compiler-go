@@ -11,7 +11,8 @@ import (
 // dataMembers generates the members of a data class or data object that
 // it doesn't declare, as kotlinc writes them: componentN and copy (with
 // copy$default), and toString, hashCode and equals over the properties of
-// the primary constructor.
+// the primary constructor. A final full value class, or a value object,
+// gets toString, hashCode and equals alone.
 func (g *gen) dataMembers(cd *syntax.ClassDecl) {
 	cls := cd.Sym
 	declared := func(name string, params int) bool {
@@ -73,6 +74,9 @@ func (g *gen) dataMembers(cd *syntax.ClassDecl) {
 		g.code.FieldInsn(cf.GETFIELD, cls.Name, p.Name, desc(types.FieldType(p)))
 	}
 	for i, p := range props {
+		if !cd.Data {
+			break // a full value class has no componentN
+		}
 		f := cls.Methods[componentName(i)][0]
 		if f.Decl != nil {
 			continue // declared by the class
@@ -216,11 +220,15 @@ func (g *gen) dataMembers(cd *syntax.ClassDecl) {
 			g.code.Iconst(b)
 			g.code.Op(cf.IRETURN)
 		}
-		g.code.Local(cf.ALOAD, 0)
-		g.code.Local(cf.ALOAD, 1)
-		g.code.Jump(cf.IF_ACMPNE, notSame)
-		returnBool(1)
-		g.code.Place(notSame)
+		if !cls.FullValue {
+			// A value has no identity: kotlinc compares a full value
+			// class's properties alone.
+			g.code.Local(cf.ALOAD, 0)
+			g.code.Local(cf.ALOAD, 1)
+			g.code.Jump(cf.IF_ACMPNE, notSame)
+			returnBool(1)
+			g.code.Place(notSame)
+		}
 		g.code.Local(cf.ALOAD, 1)
 		g.code.InstanceOf(cls.Name)
 		g.code.Jump(cf.IFNE, isInstance)

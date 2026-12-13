@@ -155,6 +155,10 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 		return t
 	case t.K == types.Any:
 		manyClasses()
+		if cd.Sym != nil && cd.Sym.FullValue {
+			// Any, written, is an identity class to kotlinc.
+			c.errorf(st.Type.P, "VALUE_CLASS_CANNOT_EXTEND_IDENTITY_CLASSES", "value class cannot extend identity classes")
+		}
 		if cd.Interface {
 			c.errorf(st.Type.P, "INTERFACE_WITH_SUPERCLASS", "an interface cannot inherit from a class")
 			c.interfaceSuper(cd, c.u.ext.class("java/lang/Object"))
@@ -1601,7 +1605,7 @@ func (c *Checker) checkInheritance(d *syntax.ClassDecl) {
 	// reported once, at its supertypes (checkMixedSuspendSupertypes), not
 	// again for its invoke overriding one of each kind.
 	mixed := mixesSuspendSupertypes(d)
-	if d.Value && !d.Interface && !d.Object && !d.Local {
+	if d.Value && !d.Interface && !d.Object && !d.Local && !cls.FullValue {
 		c.reservedValueMembers(d)
 	}
 	for _, m := range d.Members {
@@ -2156,7 +2160,7 @@ invisible:
 		// By name: the errors' order doesn't depend on the maps'.
 		for _, name := range slices.Sorted(maps.Keys(s.Methods)) {
 			fs := s.Methods[name]
-			if d.Data && anyMember[name] {
+			if (d.Data || cls.FullValue && cls.Final) && anyMember[name] {
 				continue // a data class generates them
 			}
 			for _, g := range fs {

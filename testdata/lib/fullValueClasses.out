@@ -1,0 +1,10 @@
+Pair2(first=1, second=one)
+true
+Tagged(id=Id(raw=7), tag=seven)
+7
+42
+10
+Local(p=Pair2(first=1, second=one), k=3)
+true
+Nothing2
+1 one

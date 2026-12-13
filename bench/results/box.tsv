@@ -626,16 +626,16 @@ callableReference/bound/kt12738.kt	pass
 callableReference/bound/kt15446.kt	pass		
 callableReference/bound/kt44636_localExtension.kt	pass		
 callableReference/bound/multiCase.kt	pass		
-callableReference/bound/multiFieldValueClassAdaptedBoundReferences.kt	skip	LANGUAGE	
-callableReference/bound/multiFieldValueClassAndReferenceBoundReceivers.kt	skip	LANGUAGE	
-callableReference/bound/multiFieldValueClassBoundMemberReferences.kt	skip	LANGUAGE	
-callableReference/bound/multiFieldValueClassBoundValuesOrder.kt	skip	LANGUAGE	
-callableReference/bound/multiFieldValueClassGenericUpperBoundReceiver.kt	skip	LANGUAGE	
-callableReference/bound/multiFieldValueClassKFunctionReceiver.kt	skip	LANGUAGE	
-callableReference/bound/multiFieldValueClassPrimitiveFieldLayouts.kt	skip	LANGUAGE	
-callableReference/bound/multiFieldValueClassReceiverEvaluatedOnce.kt	skip	LANGUAGE	
-callableReference/bound/multiFieldValueClassReflectionBoundValue.kt	skip	LANGUAGE	
-callableReference/bound/nestedMultiFieldValueClassBoundReceivers.kt	skip	LANGUAGE	
+callableReference/bound/multiFieldValueClassAdaptedBoundReferences.kt	pass		
+callableReference/bound/multiFieldValueClassAndReferenceBoundReceivers.kt	pass		
+callableReference/bound/multiFieldValueClassBoundMemberReferences.kt	pass		
+callableReference/bound/multiFieldValueClassBoundValuesOrder.kt	pass		
+callableReference/bound/multiFieldValueClassGenericUpperBoundReceiver.kt	pass		
+callableReference/bound/multiFieldValueClassKFunctionReceiver.kt	pass		
+callableReference/bound/multiFieldValueClassPrimitiveFieldLayouts.kt	pass		
+callableReference/bound/multiFieldValueClassReceiverEvaluatedOnce.kt	pass		
+callableReference/bound/multiFieldValueClassReflectionBoundValue.kt	pass		
+callableReference/bound/nestedMultiFieldValueClassBoundReceivers.kt	pass		
 callableReference/bound/nullReceiver.kt	pass		
 callableReference/bound/objectReceiver.kt	pass		
 callableReference/bound/primitiveReceiver.kt	pass		
@@ -3089,35 +3089,35 @@ fp/remainderVsModDouble.kt	pass
 fp/remainderVsModFloat.kt	pass		
 fp/toBitsZeroAndNanDouble.kt	pass		
 fp/toBitsZeroAndNanFloat.kt	pass		
-fullValueClasses/basicSyntax.kt	skip	LANGUAGE	
-fullValueClasses/construction.kt	skip	LANGUAGE	
-fullValueClasses/crossModuleRepresentationBridges.kt	skip	LANGUAGE	
-fullValueClasses/crossModuleRepresentationControlFlow.kt	skip	LANGUAGE	
+fullValueClasses/basicSyntax.kt	pass		
+fullValueClasses/construction.kt	pass		
+fullValueClasses/crossModuleRepresentationBridges.kt	pass		
+fullValueClasses/crossModuleRepresentationControlFlow.kt	pass		
 fullValueClasses/defaultConstructor.kt	skip	TARGET_BACKEND: JS_IR, JS_IR_ES6	
-fullValueClasses/fakeOverrides.kt	skip	LANGUAGE	
-fullValueClasses/inapplicableTypes.kt	skip	LANGUAGE	
-fullValueClasses/initializationOrderWithAbstractProperty.kt	skip	LANGUAGE	
-fullValueClasses/inline.kt	skip	LANGUAGE	
-fullValueClasses/inner.kt	skip	LANGUAGE	
-fullValueClasses/interopWithInlineClasses.kt	skip	LANGUAGE	
-fullValueClasses/kt70461.kt	skip	LANGUAGE	
-fullValueClasses/lateinit.kt	skip	LANGUAGE	
-fullValueClasses/multiModuleAbstractValueBaseDispatch.kt	skip	LANGUAGE	
-fullValueClasses/multiModuleGenericRoundTrip.kt	skip	LANGUAGE	
-fullValueClasses/multiModuleRegularFromAbstractValue.kt	skip	LANGUAGE	
-fullValueClasses/nestedEquals.kt	skip	LANGUAGE	
-fullValueClasses/nonFinal.kt	skip	LANGUAGE	
-fullValueClasses/nonFinalDelegationSideEffects.kt	skip	LANGUAGE	
-fullValueClasses/nonFinalMultiFieldSideEffects.kt	skip	LANGUAGE	
-fullValueClasses/nonFinalRegularClassInheritsSideEffects.kt	skip	LANGUAGE	
-fullValueClasses/nonFinalSecondaryConstructorSideEffects.kt	skip	LANGUAGE	
-fullValueClasses/nonFinalSingleFieldSideEffects.kt	skip	LANGUAGE	
-fullValueClasses/nonFinalThisInInitSideEffects.kt	skip	LANGUAGE	
+fullValueClasses/fakeOverrides.kt	pass		
+fullValueClasses/inapplicableTypes.kt	pass		
+fullValueClasses/initializationOrderWithAbstractProperty.kt	pass		
+fullValueClasses/inline.kt	pass		
+fullValueClasses/inner.kt	pass		
+fullValueClasses/interopWithInlineClasses.kt	pass		
+fullValueClasses/kt70461.kt	pass		
+fullValueClasses/lateinit.kt	pass		
+fullValueClasses/multiModuleAbstractValueBaseDispatch.kt	pass		
+fullValueClasses/multiModuleGenericRoundTrip.kt	pass		
+fullValueClasses/multiModuleRegularFromAbstractValue.kt	pass		
+fullValueClasses/nestedEquals.kt	pass		
+fullValueClasses/nonFinal.kt	pass		
+fullValueClasses/nonFinalDelegationSideEffects.kt	pass		
+fullValueClasses/nonFinalMultiFieldSideEffects.kt	pass		
+fullValueClasses/nonFinalRegularClassInheritsSideEffects.kt	pass		
+fullValueClasses/nonFinalSecondaryConstructorSideEffects.kt	pass		
+fullValueClasses/nonFinalSingleFieldSideEffects.kt	pass		
+fullValueClasses/nonFinalThisInInitSideEffects.kt	pass		
 fullValueClasses/recursive.kt	skip	LANGUAGE	
-fullValueClasses/reservedNames.kt	skip	LANGUAGE	
+fullValueClasses/reservedNames.kt	pass		
 fullValueClasses/smartCastOnPropertyFromOtherModule.kt	skip	LANGUAGE	
-fullValueClasses/valueObject.kt	skip	LANGUAGE	
-fullValueClasses/vararg.kt	skip	LANGUAGE	
+fullValueClasses/valueObject.kt	pass		
+fullValueClasses/vararg.kt	pass		
 funInterface/basicFunInterface.kt	pass		
 funInterface/basicFunInterfaceConversion.kt	pass		
 funInterface/basicFunInterfaceConversionClash.kt	pass		
@@ -3152,7 +3152,7 @@ funInterface/kt77685-sam.kt	pass
 funInterface/kt77685.kt	pass		
 funInterface/kt79092-sam.kt	pass		
 funInterface/kt79092.kt	pass		
-funInterface/multiFieldValueClassCallableRefToFunInterface.kt	skip	LANGUAGE	
+funInterface/multiFieldValueClassCallableRefToFunInterface.kt	pass		
 funInterface/multimodule.kt	pass		
 funInterface/noConversionForSubtype.kt	pass		
 funInterface/noConversionForSubtypeGeneric.kt	pass		
@@ -7026,7 +7026,7 @@ strictEquals/dataClass.kt	pass
 strictEquals/dataObject.kt	pass		
 strictEquals/delegated.kt	pass		
 strictEquals/directEqualsCall.kt	pass		
-strictEquals/fullValueClass.kt	skip	LANGUAGE	
+strictEquals/fullValueClass.kt	pass		
 strictEquals/generic.kt	pass		
 strictEquals/implicitInvoke.kt	pass		
 strictEquals/inheritedExplicit.kt	pass		
@@ -7443,7 +7443,7 @@ versionOverloads/enumConstructor.kt	pass
 versionOverloads/enumMultipleVersions.kt	pass		
 versionOverloads/equivalentVersionStrings.kt	pass		
 versionOverloads/expectActualMember.kt	skip	LANGUAGE	
-versionOverloads/fullValueClassPrimaryConstructor.kt	skip	LANGUAGE	
+versionOverloads/fullValueClassPrimaryConstructor.kt	pass		
 versionOverloads/genericBoundsAndDefaults.kt	pass		
 versionOverloads/genericCallableReferences.kt	pass		
 versionOverloads/genericInnerSecondaryConstructor.kt	pass		

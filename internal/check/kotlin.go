@@ -1094,6 +1094,12 @@ func (t *classTable) valueOf(cls *types.ClassSym, kc *kmeta.Class) {
 	if !kc.IsValue() || cls.Value {
 		return
 	}
+	if kc.UnderlyingProp == "" && kc.Underlying == nil {
+		// A value class that isn't inlined, compiled with
+		// FullValueClasses: an ordinary class.
+		cls.FullValue = true
+		return
+	}
 	u := kc.Underlying
 	for _, p := range kc.Props {
 		if u == nil && p.Name == kc.UnderlyingProp {

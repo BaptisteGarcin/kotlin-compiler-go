@@ -3,7 +3,7 @@
 `kc` is a Kotlin compiler for the JVM, written in Go. On real libraries
 it compiles 10x faster or more than `kotlinc` in a warm Gradle daemon, and
 uses a seventh to a tenth of the memory. The libraries it builds pass their own test
-suites ([Survey of real code](docs/survey.md)). It passes all 7,058
+suites ([Survey of real code](docs/survey.md)). It passes all 7,097
 `kotlinc` box tests that it runs, and agrees with `kotlinc` on every
 diagnostics test it runs ([Conformance](docs/conformance.md)).
 
@@ -190,7 +190,7 @@ Arguments can be files or directories. Flags:
 | `-Xcompanion-blocks` | companion blocks, `companion { … }` members that are statics of their class, as in `kotlinc` (experimental) |
 | `-Xcompanion-blocks-and-extensions` | companion blocks and companion extensions, `companion fun C.f()`, as in `kotlinc` (experimental) |
 | `-Xcollection-literals` | collection literals, `[a, b]` calling the expected type's `operator fun of` (of its companion object or companion block) or the standard library's `listOf`, `setOf`, `arrayOf` and the like, as in `kotlinc` (experimental) |
-| `-XXLanguage:+Feature` | turn a language feature on, or off with `-Feature`, as in `kotlinc`: those of the flags above, `EagerLambdaAnalysis` (choose between overloads by their lambdas' results, checked first), `InferThrowableTypeParameterToUpperBound` (infer a Java method's `E extends Throwable` that only a SAM argument's interface has to its bound) `RichErrors` (`error class`, union types `T \| E` and `\|.`) and `StrictEquals` (`@EqualityBound` on an `equals` parameter, which `kotlinc` allows only in its own tests), all experimental; a feature as it is by default changes nothing, and any other fails the compile |
+| `-XXLanguage:+Feature` | turn a language feature on, or off with `-Feature`, as in `kotlinc`: those of the flags above, `EagerLambdaAnalysis` (choose between overloads by their lambdas' results, checked first), `InferThrowableTypeParameterToUpperBound` (infer a Java method's `E extends Throwable` that only a SAM argument's interface has to its bound) `RichErrors` (`error class`, union types `T \| E` and `\|.`), `FullValueClasses` (`value class` without `@JvmInline` of any number of properties, abstract and sealed value classes, `value object`) and `StrictEquals` (`@EqualityBound` on an `equals` parameter, which `kotlinc` allows only in its own tests), all experimental; a feature as it is by default changes nothing, and any other fails the compile |
 | `-Xallow-kotlin-package` | allow the program to declare the `kotlin` package and its subpackages, as in `kotlinc` |
 | `-j` | parallel workers (default: all CPUs) |
 | `-version` | print `kc`'s version and exit |

@@ -401,7 +401,8 @@ own tests.
   `-XXLanguage:+ExplicitContextArguments`) and context-sensitive
   resolution by the expected type (`-Xcontext-sensitive-resolution`, or
   `-XXLanguage:+ContextSensitiveResolutionUsingExpectedType`),
-  strict equality (`-XXLanguage:+StrictEquals`), collection literals
+  strict equality (`-XXLanguage:+StrictEquals`), full value classes
+  (`-XXLanguage:+FullValueClasses`), collection literals
   (`-Xcollection-literals`, or `-XXLanguage:+CollectionLiterals` with
   `+CollectionLiteralsBasedAnnotationResolution`) and the error for
   wrapped assignment targets
@@ -497,6 +498,37 @@ own tests.
   - A member a bound's smart cast hides where an extension of the
     original type exists reports `UNRESOLVED_REFERENCE` where `kotlinc`
     reports `UNRESOLVED_REFERENCE_WRONG_RECEIVER`.
+
+  Full value classes (`-XXLanguage:+FullValueClasses`) are checked and
+  compiled as `kotlinc` 2.5 does: a `value class` without `@JvmInline`
+  (and not `inline`) has any number of `val` properties in its primary
+  constructor, may be `abstract` or `sealed` (and extended by value
+  classes or ordinary ones, but extends only those), and `value object`
+  declares a value singleton. Neither is inlined: each compiles to an
+  ordinary class whose generated `equals`, `hashCode` and `toString`,
+  when it is final, compare and print its constructor's properties, as
+  a data class's do (without the `this === other` shortcut, and without
+  `componentN` or `copy`), and whose constructor stores its properties
+  before the superclass's runs, as `kotlinc`'s does. `==` of references
+  calls `Intrinsics.areEqual`, as `kotlinc`'s does, so that a value's
+  `equals` decides. The short destructuring form in parentheses,
+  `val (x, y) = p`, reads a full value class's properties by name. The
+  classes are marked value classes in their metadata, without an
+  underlying property, which `kc` reads from libraries, and pre-release.
+  The declaration checks are `kotlinc`'s (`VALUE_CLASS_OPEN`,
+  `VALUE_CLASS_CANNOT_EXTEND_IDENTITY_CLASSES`,
+  `ABSTRACT_VALUE_CLASS_CONSTRUCTOR_PROPERTY_PARAMETER`,
+  `VALUE_CLASS_EMPTY_CONSTRUCTOR`, recursion through other value
+  classes, and the rest), `===` on one is `FORBIDDEN_IDENTITY_EQUALS`,
+  and a final one may be a `@JvmRecord`. Without the flag, `kc` reports
+  `UNSUPPORTED_FEATURE` on a value class of more than one property, as
+  `kotlinc` does. The checks differ from `kotlinc`'s in these shapes:
+  - `JVM_RECORD_EXTENDS_CLASS` and `SUPERTYPE_NOT_INITIALIZED` of a
+    `@JvmRecord value class` that writes `Any` as its supertype aren't
+    reported (`VALUE_CLASS_CANNOT_EXTEND_IDENTITY_CLASSES` is).
+  - `-XXLanguage:-ForbidValueClassRecursionViaTypeParameters` can't be
+    turned off, so a full value class recursive through its type
+    parameters' bounds stays an error.
 
   Rich errors (`-XXLanguage:+RichErrors`; `kotlinc` 2.5 marks the
   feature test-only, has no `-X` flag for it, and takes the

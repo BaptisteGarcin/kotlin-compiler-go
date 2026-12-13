@@ -186,7 +186,7 @@ func (c *Checker) versionParams(m *syntax.Modifiers, p syntax.Pos, ps []*syntax.
 		switch {
 		case q.Vararg || ctor != nil && ctor[i].Modifiers.Vararg:
 			c.errorf(a.P, "INVALID_VERSIONING_ON_VARARG", "'@IntroducedAt' cannot be used on vararg parameters")
-		case ctor != nil && ctor[i].IsProp && cls != nil && (cls.Value || cls.Inline):
+		case ctor != nil && ctor[i].IsProp && cls != nil && (cls.Value || cls.Inline) && !c.fullValue(cls):
 			c.errorf(a.P, "INVALID_VERSIONING_ON_VALUE_CLASS_PARAMETER", "'@IntroducedAt' cannot be used on value class properties")
 		case !optional(q) && !m.Actual:
 			c.errorf(a.P, "INVALID_VERSIONING_ON_NON_OPTIONAL", "'@IntroducedAt' can only be used on optional parameters")

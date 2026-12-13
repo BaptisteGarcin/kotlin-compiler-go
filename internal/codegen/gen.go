@@ -330,6 +330,11 @@ type Options struct {
 	// that makes kotlinc mark its class files as pre-release ones (xi
 	// flag 2), which a stable compiler refuses to read: companion blocks.
 	PreRelease bool
+	// AreEqual is set with FullValueClasses: == of references calls
+	// Intrinsics.areEqual, as kotlinc's does, which doesn't take an
+	// instance to equal itself before calling equals, as
+	// java.util.Objects.equals does: a value's equals decides.
+	AreEqual bool
 }
 
 // ProgramClasses returns the named classes the files declare, nested
@@ -1424,7 +1429,7 @@ func (g *gen) functionBody(fd *syntax.FunDecl) {
 // value class, and false for an argument that isn't of the bound.
 func (g *gen) equalsPrologue(fd *syntax.FunDecl) {
 	other := g.slot(fd.Sym.Params[0])
-	if g.owner == nil || !g.owner.Value {
+	if g.owner == nil || !g.owner.Value && !g.owner.FullValue {
 		next := cf.NewLabel()
 		g.code.Local(cf.ALOAD, 0)
 		g.code.Local(cf.ALOAD, other)
@@ -1748,7 +1753,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 			}
 		}
 	}
-	if cd.Data {
+	if cd.Data || cls.FullValue && cls.Final {
 		g.dataMembers(cd)
 	}
 	for _, m := range cd.Members {
@@ -2131,6 +2136,12 @@ func (g *gen) constructor(cd *syntax.ClassDecl) {
 		// members that read them, as kotlinc stores them.
 		g.storeCaptures(cd)
 	}
+	if cls.FullValue {
+		// A value's properties are set before the superclass's
+		// constructor runs, which may read them through abstract
+		// members, as kotlinc stores them.
+		g.storeCtorProps(cd)
+	}
 	g.code.Local(cf.ALOAD, 0)
 	if cls.Entries != nil {
 		g.code.Local(cf.ALOAD, 1)
@@ -2332,12 +2343,8 @@ func (g *gen) initializers(cd *syntax.ClassDecl) {
 			g.code.FieldInsn(cf.PUTFIELD, cls.Name, st.Field, desc(st.T))
 		}
 	}
-	for _, cp := range cd.CtorParams {
-		if cp.IsProp {
-			g.code.Local(cf.ALOAD, 0)
-			g.code.Local(loadOp(cp.Sym.Type), g.slot(cp.Sym)) // a Unit one's, kotlin.Unit
-			g.code.FieldInsn(cf.PUTFIELD, cls.Name, cp.Name, desc(types.FieldType(cp.Sym)))
-		}
+	if !cls.FullValue {
+		g.storeCtorProps(cd)
 	}
 	if cls.Object && !cls.Anonymous {
 		return // in the static initializer: see staticInits
@@ -2359,6 +2366,18 @@ func (g *gen) initializers(cd *syntax.ClassDecl) {
 		case *syntax.InitBlock:
 			g.prefix = "_init_$lambda"
 			g.block(m.Body, types.UnitType, false)
+		}
+	}
+}
+
+// storeCtorProps stores the values of the primary constructor's val and
+// var parameters in their properties' fields.
+func (g *gen) storeCtorProps(cd *syntax.ClassDecl) {
+	for _, cp := range cd.CtorParams {
+		if cp.IsProp {
+			g.code.Local(cf.ALOAD, 0)
+			g.code.Local(loadOp(cp.Sym.Type), g.slot(cp.Sym)) // a Unit one's, kotlin.Unit
+			g.code.FieldInsn(cf.PUTFIELD, cd.Sym.Name, cp.Name, desc(types.FieldType(cp.Sym)))
 		}
 	}
 }

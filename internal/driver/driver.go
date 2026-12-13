@@ -640,7 +640,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 		JVMDefaultCompat: opts.JVMDefaultCompat, JVMTarget: major, StringConcat: opts.StringConcat, Cache: &codegen.Cache{},
 		APIVersion: opts.APIVersion, Program: codegen.ProgramClasses(files), ClassFile: cp.Load,
 		Inlines: codegen.InlineFiles(files), Lambdas: codegen.LambdaNames(files),
-		PreRelease: opts.Features.PreRelease()}
+		PreRelease: opts.Features.PreRelease(), AreEqual: opts.Features.On(langfeat.FullValueClasses)}
 	if opts.Compose {
 		genOpts.ShouldExecute = hasMethod(cp, "androidx/compose/runtime/Composer", "shouldExecute", "(ZI)Z")
 	}

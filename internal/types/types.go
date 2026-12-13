@@ -1295,6 +1295,13 @@ type ClassSym struct {
 	// boxed: see Unboxed.
 	Value      bool
 	Underlying *VarSym
+	// FullValue is set on the value classes and value objects that aren't
+	// inlined (FullValueClasses): a value class without @JvmInline, of
+	// any number of properties, which may be abstract or sealed. On the
+	// JVM it is an ordinary class whose generated equals, hashCode and
+	// toString, when it is final, compare and print its primary
+	// constructor's properties, as a data class's do.
+	FullValue bool
 	// Data is set on data classes, of the program or the class path.
 	Data bool
 	// Fun is set on fun interfaces, of the program or the class path, to

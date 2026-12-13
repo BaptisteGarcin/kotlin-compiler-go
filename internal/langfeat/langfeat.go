@@ -70,6 +70,12 @@ const (
 	// x|.f() (experimental, test-only: no flag but -XXLanguage).
 	RichErrors
 	ForbidParenthesizedLhsInAssignments
+	// FullValueClasses: a value class without @JvmInline is a class of
+	// any number of properties, compiled to a final class with
+	// structural equals, hashCode and toString; value classes can be
+	// abstract or sealed, and value object declares a value singleton
+	// (experimental).
+	FullValueClasses
 	numFeatures
 )
 
@@ -89,6 +95,7 @@ var names = [numFeatures]string{
 	StrictEquals:                                             "StrictEquals",
 	RichErrors:                                               "RichErrors",
 	ForbidParenthesizedLhsInAssignments:                      "ForbidParenthesizedLhsInAssignments",
+	FullValueClasses:                                         "FullValueClasses",
 }
 
 // String is kotlinc's name of the feature.
@@ -196,7 +203,7 @@ func (a *Args) CollectionLiteralsFlag() {
 // kotlinc 2.5 write pre-release binaries (LanguageFeature's
 // forcesPreReleaseBinaries before its forcesPreReleaseBinariesBefore
 // version): it warns of them.
-var preRelease = map[string]bool{"CompanionExtensions": true, "RichErrors": true}
+var preRelease = map[string]bool{"CompanionExtensions": true, "RichErrors": true, "FullValueClasses": true}
 
 // Set applies the -XXLanguage values and returns the features' state.
 // kotlinc warns of a value without + or - and of an unknown feature, and
@@ -243,7 +250,9 @@ func (a *Args) Set() Set {
 // pre-release binaries, and so may read them: kotlinc 2.5 does with the
 // features of preRelease on, companion extensions and rich errors, but no
 // longer with companion blocks alone (forcesPreReleaseBinariesBefore 2.5).
-func (s Set) PreRelease() bool { return s.On(CompanionExtensions) || s.On(RichErrors) }
+func (s Set) PreRelease() bool {
+	return s.On(CompanionExtensions) || s.On(RichErrors) || s.On(FullValueClasses)
+}
 
 func onOff(on bool) string {
 	if on {

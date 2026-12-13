@@ -1,22 +1,37 @@
 package check
 
 import (
+	"slices"
+
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
 
+// fullValue reports whether d declares a full value class or a value
+// object (FullValueClasses): written value, without @JvmInline and not
+// an inline class, which is an ordinary class on the JVM.
+func (c *Checker) fullValue(d *syntax.ClassDecl) bool {
+	return d.Value && !d.JvmInline && !d.Inline && !d.Interface && !d.Annotation && !d.Enum && !d.Data &&
+		c.u.features.On(langfeat.FullValueClasses)
+}
+
 // valueClass checks the declaration of a value class, with kotlinc's
 // messages, before its members are resolved.
 func (c *Checker) valueClass(d *syntax.ClassDecl) {
+	full := c.fullValue(d)
 	switch {
-	case d.Interface || d.Object:
+	case d.Interface || d.Object && !full:
 		// The modifier checks report value on them as WRONG_MODIFIER_TARGET
 		// or, with data, INCOMPATIBLE_MODIFIERS.
+		if d.Object && d.JvmInline && c.u.features.On(langfeat.FullValueClasses) {
+			c.jvmInlineNotValue(d) // a value object is never inlined
+		}
 		return
 	case d.Local:
 		c.errorf(valueModPos(d), "VALUE_CLASS_NOT_TOP_LEVEL", "value class cannot be local or inner")
 		c.errorf(valueModPos(d), "WRONG_MODIFIER_TARGET", "modifier '%s' is not applicable to 'local class'", valueModName(d))
-	case !d.JvmInline && !inlineValue(d) && writtenMod(d, "value") && d.HasPrimary && len(d.CtorParams) == 1:
+	case !full && !d.JvmInline && !inlineValue(d) && writtenMod(d, "value") && d.HasPrimary && len(d.CtorParams) == 1:
 		// kotlinc's FirJvmInlineApplicabilityChecker: a value class needs
 		// @JvmInline unless it is an inline value class (2.5's
 		// ExplicitInlineValueClassesSyntax); one without exactly one
@@ -40,8 +55,13 @@ func (c *Checker) valueClass(d *syntax.ClassDecl) {
 			}
 		}
 	}
-	if d.Open || d.Abstract || d.Sealed {
-		c.errorf(d.P, "VALUE_CLASS_NOT_FINAL", "value class can be only final")
+	switch {
+	case full && d.Open:
+		// A full value class may be abstract or sealed, which its
+		// subclasses, value classes or not, extend.
+		c.errorf(modPos(d.Written, "open", d.P), "VALUE_CLASS_OPEN", "value class cannot be open")
+	case !full && (d.Open || d.Abstract || d.Sealed):
+		c.errorf(d.P, "VALUE_CLASS_NOT_FINAL", "%s class can be only final", c.inlineValuePrefix())
 	}
 	if d.Data || d.Enum || d.Annotation {
 		c.errorf(d.P, "WRONG_MODIFIER_TARGET", "modifier 'value' is incompatible with data, enum and annotation classes")
@@ -64,6 +84,152 @@ func (c *Checker) valueClass(d *syntax.ClassDecl) {
 	}
 }
 
+// inlineValuePrefix is how kotlinc's messages name a @JvmInline value
+// class: as a value class, or with FullValueClasses, which makes other
+// value classes, as a @JvmInline value class.
+func (c *Checker) inlineValuePrefix() string {
+	if c.u.features.On(langfeat.FullValueClasses) {
+		return "@JvmInline value"
+	}
+	return "value"
+}
+
+// fullValueParams checks the primary constructor of a full value class,
+// as kotlinc's FirValueClassDeclarationChecker, and its supertypes.
+func (c *Checker) fullValueParams(d *syntax.ClassDecl) {
+	cls := d.Sym
+	for _, st := range d.Supers {
+		// A written supertype, but for an interface, a value class or
+		// java.lang.Record (Any is supertype's).
+		if st.Type == nil || st.Delegate != nil || st.T.K != types.Class || st.T.C == nil {
+			continue
+		}
+		if s := st.T.C; !s.Interface && !s.FullValue && s.Name != "java/lang/Record" {
+			c.errorf(st.Type.P, "VALUE_CLASS_CANNOT_EXTEND_IDENTITY_CLASSES", "value class cannot extend identity classes")
+		}
+	}
+	if c.isSubclassOfJava(cls, "java/lang/Cloneable") {
+		c.errorf(valueModPos(d), "VALUE_CLASS_CANNOT_BE_CLONEABLE", "value class cannot be 'Cloneable'")
+	}
+	if d.Object {
+		return
+	}
+	final := !d.Abstract && !d.Sealed && !d.Open
+	switch {
+	case d.WrittenPrimary:
+		if len(d.CtorParams) == 0 && final {
+			c.errorf(d.P, "VALUE_CLASS_EMPTY_CONSTRUCTOR", "final value class must have at least one primary constructor parameter")
+			return
+		}
+	case final:
+		c.errorf(valueModPos(d), "ABSENCE_OF_PRIMARY_CONSTRUCTOR_FOR_VALUE_CLASS", "primary constructor is required for final value classes")
+		return
+	}
+	for _, cp := range d.CtorParams {
+		switch {
+		case final && (!cp.IsProp || cp.Mutable || cp.Open || cp.Param.Vararg):
+			c.errorf(cp.P, "VALUE_CLASS_CONSTRUCTOR_NOT_FINAL_READ_ONLY_PARAMETER", "final value class primary constructor must only have final read-only ('val') property parameters")
+		case d.Abstract && cp.IsProp:
+			c.errorf(cp.P, "ABSTRACT_VALUE_CLASS_CONSTRUCTOR_PROPERTY_PARAMETER", "abstract value class primary constructor cannot have property parameters")
+		case d.Sealed && cp.IsProp:
+			c.errorf(cp.P, "SEALED_VALUE_CLASS_CONSTRUCTOR_PROPERTY_PARAMETER", "sealed value class primary constructor cannot have property parameters")
+		case cp.Type != nil && cp.Sym != nil:
+			c.fullValueRecursionViaTypeParams(d, cp)
+		}
+	}
+}
+
+// valueCycles reports the properties of value class d's primary
+// constructor whose types hold, through the properties of value classes,
+// inlined or not, and not nullable, a value of a class that holds itself:
+// VALUE_CLASS_CANNOT_BE_RECURSIVE, as kotlinc's plain value class type
+// recursion. It runs once all classes' members are resolved. An inlined
+// value class's cycles of inlined value classes alone are valueParam's.
+func (c *Checker) valueCycles(d *syntax.ClassDecl) {
+	cls := d.Sym
+	switch {
+	case cls.FullValue && cls.Final && !d.Object:
+		for _, cp := range d.CtorParams {
+			if cp.IsProp && cp.Type != nil && cp.Sym != nil && valueCycle(cp.Sym.Type, map[*types.ClassSym]bool{cls: true}) {
+				c.errorf(cp.Type.P, "VALUE_CLASS_CANNOT_BE_RECURSIVE", "value class cannot be recursive")
+			}
+		}
+	case cls.Value && cls.Underlying != nil && len(d.CtorParams) == 1 && d.CtorParams[0].Type != nil:
+		if t := cls.Underlying.Type; t.K == types.Class && t.C != nil && t.C.FullValue && valueCycle(t, map[*types.ClassSym]bool{cls: true}) {
+			c.errorf(d.CtorParams[0].Type.P, "VALUE_CLASS_CANNOT_BE_RECURSIVE", "value class cannot be recursive")
+		}
+	}
+}
+
+// valueCycle reports whether the values of type t, of a value class not
+// nullable, hold through their properties a value of a class of path, or
+// of one that holds itself so.
+func valueCycle(t types.Type, path map[*types.ClassSym]bool) bool {
+	if t.K != types.Class || t.C == nil || t.N {
+		return false
+	}
+	o := t.C
+	var props []types.Type
+	switch {
+	case o.Value && o.Underlying != nil:
+		props = []types.Type{o.Underlying.Type}
+	case o.FullValue && o.Final && !o.Object:
+		od, ok := o.Decl.(*syntax.ClassDecl)
+		if !ok {
+			return false
+		}
+		for _, cp := range od.CtorParams {
+			if cp.IsProp && cp.Sym != nil {
+				props = append(props, cp.Sym.Type)
+			}
+		}
+	default:
+		return false
+	}
+	if path[o] {
+		return true
+	}
+	path[o] = true
+	defer delete(path, o)
+	return slices.ContainsFunc(props, func(p types.Type) bool { return valueCycle(p, path) })
+}
+
+// fullValueRecursionViaTypeParams reports a parameter of full value class
+// d whose type is a type parameter bounded by d, as T of
+// value class V<T : V<T>>(val x: T), kotlinc's
+// VALUE_CLASS_CANNOT_BE_RECURSIVE_VIA_TYPE_PARAMETERS, an error with
+// ForbidValueClassRecursionViaTypeParameters. A nullable bound ends it,
+// unless the parameter's type is T itself, and of several parameters
+// only those of a not nullable T are.
+func (c *Checker) fullValueRecursionViaTypeParams(d *syntax.ClassDecl, cp *syntax.CtorParam) {
+	t := cp.Sym.Type
+	if t.K != types.TypeParam {
+		return
+	}
+	if len(d.CtorParams) > 1 && (t.N || nullableBound(t)) {
+		return
+	}
+	seen := map[*types.TypeParamSym]bool{}
+	for t.K == types.TypeParam {
+		p := t.Param()
+		if seen[p] || len(p.Bounds) == 0 {
+			return
+		}
+		seen[p] = true
+		t = p.Bounds[0]
+	}
+	if t.K == types.Class && t.C == d.Sym {
+		c.errorf(cp.Type.P, "VALUE_CLASS_CANNOT_BE_RECURSIVE_VIA_TYPE_PARAMETERS_ERROR", "Value class cannot be recursive.")
+	}
+}
+
+// nullableBound reports whether type parameter type t's first bound is
+// nullable.
+func nullableBound(t types.Type) bool {
+	p := t.Param()
+	return len(p.Bounds) > 0 && p.Bounds[0].N
+}
+
 // valueParam checks the one parameter of a value class's primary
 // constructor, and makes its property the class's underlying value.
 func (c *Checker) valueParam(d *syntax.ClassDecl) {
@@ -75,7 +241,13 @@ func (c *Checker) valueParam(d *syntax.ClassDecl) {
 			// FirInlineClassDeclarationChecker.
 			name = "ABSENCE_OF_PRIMARY_CONSTRUCTOR_FOR_VALUE_CLASS"
 		}
-		c.errorf(d.P, name, "value class must have exactly one primary constructor parameter")
+		if len(d.CtorParams) > 1 && !d.JvmInline && !d.Inline && writtenMod(d, "value") {
+			// kotlinc's: a value class of more properties needs
+			// FullValueClasses.
+			c.errorf(valueModPos(d), "UNSUPPORTED_FEATURE", "%s", experimentalMsg("full value classes", "-XXLanguage:+FullValueClasses"))
+		} else {
+			c.errorf(d.P, name, "%s class must have exactly one primary constructor parameter", c.inlineValuePrefix())
+		}
 		cls.Value = false
 		return
 	}

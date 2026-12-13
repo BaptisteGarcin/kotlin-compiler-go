@@ -278,6 +278,8 @@ func (g *gen) equals(left func(), pure bool, lt types.Type, right syntax.Expr, o
 		if f := opType.NonNull(); f.K == types.Double || f.K == types.Float {
 			// IEEE 754 equality of nullable numbers.
 			g.areEqual(f)
+		} else if g.shared.opts.AreEqual && g.shared.opts.Stdlib {
+			g.code.Invoke(cf.INVOKESTATIC, "kotlin/jvm/internal/Intrinsics", "areEqual", "(Ljava/lang/Object;Ljava/lang/Object;)Z")
 		} else {
 			g.code.Invoke(cf.INVOKESTATIC, "java/util/Objects", "equals", "(Ljava/lang/Object;Ljava/lang/Object;)Z")
 		}

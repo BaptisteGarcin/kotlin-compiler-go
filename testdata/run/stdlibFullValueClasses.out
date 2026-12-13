@@ -1,0 +1,21 @@
+Point(x=1, y=2)
+true
+true
+true
+Point(x=4, y=6)
+Segment(from=Point(x=1, y=2), to=Point(x=5, y=6), len=Meters(m=7))
+true
+7
+[Shape(triangle, sides=3), Triangle(1.5)]
+3 sides
+triangle 1.5
+square 4.0
+false
+0 sides
+Origin
+Point(x=0, y=0)
+true
+true
+Custom(a=1, b=3)
+3
+2

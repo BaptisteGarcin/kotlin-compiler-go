@@ -55,6 +55,7 @@ func TestOptionFlags(t *testing.T) {
 		{[]string{"-nowarn", "-XXLanguage:+StrictEquals"}, 0, ""}, // test-only in kotlinc, which rejects it
 		{[]string{"-XXLanguage:+StrictEqualsForStructuralClasses"}, 2, "kc: error: -XXLanguage:+StrictEqualsForStructuralClasses: kc doesn't support turning the language feature StrictEqualsForStructuralClasses on"},
 		{[]string{"-XXLanguage:+RichErrors"}, 0, "kc: warning: following manually enabled features will force generation of pre-release binaries: RichErrors"},
+		{[]string{"-XXLanguage:+FullValueClasses"}, 0, "kc: warning: following manually enabled features will force generation of pre-release binaries: FullValueClasses"},
 		{[]string{"-Xallow-kotlin-package"}, 0, ""},
 		{[]string{"-XXLanguage:+MultiPlatformProjects"}, 2, "kc: error: -XXLanguage:+MultiPlatformProjects: kc doesn't support turning the language feature MultiPlatformProjects on"},
 		{[]string{"-Xjdk-release=17"}, 0, ""},

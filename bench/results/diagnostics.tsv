@@ -3964,30 +3964,30 @@ tests/fromBuilder/noPrimaryConstructor.kt	accepts valid
 tests/fromBuilder/simpleClass.kt	rejects invalid	on an expected line	
 tests/fromBuilder/typeParameters.kt	rejects invalid	on an expected line	
 tests/ft.kt	accepts valid		
-tests/fullValueClasses/basicSyntax.kt	skip	LANGUAGE	
-tests/fullValueClasses/destructuring.kt	skip	LANGUAGE	
-tests/fullValueClasses/destructuringSmartCast.kt	skip	LANGUAGE	
-tests/fullValueClasses/destructuringUnresolvedReference.kt	skip	LANGUAGE	
-tests/fullValueClasses/emptyConstructorJvmInlineSfvc.kt	skip	LANGUAGE	
-tests/fullValueClasses/equalityWithCustomEquals.kt	skip	LANGUAGE	
-tests/fullValueClasses/explicitApi.kt	skip	LANGUAGE	
-tests/fullValueClasses/identityComparisonWithValueClasses.kt	skip	LANGUAGE	
-tests/fullValueClasses/jvmExposed.kt	skip	LANGUAGE	
-tests/fullValueClasses/missingDependencyInSupertype.kt	skip	LANGUAGE	
+tests/fullValueClasses/basicSyntax.kt	rejects invalid	on an expected line	
+tests/fullValueClasses/destructuring.kt	rejects invalid	on an expected line	
+tests/fullValueClasses/destructuringSmartCast.kt	accepts valid		
+tests/fullValueClasses/destructuringUnresolvedReference.kt	rejects invalid	on an expected line	
+tests/fullValueClasses/emptyConstructorJvmInlineSfvc.kt	rejects invalid	on an expected line	
+tests/fullValueClasses/equalityWithCustomEquals.kt	rejects invalid	on an expected line	
+tests/fullValueClasses/explicitApi.kt	rejects invalid	on an expected line	
+tests/fullValueClasses/identityComparisonWithValueClasses.kt	rejects invalid	on an expected line	
+tests/fullValueClasses/jvmExposed.kt	rejects invalid	on an expected line	
+tests/fullValueClasses/missingDependencyInSupertype.kt	rejects invalid	on an expected line	
 tests/fullValueClasses/multiFieldWithoutFeature.kt	rejects invalid	on an expected line	
-tests/fullValueClasses/noArg.kt	skip	LANGUAGE	
-tests/fullValueClasses/nonFinal.kt	skip	LANGUAGE	
-tests/fullValueClasses/recursive.kt	skip	LANGUAGE	
-tests/fullValueClasses/reservedNames.kt	skip	LANGUAGE	
+tests/fullValueClasses/noArg.kt	rejects invalid	on an expected line	
+tests/fullValueClasses/nonFinal.kt	rejects invalid	on an expected line	
+tests/fullValueClasses/recursive.kt	rejects invalid	on an expected line	
+tests/fullValueClasses/reservedNames.kt	rejects invalid	on an expected line	
 tests/fullValueClasses/smartCastOnPropertyFromOtherModule.kt	skip	LANGUAGE	
-tests/fullValueClasses/smartCastOnPropertyFromOtherModule_old.kt	skip	LANGUAGE	
-tests/fullValueClasses/supertypeDeclaredLater.kt	skip	LANGUAGE	
+tests/fullValueClasses/smartCastOnPropertyFromOtherModule_old.kt	rejects invalid	on an expected line	
+tests/fullValueClasses/supertypeDeclaredLater.kt	accepts valid		
 tests/fullValueClasses/typedEqualsDeclarationCheck.kt	skip	LANGUAGE	
 tests/fullValueClasses/typedEqualsOperatorModifier.kt	skip	LANGUAGE	
-tests/fullValueClasses/valueObject.kt	skip	LANGUAGE	
-tests/fullValueClasses/valueObjectDeclaration.kt	skip	LANGUAGE	
+tests/fullValueClasses/valueObject.kt	rejects invalid	on an expected line	
+tests/fullValueClasses/valueObjectDeclaration.kt	rejects invalid	on an expected line	
 tests/fullValueClasses/valueObjectWithoutFeature.kt	rejects invalid	on an expected line	
-tests/fullValueClasses/vararg.kt	skip	LANGUAGE	
+tests/fullValueClasses/vararg.kt	rejects invalid	on an expected line	
 tests/funInterface/basicFunInterface.kt	accepts valid		
 tests/funInterface/basicFunInterfaceConversion.kt	accepts valid		
 tests/funInterface/funInterfaceConstructorReferences_after.kt	rejects invalid	on an expected line	
@@ -6941,7 +6941,7 @@ tests/multiplatform/expectRefinement/introducedAtInActual.kt	skip	LANGUAGE
 tests/multiplatform/expectRefinement/introducedAtInOverrideOfActual.kt	skip	LANGUAGE	
 tests/multiplatform/expectTailrec.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
 tests/multiplatform/extraNestedClassOnActualViaActualTypealias.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/fullValueClasses/expectPrimaryConstructorParameters.kt	skip	LANGUAGE	
+tests/multiplatform/fullValueClasses/expectPrimaryConstructorParameters.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
 tests/multiplatform/fullValueClasses/expectValueClassWithNoPrimaryConstructor.kt	skip	LANGUAGE	
 tests/multiplatform/fullValueClasses/multiFieldWithoutFeature.kt	skip	LANGUAGE	
 tests/multiplatform/fullValueClasses/valueClassNotFinal.kt	skip	LANGUAGE	
@@ -9373,7 +9373,7 @@ tests/strictEquals/enabled/declarationSiteChecks/notSupertype.kt	rejects invalid
 tests/strictEquals/enabled/declarationSiteChecks/phasesAmbiguity.kt	rejects invalid	on an expected line	
 tests/strictEquals/enabled/declarationSiteChecks/typeArgumentsInEqualityBound.kt	rejects invalid	on an expected line	
 tests/strictEquals/enabled/declarationSiteChecks/typeParameterInEqualityBound.kt	rejects invalid	on an expected line	
-tests/strictEquals/enabled/fullValueClasses.kt	skip	LANGUAGE	
+tests/strictEquals/enabled/fullValueClasses.kt	rejects invalid	on an expected line	
 tests/strictEquals/enabled/fullyQualifiedArgumentInEqualityBound.kt	accepts valid		
 tests/strictEquals/enabled/generic.kt	accepts valid		
 tests/strictEquals/enabled/inheritedBoundsFromIntersections.kt	rejects invalid	on an expected line	
@@ -9414,7 +9414,7 @@ tests/strictEquals/enabled/useSiteChecks/messages.kt	accepts valid
 tests/strictEquals/enabled/useSiteChecks/nullable.kt	accepts valid		
 tests/strictEquals/enabled/useSiteChecks/simple.kt	accepts valid		
 tests/strictEquals/enabled/useSiteChecks/typeParameter.kt	accepts valid		
-tests/strictEquals/enabled/valueObjects.kt	skip	LANGUAGE	
+tests/strictEquals/enabled/valueObjects.kt	rejects invalid	on an expected line	
 tests/strictEquals/enabled/wrongElementsAnnotated.kt	rejects invalid	on an expected line	
 tests/strictEquals/forStructuralClasses/abstractValueClasses.kt	skip	LANGUAGE	
 tests/strictEquals/forStructuralClasses/annotationClasses.kt	skip	LANGUAGE	
@@ -9625,7 +9625,7 @@ tests/testsWithExplicitReturnTypes/mustBeEffectivelyPublic.kt	accepts valid
 tests/testsWithExplicitReturnTypes/noErrorsForMemebersInsideInternalDeclaration.kt	rejects invalid	on an expected line	
 tests/testsWithExplicitReturnTypes/publishedApi.kt	rejects invalid	on an expected line	
 tests/testsWithExplicitReturnTypes/toplevel.kt	rejects invalid	on an expected line	
-tests/testsWithJava17/fullValueClasses/javaRecord.kt	skip	LANGUAGE	
+tests/testsWithJava17/fullValueClasses/javaRecord.kt	rejects invalid	on an expected line	
 tests/testsWithJava17/jvmRecord/companionBlockMembers.kt	accepts valid		
 tests/testsWithJava17/jvmRecord/diagnostics.kt	skip	API_VERSION	
 tests/testsWithJava17/jvmRecord/explicitSuperConstructorCall.kt	rejects invalid	on an expected line	
@@ -11577,7 +11577,7 @@ testsWithStdLib/varargs/kt4172j.kt	accepts valid
 testsWithStdLib/varargs/kt5534.kt	accepts valid		
 testsWithStdLib/versionOverloads/abstractMember.kt	rejects invalid	on an expected line	
 testsWithStdLib/versionOverloads/defaultNewerParam.kt	rejects invalid	on an expected line	
-testsWithStdLib/versionOverloads/fullValueClass.kt	skip	LANGUAGE	
+testsWithStdLib/versionOverloads/fullValueClass.kt	rejects invalid	on an expected line	
 testsWithStdLib/versionOverloads/futureDependency.kt	rejects invalid	on an expected line	
 testsWithStdLib/versionOverloads/inlineDefaultLambdaCapture.kt	rejects invalid	on an expected line	
 testsWithStdLib/versionOverloads/interfaceMember.kt	rejects invalid	on an expected line	

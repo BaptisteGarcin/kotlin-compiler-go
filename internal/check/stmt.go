@@ -1120,6 +1120,7 @@ func (c *Checker) destructure(s *syntax.Destructure) {
 	c.destructuringForm(s)
 	c.destructForm(s.Names, s.Form)
 	nameBased := s.Form.NameBased()
+	checkedInit := false
 	if s.Stmts == nil {
 		c.temps++
 		tmp := fmt.Sprintf("<destructured%d>", c.temps)
@@ -1131,6 +1132,16 @@ func (c *Checker) destructure(s *syntax.Destructure) {
 			init.(*syntax.As).Ref.Known = &errorNotNull
 		}
 		s.Stmts = []*syntax.VarStmt{{P: s.P, Name: tmp, Init: init}}
+		if !nameBased && !s.Form.Positional() && !s.NoInit && c.u.features.On(langfeat.FullValueClasses) {
+			// The short form in parentheses of a full value class reads
+			// its properties: the value's type decides.
+			c.varStmt(s.Stmts[0])
+			checkedInit = true
+			if v := s.Stmts[0].Sym; v != nil && c.ofFullValue(v.Type) {
+				c.fullValueShortForm(s)
+				nameBased = true
+			}
+		}
 		for i, name := range s.Names {
 			var e syntax.DestructEntry
 			if s.Form != nil && i < len(s.Form.Entries) {
@@ -1181,6 +1192,9 @@ func (c *Checker) destructure(s *syntax.Destructure) {
 		}
 	}
 	for i, vs := range s.Stmts {
+		if i == 0 && checkedInit {
+			continue
+		}
 		if m, ok := vs.Init.(*syntax.Member); ok && i > 0 && nameBased {
 			c.nameBasedRead = m
 		}

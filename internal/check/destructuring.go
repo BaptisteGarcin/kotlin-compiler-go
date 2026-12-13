@@ -1,6 +1,8 @@
 package check
 
 import (
+	"slices"
+
 	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -43,8 +45,8 @@ func (c *Checker) destructuringForm(s *syntax.Destructure) {
 			}
 			s.Form = f
 		}
-		f.Short = short
-		if !short {
+		f.Short = short || f.Value
+		if !f.Short {
 			for _, e := range f.Entries {
 				if e.Eq.Line != 0 {
 					c.errorf(e.Eq, "UNSUPPORTED_FEATURE", "%s", shortFormMsg)
@@ -66,6 +68,40 @@ func (c *Checker) destructuringForm(s *syntax.Destructure) {
 			c.errorf(e.Kw, "UNSUPPORTED_FEATURE", msg)
 		}
 	}
+}
+
+// ofFullValue reports whether a value of type t is of a full value class:
+// its class, or a bound of a type parameter or an intersection, is one.
+func (c *Checker) ofFullValue(t types.Type) bool {
+	t = t.Flex().NonNull()
+	switch {
+	case t.K == types.Class:
+		return t.C != nil && t.C.FullValue
+	case t.K == types.TypeParam || t.IsIntersection():
+		return slices.ContainsFunc(t.Param().Bounds, c.ofFullValue)
+	}
+	return false
+}
+
+// fullValueShortForm makes destructuring declaration s, in the short form
+// in parentheses, name-based, as kotlinc reads a full value class's
+// properties.
+func (c *Checker) fullValueShortForm(s *syntax.Destructure) {
+	f := s.Form
+	if f == nil {
+		f = &syntax.DestructForm{}
+		for i := range s.Names {
+			var e syntax.DestructEntry
+			if i < len(s.NamesP) {
+				e.P = s.NamesP[i]
+			} else {
+				e.P = s.P
+			}
+			f.Entries = append(f.Entries, e)
+		}
+		s.Form = f
+	}
+	f.Short, f.Value = true, true
 }
 
 // shortFormWarnings reports the entries of destructuring declaration s, if

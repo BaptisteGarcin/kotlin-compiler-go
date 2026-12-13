@@ -777,6 +777,8 @@ func (c *Checker) resolveClass(d *syntax.ClassDecl) {
 	}
 	if cls.Value {
 		c.valueParam(d)
+	} else if cls.FullValue {
+		c.fullValueParams(d)
 	}
 	ps := make([]*syntax.Param, len(d.CtorParams))
 	for i, cp := range d.CtorParams {

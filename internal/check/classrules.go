@@ -3,6 +3,7 @@ package check
 import (
 	"slices"
 
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -11,6 +12,9 @@ import (
 // members' signatures, and nothing else of the class: those kotlinc's
 // declaration checkers report.
 func (c *Checker) classRules(d *syntax.ClassDecl) {
+	if d.Sym != nil && (d.Sym.FullValue || d.Sym.Value) {
+		c.valueCycles(d)
+	}
 	if d.Object && d.Data {
 		c.dataObjectEquality(d)
 	}
@@ -59,7 +63,7 @@ func recordSuper(d *syntax.ClassDecl) *syntax.SuperType {
 // target that has records, or none set. Those jvmRecord rejects are
 // compiled as records as well, for the errors about their members.
 func (c *Checker) jvmRecordClass(d *syntax.ClassDecl) bool {
-	return d.Data && !d.Object && c.recordTarget() &&
+	return (d.Data || d.Sym.FullValue) && !d.Object && c.recordTarget() &&
 		slices.ContainsFunc(d.Sym.Annotations, func(a *types.ClassSym) bool { return a.Name == "kotlin/jvm/JvmRecord" })
 }
 
@@ -123,8 +127,12 @@ func (c *Checker) jvmRecord(d *syntax.ClassDecl, a *syntax.Annotation) {
 	case d.Enum:
 		c.errorf(modPos(d.Written, "enum", d.P), "ENUM_JVM_RECORD", "'@JvmRecord' class cannot be an enum")
 		return
-	case !d.Data:
-		c.errorf(a.P, "NON_DATA_CLASS_JVM_RECORD", "only data classes are allowed to be marked as '@JvmRecord'")
+	case !d.Data && !d.Sym.FullValue:
+		if c.u.features.On(langfeat.FullValueClasses) {
+			c.errorf(a.P, "NON_DATA_VALUE_CLASS_JVM_RECORD", "only data or value classes are allowed to be marked as '@JvmRecord'")
+		} else {
+			c.errorf(a.P, "NON_DATA_CLASS_JVM_RECORD", "only data classes are allowed to be marked as '@JvmRecord'")
+		}
 		return
 	}
 	if d.HasPrimary || d.Object {

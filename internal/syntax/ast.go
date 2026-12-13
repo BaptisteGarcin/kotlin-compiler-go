@@ -1526,7 +1526,11 @@ type DestructForm struct {
 	// renames a property, (x = p), or where an entry is quoted, (`_`, b)
 	// (see DestructEntry.Quoted); the checker sets it where the feature
 	// makes the form name-based, and drops it where it doesn't.
-	Short   bool
+	Short bool
+	// Value is set by the checker on the short form in parentheses that
+	// destructures a full value class (FullValueClasses), which is
+	// name-based whatever the features of name-based destructuring.
+	Value   bool
 	Entries []DestructEntry
 }
 

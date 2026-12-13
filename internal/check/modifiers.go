@@ -512,7 +512,11 @@ func (m *modChecker) class(cd *syntax.ClassDecl, s modScope) {
 		reported = m.nested(cd, s, local, inner, companion)
 	}
 	if !reported && !ea {
-		m.mods(cd.Written, targets, s.parent, true)
+		var skip []string
+		if cd.Object && !companion && m.c.u.features.On(langfeat.FullValueClasses) {
+			skip = append(skip, "value") // a value object
+		}
+		m.mods(cd.Written, targets, s.parent, true, skip...)
 		if cd.Interface {
 			m.deprecatedMod(cd.Written, "open", "REDUNDANT_MODIFIER_FOR_TARGET", "modifier 'open' is redundant for 'interface'")
 		}

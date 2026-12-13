@@ -1050,6 +1050,9 @@ func (g *gen) classMeta(cd *syntax.ClassDecl) *kmeta.Class {
 	if cd.Data {
 		c.Flags |= kmeta.ClassData
 	}
+	if cls.FullValue {
+		c.Flags |= kmeta.ClassValue
+	}
 	if cls.Inner {
 		c.Flags |= kmeta.ClassInner
 	}
@@ -1145,6 +1148,8 @@ func (g *gen) classMeta(cd *syntax.ClassDecl) *kmeta.Class {
 	}
 	if cd.Data {
 		c.Funcs = append(c.Funcs, g.dataMeta(s, cd)...)
+	} else if cls.FullValue && cls.Final {
+		c.Funcs = append(c.Funcs, objectMembersMeta(cd, nil)...)
 	}
 	if cls.Value {
 		c.Funcs = append(c.Funcs, objectMembersMeta(cd, &cls.Underlying.Type)...)
