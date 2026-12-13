@@ -18,6 +18,8 @@ type jar struct {
 	classes   []jarClass
 	resources []*zip.File
 	c         caches
+	// module is the module the jar's module-info.class declares, or nil.
+	module *Module
 }
 
 type jarClass struct {
@@ -72,6 +74,10 @@ func openJar(path string) (*jar, error) {
 			continue
 		}
 		name, ok := strings.CutSuffix(f.Name, ".class")
+		if ok && name == "module-info" {
+			j.module = newModule(func() ([]byte, error) { return readZip(f) })
+			continue
+		}
 		// Multi-release variants under META-INF/versions are ignored.
 		if !ok || strings.HasPrefix(name, "META-INF/") || strings.HasSuffix(name, "module-info") {
 			continue
@@ -94,7 +100,7 @@ func (p *Path) addJar(path string, fi os.FileInfo, friend bool) error {
 		p.addResource(zf.Name, entry{src: j, zf: zf})
 	}
 	for _, c := range j.classes {
-		p.add(c.name, entry{src: j, zf: c.zf, friend: friend})
+		p.add(c.name, entry{src: j, zf: c.zf, friend: friend, module: j.module})
 	}
 	return nil
 }
@@ -106,6 +112,10 @@ func (dir) close() error                  { return nil }
 
 func (p *Path) addDir(root string, friend bool) error {
 	src := dir{}
+	var module *Module
+	if mi := filepath.Join(root, "module-info.class"); fileExists(mi) {
+		module = newModule(func() ([]byte, error) { return os.ReadFile(mi) })
+	}
 	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -124,7 +134,13 @@ func (p *Path) addDir(root string, friend bool) error {
 		if !strings.HasSuffix(path, ".class") {
 			return nil
 		}
-		p.add(filepath.ToSlash(strings.TrimSuffix(rel, ".class")), entry{src: src, path: path, friend: friend})
+		p.add(filepath.ToSlash(strings.TrimSuffix(rel, ".class")), entry{src: src, path: path, friend: friend, module: module})
 		return nil
 	})
+}
+
+// fileExists reports whether path is a regular file.
+func fileExists(path string) bool {
+	fi, err := os.Stat(path)
+	return err == nil && fi.Mode().IsRegular()
 }

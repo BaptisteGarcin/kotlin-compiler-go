@@ -43,6 +43,52 @@ type entry struct {
 	// info returns the class of a source file, which has no class file:
 	// see AddSource.
 	info func() (*classfile.Info, error)
+	// module is the named Java module the class is in, or nil: its
+	// jar's or directory's module-info.class, or its source's
+	// module-info.java (see Module).
+	module *Module
+}
+
+// A Module is a named Java module of a class path's jars, directories or
+// sources: its module-info, which a jar or directory of classes has at
+// its root, or a module-info.java of the sources. Its classes see what
+// its annotations say of their code, as jSpecify's @NullMarked.
+type Module struct {
+	info func() (*classfile.Info, error)
+}
+
+// newModule returns the module of the module-info.class data reads.
+func newModule(data func() ([]byte, error)) *Module {
+	return &Module{info: sync.OnceValues(func() (*classfile.Info, error) {
+		b, err := data()
+		if err != nil {
+			return nil, err
+		}
+		return classfile.Parse(b)
+	})}
+}
+
+// NewSourceModule returns the module of a module-info.java, whose
+// annotations info returns as its class file would hold them.
+func NewSourceModule(info func() (*classfile.Info, error)) *Module {
+	return &Module{info: sync.OnceValues(info)}
+}
+
+// Module returns the module-info of the named Java module of a jar, a
+// directory or a source file that class name is in, or nil if the class
+// isn't in one, as a class of the JDK's image or of the unnamed module.
+func (p *Path) Module(name string) (*classfile.Info, error) {
+	e, own := p.lookup(name)
+	if !own {
+		if p.base != nil {
+			return p.base.Module(name)
+		}
+		return nil, nil
+	}
+	if e.module == nil {
+		return nil, nil
+	}
+	return e.module.info()
 }
 
 // Path is an indexed class path. It is safe for concurrent use once Open
@@ -327,14 +373,15 @@ func (p *Path) Duplicated(name string) bool {
 
 // AddSource adds a class that a source file of the module declares, as a
 // Java class of a module that mixes Java and Kotlin: info returns what
-// its class file would hold. It hides a class of the same name on the
+// its class file would hold, and module is the Java module of its
+// module-info.java, or nil. It hides a class of the same name on the
 // class path, as kotlinc's sources do. It is called before the path is
 // shared.
-func (p *Path) AddSource(name string, info func() (*classfile.Info, error)) {
+func (p *Path) AddSource(name string, info func() (*classfile.Info, error), module *Module) {
 	if p.inJDK(name) {
 		p.jdkHidden++
 	}
-	p.classes[name] = entry{info: info}
+	p.classes[name] = entry{info: info, module: module}
 	if p.names != nil {
 		p.names.add(Hash(name))
 	}

@@ -279,7 +279,7 @@ func TestAddSource(t *testing.T) {
 		t.Error("HasSources before AddSource")
 	}
 	for _, name := range []string{"demo/A", "src/B"} {
-		p.AddSource(name, func() (*classfile.Info, error) { return &classfile.Info{Name: name, Super: "java/lang/Object"}, nil })
+		p.AddSource(name, func() (*classfile.Info, error) { return &classfile.Info{Name: name, Super: "java/lang/Object"}, nil }, nil)
 	}
 	if !p.HasSources() || !p.Has("src/B") || !p.HasPackage("src") || !p.IsSource("demo/A") {
 		t.Error("source classes not indexed")
@@ -311,7 +311,7 @@ func TestOverlay(t *testing.T) {
 	before, _ := p.Classes("demo")
 	o := p.Overlay()
 	for _, name := range []string{"demo/A", "demo/B", "src/D"} {
-		o.AddSource(name, func() (*classfile.Info, error) { return &classfile.Info{Name: name, Super: "java/lang/Object"}, nil })
+		o.AddSource(name, func() (*classfile.Info, error) { return &classfile.Info{Name: name, Super: "java/lang/Object"}, nil }, nil)
 	}
 	if p.HasSources() || p.Has("demo/B") || p.HasPackage("src") || p.IsSource("demo/A") {
 		t.Error("overlay sources leaked into the base")
@@ -569,5 +569,58 @@ func TestLayer(t *testing.T) {
 	}
 	if _, err := base.Layer([]string{filepath.Join(tmp, "missing")}); err == nil {
 		t.Error("Layer of a missing entry: no error")
+	}
+}
+
+// The classes of a jar or a directory with a module-info.class at its root
+// are in its module, whose annotations Module returns; those of one
+// without, and the sources', unless AddSource gives one, are in none.
+func TestModule(t *testing.T) {
+	mi := classfile.NewClass(0x8000, "module-info", "") // ACC_MODULE
+	mi.Annotate(classfile.Annotation{Type: "Lorg/jspecify/annotations/NullMarked;"}, true)
+	class := func(name string) []byte {
+		return classfile.NewClass(classfile.AccPublic|classfile.AccSuper, name, "java/lang/Object").Bytes()
+	}
+	tmp := t.TempDir()
+	modDir, plainDir := filepath.Join(tmp, "mod"), filepath.Join(tmp, "plain")
+	for dir, files := range map[string]map[string][]byte{
+		modDir:   {"module-info.class": mi.Bytes(), "m/A.class": class("m/A")},
+		plainDir: {"p/B.class": class("p/B")},
+	} {
+		for name, data := range files {
+			os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755)
+			os.WriteFile(filepath.Join(dir, name), data, 0o644)
+		}
+	}
+	jarPath := filepath.Join(tmp, "mod.jar")
+	f, err := os.Create(jarPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(f)
+	for name, data := range map[string][]byte{"module-info.class": mi.Bytes(), "j/C.class": class("j/C")} {
+		w, _ := zw.Create(name)
+		w.Write(data)
+	}
+	zw.Close()
+	f.Close()
+	p, err := Open("", []string{modDir, plainDir, jarPath})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	src := NewSourceModule(func() (*classfile.Info, error) { return &classfile.Info{Name: "module-info", NullMarked: -1}, nil })
+	p.AddSource("s/D", func() (*classfile.Info, error) { return &classfile.Info{Name: "s/D"}, nil }, src)
+	p.AddSource("s/E", func() (*classfile.Info, error) { return &classfile.Info{Name: "s/E"}, nil }, nil)
+	for name, want := range map[string]int8{"m/A": 1, "j/C": 1, "s/D": -1} {
+		m, err := p.Module(name)
+		if err != nil || m == nil || m.NullMarked != want {
+			t.Errorf("Module(%s) = %+v, %v; want NullMarked %d", name, m, err, want)
+		}
+	}
+	for _, name := range []string{"p/B", "s/E", "missing/X"} {
+		if m, err := p.Module(name); m != nil || err != nil {
+			t.Errorf("Module(%s) = %+v, %v; want none", name, m, err)
+		}
 	}
 }

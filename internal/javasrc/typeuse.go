@@ -92,12 +92,12 @@ func (r *resolver) ownNullMarked(as []*Annotation) int8 {
 		unmarked = unmarked || r.jspecify(a, "NullUnmarked")
 	}
 	switch {
+	case marked == unmarked:
+		return 0
 	case unmarked:
 		return -1
-	case marked:
-		return 1
 	}
-	return 0
+	return 1
 }
 
 // typeNullDescs returns the descriptors of those of the type annotations

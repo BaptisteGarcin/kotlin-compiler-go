@@ -799,8 +799,17 @@ func javaRootClasses(f *javasrc.File, root string) {
 func addJavaSet(cp *classpath.Path, files []*javasrc.File, outside *javaOutside) *javasrc.Set {
 	set := javasrc.NewSet(files)
 	set.Outside = outside
+	// The named Java modules of the sources' module-info.java files.
+	modules := map[*javasrc.File]*classpath.Module{}
 	for _, name := range set.Names() {
-		cp.AddSource(name, sync.OnceValues(func() (*cf.Info, error) { return set.Info(name) }))
+		var module *classpath.Module
+		if f := set.Module(name); f != nil {
+			if module = modules[f]; module == nil {
+				module = classpath.NewSourceModule(func() (*cf.Info, error) { return set.ModuleInfo(f) })
+				modules[f] = module
+			}
+		}
+		cp.AddSource(name, sync.OnceValues(func() (*cf.Info, error) { return set.Info(name) }), module)
 	}
 	return set
 }

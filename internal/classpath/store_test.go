@@ -304,10 +304,10 @@ func TestSharedJDK(t *testing.T) {
 	}
 	hiding.AddSource("java/lang/Thread", func() (*classfile.Info, error) {
 		return &classfile.Info{Name: "java/lang/Thread", Super: "java/lang/Object"}, nil
-	})
+	}, nil)
 	hiding.AddSource("src/New", func() (*classfile.Info, error) {
 		return &classfile.Info{Name: "src/New", Super: "java/lang/Object"}, nil
-	})
+	}, nil)
 	if hiding.Len() != plain.Len()+1 {
 		t.Errorf("Len() = %d after AddSource, want %d", hiding.Len(), plain.Len()+1)
 	}

@@ -337,9 +337,16 @@ Four things differ from the test infrastructure:
   they declare classes of the `kotlin` package themselves, as the
   `richErrors/` tests do `kotlin.RichError`, or annotations that
   `kotlinc` knows by their names, as `@kotlin.test.Test`.
-- **Java modules.** A test with a `module-info.java` is skipped: `kc`
-  doesn't read a module's annotations, as jSpecify's `@NullMarked` on
-  one (`java11Tests/jspecify/moduleAnnotations/`).
+- **Java modules.** A test with a `module-info.java` compiles its
+  Java sources as the test infrastructure does: each `module-info.java`'s
+  directory is a Java source root, a named module, and a module's Java
+  sources that a later one depends on are compiled with javac as a
+  module, on the module path. java9-annotations, which they require
+  (`requires java9_annotations`), is compiled with its own
+  `module-info.java`. Of these, only those of `foreignAnnotationsTests/`
+  run, which test a module's annotations, as jSpecify's `@NullMarked` on
+  one (`java11Tests/jspecify/moduleAnnotations/`); the others test what
+  a module reads and exports, which `kc` doesn't check, and are skipped.
 - **Switched-off backend errors.** A test that switches off
   `CONFLICTING_JVM_DECLARATIONS`, `CONFLICTING_INHERITED_JVM_DECLARATIONS`
   or `ACCIDENTAL_OVERRIDE` with the `DIAGNOSTICS` directive still runs

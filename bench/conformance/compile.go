@@ -215,8 +215,13 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 		}
 		// The Java sources are a source root, the module's directory, as
 		// the test infrastructure's java-sources directory: kotlinc finds
-		// a Java class there only in the file its name puts it in.
-		if len(javas) > 0 {
+		// a Java class there only in the file its name puts it in. With
+		// module-info.java files, the source roots are their directories,
+		// one a named Java module, as the test infrastructure's
+		// addJavaSourceRootsByJavaModules makes them.
+		if roots := javaModuleRoots(javas); len(roots) > 0 {
+			args = append(args, "-Xjava-source-roots="+strings.Join(roots, ","))
+		} else if len(javas) > 0 {
 			args = append(args, "-Xjava-source-roots="+src)
 		}
 		for _, p := range paths {
@@ -311,10 +316,38 @@ func (c *compiler) run(name string, args []string) (out string, failed, timedOut
 	return stderr.String(), err != nil, ctx.Err() != nil
 }
 
+// javaModuleRoots returns the directories of the module-info.java files
+// among the Java sources javas.
+func javaModuleRoots(javas []string) []string {
+	var roots []string
+	for _, p := range javas {
+		if filepath.Base(p) == "module-info.java" {
+			roots = append(roots, filepath.Dir(p))
+		}
+	}
+	return roots
+}
+
 // compileJava compiles the Java sources javas against the class path cp
-// into out.
+// into out. Sources with a module-info.java are a named Java module,
+// which reads the directories of cp that are named modules, with a
+// module-info.class, from the module path.
 func (c *compiler) compileJava(out string, cp, javas []string) error {
 	args := []string{"-d", out, "-nowarn", "-proc:none"}
+	if len(javaModuleRoots(javas)) > 0 {
+		var mp, rest []string
+		for _, e := range cp {
+			if _, err := os.Stat(filepath.Join(e, "module-info.class")); err == nil {
+				mp = append(mp, e)
+			} else {
+				rest = append(rest, e)
+			}
+		}
+		if len(mp) > 0 {
+			args = append(args, "--module-path", strings.Join(mp, string(os.PathListSeparator)))
+		}
+		cp = rest
+	}
 	if len(cp) > 0 {
 		args = append(args, "-cp", strings.Join(cp, string(os.PathListSeparator)))
 	}

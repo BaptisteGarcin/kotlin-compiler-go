@@ -1,6 +1,8 @@
 package javasrc
 
 import (
+	"fmt"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -13,6 +15,9 @@ import (
 // the class path's classes and the module's Kotlin classes.
 type Set struct {
 	classes map[string]*Class // by internal name
+	// modules are the module-info.java files of the named Java modules
+	// the classes are in, by the classes' internal names (see Module).
+	modules map[string]*File
 	// Outside are the classes the sources name that aren't theirs: the
 	// class path's and the module's Kotlin classes. It is set before Info
 	// is called.
@@ -48,17 +53,31 @@ type GenericClasses interface {
 // NewSet indexes the classes of files, nested ones too.
 func NewSet(files []*File) *Set {
 	s := &Set{classes: map[string]*Class{}}
+	var moduleInfos []*File
+	for _, f := range files {
+		if f.Module != nil {
+			moduleInfos = append(moduleInfos, f)
+		}
+	}
+	var module *File
 	var add func(prefix string, c *Class)
 	add = func(prefix string, c *Class) {
 		name := prefix + c.Name
 		if _, dup := s.classes[name]; !dup {
 			s.classes[name] = c
+			if module != nil {
+				if s.modules == nil {
+					s.modules = map[string]*File{}
+				}
+				s.modules[name] = module
+			}
 		}
 		for _, n := range c.Nested {
 			add(name+"$", n)
 		}
 	}
 	for _, f := range files {
+		module = moduleOf(f, moduleInfos)
 		prefix := ""
 		if f.Package != "" {
 			prefix = strings.ReplaceAll(f.Package, ".", "/") + "/"
@@ -76,6 +95,49 @@ func NewSet(files []*File) *Set {
 	}
 	return s
 }
+
+// moduleOf returns the module-info.java among moduleInfos of the module
+// whose sources f is among, or nil: the nearest in f's directory or a
+// directory it is in, as a source root with a module-info.java is the
+// module's, as kotlinc reads -Xjava-source-roots.
+func moduleOf(f *File, moduleInfos []*File) *File {
+	var best *File
+	dir := filepath.Dir(f.Path)
+	for _, m := range moduleInfos {
+		md := filepath.Dir(m.Path)
+		if rel, err := filepath.Rel(md, dir); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			continue
+		}
+		if best == nil || len(md) > len(filepath.Dir(best.Path)) {
+			best = m
+		}
+	}
+	return best
+}
+
+// Module returns the module-info.java of the named Java module class
+// name is in, or nil if the sources declare none it is in.
+func (s *Set) Module(name string) *File {
+	return s.modules[name]
+}
+
+// ModuleInfo returns the module-info of the module declaration of f, a
+// module-info.java, as its class file would hold it: its annotations.
+func (s *Set) ModuleInfo(f *File) (*classfile.Info, error) {
+	if f.Module == nil {
+		return nil, fmt.Errorf("%s declares no module", f.Path)
+	}
+	c := &Class{Name: moduleInfo, Kind: KindInterface, Modifiers: Modifiers{Annotations: f.Module.Annotations}, file: f}
+	r := &resolver{s: s, c: c}
+	info := &classfile.Info{Name: moduleInfo, StabilityInferred: -1}
+	r.classAnnotations(info, c.Annotations)
+	info.NullMarked = r.ownNullMarked(c.Annotations)
+	return info, nil
+}
+
+// moduleInfo is the name of the class that holds a module's
+// declaration.
+const moduleInfo = "module-info"
 
 // packageInfo is the name of the class that holds a package's
 // annotations.

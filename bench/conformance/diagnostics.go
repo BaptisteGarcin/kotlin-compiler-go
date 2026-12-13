@@ -76,9 +76,12 @@ func diagSkip(t *test) string {
 		return r
 	}
 	for _, f := range t.files() {
-		if path.Base(f.name) == "module-info.java" {
-			// A Java module's annotations, as jSpecify's @NullMarked on
-			// the module, which kc doesn't read.
+		if path.Base(f.name) == "module-info.java" && !strings.HasPrefix(t.path, foreignSuite) {
+			// What a named Java module reads and exports, which kc
+			// doesn't check (JAVA_MODULE_DOES_NOT_EXPORT_PACKAGE of a
+			// module of the class path, not of the JDK). Those of
+			// foreignSuite test a module's annotations, as jSpecify's
+			// @NullMarked, which kc reads.
 			return "Java modules (module-info.java)"
 		}
 	}

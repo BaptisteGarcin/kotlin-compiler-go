@@ -165,15 +165,17 @@ func (c *compiler) buildForeign(kotlin, work string) error {
 	return nil
 }
 
-// javacTree compiles the Java sources under src, but a module-info.java,
-// into out against cp, and reports whether src has sources.
+// javacTree compiles the Java sources under src into out against cp, and
+// reports whether src has sources. A module-info.java among them, as
+// java9-annotations' (module java9_annotations), makes out a named Java
+// module, as the tests' module-info.java files require it.
 func (c *compiler) javacTree(src, out string, cp []string) (bool, error) {
 	var javas []string
 	err := filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if !d.IsDir() && strings.HasSuffix(p, ".java") && d.Name() != "module-info.java" {
+		if !d.IsDir() && strings.HasSuffix(p, ".java") {
 			javas = append(javas, p)
 		}
 		return nil

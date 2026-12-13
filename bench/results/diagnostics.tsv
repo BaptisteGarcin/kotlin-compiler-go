@@ -1,54 +1,54 @@
 path	category	key	detail
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/NullUnmarkedAndNullMarkedConflictA.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/NullUnmarkedAndNullMarkedConflictB.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/NullUnmarkedVsModuleNullMarked.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/basic.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/composeWithClassDefaultAnnotation.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/composeWithPackageDefaultAnnotation.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/dependentModulesNoNullMarked.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/dependentModulesNullMarked.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/dontPropagateModuleAnnotationToAnotherModuleWithSamePackage.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/dotNamedModule.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/inheritanceAcrossModules.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/nestedClasses.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/overrideAtDeclarationLevel.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/severalModulesDifferentPackages.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/NullUnmarkedAndNullMarkedConflictA.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/NullUnmarkedAndNullMarkedConflictB.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/NullUnmarkedVsModuleNullMarked.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/basic.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/composeWithClassDefaultAnnotation.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/composeWithPackageDefaultAnnotation.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/dependentModulesNoNullMarked.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/dependentModulesNullMarked.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/dontPropagateModuleAnnotationToAnotherModuleWithSamePackage.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/dotNamedModule.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/inheritanceAcrossModules.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/nestedClasses.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/overrideAtDeclarationLevel.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/severalModulesDifferentPackages.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/basic.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/composeWithClassDefaultAnnotation.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/composeWithPackageDefaultAnnotation.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/dependentModulesNoNullMarked.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/dependentModulesNullMarked.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/dontPropagateModuleAnnotationToAnotherModuleWithSamePackage.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/dotNamedModule.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/inheritanceAcrossModules.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/nestedClasses.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/overrideAtDeclarationLevel.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/severalModulesDifferentPackages.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/basic.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/composeWithClassDefaultAnnotation.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/composeWithPackageDefaultAnnotation.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/dependentModulesNoNullMarked.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/dependentModulesNullMarked.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/dontPropagateModuleAnnotationToAnotherModuleWithSamePackage.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/dotNamedModule.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/inheritanceAcrossModules.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/nestedClasses.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/overrideAtDeclarationLevel.kt	skip	Java modules (module-info.java)	
-foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/severalModulesDifferentPackages.kt	skip	Java modules (module-info.java)	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/NullUnmarkedAndNullMarkedConflictA.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/NullUnmarkedAndNullMarkedConflictB.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/NullUnmarkedVsModuleNullMarked.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/basic.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/composeWithClassDefaultAnnotation.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/composeWithPackageDefaultAnnotation.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/dependentModulesNoNullMarked.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/dependentModulesNullMarked.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/dontPropagateModuleAnnotationToAnotherModuleWithSamePackage.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/dotNamedModule.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/inheritanceAcrossModules.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/nestedClasses.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/overrideAtDeclarationLevel.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/strict/severalModulesDifferentPackages.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/NullUnmarkedAndNullMarkedConflictA.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/NullUnmarkedAndNullMarkedConflictB.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/NullUnmarkedVsModuleNullMarked.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/basic.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/composeWithClassDefaultAnnotation.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/composeWithPackageDefaultAnnotation.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/dependentModulesNoNullMarked.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/dependentModulesNullMarked.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/dontPropagateModuleAnnotationToAnotherModuleWithSamePackage.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/dotNamedModule.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/inheritanceAcrossModules.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/nestedClasses.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/overrideAtDeclarationLevel.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecify/moduleAnnotations/warn/severalModulesDifferentPackages.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/basic.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/composeWithClassDefaultAnnotation.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/composeWithPackageDefaultAnnotation.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/dependentModulesNoNullMarked.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/dependentModulesNullMarked.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/dontPropagateModuleAnnotationToAnotherModuleWithSamePackage.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/dotNamedModule.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/inheritanceAcrossModules.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/nestedClasses.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/overrideAtDeclarationLevel.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/strict/severalModulesDifferentPackages.kt	rejects invalid	on an expected line	
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/basic.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/composeWithClassDefaultAnnotation.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/composeWithPackageDefaultAnnotation.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/dependentModulesNoNullMarked.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/dependentModulesNullMarked.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/dontPropagateModuleAnnotationToAnotherModuleWithSamePackage.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/dotNamedModule.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/inheritanceAcrossModules.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/nestedClasses.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/overrideAtDeclarationLevel.kt	accepts valid		
+foreignAnnotationsTests/java11Tests/jspecifyOld/moduleAnnotations/warn/severalModulesDifferentPackages.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/checkerFramework.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/chromium/chromiumApi.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/chromium/default.kt	accepts valid		

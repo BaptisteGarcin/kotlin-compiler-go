@@ -20,6 +20,15 @@ type File struct {
 	// PackageAnnotations are the annotations of the package declaration,
 	// which a package-info.java has.
 	PackageAnnotations []*Annotation
+	// Module is the module declaration of a module-info.java, or nil.
+	Module *ModuleDecl
+}
+
+// ModuleDecl is a module declaration: its name, dotted, and its
+// annotations. Its directives aren't read.
+type ModuleDecl struct {
+	Name        string
+	Annotations []*Annotation
 }
 
 // Import is an import declaration.
@@ -328,7 +337,13 @@ func (p *parser) compilationUnit() {
 			continue
 		}
 		if p.isWord("module") || p.isWord("open") {
-			return // module-info.java declares no classes
+			// module-info.java declares no classes.
+			if p.isWord("open") {
+				p.next()
+			}
+			p.next() // module
+			p.file.Module = &ModuleDecl{Name: p.qualified(), Annotations: mods.Annotations}
+			return
 		}
 		c := p.typeDecl(mods, nil)
 		if c == nil {

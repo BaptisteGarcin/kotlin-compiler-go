@@ -380,8 +380,8 @@ func (t *classTable) withoutTypeAnnotations(as []string, array int) []string {
 
 // nullMarkedClass reports whether the members of Java class cls, read
 // from info, are in jSpecify's null-marked code by default: the nearest
-// of the class, the classes it is in and its package annotated
-// @NullMarked or @NullUnmarked is @NullMarked.
+// of the class, the classes it is in, its package and its module
+// annotated @NullMarked or @NullUnmarked is @NullMarked.
 func (t *classTable) nullMarkedClass(name string, info *classfile.Info) bool {
 	if info.NullMarked != 0 {
 		return info.NullMarked > 0
@@ -394,17 +394,34 @@ func (t *classTable) nullMarkedClass(name string, info *classfile.Info) bool {
 	return t.nullMarkedPackage(name)
 }
 
-// nullMarkedPackage reports whether the package of class name is annotated
-// @NullMarked, in its package-info.
+// nullMarkedPackage reports whether the package of class name is in
+// jSpecify's null-marked code by default: its package-info is annotated
+// @NullMarked, or the module it is in is and its package-info isn't
+// @NullUnmarked.
 func (t *classTable) nullMarkedPackage(name string) bool {
-	i := strings.LastIndexByte(name, '/')
-	if i < 0 || t.cp == nil {
+	if t.cp == nil {
 		return false
 	}
-	pi := name[:i+1] + "package-info"
-	if !t.cp.Has(pi) {
-		return false
+	// The default package has no package-info.
+	if i := strings.LastIndexByte(name, '/'); i >= 0 && t.cp.Has(name[:i+1]+"package-info") {
+		if info, err := t.loadJava(name[:i+1] + "package-info"); err == nil && info.NullMarked != 0 {
+			return info.NullMarked > 0
+		}
 	}
-	info, err := t.loadJava(pi)
-	return err == nil && info.NullMarked > 0
+	m := t.moduleInfo(name)
+	return m != nil && m.NullMarked > 0
+}
+
+// moduleInfo returns the module-info of the named Java module of class
+// name, as loadJava reads a class, or nil if it isn't in one: its
+// annotations, as jSpecify's @NullMarked, are around its packages'.
+func (t *classTable) moduleInfo(name string) *classfile.Info {
+	if t.cp == nil {
+		return nil
+	}
+	m, err := t.cp.Module(name)
+	if err != nil || m == nil {
+		return nil
+	}
+	return t.javaView(m)
 }

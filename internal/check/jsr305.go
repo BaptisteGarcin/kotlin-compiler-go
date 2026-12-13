@@ -251,8 +251,9 @@ func (t *classTable) jsr305Defaults(as []string) jsr305Scope {
 	var out jsr305Scope
 	for _, a := range as {
 		if ji, ok := chromiumDefaults[a]; ok {
-			if a == chromiumNullMarked && slices.Contains(as, chromiumNullUnmarked) {
-				// Both are as @NullUnmarked.
+			if slices.Contains(as, chromiumNullMarked) && slices.Contains(as, chromiumNullUnmarked) {
+				// Both are as neither, as K2 reads them: the enclosing
+				// declaration's decide.
 				continue
 			}
 			out = append(out, ji)
@@ -267,8 +268,8 @@ func (t *classTable) jsr305Defaults(as []string) jsr305Scope {
 
 // jsr305Scopes returns the defaults of the declarations around the
 // members of the Java class info, the nearest first: the class's, its
-// outer classes', and its package's; nil if none has one. A method's own
-// defaults come before them for its result and parameters.
+// outer classes', its package's and its module's; nil if none has one. A
+// method's own defaults come before them for its result and parameters.
 func (t *classTable) jsr305Scopes(info *classfile.Info) []jsr305Scope {
 	if t.cp == nil || jdkPackage(info.Name) {
 		return nil
@@ -289,6 +290,9 @@ func (t *classTable) jsr305Scopes(info *classfile.Info) []jsr305Scope {
 		in = outer.Inner
 	}
 	add(t.packageAnnotations(info.Name))
+	if m := t.moduleInfo(info.Name); m != nil {
+		add(slices.Concat(m.Visible, m.Invisible))
+	}
 	return scopes
 }
 

@@ -63,13 +63,13 @@ func TestMayHave(t *testing.T) {
 		}
 	}
 	// A source added before the filter is built, and one added after.
-	p.AddSource("src/B", func() (*classfile.Info, error) { return &classfile.Info{Name: "src/B"}, nil })
+	p.AddSource("src/B", func() (*classfile.Info, error) { return &classfile.Info{Name: "src/B"}, nil }, nil)
 	o := p.Overlay()
-	o.AddSource("src/C", func() (*classfile.Info, error) { return &classfile.Info{Name: "src/C"}, nil })
+	o.AddSource("src/C", func() (*classfile.Info, error) { return &classfile.Info{Name: "src/C"}, nil }, nil)
 	if !o.MayHave(Hash("src/C")) || !o.MayHave(Hash("src/B")) || !o.MayHave(Hash("demo/A")) {
 		t.Error("overlay filter misses a class")
 	}
-	o.AddSource("src/D", func() (*classfile.Info, error) { return &classfile.Info{Name: "src/D"}, nil })
+	o.AddSource("src/D", func() (*classfile.Info, error) { return &classfile.Info{Name: "src/D"}, nil }, nil)
 	if !o.MayHave(Hash("src/D")) {
 		t.Error("filter misses a source added after it was built")
 	}

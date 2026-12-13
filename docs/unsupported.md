@@ -1193,8 +1193,11 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   javac writes it. A not-null one on a type parameter's bound, `T extends
   @NotNull Object`, makes the bound and the type parameter's uses in its
   class's or method's members non-null. jSpecify's `@NullMarked` and
-  `@NullUnmarked` are read on methods, classes, the classes they are in
-  and packages (`package-info`), but not on modules (`module-info`): in
+  `@NullUnmarked` are read on methods, classes, the classes they are in,
+  packages (`package-info`) and modules (`module-info`, of a jar or
+  directory of classes, or a `module-info.java` of the Java sources,
+  whose module has the sources in its directory and those in it); both
+  on one declaration are as neither, as K2 reads them: in
   null-marked code a type no annotation is on isn't a platform type, a
   bound, `Object` included, is non-null, a type parameter's use is as its
   argument is, and `@NullnessUnspecified` makes a type flexible again.

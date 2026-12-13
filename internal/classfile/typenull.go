@@ -83,9 +83,10 @@ var (
 )
 
 // NullMarkedOf returns what jSpecify's annotations among as, a class's,
-// package's or method's descriptors, make its code: 1 for @NullMarked, -1
-// for @NullUnmarked or both, 0 for neither, which leaves it to the
-// enclosing class or package.
+// package's, module's or method's descriptors, make its code: 1 for
+// @NullMarked, -1 for @NullUnmarked, 0 for neither or both, which leaves
+// it to the enclosing class, package or module, as K2 reads conflicting
+// ones (moduleAnnotations/*/NullUnmarkedAndNullMarkedConflictA.kt).
 func NullMarkedOf(as ...[]string) int8 {
 	marked, unmarked := false, false
 	for _, l := range as {
@@ -95,10 +96,10 @@ func NullMarkedOf(as ...[]string) int8 {
 		}
 	}
 	switch {
+	case marked == unmarked:
+		return 0
 	case unmarked:
 		return -1
-	case marked:
-		return 1
 	}
-	return 0
+	return 1
 }
