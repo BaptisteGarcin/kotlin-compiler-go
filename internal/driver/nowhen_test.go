@@ -80,7 +80,7 @@ bound: No branch matched for subject: K2
 		t.Error("AppKt doesn't call throwNoWhenBranchMatchedException")
 	}
 	cp := strings.Join([]string{out4, out3, out2, lib}, string(os.PathListSeparator))
-	cmd := exec.Command(java, "-Xverify:all", "-cp", cp, "MainKt")
+	cmd := exec.Command(java, "-XX:-UsePerfData", "-Xverify:all", "-cp", cp, "MainKt")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {

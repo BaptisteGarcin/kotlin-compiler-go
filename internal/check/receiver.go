@@ -664,17 +664,25 @@ func (c *Checker) wrongRecvExtsGiveWay(t types.Type, name string, x *syntax.Call
 	if c.memberFun(t, name, x) || c.hasFunProp(t, name, x) || !c.anyMayTake(c.topFuns(name), x) {
 		return false
 	}
-	found := false
+	var fs []*types.FunSym
 	for _, cl := range c.extCalleesFor(name, t.Flex(), x) {
-		if !c.mayTake(cl.f, x) {
-			continue
+		if c.mayTake(cl.f, x) {
+			fs = append(fs, cl.f)
 		}
-		if bad, _ := c.recvContradicts(cl.f, t.Flex(), x.Fun.Pos()); !bad && !c.recvOutOf(cl.f, t.Flex(), x.Fun.Pos()) {
+	}
+	return len(fs) > 0 && c.recvsDontFit(fs, t, x)
+}
+
+// recvsDontFit reports whether none of generic extensions fs can take a
+// receiver of type t for call x, whatever their type arguments (see
+// recvContradicts and recvOutOf).
+func (c *Checker) recvsDontFit(fs []*types.FunSym, t types.Type, x *syntax.Call) bool {
+	for _, f := range fs {
+		if bad, _ := c.recvContradicts(f, t.Flex(), x.Fun.Pos()); !bad && !c.recvOutOf(f, t.Flex(), x.Fun.Pos()) {
 			return false
 		}
-		found = true
 	}
-	return found
+	return true
 }
 
 // extensionsGiveWayToClass reports whether a receiver of type t, whose
@@ -927,6 +935,11 @@ func (c *Checker) thisExtension(name string, x *syntax.Call) bool {
 		if c.mayTake(cl.f, x) {
 			fs = append(fs, cl.f)
 		}
+	}
+	if len(fs) > 0 && c.recvsDontFit(fs, t, x) && c.anyMayTake(c.topFuns(name), x) {
+		// Generic extensions that can't take this, the standard
+		// library's use of a Closeable, give way to a top-level function.
+		return false
 	}
 	if len(fs) == 0 || !hasLambda(x.Args) {
 		return len(fs) > 0

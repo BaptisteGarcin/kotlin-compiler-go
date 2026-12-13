@@ -726,6 +726,14 @@ func TestWarningsUnusedVar(t *testing.T) {
 	checkReference(t, "testdata/unusedvar.kt", Options{Warnings: true, ExtraWarnings: true})
 }
 
+// TestWarningsExpectRedundant checks the redundant visibility modifiers
+// and Unit return types of expect declarations against those kotlinc
+// reports with -Wextra of testdata/expectredundant.kt's declarations, the
+// expect ones in a common source set.
+func TestWarningsExpectRedundant(t *testing.T) {
+	checkReference(t, "testdata/expectredundant.kt", Options{Warnings: true, ExtraWarnings: true})
+}
+
 // TestWarningsShadow checks the warnings of extensions that members
 // shadow against kotlinc's, which testdata/shadow.kt records.
 // TestWarningsErrorSuppression checks the warnings of the error names in

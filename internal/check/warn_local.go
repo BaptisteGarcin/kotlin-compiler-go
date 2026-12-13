@@ -29,6 +29,7 @@ func (c *Checker) localWarnings() {
 		c.unusedVarWarnings()
 		c.unusedLambdaParams()
 		c.redundantVisibilities()
+		c.expectRedundancies()
 		c.deadCode()
 	}
 	if c.u.experimentalWarnings {

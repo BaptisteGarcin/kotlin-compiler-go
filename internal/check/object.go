@@ -472,7 +472,10 @@ func (c *Checker) objectInner(name string) *types.ClassSym {
 
 // objectExtension returns the innermost object in scope with an
 // extension function named name that may take x's arguments, or nil.
-// An object whose own methods may take them comes first.
+// An object whose own methods may take them comes first. One whose
+// extensions can't take it as their receiver gives way to a top-level
+// function, as K2 does: use(1) in a class with a companion object is a
+// top-level use(x: Any?), not the standard library's use of a Closeable.
 func (c *Checker) objectExtension(name string, x *syntax.Call) *types.ClassSym {
 	for _, obj := range c.scopeObjects() {
 		if c.anyMayTake(c.javaMethods(obj, name), x) {
@@ -484,7 +487,7 @@ func (c *Checker) objectExtension(name string, x *syntax.Call) *types.ClassSym {
 				fs = append(fs, cl.f)
 			}
 		}
-		if len(fs) > 0 {
+		if len(fs) > 0 && !c.wrongRecvExtsGiveWay(obj.This(), name, x) {
 			return obj
 		}
 	}

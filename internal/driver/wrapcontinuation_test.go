@@ -70,7 +70,7 @@ func runTails(t *testing.T, out, lib string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(java, "-Xverify:all", "-cp", out+string(os.PathListSeparator)+lib, "tails.TailsKt")
+	cmd := exec.Command(java, "-XX:-UsePerfData", "-Xverify:all", "-cp", out+string(os.PathListSeparator)+lib, "tails.TailsKt")
 	cmd.Env = append(os.Environ(), "JAVA_TOOL_OPTIONS=", "_JAVA_OPTIONS=")
 	got, err := cmd.Output()
 	if err != nil {

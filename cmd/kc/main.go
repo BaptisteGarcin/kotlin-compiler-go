@@ -1,6 +1,6 @@
 // Command kc compiles a subset of Kotlin to JVM class files.
 //
-//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-Xjdk-release=version] [-Xstring-concat=mode] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-Xfragments names -Xfragment-sources f:path,... -Xfragment-refines a:b,...] [-Xcommon-sources paths] [-XXlenient-mode] [-Xjvm-expose-boxed] [-Xallow-kotlin-package] [-XXLanguage:+Feature] [-Xname-based-destructuring=mode] [-Xexplicit-context-arguments] [-Xcontext-sensitive-resolution] [-Xcompanion-blocks] [-Xcompanion-blocks-and-extensions] [-Xcollection-literals] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] [-cpuprofile file] [-memprofile file] [-blockprofile file] [-features] files-or-dirs...
+//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-Xjdk-release=version] [-Xstring-concat=mode] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xrender-internal-diagnostic-names] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-Xfragments names -Xfragment-sources f:path,... -Xfragment-refines a:b,...] [-Xcommon-sources paths] [-XXlenient-mode] [-Xjvm-expose-boxed] [-Xallow-kotlin-package] [-XXLanguage:+Feature] [-Xname-based-destructuring=mode] [-Xexplicit-context-arguments] [-Xcontext-sensitive-resolution] [-Xcompanion-blocks] [-Xcompanion-blocks-and-extensions] [-Xcollection-literals] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] [-cpuprofile file] [-memprofile file] [-blockprofile file] [-features] files-or-dirs...
 //	kc -serve [-libraries N]
 //	kc -version
 //
@@ -133,6 +133,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	features := flags.Bool("features", false, "print diagnostics as path, line:col, severity (error or warning), the diagnostic's name if known, unsupported feature and message, separated by tabs")
 	werror := flags.Bool("Werror", false, "fail the compile if there are warnings, as kotlinc's -Werror")
 	nowarn := flags.Bool("nowarn", false, "don't report warnings, as kotlinc's -nowarn")
+	renderNames := flags.Bool("Xrender-internal-diagnostic-names", false, "print each diagnostic's name before its message, as kotlinc's -Xrender-internal-diagnostic-names: [UNNECESSARY_SAFE_CALL]")
 	wextra := flags.Bool("Wextra", false, "also report the warnings of kotlinc's extra checkers, as kotlinc's -Wextra (UNREACHABLE_CODE)")
 	experimental := flags.Bool("Xuse-fir-experimental-checkers", false, "also report the warnings of kotlinc's experimental checkers, as kotlinc's -Xuse-fir-experimental-checkers (REDUNDANT_INTERPOLATION_PREFIX)")
 	var classPath string
@@ -241,7 +242,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	jvmExposeBoxed := flags.Bool("Xjvm-expose-boxed", false, "expose every declaration with value classes in its signature that @JvmExposeBoxed could expose, as kotlinc's -Xjvm-expose-boxed")
 	jvmDefault := flags.String("jvm-default", "enable", "how interfaces' bodies compile, as with kotlinc: enable (JVM default methods, also in DefaultImpls classes; kotlinc's default), no-compatibility (JVM default methods alone) or disable (DefaultImpls classes)")
 	flags.Usage = func() {
-		fmt.Fprintln(stderr, "usage: kc -version | kc -kotlin-version | kc [-d outdir] [-cp path] [-module-name name] [-jvm-target version] [-Xjdk-release=version] [-parcelize] [-serialization] [-compose] [-metro] [-Werror] [-nowarn] [-Wextra] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-Xfragments names -Xfragment-sources f:path,... -Xfragment-refines a:b,...] [-Xcommon-sources paths] [-XXlenient-mode] [-Xjvm-expose-boxed] [-Xallow-kotlin-package] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] files-or-dirs...")
+		fmt.Fprintln(stderr, "usage: kc -version | kc -kotlin-version | kc [-d outdir] [-cp path] [-module-name name] [-jvm-target version] [-Xjdk-release=version] [-parcelize] [-serialization] [-compose] [-metro] [-Werror] [-nowarn] [-Wextra] [-Xrender-internal-diagnostic-names] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xmulti-platform] [-Xfragments names -Xfragment-sources f:path,... -Xfragment-refines a:b,...] [-Xcommon-sources paths] [-XXlenient-mode] [-Xjvm-expose-boxed] [-Xallow-kotlin-package] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] files-or-dirs...")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
@@ -443,16 +444,22 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 		warnings = nil
 	}
 	for _, w := range warnings {
-		if *features {
+		switch {
+		case *features:
 			printDiag(stderr, w)
-		} else {
+		case *renderNames:
+			fmt.Fprintln(stderr, named(w))
+		default:
 			fmt.Fprintln(stderr, w)
 		}
 	}
 	if err != nil {
-		if *features {
+		switch {
+		case *features:
 			printFeatures(stderr, err)
-		} else {
+		case *renderNames:
+			printNamed(stderr, err)
+		default:
 			fmt.Fprintln(stderr, err)
 		}
 		return 1, err
@@ -481,6 +488,37 @@ func printFeatures(w io.Writer, err error) {
 			fmt.Fprintln(w, e)
 		}
 	}
+}
+
+// printNamed prints each diagnostic of err with its name, as named does.
+// Errors without a position are printed as they are.
+func printNamed(w io.Writer, err error) {
+	var errs []error
+	if j, ok := err.(interface{ Unwrap() []error }); ok {
+		errs = j.Unwrap()
+	} else {
+		errs = []error{err}
+	}
+	for _, e := range errs {
+		var se *syntax.Error
+		if errors.As(e, &se) {
+			fmt.Fprintln(w, named(se))
+		} else {
+			fmt.Fprintln(w, e)
+		}
+	}
+}
+
+// named returns diagnostic d as its Error does, with its name, if kc
+// knows it, in brackets before the message, as kotlinc's
+// -Xrender-internal-diagnostic-names prints it.
+func named(d *syntax.Error) string {
+	if d.Name == "" {
+		return d.Error()
+	}
+	c := *d
+	c.Msg = "[" + d.Name + "] " + d.Msg
+	return c.Error()
 }
 
 // printDiag prints diagnostic d as path, line:col, its severity (error

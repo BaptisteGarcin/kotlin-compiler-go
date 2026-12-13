@@ -29,6 +29,7 @@ func TestWarnings(t *testing.T) {
 		{[]string{"-Werror"}, 1, []string{warning, "kc: warnings found and -Werror specified"}},
 		{[]string{"-nowarn"}, 0, nil},
 		{[]string{"-nowarn", "-Werror"}, 0, nil},
+		{[]string{"-Xrender-internal-diagnostic-names"}, 0, []string{"w.kt:1:21: warning: [UNNECESSARY_NOT_NULL_ASSERTION] unnecessary non-null assertion"}},
 		{[]string{"-features"}, 0, []string{"w.kt\t1:21\twarning\tUNNECESSARY_NOT_NULL_ASSERTION\t\tunnecessary"}},
 	} {
 		var stderr strings.Builder

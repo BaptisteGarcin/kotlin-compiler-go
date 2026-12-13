@@ -194,7 +194,7 @@ fun main() {
 	if b, err := exec.Command(javac, "-cp", cp, "-d", out, j).CombinedOutput(); err != nil {
 		t.Fatalf("javac: %v\n%s", err, b)
 	}
-	cmd := exec.Command(java, "-Xverify:all", "-cp", cp, "MainKt")
+	cmd := exec.Command(java, "-XX:-UsePerfData", "-Xverify:all", "-cp", cp, "MainKt")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {

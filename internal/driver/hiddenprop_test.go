@@ -60,7 +60,7 @@ fun main() {
 	if err := Compile([]string{app}, Options{OutDir: out, Jobs: 1, ClassPath: []string{lib, libOut}}); err != nil {
 		t.Fatalf("compile: %v", err)
 	}
-	cmd := exec.Command(java, "-Xverify:all", "-cp", strings.Join([]string{out, libOut, lib}, string(os.PathListSeparator)), "MainKt")
+	cmd := exec.Command(java, "-XX:-UsePerfData", "-Xverify:all", "-cp", strings.Join([]string{out, libOut, lib}, string(os.PathListSeparator)), "MainKt")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {

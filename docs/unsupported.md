@@ -376,11 +376,17 @@ own tests.
     through `if`, `when`, `try` and loops, and through a `break` or
     `continue` only where it is a statement of its own (not in an `if`
     or a `when`, nor after the value is written in the same statement),
-    a catch taken as entered after any statement of the `try`, and, for a variable a lambda, a local function or a local
-    class reads, only before the first of them and outside loops, and
-    in a lambda that only assigns it only where nothing reads it after
-    the lambda, and in an inline one only through `if`, `when` and
-    `try`, not loops, nor where it is the variable's initializer; `UNUSED_ANONYMOUS_PARAMETER` not
+    a catch taken as entered after any statement of the `try`, and, for
+    a variable that a lambda not passed to an inline function, a local
+    function or a local class reads, only before the first of them and
+    outside loops, and in a lambda that only assigns it only where
+    nothing reads it after the lambda; a lambda passed to an inline
+    function, not for a `crossinline` parameter, runs where it is
+    passed, as in `kotlinc`'s graph, its value going on in the rest of
+    that statement, left to right, then after it, and to the lambda's
+    start again unless a contract says it runs at most once, but not
+    from a loop's condition nor past a `return@label` to the lambda
+    after the write; `UNUSED_ANONYMOUS_PARAMETER` not
     of a parameter whose name the lambda's body uses for another
     variable; `REDUNDANT_VISIBILITY_MODIFIER` not on an override
     `var` whose modifier may widen a setter it inherits, an override

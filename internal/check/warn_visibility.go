@@ -178,14 +178,25 @@ func (c *Checker) redundantVisibility(d syntax.Decl, owner *syntax.ClassDecl) {
 // the declaration's visibility without one, implicit, or one that owner
 // hides.
 func (c *Checker) visibilityWarning(written []syntax.Mod, implicit syntax.Visibility, owner *syntax.ClassDecl) {
+	if owner == nil {
+		c.visibilityWarningIn(written, implicit, false, false, 0, false)
+		return
+	}
+	local, cv, known := containerVisibility(owner)
+	c.visibilityWarningIn(written, implicit, true, local, cv, known)
+}
+
+// visibilityWarningIn is visibilityWarning of a declaration in a class,
+// if in is set, whose members' effective visibility is local, or cv if
+// known (see containerVisibility).
+func (c *Checker) visibilityWarningIn(written []syntax.Mod, implicit syntax.Visibility, in, local bool, cv syntax.Visibility, known bool) {
 	m, v, ok := writtenVisibility(written)
 	if !ok {
 		return
 	}
-	if owner != nil && v != syntax.Protected && implicit != syntax.Protected {
+	if in && v != syntax.Protected && implicit != syntax.Protected {
 		// Hidden by owner: v gives no more than the implicit visibility
 		// does within owner's, which is lower than v.
-		local, cv, known := containerVisibility(owner)
 		switch {
 		case local && v == syntax.Internal:
 			c.warnf(m.P, "REDUNDANT_VISIBILITY_MODIFIER", "redundant visibility modifier")

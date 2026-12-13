@@ -149,7 +149,10 @@ func runProgram(t *testing.T, java, f, lib string, withLib bool) {
 	}
 	checkLines(t, out)
 	checkLoopStacks(t, out)
-	cmd := exec.Command(java, "-Xverify:all", "-cp", cp, mainClass(t, main))
+	// -XX:-UsePerfData: without it, a JVM that finds its perf data file
+	// locked by another of the tests' JVMs warns on stdout, which reads
+	// as the program's output. So do the tests' other runs of java.
+	cmd := exec.Command(java, "-XX:-UsePerfData", "-Xverify:all", "-cp", cp, mainClass(t, main))
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
@@ -847,7 +850,7 @@ func TestLibrary(t *testing.T) {
 				t.Fatalf("compile library: %v", err)
 			}
 			run := func(t *testing.T, appOut string) {
-				cmd := exec.Command(java, "-Xverify:all", "-cp", strings.Join(append([]string{appOut, libOut}, deps...), string(os.PathListSeparator)), "MainKt")
+				cmd := exec.Command(java, "-XX:-UsePerfData", "-Xverify:all", "-cp", strings.Join(append([]string{appOut, libOut}, deps...), string(os.PathListSeparator)), "MainKt")
 				var stdout, stderr bytes.Buffer
 				cmd.Stdout, cmd.Stderr = &stdout, &stderr
 				if err := cmd.Run(); err != nil {
@@ -921,7 +924,7 @@ func TestSameModuleName(t *testing.T) {
 	if err := Compile([]string{app}, Options{OutDir: appOut, Jobs: 1, ClassPath: cp}); err != nil {
 		t.Fatalf("compile program: %v", err)
 	}
-	out, err := exec.Command(java, "-cp", strings.Join(append([]string{appOut}, cp...), string(os.PathListSeparator)), "MainKt").Output()
+	out, err := exec.Command(java, "-XX:-UsePerfData", "-cp", strings.Join(append([]string{appOut}, cp...), string(os.PathListSeparator)), "MainKt").Output()
 	if err != nil {
 		t.Fatalf("java: %v", err)
 	}
@@ -1007,7 +1010,7 @@ fun main() {
 	if err := Compile([]string{app}, Options{OutDir: appOut, Jobs: 1, ClassPath: cp, JVMTarget: "11"}); err != nil {
 		t.Fatalf("compile program for JVM 11: %v", err)
 	}
-	out, err := exec.Command(java, "-cp", strings.Join(append([]string{appOut}, cp...), string(os.PathListSeparator)), "MainKt").Output()
+	out, err := exec.Command(java, "-XX:-UsePerfData", "-cp", strings.Join(append([]string{appOut}, cp...), string(os.PathListSeparator)), "MainKt").Output()
 	if err != nil {
 		t.Fatalf("java: %v", err)
 	}
@@ -1095,7 +1098,7 @@ fun main() {
 `, v1)
 	for i, v := range []string{v1, v2} {
 		cp := strings.Join([]string{app, v, lib}, string(os.PathListSeparator))
-		out, err := exec.Command(java, "-Xverify:all", "-cp", cp, "MainKt").CombinedOutput()
+		out, err := exec.Command(java, "-XX:-UsePerfData", "-Xverify:all", "-cp", cp, "MainKt").CombinedOutput()
 		if err != nil {
 			t.Fatalf("java, library %d: %v\n%s", i+1, err, out)
 		}
@@ -1328,7 +1331,7 @@ func TestKotlincLibrary(t *testing.T) {
 				t.Fatalf("compile program: %v", err)
 			}
 			run := func(main string, cp ...string) string {
-				cmd := exec.Command(java, "-Xverify:all", "-cp", strings.Join(cp, string(os.PathListSeparator)), main)
+				cmd := exec.Command(java, "-XX:-UsePerfData", "-Xverify:all", "-cp", strings.Join(cp, string(os.PathListSeparator)), main)
 				var stdout, stderr bytes.Buffer
 				cmd.Stdout, cmd.Stderr = &stdout, &stderr
 				if err := cmd.Run(); err != nil {
@@ -1906,7 +1909,7 @@ func TestParcelize(t *testing.T) {
 		t.Fatalf("kotlinc use: %v\n%s", err, out)
 	}
 	run := func(main string, cp ...string) string {
-		cmd := exec.Command(java, "-Xverify:all", "-cp", path(cp...), main)
+		cmd := exec.Command(java, "-XX:-UsePerfData", "-Xverify:all", "-cp", path(cp...), main)
 		var stdout, stderr bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
 		if err := cmd.Run(); err != nil {
@@ -2008,7 +2011,7 @@ func TestJavaSources(t *testing.T) {
 	if out, err := exec.Command(javac, append([]string{"-cp", cp, "-d", out}, javas...)...).CombinedOutput(); err != nil {
 		t.Fatalf("javac: %v\n%s", err, out)
 	}
-	cmd := exec.Command(java, "-Xverify:all", "-cp", cp, "MainKt")
+	cmd := exec.Command(java, "-XX:-UsePerfData", "-Xverify:all", "-cp", cp, "MainKt")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
@@ -2111,7 +2114,7 @@ func TestSerialization(t *testing.T) {
 		t.Fatalf("kotlinc use: %v\n%s", err, out)
 	}
 	run := func(main string, cp ...string) string {
-		cmd := exec.Command(java, "-Xverify:all", "-cp", path(cp...), main)
+		cmd := exec.Command(java, "-XX:-UsePerfData", "-Xverify:all", "-cp", path(cp...), main)
 		var stdout, stderr bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
 		if err := cmd.Run(); err != nil {
@@ -2291,7 +2294,7 @@ func TestMetro(t *testing.T) {
 	if err := Compile(sources(t, filepath.Join(dir, "app")), opts); err != nil {
 		t.Fatalf("compile app: %v", err)
 	}
-	cmd := exec.Command(java, "-Xverify:all", "-cp", path(appOut, midOut, libOut, rt, lib), "app.MainKt")
+	cmd := exec.Command(java, "-XX:-UsePerfData", "-Xverify:all", "-cp", path(appOut, midOut, libOut, rt, lib), "app.MainKt")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
@@ -2454,7 +2457,7 @@ func TestMetroClassPath(t *testing.T) {
 				t.Fatalf("compile app: %v", err)
 			}
 			cp := strings.Join([]string{appOut, libOut, rt, lib}, string(os.PathListSeparator))
-			out, err := exec.Command(java, "-Xverify:all", "-cp", cp, "app.MainKt").CombinedOutput()
+			out, err := exec.Command(java, "-XX:-UsePerfData", "-Xverify:all", "-cp", cp, "app.MainKt").CombinedOutput()
 			if err != nil {
 				t.Fatalf("java: %v\n%s", err, out)
 			}
@@ -2568,7 +2571,7 @@ func TestMetroInterop(t *testing.T) {
 	if err := Compile(sources(t, filepath.Join(dir, "app")), opts); err != nil {
 		t.Fatalf("compile app: %v", err)
 	}
-	cmd := exec.Command(java, "-Xverify:all", "-cp", path(append([]string{appOut}, cp...)...), "iapp.MainKt")
+	cmd := exec.Command(java, "-XX:-UsePerfData", "-Xverify:all", "-cp", path(append([]string{appOut}, cp...)...), "iapp.MainKt")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
@@ -2773,7 +2776,7 @@ func TestMetroInteropKC(t *testing.T) {
 			if err != nil {
 				t.Fatalf("compile app: %v", err)
 			}
-			out, err := exec.Command(java, "-Xverify:all", "-cp", strings.Join(append([]string{appOut}, ccp...), string(os.PathListSeparator)), "app.MainKt").CombinedOutput()
+			out, err := exec.Command(java, "-XX:-UsePerfData", "-Xverify:all", "-cp", strings.Join(append([]string{appOut}, ccp...), string(os.PathListSeparator)), "app.MainKt").CombinedOutput()
 			if err != nil {
 				t.Fatalf("java: %v\n%s", err, out)
 			}
@@ -2965,7 +2968,7 @@ func TestCompose(t *testing.T) {
 	if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 		t.Fatalf("kotlinc use: %v\n%s", err, out)
 	}
-	cmd := exec.Command(java, "-Xverify:all", "-cp", path(useOut, appOut, libOut, javaOut, rt, lib), "UseKt")
+	cmd := exec.Command(java, "-XX:-UsePerfData", "-Xverify:all", "-cp", path(useOut, appOut, libOut, javaOut, rt, lib), "UseKt")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
@@ -3081,7 +3084,7 @@ func TestCompose(t *testing.T) {
 			t.Fatalf("compile: %v", err)
 		}
 		run := func(out string) string {
-			cmd := exec.Command(java, "-Xverify:all", "-cp", path(out, ndLib, libOut, javaOut, rt, lib), "NodefaultKt")
+			cmd := exec.Command(java, "-XX:-UsePerfData", "-Xverify:all", "-cp", path(out, ndLib, libOut, javaOut, rt, lib), "NodefaultKt")
 			var stdout, stderr bytes.Buffer
 			cmd.Stdout, cmd.Stderr = &stdout, &stderr
 			if err := cmd.Run(); err != nil {

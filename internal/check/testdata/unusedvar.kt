@@ -642,3 +642,245 @@ fun whileTrueKillsThenBreaks(): Int {
     }
     return n
 }
+
+// kotlinc's CanBeValChecker doesn't see the writes of the local variables
+// of a class's initialization (classInitVars): its init blocks, property
+// initializers and secondary constructors, and what is in them, and its
+// companion object's initialization and its enum entries' bodies.
+class Ci1(val p: Int) {
+    init {
+        var a = 0 // CAN_BE_VAL
+        a++
+        var b = 0 // CAN_BE_VAL CAN_BE_VAL_DELAYED_INITIALIZATION
+        use(a + b)
+        var c: Int // CAN_BE_VAL_DELAYED_INITIALIZATION VARIABLE_NEVER_READ
+        c = 1 // ASSIGNED_VALUE_IS_NEVER_READ
+        c = 2 // ASSIGNED_VALUE_IS_NEVER_READ
+        lateinit var d: String // CAN_BE_VAL_LATEINIT
+        d = "" // ASSIGNED_VALUE_IS_NEVER_READ
+        d = "x"
+        use(d)
+        var (e, f) = 1 to 2 // CAN_BE_VAL
+        e++
+        use(e + f)
+        run {
+            var g = 0 // CAN_BE_VAL
+            g++
+            use(g)
+        }
+        class L {
+            fun h() {
+                var i = 0 // CAN_BE_VAL
+                i++
+                use(i)
+            }
+        }
+    }
+    val q = run2 {
+        var j = 0 // CAN_BE_VAL
+        j += 2
+        j
+    }
+    constructor() : this(1) {
+        var k = 0 // CAN_BE_VAL VARIABLE_INITIALIZER_IS_REDUNDANT
+        k = 2
+        use(k)
+    }
+    fun m() {
+        var n = 0
+        n++
+        use(n)
+    }
+    companion object {
+        init {
+            var o = 0 // CAN_BE_VAL_DELAYED_INITIALIZATION
+            o++
+            use(o)
+        }
+        fun r() {
+            var s = 0
+            s++
+            use(s)
+        }
+    }
+}
+object Ci2 {
+    init {
+        var a = 0
+        a++
+        use(a)
+    }
+    class N {
+        init {
+            var b = 0 // CAN_BE_VAL
+            b++
+            use(b)
+        }
+    }
+}
+enum class Ci3 {
+    A {
+        fun f() {
+            var a = 0 // CAN_BE_VAL_DELAYED_INITIALIZATION
+            a++
+            use(a)
+        }
+    };
+    init {
+        var b = 0 // CAN_BE_VAL
+        b++
+        use(b)
+    }
+}
+fun ci4() = object {
+    init {
+        var a = 0
+        a++
+        use(a)
+    }
+}
+
+// A lambda passed to an inline function runs in place: what it reads, it
+// reads before the statement that passes it ends, and the value it writes
+// goes on in that statement, then after it, unless it may run again.
+inline fun ilLoop(block: (Int) -> Unit): Nothing { while (true) block(1) }
+inline fun ilCross(crossinline b: () -> Unit) { val r = Runnable { b() }; r.run() }
+fun ilPlain(b: () -> Unit) { b() }
+fun il1(xs: List<Int>, e: Boolean): Int {
+    var n = false
+    xs.forEachIndexed { i, _ ->
+        if (!n && i == 0) { n = true }
+    }
+    if (e) {
+        if (!n) { n = true } // ASSIGNED_VALUE_IS_NEVER_READ
+    }
+    return 0
+}
+fun il2(xs: List<Int>): Int = with(xs) {
+    var n = false
+    forEach { if (!n) n = true }
+    if (!n) { n = true } // ASSIGNED_VALUE_IS_NEVER_READ
+    size
+}
+fun il3() {
+    var n = false
+    val r = Runnable { if (!n) n = true }
+    if (!n) { n = true }
+    r.run()
+}
+fun il4() {
+    var n = false
+    ilCross { if (!n) n = true }
+    if (!n) { n = true }
+}
+fun il5() {
+    var n = false
+    ilPlain { if (!n) n = true }
+    if (!n) { n = true }
+}
+fun il6(xs: List<Int>) {
+    var n = 0
+    for (x in xs) {
+        xs.forEach { if (n > 0) use(it) }
+        n = x
+    }
+}
+fun il7(xs: List<Int>) {
+    var n = 0
+    xs.forEach { n = it }
+    use(n)
+    n = 5 // ASSIGNED_VALUE_IS_NEVER_READ
+}
+fun il8(xs: List<Int>) {
+    var n = 0
+    xs.forEach {
+        use(n)
+        n = it
+    }
+}
+fun il9(): () -> Unit {
+    var n = 0
+    run { use(n) }
+    val l = { use(n) }
+    n = 3
+    return l
+}
+fun il10(c: Any?): Any? {
+    var cache: Throwable? = null
+    ilLoop { s ->
+        when (s) {
+            1 -> {
+                val r = synchronized(c ?: Any()) {
+                    if (c == null) return 1
+                    val e = cache ?: Exception().also { cache = it } // ASSIGNED_VALUE_IS_NEVER_READ
+                    e.message
+                }
+                r?.let { use(it) }
+                return 2
+            }
+            else -> {
+                val e = cache ?: Exception().also { cache = it }
+                use(e)
+            }
+        }
+    }
+}
+fun il11(xs: List<Int>) {
+    var n = 0 // VARIABLE_NEVER_READ
+    xs.forEach {
+        run { n = it } // ASSIGNED_VALUE_IS_NEVER_READ
+    }
+}
+fun il12(xs: List<Int>) {
+    var n = 0
+    xs.forEach {
+        use(n)
+        run { n = it }
+    }
+}
+fun il13() {
+    var n = 0
+    run { n = 1 }
+    use(n)
+    run { n = 2 } // ASSIGNED_VALUE_IS_NEVER_READ
+}
+fun il14(): Int {
+    var n = 0
+    val k = run { n = 1; 3 } + n
+    return k
+}
+fun il15(xs: List<Int>): Int {
+    var n = 0
+    xs.forEach lbl@{
+        n = it
+        if (it > 2) return@lbl
+        n = 5
+    }
+    return n
+}
+fun il16(xs: List<Int>) {
+    var n = 0
+    try {
+        run { n = 1 }
+        xs.first() // RETURN_VALUE_NOT_USED
+    } catch (e: Exception) {
+        use(n)
+    }
+}
+fun il17(xs: List<Int>) {
+    var n = 0
+    while (xs.any { n = it; true } && n > 0) { }
+}
+fun il18(xs: List<Int>, c: Boolean): Int {
+    var n = 0
+    xs.forEach lbl@{
+        if (c) {
+            run { n = it } // ASSIGNED_VALUE_IS_NEVER_READ
+            return 1
+        } else {
+            if (it > 0) return@lbl
+            use(n)
+        }
+    }
+    return 0
+}

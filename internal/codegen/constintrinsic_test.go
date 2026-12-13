@@ -99,7 +99,7 @@ func TestJavaCaseMapping(t *testing.T) {
 	if err := os.WriteFile(src, []byte(caseDump), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	args := []string{"-Dfile.encoding=UTF-8", src}
+	args := []string{"-XX:-UsePerfData", "-Dfile.encoding=UTF-8", src}
 	for _, tt := range caseTests {
 		args = append(args, strings.ReplaceAll(hexString(tt.s), " ", "_"))
 	}

@@ -27,7 +27,9 @@ import (
 // come before them. One that only assigns the variable can't read a
 // value, so the writes outside it are judged as if it weren't there, and
 // a write in a lambda, which may run any time after it is created, only
-// where nothing reads the variable after the lambda begins.
+// where nothing reads the variable after the lambda begins. A lambda
+// passed to an inline function runs in place (see inPlace), and isn't
+// a capture.
 
 // localVar is what unusedVars knows of a local variable.
 type localVar struct {
@@ -170,7 +172,9 @@ func (c *Checker) unusedVarWarnings() {
 		case *syntax.Lambda:
 			if n.Ref == nil {
 				u.blockParent[n.Body] = n
-				u.capture(&syntax.FunDecl{Body: n.Body}, syntax.StartPos(n))
+				if !inPlace(n) {
+					u.capture(&syntax.FunDecl{Body: n.Body}, syntax.StartPos(n))
+				}
 			}
 		case *syntax.LocalFun:
 			u.capture(n.Decl, n.Decl.P)
@@ -245,6 +249,7 @@ func (c *Checker) unusedVarWarnings() {
 		return v != nil && v.decl == vs && vs.Mutable && vs.Init != nil && !vs.Lateinit && vs.Delegate == nil && !v.annot && len(v.writes) == 0 && len(v.updates) == 0 && !v.incDec
 	}
 	canBeVal := map[syntax.Pos]bool{}
+	initVars := classInitVars(c.file.Decls)
 	for _, sym := range u.order {
 		v := u.vars[sym]
 		vs, _ := v.decl.(*syntax.VarStmt)
@@ -276,12 +281,34 @@ func (c *Checker) unusedVarWarnings() {
 				}
 			}
 		}
+		if k := initVars[vs]; vs != nil && k != notInInit && vs.Mutable && !delegated && !v.annot {
+			// kotlinc's graphs of a class's initialization don't see the
+			// writes (see classInitVars).
+			if d := u.destr[vs]; d != nil {
+				if k == inClassInit && (d.Form == nil || !d.Form.Full) && !canBeVal[d.P] {
+					canBeVal[d.P] = true
+					c.warnf(d.P, "CAN_BE_VAL", "this 'var' property is never written to, it can be declared as 'val'")
+				}
+			} else {
+				switch {
+				case vs.Lateinit:
+					c.warnf(vs.P, "CAN_BE_VAL_LATEINIT", "this 'lateinit var' property is not written to more than once, it can be declared as nullable 'val'")
+				case k == inClassInit && vs.Init != nil:
+					c.warnf(vs.P, "CAN_BE_VAL", "this 'var' property is never written to, it can be declared as 'val'")
+					if neverWritten(vs) {
+						c.warnf(vs.P, "CAN_BE_VAL_DELAYED_INITIALIZATION", "this 'var' property is not written to more than once, it can be declared as 'val'")
+					}
+				default:
+					c.warnf(vs.P, "CAN_BE_VAL_DELAYED_INITIALIZATION", "this 'var' property is not written to more than once, it can be declared as 'val'")
+				}
+			}
+		}
 		if !v.read {
 			switch {
 			case len(v.writes) == 0:
-				c.warnf(declPos(v.decl), "UNUSED_VARIABLE", "variable '%s' is never used", sym.Name)
+				c.warnf(u.namePos(v.decl), "UNUSED_VARIABLE", "variable '%s' is never used", sym.Name)
 			case !delegated:
-				c.warnf(declPos(v.decl), "VARIABLE_NEVER_READ", "variable '%s' is assigned but never accessed", sym.Name)
+				c.warnf(u.namePos(v.decl), "VARIABLE_NEVER_READ", "variable '%s' is assigned but never accessed", sym.Name)
 				for _, w := range v.writes {
 					c.warnf(w.Target.Pos(), "ASSIGNED_VALUE_IS_NEVER_READ", "assigned value is never read")
 				}
@@ -465,6 +492,15 @@ func (u *unusedVars) unreadFromInline(sym *types.VarSym, v *localVar, loc stmtLo
 	return u.unreadAfter(sym, v, outer)
 }
 
+// inPlace reports whether lambda n runs only while the statement that
+// passes it runs, as kotlinc's graph has it: one passed to an inline
+// function, not for a crossinline parameter, which may run later. Its
+// uses of a variable are then judged where they are, so that the value
+// of n = true after xs.forEach { if (!n) ... } is never read.
+func inPlace(n *syntax.Lambda) bool {
+	return n.Inline && !n.Crossinline && !n.Anon && n.Ref == nil
+}
+
 // stmtOf returns the place of the statement that is if, when or try
 // construct n.
 func (u *unusedVars) stmtOf(n any) (stmtLoc, bool) {
@@ -526,6 +562,22 @@ func (u *unusedVars) capture(d syntax.Decl, p syntax.Pos) {
 	}
 }
 
+// namePos returns the position of a variable's name, where kotlinc
+// reports it unused: in a destructuring declaration, the entry's.
+func (u *unusedVars) namePos(d any) syntax.Pos {
+	if vs, ok := d.(*syntax.VarStmt); ok {
+		if ds := u.destr[vs]; ds != nil {
+			if i := slices.Index(ds.Names, vs.Name); i >= 0 && i < len(ds.NamesP) {
+				return ds.NamesP[i]
+			}
+		}
+		if vs.NameP.Line > 0 {
+			return vs.NameP
+		}
+	}
+	return declPos(d)
+}
+
 // declPos returns the position of a variable's declaration.
 func declPos(d any) syntax.Pos {
 	switch d := d.(type) {
@@ -568,6 +620,26 @@ func (u *unusedVars) unreadAfter(sym *types.VarSym, v *localVar, loc stmtLoc) bo
 			return false
 		}
 	}
+	// The lambdas in v's scope that the statement is in: a return@label to
+	// one of them after it skips what follows there.
+	var lams []*syntax.Lambda
+	for b := loc.block; b != v.block; {
+		p := u.blockParent[b]
+		if l, ok := p.(*syntax.Lambda); ok {
+			lams = append(lams, l)
+			ll, ok := u.lambdaLoc[l]
+			if !ok {
+				break
+			}
+			b = ll.block
+			continue
+		}
+		l, ok := u.stmtOf(p)
+		if !ok {
+			break
+		}
+		b = l.block
+	}
 	b, i := loc.block, loc.index
 scan:
 	for {
@@ -581,6 +653,9 @@ scan:
 				}
 				b, i = l.block, l.index
 				continue scan
+			}
+			if len(lams) > 0 && returnsToAny(st, lams) {
+				return false
 			}
 			switch u.effect(st, sym) {
 			case kills:
@@ -642,10 +717,64 @@ scan:
 				return false
 			}
 			b, i = l.block, l.index
+		case *syntax.Lambda:
+			// The end of a lambda that runs in place goes on in the
+			// statement that passes it, after it, or, unless a contract
+			// says it runs at most once, to its body again.
+			if !inPlace(p) {
+				return false
+			}
+			if !p.Once && !p.AtMostOnce && u.blockEffect(p.Body, sym) == reads {
+				return false
+			}
+			l, ok := u.lambdaLoc[p]
+			if !ok {
+				return false
+			}
+			switch st := l.block.Stmts[l.index]; st.(type) {
+			case *syntax.While, *syntax.For:
+				return false // its condition or range may run again
+			default:
+				if readsAfter(st, p, sym) {
+					return false
+				}
+			}
+			b, i = l.block, l.index
 		default:
 			return false
 		}
 	}
+}
+
+// returnsToAny reports whether statement st has a return@label to one of
+// lambdas ls, which ends it early.
+func returnsToAny(st syntax.Stmt, ls []*syntax.Lambda) bool {
+	found := false
+	walkNode(st, func(m any) bool {
+		if j, ok := m.(*syntax.Jump); ok && j.Kind == syntax.RETURN && j.Lambda != nil && slices.Contains(ls, j.Lambda) {
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
+// readsAfter reports whether statement st, outside lambda l, which it
+// passes, may read variable sym after l: where st names it after l
+// begins, in Kotlin's left-to-right order.
+func readsAfter(st syntax.Stmt, l *syntax.Lambda, sym *types.VarSym) bool {
+	start := syntax.StartPos(l)
+	found := false
+	walkNode(st, func(m any) bool {
+		if found || m == l {
+			return false
+		}
+		if id, ok := m.(*syntax.Ident); ok && id.Sym == sym && !before(id.Pos(), start) {
+			found = true
+		}
+		return !found
+	})
+	return found
 }
 
 // isTrueLit reports whether e is the literal true.

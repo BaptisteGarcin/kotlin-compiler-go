@@ -156,7 +156,7 @@ func TestNameBasedDestructuring(t *testing.T) {
 				t.Fatalf("compile: %v", err)
 			}
 			checkLines(t, out)
-			cmd := exec.Command(java, "-Xverify:all", "-cp", out+string(os.PathListSeparator)+lib, "NbdKt")
+			cmd := exec.Command(java, "-XX:-UsePerfData", "-Xverify:all", "-cp", out+string(os.PathListSeparator)+lib, "NbdKt")
 			var stdout, stderr bytes.Buffer
 			cmd.Stdout, cmd.Stderr = &stdout, &stderr
 			if err := cmd.Run(); err != nil {

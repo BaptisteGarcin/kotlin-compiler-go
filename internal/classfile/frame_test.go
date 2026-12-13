@@ -582,7 +582,7 @@ func TestVerify(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "SuperArg.class"), superArg().Bytes(), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	out, err := exec.Command(java, "-Xverify:all", "-cp", dir, "FrameTest").CombinedOutput()
+	out, err := exec.Command(java, "-XX:-UsePerfData", "-Xverify:all", "-cp", dir, "FrameTest").CombinedOutput()
 	if err != nil {
 		t.Fatalf("java: %v\n%s", err, out)
 	}
