@@ -5,7 +5,8 @@
 // (here the script's) classes, which the daemon keeps for later builds
 // (KspAATask's isolatedClassLoaderCache). ../test.sh gradle runs it.
 //
-//	-Pclasses=DIR  the compiled classes of ../src and ../test
+//	-Pclasses=PATH the compiled classes of ../src and ../test and the Kotlin
+//	               standard library, a class path
 //	-Plib=FILE     libkc.so (the kc.lib property)
 //	-Pargs="T N"   Stress's arguments
 //	-Pextra=DIR    a directory added to the class path, which makes a
@@ -59,7 +60,7 @@ abstract class Stress : DefaultTask() {
 }
 
 tasks.register<Stress>("stress") {
-    classpath.from(providers.gradleProperty("classes"))
+    classpath.from(providers.gradleProperty("classes").map { it.split(File.pathSeparator) })
     providers.gradleProperty("extra").orNull?.let { classpath.from(it) }
     lib.set(providers.gradleProperty("lib"))
     stressArgs.set(providers.gradleProperty("args").orElse(""))

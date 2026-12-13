@@ -226,15 +226,15 @@ jobs:
         run: |
           out=build/libkc-test
           mkdir -p "$out/classes" "$out/other"
-          javac -d "$out/classes" $(find jvm/libkc/src jvm/libkc/test -name '*.java')
-          java -Xss512k -Dkc.lib=build/libkc/${{ matrix.lib }} -cp "$out/classes" Stress
+          sep=:
+          if [ "$RUNNER_OS" = Windows ]; then sep=';'; fi
+          classpath="$out/classes${sep}$(jvm/libkc/compile.sh "$out/classes" jvm/libkc/test)"
+          java -Xss512k -Dkc.lib=build/libkc/${{ matrix.lib }} -cp "$classpath" Stress
           cp build/libkc/${{ matrix.lib }} "$out/other/${{ matrix.lib }}"
           printf '\0' >> "$out/other/${{ matrix.lib }}"
           jvm/libkc/natives.sh "$out/other/${{ matrix.lib }}" "$out/other.jar" ${{ matrix.platform }}
-          sep=:
-          if [ "$RUNNER_OS" = Windows ]; then sep=';'; fi
-          java -Dkc.cache.dir="$out/cache" -cp "$out/classes" Loaders \
-            "$out/classes${sep}dist/libkc-natives-${{ matrix.platform }}.jar" "$out/classes${sep}$out/other.jar"
+          java -Dkc.cache.dir="$out/cache" -cp "$classpath" Loaders \
+            "$classpath${sep}dist/libkc-natives-${{ matrix.platform }}.jar" "$classpath${sep}$out/other.jar"
 
       - uses: actions/upload-artifact@v7
         with:

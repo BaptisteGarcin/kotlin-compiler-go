@@ -2,7 +2,7 @@
 # natives.sh packs a libkc that build.sh built into the jar of the Maven
 # artifact io.github.barteo.kc:libkc:<version>:natives-<platform>: the
 # library as io/github/barteo/kc/natives/<platform>/<name>, where KcNative
-# looks for it on the class path (KcLibrary.java), with its SHA-256 next to
+# looks for it on the class path (KcLibrary.kt), with its SHA-256 next to
 # it as <name>.sha256.
 #
 #	jvm/libkc/natives.sh LIB OUT.jar [PLATFORM]

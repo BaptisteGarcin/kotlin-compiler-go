@@ -2,15 +2,16 @@
 // in one JVM, as a build tool's daemon does: a class loader for each KSP
 // class path, kept while a build runs and dropped when it ends.
 //
-//	Loaders KC_JAR RUN RUN RUN... (-Dkc.lib=... -Djava.awt.headless=true -XX:SoftRefLRUPolicyMSPerMB=0)
+//	Loaders KC_PATH RUN RUN RUN... (-Dkc.lib=... -Djava.awt.headless=true -XX:SoftRefLRUPolicyMSPerMB=0)
 //
 // Each RUN is CLASSPATH SRC_DIR OUT_DIR LIBS: RunKsp's arguments (RunKsp.kt)
 // and the class path to run it on, which has RunKsp, the processors and
 // the kc backend. The first two RUNs run at the same time, each in its own
 // class loader, and both class loaders are kept until both end. Each later
 // RUN runs in a new class loader after the ones before it are dropped. In the end every class loader is dropped, and
-// libkc must close the sessions and models they left open; KC_JAR is the
-// kc backend's jar, to ask libkc through. The JVM option has a garbage
+// libkc must close the sessions and models they left open; KC_PATH is the
+// kc backend's jar and the Kotlin standard library it needs, to ask libkc
+// through. The JVM option has a garbage
 // collection clear the JDK's soft references to a dropped class loader's
 // classes, which otherwise keep it until memory runs short.
 import java.io.File;

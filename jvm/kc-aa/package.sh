@@ -112,7 +112,7 @@ pack -m "$meta.mf" "$dst/kc-aa-api.jar" "$apiclasses" "$meta"
 pack "$dst/kc-aa-api-sources.jar" "$aa/src" "$meta"
 rm -rf "$apiclasses" "$meta" "$meta.mf"
 
-# libkc's sources: cmd/libkc, the JNI side, and the Java side of it.
+# libkc's sources: cmd/libkc, the JNI side, and the JVM side of it.
 srcs=$(mktemp -d)
 mkdir -p "$srcs/cmd/libkc"
 cp "$root"/cmd/libkc/*.go "$srcs/cmd/libkc/"

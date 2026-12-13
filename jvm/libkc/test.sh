@@ -28,12 +28,15 @@ java_home=${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v javac)"
 export JAVA_TOOL_OPTIONS=${KC_JAVA_TOOL_OPTIONS:-}
 
 "$here/build.sh" "$out" >/dev/null
-javac -d "$out/classes" $(find "$here/src" "$here/test" -name '*.java')
+stdlib=$("$here/compile.sh" "$out/classes" "$here/test")
+# The classes and the Kotlin standard library, which each class loader of
+# the tests has a copy of.
+classpath=$out/classes:$stdlib
 
 if [ "${1:-}" = gradle ]; then
 	shift
 	g() { ${GRADLE:-gradle} -q --daemon -p "$here/gradle" --project-cache-dir "$out/gradle" stress \
-		-Pclasses="$out/classes" -Plib="$out/libkc.so" -Pargs="$stress_args" "$@"; }
+		-Pclasses="$classpath" -Plib="$out/libkc.so" -Pargs="$stress_args" "$@"; }
 	daemon() {
 		${GRADLE:-gradle} -q --stop -p "$here/gradle" >/dev/null
 		echo "-- build 1"; g
@@ -51,8 +54,8 @@ if [ "${1:-}" = gradle ]; then
 	exit 0
 fi
 stress() {
-	java -Xss512k -Dkc.lib="$out/libkc.so" -cp "$out/classes" Stress "$@"
-	java -Dkc.lib="$out/libkc.so" -cp "$out/classes" Loaders "$out/classes"
+	java -Xss512k -Dkc.lib="$out/libkc.so" -cp "$classpath" Stress "$@"
+	java -Dkc.lib="$out/libkc.so" -cp "$classpath" Loaders "$classpath"
 }
 echo "== plain"
 stress "$@"
@@ -70,7 +73,7 @@ printf '\0' >> "$out/other/libkc.so"
 cache=$out/cache
 rm -rf "$cache"
 fromjar() {
-	java -Dkc.cache.dir="$cache" -cp "$out/classes" Loaders "$out/classes:$out/natives.jar" "$out/classes:$out/other-natives.jar"
+	java -Dkc.cache.dir="$cache" -cp "$classpath" Loaders "$classpath:$out/natives.jar" "$classpath:$out/other-natives.jar"
 }
 fromjar
 copy=$cache/libkc/$(sha256sum "$out/libkc.so" | cut -d' ' -f1)/libkc.so
