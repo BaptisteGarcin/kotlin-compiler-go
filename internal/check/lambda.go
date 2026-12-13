@@ -1182,10 +1182,10 @@ func (c *Checker) lambdaBody(b *syntax.Block, want types.Type) types.Type {
 		return types.UnitType
 	}
 	if valueUsed && t.K == types.Nothing {
-		// A last statement after a jump whose value has an error type
-		// is the lambda's result, as K2's, which infers nothing from
-		// it: run { return; x.unresolved() }.
-		if xt := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt).X.Type(); xt.K == types.Invalid {
+		// A last statement after a jump is the lambda's result all the
+		// same, as K2's: run { throw e; 3 } is an Int, and run { return;
+		// x.unresolved() } of an error type, from which it infers nothing.
+		if xt := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt).X.Type(); xt.K != types.Nothing {
 			return xt
 		}
 	}
@@ -1929,6 +1929,35 @@ func genericProp(f syntax.Expr) bool {
 	return false
 }
 
+// contextFuncSuper returns the function type with context parameters
+// that class type t is a subtype of, if any.
+func (c *Checker) contextFuncSuper(t types.Type) (types.Type, bool) {
+	if t.K != types.Class || t.C.Func {
+		return types.InvalidType, false
+	}
+	level := []types.Type{t}
+	seen := map[types.Type]bool{t: true}
+	for d := 0; len(level) > 0 && d < 50; d++ {
+		var next []types.Type
+		for _, q := range level {
+			for _, s := range c.directSupers(q) {
+				if s.IsFunc() {
+					if s.X > 0 {
+						return s, true
+					}
+					continue
+				}
+				if s.K == types.Class && !seen[s] {
+					seen[s] = true
+					next = append(next, s)
+				}
+			}
+		}
+		level = next
+	}
+	return types.InvalidType, false
+}
+
 // invokeValue checks a call of x.Fun, already checked to have type ft.
 func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system) types.Type {
 	ft = c.fixedStub(ft) // a builder's variable, fixed on demand
@@ -1994,6 +2023,12 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 		if !types.MayBeNull(ft) || ft.P {
 			if t, ok := c.invokeOp(x, ft.NonNull(), want, sink); ok {
 				return t
+			}
+			if st, ok := c.contextFuncSuper(ft.NonNull()); ok {
+				// A class of a function type with context parameters,
+				// whose invoke takes them from the context, as K2:
+				// with(A()) { Test1()() } for a Test1 : context(A) () -> Unit.
+				return c.invokeValue(x, st, want, sink)
 			}
 		} else if m, ok := x.Fun.(*syntax.Member); ok && m.Paren {
 			// (a?.b)(v): invoke on a value that may be null, an

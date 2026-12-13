@@ -418,6 +418,22 @@ func (c *Checker) nonNullOf(cur, base types.Type) (types.Type, bool) {
 	return c.nothingOf(base), true
 }
 
+// assertedType returns the type of x, of the smart cast type cur, after
+// x!!: where x is known to be null, as K2 the Nothing of x's declared
+// type, whose members it resolves.
+func (c *Checker) assertedType(x syntax.Expr, cur types.Type) types.Type {
+	base := cur
+	if id, ok := unchecked(x).(*syntax.Ident); ok {
+		if v := c.narrowSym(id); v != nil {
+			base = v.Type
+		}
+	}
+	if t, ok := c.nonNullOf(cur, base); ok {
+		return t
+	}
+	return cur.NonNull()
+}
+
 // nothingOf returns the type of a value of type t that a smart cast finds
 // can't be: one known to be null and not null, or of a type and not of
 // it. K2 types it as Nothing, but resolves t's members on it: kc's is the
@@ -809,7 +825,7 @@ func (c *Checker) asserted(x syntax.Expr) []narrow {
 		case *syntax.NotNull:
 			walk(x.X)
 			if k, ok := c.narrowKeyOf(x.X); ok && types.MayBeNull(k.t) {
-				k.t = k.t.NonNull()
+				k.t = c.assertedType(x.X, k.t)
 				out = append(out, k)
 			}
 			// a?.b!!: a isn't null either.

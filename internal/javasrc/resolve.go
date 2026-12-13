@@ -448,9 +448,19 @@ func (r *resolver) classType(t *Type) (string, *TypeParam) {
 		for _, seg := range t.Segs[1:] {
 			if m := r.s.memberType(n, seg.Name, 0); m != "" && m != ambiguous {
 				n = m
-			} else {
-				n += "$" + seg.Name
+				continue
 			}
+			// a.b where a is a class without a member type b, but a
+			// package's class: as K2, the package's, test.d's a.b with
+			// a class test.a and a class a.b.
+			names := make([]string, len(t.Segs))
+			for i, seg := range t.Segs {
+				names[i] = seg.Name
+			}
+			if q := r.s.qualified(strings.Join(names, ".")); r.s.known(q) {
+				return q, nil
+			}
+			n += "$" + seg.Name
 		}
 		return n, nil
 	}

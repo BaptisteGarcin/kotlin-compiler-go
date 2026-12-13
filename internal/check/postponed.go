@@ -138,9 +138,20 @@ func (c *Checker) delegateValue(x syntax.Expr, s *system) types.Type {
 			c.branchSink = s
 		}
 	}
-	t := c.value(x, noWant)
+	t := c.delegateValueOf(x, noWant)
 	c.branchSink = nil
 	return t
+}
+
+// delegateValueOf checks x, a delegate, expecting want. A classifier
+// named by x is a value, not a receiver of getValue: as K2, a classifier
+// further out with a companion object, past one without, as X of val d
+// by X for a local class X.
+func (c *Checker) delegateValueOf(x syntax.Expr, want types.Type) types.Type {
+	saved := c.delegateExpr
+	c.delegateExpr = x
+	defer func() { c.delegateExpr = saved }()
+	return c.value(x, want)
 }
 
 // takeBranchSink returns the system an if, a try or an elvis that is a

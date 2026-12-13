@@ -336,20 +336,49 @@ func (c *Checker) narrowAfter(s syntax.Stmt) {
 		return
 	}
 	if call, ok := es.X.(*syntax.Call); ok && len(call.Args) > 0 {
+		c.argIfsNarrow(call)
 		return
 	}
-	n, ok := es.X.(*syntax.If)
-	if !ok {
-		return
+	if n, ok := es.X.(*syntax.If); ok {
+		c.ifJumpNarrow(n)
 	}
-	thenJumps := n.Then.T.K == types.Nothing
-	elseJumps := n.Else != nil && n.Else.T.K == types.Nothing
+}
+
+// ifJumpNarrow adds the smart casts after if n of which one branch
+// always jumps: those of its condition being false if it is the then
+// branch, true if the else. A branch jumps if its type is Nothing, or
+// its last call's, inferred after it: smartCast(null) for a <E>
+// smartCast(arg: E?): E.
+func (c *Checker) ifJumpNarrow(n *syntax.If) {
+	thenJumps := inferredJump(n.Then.T, n.Then).K == types.Nothing
+	elseJumps := n.Else != nil && inferredJump(n.Else.T, n.Else).K == types.Nothing
 	whenTrue, whenFalse := c.narrowing(n.Cond)
 	switch {
 	case thenJumps && !elseJumps:
 		c.scope.narrows = append(c.scope.narrows, whenFalse...)
 	case elseJumps && !thenJumps:
 		c.scope.narrows = append(c.scope.narrows, whenTrue...)
+	}
+}
+
+// argIfsNarrow adds the smart casts after a call statement of the ifs
+// that are its arguments, or its arguments' calls', as K2's data flow
+// goes through them: id(if (s != null) "" else fail()) leaves s not
+// null.
+func (c *Checker) argIfsNarrow(call *syntax.Call) {
+	if m, ok := call.Fun.(*syntax.Member); ok && hasSafeCall(m) {
+		return
+	}
+	if slices.ContainsFunc(call.Args, func(a syntax.Expr) bool { l, ok := unchecked(a).(*syntax.Lambda); return ok && l.Ref == nil }) {
+		return // which may assign what the condition smart casts
+	}
+	for _, a := range call.Args {
+		switch a := unchecked(a).(type) {
+		case *syntax.If:
+			c.ifJumpNarrow(a)
+		case *syntax.Call:
+			c.argIfsNarrow(a)
+		}
 	}
 }
 
@@ -833,6 +862,12 @@ func (c *Checker) varStmt(s *syntax.VarStmt) {
 	}
 	if s.Mutable && site.b != nil && site.b.Stmts[site.i] == syntax.Stmt(s) {
 		c.varSites[s.Sym] = site
+	}
+	if s.Type == nil && s.Delegate == nil && s.Init != nil && enumEntryName(s.Init) != "" {
+		if c.entryLocals == nil {
+			c.entryLocals = map[*types.VarSym]bool{}
+		}
+		c.entryLocals[s.Sym] = true // see csrAmbiguity
 	}
 	if s.Sym.Deferred {
 		c.deferred++
@@ -2047,6 +2082,9 @@ func (c *Checker) assign(s *syntax.Assign) {
 					vt = v.Type
 				}
 			}
+			if len(c.errs) == n {
+				vt = c.refAssignedType(s.Value, vt)
+			}
 			c.assignedVar(v, vt, true)
 			c.assignedNested(v, vt)
 			c.assignChecked(s, vt)
@@ -2165,6 +2203,77 @@ func (c *Checker) assign(s *syntax.Assign) {
 	default:
 		s.OpType = op
 	}
+}
+
+// refAssignedType returns the type a local var of function type vt is
+// smart cast to when assigned x, a callable reference or an if or when
+// whose branches all are: as K2 types a reference by its callable, not
+// by the expected type, vt with the result the callable returns, String
+// for ::f of a () -> CharSequence that f(): String takes. A lambda takes
+// the var's type, as kc's references do: vt for anything else.
+func (c *Checker) refAssignedType(x syntax.Expr, vt types.Type) types.Type {
+	if !vt.IsFunc() || vt.N {
+		return vt
+	}
+	r, ok := c.refResult(x)
+	n := vt.A.Len() - 1
+	old := vt.A.Get(n).T
+	if !ok || r.K == types.Invalid || r == old || !c.subtype(r, old) {
+		return vt
+	}
+	args := slices.Clone(vt.A.List)
+	args[n].T = r
+	t := types.GenericType(vt.C, args)
+	t.E, t.X = vt.E, vt.X
+	return t
+}
+
+// refResult returns the type the callable of reference x returns, or of
+// each branch of an if or a when of references, joined, and whether x is
+// one.
+func (c *Checker) refResult(x syntax.Expr) (types.Type, bool) {
+	var blocks []*syntax.Block
+	switch x := unchecked(x).(type) {
+	case *syntax.Lambda:
+		if x.Ref == nil || x.KProp != nil || x.Body == nil {
+			return types.InvalidType, false
+		}
+		return x.Body.T, true
+	case *syntax.If:
+		if x.Else == nil {
+			return types.InvalidType, false
+		}
+		blocks = []*syntax.Block{x.Then, x.Else}
+	case *syntax.When:
+		for _, b := range x.Branches {
+			blocks = append(blocks, b.Body)
+		}
+	default:
+		return types.InvalidType, false
+	}
+	if len(blocks) == 0 {
+		return types.InvalidType, false
+	}
+	var r types.Type
+	for i, b := range blocks {
+		if b == nil || len(b.Stmts) != 1 {
+			return types.InvalidType, false
+		}
+		e, ok := b.Stmts[0].(*syntax.ExprStmt)
+		if !ok {
+			return types.InvalidType, false
+		}
+		t, ok := c.refResult(e.X)
+		if !ok {
+			return types.InvalidType, false
+		}
+		if i == 0 {
+			r = t
+		} else if r, ok = c.join(r, t); !ok {
+			return types.InvalidType, false
+		}
+	}
+	return r, true
 }
 
 // namesObject reports whether x is a name that isn't a variable but an

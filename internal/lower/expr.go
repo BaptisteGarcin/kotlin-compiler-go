@@ -1160,9 +1160,10 @@ func (l *lowerer) destructuringEntries(d psi.NodeRef) ([]string, []*syntax.TypeR
 		form.Entries = append(form.Entries, entry)
 		if m := child(e, psi.KindMODIFIER_LIST); m.Valid() {
 			// Only annotations: kotlinc's (private a) is a local
-			// variable with a modifier that isn't applicable.
+			// variable with a modifier that isn't applicable. It lets
+			// (lateinit a) be, and so does kc, leaving it out.
 			for _, c := range kids(m) {
-				if k := c.NumericKind(); k != psi.KindANNOTATION_ENTRY && k != psi.KindANNOTATION {
+				if k := c.NumericKind(); k != psi.KindANNOTATION_ENTRY && k != psi.KindANNOTATION && k != psi.KindLATEINIT_KEYWORD {
 					if !l.recovering {
 						l.unexpected(m)
 					}

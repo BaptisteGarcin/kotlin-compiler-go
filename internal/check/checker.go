@@ -620,6 +620,12 @@ type warnNotes struct {
 	// used as values, which K2 types as Unit (see NO_COMPANION_OBJECT)
 	// but no warning judges by that type: System!!.
 	classValues map[syntax.Expr]bool
+	// delegateExpr is the delegate expression being checked, a value
+	// that isn't a receiver (see delegateValueOf).
+	delegateExpr syntax.Expr
+	// entryLocals are the local variables of inferred types initialized
+	// with an enum entry (see csrAmbiguity).
+	entryLocals map[*types.VarSym]bool
 	// qualifierSafe are the safe calls on a class without a companion
 	// object or a package: see noteQualifierSafe.
 	qualifierSafe map[*syntax.Member]bool

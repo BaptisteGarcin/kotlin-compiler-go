@@ -3899,6 +3899,10 @@ func (p *parser) destructuringEntries(valOnly bool) ([]string, []*TypeRef, [][]A
 			}
 			annots = append(annots, as)
 		}
+		if !form.Full && p.at(IDENT) && p.tok().Text == "lateinit" && p.i+1 < len(p.toks) && p.toks[p.i+1].Kind == IDENT {
+			// (lateinit a), which kotlinc lets be: left out.
+			p.next()
+		}
 		name := p.ident()
 		ReservedName(name.Text, name.Quoted, true, name.Pos, p)
 		entry.P, entry.Quoted = name.Pos, name.Quoted

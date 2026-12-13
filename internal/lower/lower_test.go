@@ -382,3 +382,26 @@ func TestTypeArgsWithoutCall(t *testing.T) {
 		t.Errorf("QualifierTypeArgs at %v, want %v", quals, want)
 	}
 }
+
+// TestMissingDelegationCallee checks that FileRecovering keeps a secondary
+// constructor whose delegation call has no this or super, as FIR, which
+// calls the superclass's constructor with the arguments.
+func TestMissingDelegationCallee(t *testing.T) {
+	src := "open class Base\nclass C : Base {\n    constructor(a: String) : (1) {}\n}\n"
+	f, _, errs := FileRecovering(psi.Parse("A.kt", src))
+	if len(errs) != 1 {
+		t.Fatalf("errors %v, want the syntax error", errs)
+	}
+	cd := f.Decls[1].(*syntax.ClassDecl)
+	scs := cd.Secondaries()
+	if cd.HasPrimary || len(scs) != 1 {
+		t.Fatalf("primary %v, secondary constructors %d", cd.HasPrimary, len(scs))
+	}
+	d := scs[0].Delegation
+	if d == nil || scs[0].ToThis || len(d.Args) != 1 {
+		t.Fatalf("delegation %+v", d)
+	}
+	if id, ok := d.Fun.(*syntax.Ident); !ok || id.Name != "super" {
+		t.Errorf("delegation callee %v, want super", d.Fun)
+	}
+}

@@ -1111,6 +1111,12 @@ func (a *assignment) expr(x syntax.Expr, s *daState) {
 		}
 		switch f := x.Fun.(type) {
 		case *syntax.Member:
+			if id, ok := unchecked(f.X).(*syntax.Ident); ok && x.Operator && f.Name == "invoke" && x.Sym != nil && x.Sym.Ext && id.Sym != nil && id.Sym.Kind == types.Prop {
+				// A property invoked by an extension invoke, foo() of
+				// a val foo: String and an operator fun Any.invoke(),
+				// isn't a read K2 checks: its own initializer may.
+				break
+			}
 			a.expr(f, s)
 		case *syntax.Ident:
 			if x.Invoke {

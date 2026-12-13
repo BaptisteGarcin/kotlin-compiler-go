@@ -147,6 +147,12 @@ func (c *Checker) resolveAnnotationTargets() {
 			if a.Target != "" || a.Name != "Target" && a.Name != "kotlin.annotation.Target" {
 				continue
 			}
+			if c.requiredTargetAmbiguous(a, c.lookupClass(a.Name)) {
+				// Read as kotlin.annotation.Target, as K2 does before
+				// it resolves types: its arguments' names are the
+				// targets.
+				continue
+			}
 			for _, arg := range a.Args {
 				q, ok := argQualifier(arg.Toks)
 				if !ok {

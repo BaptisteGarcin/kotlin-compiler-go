@@ -84,13 +84,8 @@ func (c *Checker) annotationClassOf(a *syntax.Annotation, owner *types.ClassSym,
 // resolves types: as K2 has it, an ambiguity, with the arguments checked
 // as Target's (COMPILER_REQUIRED_ANNOTATION_AMBIGUITY).
 func (c *Checker) requiredTargetAmbiguity(a *syntax.Annotation, cls *types.ClassSym) *types.ClassSym {
-	if a.Name != "Target" || cls.Outer == nil || cls.External || cls.Name == "kotlin/annotation/Target" {
+	if !c.requiredTargetAmbiguous(a, cls) {
 		return nil
-	}
-	for _, im := range c.file.Imports {
-		if !im.Star && (im.Alias == "Target" || im.Alias == "" && strings.HasSuffix("."+im.Path, ".Target")) {
-			return nil
-		}
 	}
 	k := c.lookupClass("kotlin.annotation.Target")
 	if k == nil {
@@ -99,6 +94,21 @@ func (c *Checker) requiredTargetAmbiguity(a *syntax.Annotation, cls *types.Class
 	k.Ensure()
 	c.errorf(a.P, "COMPILER_REQUIRED_ANNOTATION_AMBIGUITY", "resolution of the annotation type is ambiguous between '%s' and the compiler-required annotation 'Target': specify a fully qualified annotation name", cls.DisplayName())
 	return k
+}
+
+// requiredTargetAmbiguous reports whether annotation a, resolved to cls,
+// is a @Target ambiguous with kotlin.annotation.Target (see
+// requiredTargetAmbiguity).
+func (c *Checker) requiredTargetAmbiguous(a *syntax.Annotation, cls *types.ClassSym) bool {
+	if a.Name != "Target" || cls == nil || cls.Outer == nil || cls.External || cls.Name == "kotlin/annotation/Target" {
+		return false
+	}
+	for _, im := range c.file.Imports {
+		if !im.Star && (im.Alias == "Target" || im.Alias == "" && strings.HasSuffix("."+im.Path, ".Target")) {
+			return false
+		}
+	}
+	return true
 }
 
 // annotTypeParam reports whether name is a type parameter of class owner,

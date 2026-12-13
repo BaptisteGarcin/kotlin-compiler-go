@@ -865,6 +865,13 @@ func (l *lowerer) secondaryCtor(n psi.NodeRef, m syntax.Modifiers) *syntax.Secon
 			record(l, id, ref)
 			sc.Delegation = l.callOn(id, nil, dc)
 			sc.ToThis = kw.NumericKind() == psi.KindTHIS_KEYWORD
+		} else if args := child(dc, psi.KindVALUE_ARGUMENT_LIST); args.Valid() {
+			// : (1) or : context(c: A) super(), a syntax error: as
+			// kotlinc, a call of the superclass's constructor with the
+			// arguments.
+			id := &syntax.Ident{Name: "super"}
+			id.P = l.pos(args)
+			sc.Delegation = l.callOn(id, nil, dc)
 		}
 	}
 	if b := child(n, psi.KindBLOCK); b.Valid() {

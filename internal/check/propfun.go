@@ -417,7 +417,7 @@ func (c *Checker) checkPropInit(d *syntax.PropDecl, cls *types.ClassSym) {
 		}
 		t, provided = c.inferDelegate(d.Init, pt, owner, c.delegateThis(p), p.Mutable)
 	} else {
-		t = types.ApproxFlexNothing(c.value(d.Init, want))
+		t = types.ApproxFlexNothing(c.delegateValueOf(d.Init, want))
 	}
 	if p := d.DelegateOf; p != nil && p.Recv != nil && len(p.TypeParams) > 0 {
 		c.delegateUsesTypeParam(d.Init, p, t)

@@ -417,3 +417,34 @@ public class K {
 		t.Errorf("E's entries deprecated: %v", got)
 	}
 }
+
+// TestPackageVsClass checks that a.b, where a is both a class without a
+// member type b and a package with a class b, is the package's class, as
+// K2 resolves it.
+func TestPackageVsClass(t *testing.T) {
+	var files []*File
+	for path, src := range map[string]string{
+		"test/a.java": "package test;\npublic class a {}\n",
+		"a/b.java":    "package a;\npublic class b {}\n",
+		"test/d.java": "package test;\npublic class d { public a.b f() { return null; } }\n",
+	} {
+		f, err := Parse(path, src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, f)
+	}
+	info, err := NewSet(files).Info("test/d")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range info.Methods {
+		if m.Name == "f" {
+			if m.Desc != "()La/b;" {
+				t.Errorf("f's descriptor %s, want ()La/b;", m.Desc)
+			}
+			return
+		}
+	}
+	t.Error("no method f")
+}

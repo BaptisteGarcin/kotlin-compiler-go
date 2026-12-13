@@ -180,6 +180,12 @@ func (c *Checker) callIdent(x *syntax.Call, fn *syntax.Ident, want types.Type, s
 		return c.resolve(x, methodCallees(fs, nil), want, sink)
 	}
 	if fs := c.visible(c.topFunsFor(name, x), x); len(fs) > 0 {
+		if v := c.topVar(name); v != nil && !c.uninvokable(v, name) && !slices.ContainsFunc(fs, c.contextsFound) {
+			// Functions whose context arguments aren't found here give
+			// way to a property of their name, invoked, as in K2: foo()
+			// outside a context(a: A) fun foo() is val foo: () -> R's.
+			return c.invoke(x, want, sink)
+		}
 		if t, ok := c.elaCtorOrFuns(x, c.findClass(name), fs, fn.P, want, sink); ok {
 			return t
 		}

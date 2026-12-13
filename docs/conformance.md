@@ -511,7 +511,7 @@ and 5,610 of the 5,635 expected warnings (99.6%), with 2 warnings on
 lines that expect none: one of the test infrastructure's mock JDK,
 whose `Object.finalize` isn't deprecated, and one where `kotlinc`
 resolves a call to another function (see
-[unsupported.md](unsupported.md)). It reports 91 errors on lines that
+[unsupported.md](unsupported.md)). It reports 71 errors on lines that
 expect none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
 three of them where it rejects a union type in a signature, which
 `kotlinc`'s JVM backend fails on with no error on a line.

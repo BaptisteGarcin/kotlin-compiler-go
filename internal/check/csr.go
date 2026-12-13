@@ -824,6 +824,13 @@ func (c *Checker) csrAmbiguity(y syntax.Expr, xt types.Type) {
 	if !ok || !c.csrOn() || c.csrResolved[id] || y.Type().K == types.Invalid {
 		return
 	}
+	if c.entryLocals[id.Sym] {
+		// As K2, a local variable of an inferred type initialized with
+		// an enum entry is no ambiguity: when (s) { FIRST -> ... } for
+		// a val FIRST = Sample.THIRD. One declared a Sample, a parameter
+		// or one initialized otherwise is.
+		return
+	}
 	resolved := csrIdentSyms(id)
 	if len(resolved) == 0 {
 		return

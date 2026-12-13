@@ -1049,8 +1049,12 @@ func (c *Checker) invokable(t types.Type) bool {
 	switch {
 	case t.K == types.Invalid || t.IsFunc():
 		return true
-	case t.K != types.Class:
+	case t.K == types.Nothing || t.K == types.Null:
 		return false
+	case t.K != types.Class:
+		// A built-in type with an extension invoke in scope: foo() of a
+		// val foo: Int next to operator fun Any.invoke().
+		return len(c.extCallees("invoke", t)) > 0
 	}
 	return len(c.javaMethods(t.C, "invoke")) > 0 || len(c.extCallees("invoke", t)) > 0
 }

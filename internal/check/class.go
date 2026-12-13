@@ -2165,6 +2165,19 @@ invisible:
 					if s.Name == charSequence && name == "charAt" {
 						name = "get"
 					}
+					if g.Private && g.Owner != cls && !s.External && !d.Enum {
+						// A private abstract member, which the class can't
+						// implement, as K2's INVISIBLE_ABSTRACT_MEMBER_FROM_SUPER.
+						if !reported[name] {
+							reported[name] = true
+							what := "class '" + cls.DisplayName() + "'"
+							if cls.Object {
+								what = "object '" + cls.DisplayName() + "'"
+							}
+							c.errorf(d.P, "INVISIBLE_ABSTRACT_MEMBER_FROM_SUPER_ERROR", "%s inherits invisible abstract member '%s' of %s, which it can't implement", what, name, g.Owner.DisplayName())
+						}
+						continue
+					}
 					missing(g.Owner, name)
 				}
 				if s.Interface && hasDefaults(g) && !inlineReported {

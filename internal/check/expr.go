@@ -428,6 +428,13 @@ func (c *Checker) unresolvedIdent(x *syntax.Ident, want types.Type) types.Type {
 		if obj := c.starObject(x.Name, cls); obj != nil {
 			return objectValue(x, obj)
 		}
+		if c.delegateExpr == syntax.Expr(x) {
+			// See delegateValueOf.
+			if obj := c.valueObjectPast(x.Name); obj != nil && c.usable(obj, x.P) {
+				c.checkClassVisible(obj, x.P)
+				return objectValue(x, obj)
+			}
+		}
 	}
 	if c.dotRecv == nil || c.dotRecv.X != syntax.Expr(x) {
 		// A name that resolves to nothing, or to a class with no
@@ -638,7 +645,7 @@ func (c *Checker) notNullExpr(x *syntax.NotNull, want types.Type, sink *system) 
 	}
 	if k, ok := c.narrowKeyOf(x.X); ok && types.MayBeNull(k.t) {
 		// x!! smart-casts x for the code after it.
-		k.t = k.t.NonNull()
+		k.t = c.assertedType(x.X, k.t)
 		c.scope.narrows = append(append(c.scope.narrows, k), c.impliedBy(k)...)
 	} else if sk, ok := c.shadowKeyOf(x.X); ok && types.MayBeNull(sk.t) {
 		sk.t = sk.t.NonNull() // see shadowKeyOf

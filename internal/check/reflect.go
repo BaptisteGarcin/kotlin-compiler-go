@@ -1325,6 +1325,14 @@ func (c *Checker) refFunsToo(r *syntax.CallableRef, recvType types.Type, static 
 func (c *Checker) refTarget(p syntax.Pos, r *syntax.CallableRef, recvType types.Type, static *types.ClassSym, bound bool) (*types.FunSym, bool) {
 	fs := c.refFuns(r, recvType, static, bound)
 	if len(fs) > 1 {
+		// As in K2, a function whose context arguments aren't found here
+		// isn't a candidate: ::bar of a bar() and a context(s: String)
+		// bar() names the first outside a String context.
+		if found := slices.DeleteFunc(slices.Clone(fs), func(f *types.FunSym) bool { return !c.contextsFound(f) }); len(found) > 0 {
+			fs = found
+		}
+	}
+	if len(fs) > 1 {
 		if f := c.mostSpecificFun(fs); f != nil {
 			fs = []*types.FunSym{f}
 		}

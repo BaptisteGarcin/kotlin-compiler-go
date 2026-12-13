@@ -53,7 +53,7 @@ func (c *Checker) localDelegate(s *syntax.VarStmt) {
 		null := types.NothingType.Nullable()
 		dt, provided = c.inferDelegate(s.Delegate, t, null, null, s.Mutable)
 	} else {
-		dt = c.value(s.Delegate, want)
+		dt = c.delegateValueOf(s.Delegate, want)
 	}
 	stubbed := false
 	if st, ok := c.stubDelegateOp(dt, "provideDelegate", s.Delegate); ok {
