@@ -57,6 +57,8 @@ func TestOptionFlags(t *testing.T) {
 		{[]string{"-XXLanguage:+RichErrors"}, 0, "kc: warning: following manually enabled features will force generation of pre-release binaries: RichErrors"},
 		{[]string{"-XXLanguage:+FullValueClasses"}, 0, "kc: warning: following manually enabled features will force generation of pre-release binaries: FullValueClasses"},
 		{[]string{"-Xallow-kotlin-package"}, 0, ""},
+		{[]string{"-Xexpect-actual-classes"}, 0, ""},
+		{[]string{"-Xmulti-platform", "-Xexpect-actual-classes"}, 0, ""},
 		{[]string{"-XXLanguage:+ExpectRefinement"}, 2, "kc: error: -XXLanguage:+ExpectRefinement: kc doesn't support turning the language feature ExpectRefinement on"},
 		{[]string{"-Xjdk-release=17"}, 0, ""},
 		{[]string{"-Xjdk-release=1.8", "-jvm-target", "1.8"}, 0, ""},

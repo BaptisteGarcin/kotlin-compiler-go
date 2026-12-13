@@ -4,8 +4,8 @@
 it compiles 10x faster or more than `kotlinc` in a warm Gradle daemon, and
 uses a seventh to a tenth of the memory. The libraries it builds pass their own test
 suites ([Survey of real code](docs/survey.md)). It passes all 7,097
-`kotlinc` box tests that it runs, and agrees with `kotlinc` on every
-diagnostics test it runs ([Conformance](docs/conformance.md)).
+`kotlinc` box tests that it runs, and agrees with `kotlinc` on all but
+3 of the 10,859 diagnostics tests it runs ([Conformance](docs/conformance.md)).
 
 It is a prototype: it compiles most of Kotlin but not all of it, and it
 checks less than `kotlinc` does ([What it doesn't do](#what-it-doesnt-do)).
@@ -49,7 +49,7 @@ How each number is measured, and the full tables with CPU time, are in
   lines, 97.8% under `kotlinc`'s names. Of the
   warnings, it reports more than 170 kinds, such as deprecations, opt-ins,
   useless and unchecked casts, unreachable code and unnecessary safe
-  calls: 99.6% of those the diagnostics tests expect.
+  calls: 99.3% of those the diagnostics tests expect.
 - **Anything but the JVM.** There is no Kotlin/Native, JS or Wasm, and no
   language versions.
 - **Incremental compilation, a Gradle plugin and IDE support.**

@@ -101,16 +101,51 @@ func (c *Checker) checkExpect(d syntax.Decl) {
 		case d.Getter != nil && (d.Getter.Body != nil || d.Getter.ExprBody != nil):
 			c.errorf(d.P, "EXPECTED_DECLARATION_WITH_BODY", "'expect' declaration cannot have a body")
 		}
+	case *syntax.TypeAliasDecl:
+		c.errorf(d.Modifiers.PosOf("expect", d.P), "WRONG_MODIFIER_TARGET", "modifier 'expect' is not applicable to 'typealias'")
 	case *syntax.ClassDecl:
+		final := finalExpectClass(d)
 		for _, m := range d.Members {
 			switch m := m.(type) {
 			case *syntax.InitBlock:
 				c.errorf(m.P, "EXPECTED_DECLARATION_WITH_BODY", "'expect' declaration cannot have a body")
+			case *syntax.TypeAliasDecl:
+				if m.Expect {
+					c.checkExpect(m)
+				} else if m.Type != nil {
+					c.errorf(m.Modifiers.Start(m.P), "EXPECTED_TYPEALIAS", "typealias in an 'expect' class must be 'actual' in the 'actual' class")
+				}
 			default:
+				if mods := declModifiers(m); final && mods != nil && mods.Visibility == syntax.Protected {
+					c.errorf(mods.PosOf("protected", declNamePos(m)), "WRONG_MODIFIER_CONTAINING_DECLARATION", "modifier 'protected' is not applicable inside 'final expect class'")
+				}
 				c.checkExpect(m)
 			}
 		}
 	}
+}
+
+// finalExpectClass reports whether expect class d is final, whose members
+// can't be protected: not open, abstract or sealed, nor an interface or
+// an object, nor an enum class with entries with bodies or abstract
+// members.
+func finalExpectClass(d *syntax.ClassDecl) bool {
+	if d.Open || d.Abstract || d.Sealed || d.Interface || d.Object || d.Annotation {
+		return false
+	}
+	if d.Enum {
+		for _, e := range d.Entries {
+			if e.Body != nil {
+				return false
+			}
+		}
+		for _, m := range d.Members {
+			if mods := declModifiers(m); mods != nil && mods.Abstract {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // expectMembers reports the expect modifier on the members of a class

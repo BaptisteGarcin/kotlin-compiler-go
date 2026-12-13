@@ -41,6 +41,66 @@ type matcher struct {
 	// late are the errors K2 reports once it actualizes the IR:
 	// AMBIGUOUS_ACTUALS, which missingActuals reports.
 	late []lateError
+	// eclasses are the expect classes whose members matchClass or
+	// matchAlias matches, outermost first.
+	eclasses []*syntax.ClassDecl
+}
+
+// expectPair is an expect declaration and the actual one it matches,
+// which K2 compares further once their statuses and annotations are
+// known (expectIgnorability, expectAnnotations): a function, property or
+// constructor, or a class and an actual class or typealias.
+type expectPair struct {
+	ec *Checker    // the checker of e's file
+	e  syntax.Decl // the expect declaration
+	// eclasses are the expect classes e is a member of, outermost first.
+	eclasses []*syntax.ClassDecl
+	// a is the actual declaration, or the primary constructor of acls as
+	// primaryCtor makes it; nil if sym is the member of an actual class
+	// or of a typealias's class that stands for e.
+	a    syntax.Decl
+	acls *syntax.ClassDecl // the actual class a is a member of
+	sym  any               // *types.FunSym or *types.VarSym, if a is nil
+	// direct is set if the actual declaration is a member that the actual
+	// class declares, or a top-level one: not one it inherits, nor one of
+	// a typealias's class.
+	direct bool
+	at     syntax.Pos // where K2 reports what doesn't match
+	owner  string     // the name of the class that declares the actual one
+}
+
+// pair records expect declaration e, of ec's file, and the actual one a
+// matches, of c's file, a member of class acls (nil at top level).
+func (m *matcher) pair(c, ec *Checker, e, a syntax.Decl, acls *syntax.ClassDecl, at syntax.Pos) {
+	if ec == nil {
+		return
+	}
+	owner := ""
+	if acls != nil {
+		owner = acls.Name
+	}
+	c.expectPairs = append(c.expectPairs, expectPair{ec: ec, e: e, eclasses: slices.Clone(m.eclasses), a: a, acls: acls, direct: true, at: at, owner: owner})
+}
+
+// pairSym records expect member e, of ec's file, and sym, the member of
+// an actual class or a typealias's class that stands for it, reported at
+// at, of c's file.
+func (m *matcher) pairSym(c, ec *Checker, e syntax.Decl, sym any, at syntax.Pos) {
+	if ec == nil || sym == nil {
+		return
+	}
+	var cls *types.ClassSym
+	switch s := sym.(type) {
+	case *types.FunSym:
+		cls = s.Owner
+	case *types.VarSym:
+		cls = s.Owner
+	}
+	owner := ""
+	if cls != nil {
+		owner = lastPart(strings.NewReplacer("/", ".", "$", ".").Replace(cls.Name))
+	}
+	c.expectPairs = append(c.expectPairs, expectPair{ec: ec, e: e, eclasses: slices.Clone(m.eclasses), sym: sym, at: at, owner: owner})
 }
 
 // lateError is an error that K2 reports once it actualizes the IR, after
@@ -175,6 +235,9 @@ func matchExpects(checkers []*Checker, fragments []Fragment) []lateError {
 			if matched[e.d] || optionalExpectation(e.d) {
 				continue
 			}
+			if _, ok := e.d.(*syntax.TypeAliasDecl); ok {
+				continue // WRONG_MODIFIER_TARGET (checkExpect)
+			}
 			// Without fragments, the module is its own common one, as
 			// kotlinc's -Xmulti-platform has it.
 			i := slices.Index(checkers, e.c)
@@ -258,10 +321,12 @@ func (m *matcher) matchOne(c *Checker, a syntax.Decl, cands []syntax.Decl, tps [
 		if !ok {
 			return cands[0]
 		}
+		m.pair(c, m.owner[e], e, a, nil, actualPos(a))
 		m.matchClass(c, m.owner[e], e, a, false, nil, nil)
 		return e
 	case *syntax.TypeAliasDecl:
 		if e, ok := cands[0].(*syntax.ClassDecl); ok {
+			m.pair(c, m.owner[e], e, a, nil, actualPos(a))
 			m.matchAlias(c, m.owner[e], e, a)
 		}
 		return cands[0]
@@ -270,11 +335,21 @@ func (m *matcher) matchOne(c *Checker, a syntax.Decl, cands []syntax.Decl, tps [
 	for _, e := range cands {
 		if m.shape(e, tps) == sig {
 			m.compatible(c, e, a, tps, tps)
+			m.pair(c, m.owner[e], e, a, nil, actualPos(a))
 			return e
 		}
 	}
 	c.errorf(declNamePos(a), "ACTUAL_WITHOUT_EXPECT", "%s has no corresponding 'expect' declaration", declDesc(a))
 	return nil
+}
+
+// actualPos returns where K2 reports how actual declaration d doesn't
+// match its expect one: its name, or a constructor's actual modifier.
+func actualPos(d syntax.Decl) syntax.Pos {
+	if s, ok := d.(*syntax.SecondaryCtor); ok && s.ActualP.Line > 0 {
+		return s.ActualP
+	}
+	return declNamePos(d)
 }
 
 // declDesc describes declaration d in a message.
@@ -513,17 +588,26 @@ func (m *matcher) matchClass(c, ec *Checker, e, a *syntax.ClassDecl, inner bool,
 		c.errorf(declNamePos(a), "EXPECT_ACTUAL_INCOMPATIBLE_CLASS_TYPE_PARAMETER_COUNT", "actual class '%s' has a different number of type parameters than its expected declaration", a.Name)
 		return
 	}
+	m.eclasses = append(m.eclasses, e)
+	defer func() { m.eclasses = m.eclasses[:len(m.eclasses)-1] }()
 	es, as := classMembers(e), classMembers(a)
 	if p := primaryCtor(e); p != nil {
 		es[matchKey{"", 'i', ""}] = append(es[matchKey{"", 'i', ""}], p)
 	}
-	if p := primaryCtor(a); p != nil {
-		as[matchKey{"", 'i', ""}] = append(as[matchKey{"", 'i', ""}], p)
+	aprimary := primaryCtor(a)
+	if aprimary != nil {
+		as[matchKey{"", 'i', ""}] = append(as[matchKey{"", 'i', ""}], aprimary)
 	}
 	matched := map[syntax.Decl]bool{}
 	missing := false
 	for k, ems := range es {
 		for _, em := range ems {
+			if _, ok := em.(*syntax.TypeAliasDecl); ok {
+				// An expect class's typealias, which nothing actualizes
+				// (EXPECTED_TYPEALIAS).
+				missing = true
+				continue
+			}
 			var found syntax.Decl
 			if k.kind == 'c' {
 				if len(as[k]) > 0 {
@@ -544,18 +628,30 @@ func (m *matcher) matchClass(c, ec *Checker, e, a *syntax.ClassDecl, inner bool,
 				continue
 			}
 			if found == nil {
-				if !m.inherited(ec, a, k, em, tps) {
+				if ok, sym := m.inherited(ec, a, k, em, tps); !ok {
 					missing = true
+				} else {
+					m.pairSym(c, ec, em, sym, declNamePos(a))
 				}
 				continue
 			}
 			matched[found] = true
 			if nested, ok := em.(*syntax.ClassDecl); ok {
+				if at, ok := found.(*syntax.TypeAliasDecl); ok && at.Actual {
+					c.errorf(declNamePos(at), "EXPECT_ACTUAL_INCOMPATIBLE_NESTED_TYPE_ALIAS", "actual typealias '%s' can't actualize the expected nested class: only a top-level actual typealias can", at.Name)
+					continue
+				}
 				if ac, ok := found.(*syntax.ClassDecl); ok {
+					m.pair(c, ec, nested, ac, a, actualPos(ac))
 					m.matchClass(c, ec, nested, ac, nested.Inner, tps, atps)
 				}
 			} else if isActualDecl(found) {
 				m.compatible(c, em, found, tps, atps)
+				m.pair(c, ec, em, found, a, actualPos(found))
+			} else if found == syntax.Decl(aprimary) {
+				// The actual class's primary constructor, not marked
+				// actual: K2 reports what it doesn't match on the class.
+				m.pair(c, ec, em, found, a, declNamePos(a))
 			}
 		}
 	}
@@ -590,11 +686,15 @@ func isActualDecl(d syntax.Decl) bool {
 // inherited reports whether actual class a has a member that expect
 // member em may stand for that it doesn't declare: one it inherits, as
 // K2 matches a fake override. ec is the checker of em's file.
-func (m *matcher) inherited(ec *Checker, a *syntax.ClassDecl, k matchKey, em syntax.Decl, tps []*syntax.TypeParam) bool {
+func (m *matcher) inherited(ec *Checker, a *syntax.ClassDecl, k matchKey, em syntax.Decl, tps []*syntax.TypeParam) (bool, any) {
 	if a.Sym == nil || k.scope != "" {
-		return false
+		return false, nil
 	}
-	return m.found(ec, em, m.memberMatches(a.Sym, k, em, tps))
+	n, sym := m.memberMatches(a.Sym, k, em, tps)
+	if n != 1 {
+		sym = nil
+	}
+	return m.found(ec, em, n), sym
 }
 
 // found reports whether n members match expect member em, and if more
@@ -610,9 +710,11 @@ func (m *matcher) found(ec *Checker, em syntax.Decl, n int) bool {
 // supertypes of kind k.kind named k.name that expect member em may stand
 // for: those with its number of context parameters and parameters, and
 // parameters of its types by their classes' names, counted once for each
-// JVM method, in the closest class that has any.
-func (m *matcher) memberMatches(s *types.ClassSym, k matchKey, em syntax.Decl, tps []*syntax.TypeParam) int {
+// JVM method, in the closest class that has any, and the first of them:
+// a *types.FunSym, a *types.VarSym, or nil for a Java field or a class.
+func (m *matcher) memberMatches(s *types.ClassSym, k matchKey, em syntax.Decl, tps []*syntax.TypeParam) (int, any) {
 	n := 0
+	var first any
 	seen := map[string]bool{}
 	s.Supertypes(func(cs *types.ClassSym) bool {
 		switch k.kind {
@@ -632,6 +734,9 @@ func (m *matcher) memberMatches(s *types.ClassSym, k matchKey, em syntax.Decl, t
 				}
 				if ok && !seen[desc] {
 					seen[desc] = true
+					if n == 0 {
+						first = f
+					}
 					n++
 				}
 			}
@@ -641,7 +746,10 @@ func (m *matcher) memberMatches(s *types.ClassSym, k matchKey, em syntax.Decl, t
 				return false
 			}
 		case 'p':
-			if n == 0 && (cs.Prop(k.name) != nil || cs.JavaFields[k.name] != nil) {
+			if n == 0 && cs.Prop(k.name) != nil {
+				n, first = 1, cs.Prop(k.name)
+			}
+			if n == 0 && cs.JavaFields[k.name] != nil {
 				n = 1
 			}
 			if n == 0 {
@@ -656,7 +764,7 @@ func (m *matcher) memberMatches(s *types.ClassSym, k matchKey, em syntax.Decl, t
 		}
 		return true
 	})
-	return n
+	return n, first
 }
 
 // sameClass reports whether written type w, of a declaration with type
@@ -689,12 +797,34 @@ func (m *matcher) matchAlias(c, ec *Checker, e *syntax.ClassDecl, a *syntax.Type
 		return
 	}
 	target := a.Sym.Type.C
+	m.eclasses = append(m.eclasses, e)
+	defer func() { m.eclasses = m.eclasses[:len(m.eclasses)-1] }()
+	if d, ok := target.Decl.(*syntax.ClassDecl); ok {
+		ams := classMembers(d)
+		for k, ems := range classMembers(e) {
+			if k.kind != 'c' || k.scope != "" {
+				continue
+			}
+			if _, isClass := ems[0].(*syntax.ClassDecl); isClass && len(ams[k]) > 0 {
+				if _, isAlias := ams[k][0].(*syntax.TypeAliasDecl); isAlias {
+					// A nested class of the expect class, which the
+					// typealias's class has a typealias for.
+					c.errorf(declNamePos(a), "EXPECT_ACTUAL_INCOMPATIBLE_CLASS_SCOPE", "actual typealias '%s' has a nested typealias for expected nested class '%s'", a.Name, k.name)
+					return
+				}
+			}
+		}
+	}
 	for k, ems := range classMembers(e) {
 		if k.scope != "" || k.kind == 'c' || k.kind == 'i' {
 			continue
 		}
 		for _, em := range ems {
-			if !m.found(ec, em, m.memberMatches(target, k, em, e.TypeParams)) {
+			n, sym := m.memberMatches(target, k, em, e.TypeParams)
+			if n == 1 {
+				m.pairSym(c, ec, em, sym, declNamePos(a))
+			}
+			if !m.found(ec, em, n) {
 				c.errorf(declNamePos(a), "NO_ACTUAL_CLASS_MEMBER_FOR_EXPECTED_CLASS", "actual typealias '%s' has no corresponding members for expected class members", a.Name)
 				return
 			}

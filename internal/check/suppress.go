@@ -22,6 +22,7 @@ func init() {
 	notImplemented := `^(class '.*' is|object is) not abstract and does not implement abstract member `
 	invisible := `^cannot access '.*': it is `
 	for n, m := range map[string]string{
+		"ACTUAL_FUNCTION_WITH_DEFAULT_ARGUMENTS":            `^actual function cannot have default argument values`,
 		"ABSTRACT_CLASS_MEMBER_NOT_IMPLEMENTED":             notImplemented,
 		"ABSTRACT_FUNCTION_IN_NON_ABSTRACT_CLASS":           `^abstract function '.*' in non-abstract class `,
 		"ABSTRACT_MEMBER_NOT_IMPLEMENTED":                   notImplemented,

@@ -498,32 +498,35 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 11,608) | 10,531 | |
-| rejects invalid | 5,621 | 53.4% |
-| accepts valid | 4,910 | 46.6% |
+| run (of 11,608) | 10,859 | |
+| rejects invalid | 5,688 | 52.4% |
+| accepts valid | 5,168 | 47.6% |
 | rejects valid | 0 | |
 | parse/unsupported | 0 | |
-| accepts invalid | 0 | |
+| accepts invalid | 3 | |
 | crash | 0 | |
 
-`kc` agrees with `kotlinc` on every diagnostics test it runs.
-Of the 15 expected errors it doesn't report on their lines
+`kc` agrees with `kotlinc` on every diagnostics test it runs except three
+multiplatform ones that it accepts: a missing superclass of a dependency's
+class in a common module compiled on its own
+(`missingSupertypeOfDependencyClassKmpSeparateCompilation`), a clash of
+JVM signatures in common code (`noOverrideClashWithSignatureInMppCommon`),
+and an `equals` smart cast through an expect supertype
+(`equalsSmartcastOfIntersectionOfParentAndChildWithExpectSupertype`).
+It misses 24 expected errors on their lines
 ([diagnostics-missed.tsv](../bench/results/diagnostics-missed.tsv)),
-all in tests it rejects, 5 are of the test environment (a name or
-import only the minimal standard library or mock JDK `kotlinc` is given
-there lacks), 4 are in code `kc`'s parser recovery leaves out, and 6 are
-differences [unsupported.md](unsupported.md) describes.
+most in tests it rejects. The others are of the test environment, in
+code `kc`'s parser recovery leaves out, or differences
+[unsupported.md](unsupported.md) describes.
 
-It reports 29,912 of the 29,924 expected errors (99.96%) on their
-lines, 29,272 of them (97.8%) under the names `kotlinc` gives them (the
+It reports 30,070 of the 30,094 expected errors (99.9%) on their
+lines, 29,426 of them (97.8%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 5,642 of the 5,667 expected warnings (99.6%), with 2 warnings on
-lines that expect none: one of the test infrastructure's mock JDK,
-whose `Object.finalize` isn't deprecated, and one where `kotlinc`
-resolves a call to another function (see
-[unsupported.md](unsupported.md)). It reports 61 errors on lines that
-expect none ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
+and 5,857 of the 5,896 expected warnings (99.3%), with 5 warnings on
+lines that expect none (see [unsupported.md](unsupported.md)). It
+reports 70 errors on lines that expect none
+([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
 three of them where it rejects a union type in a signature, which
 `kotlinc`'s JVM backend fails on with no error on a line.
 

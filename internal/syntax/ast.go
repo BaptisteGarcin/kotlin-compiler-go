@@ -350,7 +350,7 @@ type Modifiers struct {
 	Vararg                          bool // only on parameters
 	VarargP                         Pos
 	Expect, Actual                  bool
-	ExpectP                         Pos
+	ExpectP, ActualP                Pos
 	Annotation                      bool // only on classes
 	Value                           bool // only on classes
 	Inline                          bool // on functions, and the deprecated inline classes
@@ -452,7 +452,7 @@ func (m *Modifiers) modifier(name string) (flag *bool, pos *Pos) {
 	case "expect":
 		return &m.Expect, &m.ExpectP
 	case "actual":
-		return &m.Actual, nil
+		return &m.Actual, &m.ActualP
 	case "annotation":
 		return &m.Annotation, nil
 	case "value":

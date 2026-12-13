@@ -894,6 +894,11 @@ func (c *Checker) userProp1(cls *types.ClassSym, name string, inherited bool) *t
 		var q *types.VarSym
 		if !s.External {
 			q = s.Prop(name)
+			if q != nil && hiddenPropDecl(q) && instanceField(cls, name) != nil {
+				// Deprecated HIDDEN, it's no candidate: a Java
+				// superclass's field is, as in K2.
+				q = nil
+			}
 		} else if f := s.JavaFields[name]; f != nil {
 			q = f // a Java class's field
 		}

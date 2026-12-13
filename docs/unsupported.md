@@ -88,12 +88,9 @@ own tests.
   `CONFLICTING_PROJECTION_IN_CALLABLE_REFERENCE_WARNING`,
   `SYNTHETIC_PROPERTY_WITHOUT_JAVA_ORIGIN` and
   `TYPE_MISMATCH_WHEN_FLEXIBILITY_CHANGES`. Others need a feature
-  that is off by default, or multiplatform code:
-  `MISSING_BRANCH_FOR_NON_ABSTRACT_SEALED_CLASS`, `ESCAPING_CAPTURED_VARIABLE`,
-  `INEFFICIENT_EQUALS_OVERRIDING_IN_VALUE_CLASS`,
-  `ACTUAL_ANNOTATIONS_NOT_MATCH_EXPECT`,
-  `ACTUAL_IGNORABILITY_NOT_MATCH_EXPECT` and
-  `EXPECT_ACTUAL_CLASSIFIERS_ARE_IN_BETA_WARNING`. Some have no report
+  that is off by default:
+  `MISSING_BRANCH_FOR_NON_ABSTRACT_SEALED_CLASS`, `ESCAPING_CAPTURED_VARIABLE`
+  and `INEFFICIENT_EQUALS_OVERRIDING_IN_VALUE_CLASS`. Some have no report
   site in K2: `REDUNDANT_LABEL_WARNING`,
   `RESOLVED_TO_UNDERSCORE_NAMED_CATCH_PARAMETER`,
   `REPEATED_ANNOTATION_WARNING`, `OPT_IN_MARKER_ON_OVERRIDE_WARNING`,
@@ -557,21 +554,20 @@ own tests.
     `UNRESOLVED_REFERENCE` (`errorModifierApplicability`).
 
   Multiplatform compilation (`-Xmulti-platform`, `-Xfragments`,
-  `-Xfragment-sources`, `-Xfragment-refines`, `-Xcommon-sources` and
-  `-XXlenient-mode`) compiles a module's fragments together for the JVM,
+  `-Xfragment-sources`, `-Xfragment-refines`, `-Xcommon-sources`,
+  `-Xexpect-actual-classes` and `-XXlenient-mode`) compiles a module's fragments together for the JVM,
   matches expect declarations with actual ones by kind, name and shape,
   and checks each common fragment's files again on their own, against
   its expect declarations, as K2 does. It differs from `kotlinc`'s in
   these shapes (the conformance tests' gaps are listed in
   `bench/results/`):
-  - The warnings `ACTUAL_ANNOTATIONS_NOT_MATCH_EXPECT`,
-    `ACTUAL_IGNORABILITY_NOT_MATCH_EXPECT` and
-    `EXPECT_ACTUAL_CLASSIFIERS_ARE_IN_BETA_WARNING` aren't reported, nor
-    `ACTUAL_ANNOTATION_CONFLICTING_DEFAULT_ARGUMENT_VALUE`, the strict
-    equality checks of an actual class's scope
-    (`EXPECT_ACTUAL_INCOMPATIBLE_CLASS_SCOPE`,
-    `EXPECT_ACTUAL_INCOMPATIBLE_EQUALITY_BOUNDS`) and
-    `noOverrideClashWithSignatureInMppCommon`'s clash.
+  - `ACTUAL_ANNOTATIONS_NOT_MATCH_EXPECT` doesn't compare the arguments
+    of an annotation on a Java class that an actual typealias expands
+    to (`typealiasToJavaWithAnnotationArgument`).
+  - `noOverrideClashWithSignatureInMppCommon`'s clash isn't reported.
+  - In a module with a syntax error, only that error and the checks of
+    its own file are reported, without the expect/actual matching
+    (`nestedTypeAliases/kmp.kt`).
   - An `@OptionalExpectation` annotation class without an actual one is
     left out of the class files, so another module's common code that
     uses it through a regular dependency doesn't resolve it

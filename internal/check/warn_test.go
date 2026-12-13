@@ -731,7 +731,7 @@ func TestWarningsUnusedVar(t *testing.T) {
 // reports with -Wextra of testdata/expectredundant.kt's declarations, the
 // expect ones in a common source set.
 func TestWarningsExpectRedundant(t *testing.T) {
-	checkReference(t, "testdata/expectredundant.kt", Options{Warnings: true, ExtraWarnings: true})
+	checkReference(t, "testdata/expectredundant.kt", Options{Warnings: true, ExtraWarnings: true, ExpectActualClasses: true})
 }
 
 // TestWarningsShadow checks the warnings of extensions that members

@@ -326,6 +326,8 @@ var builtinFuns = map[string]bool{
 	"booleanArrayOf": true, "byteArrayOf": true, "charArrayOf": true, "shortArrayOf": true,
 	"intArrayOf": true, "longArrayOf": true, "floatArrayOf": true, "doubleArrayOf": true,
 	"enumValues": true, "enumValueOf": true,
+	// Any?.toString() and String?.plus(Any?), of the built-ins' Library.kt.
+	"toString": true, "plus": true,
 }
 
 // importMembers imports the members of owner that import X.* imports: a

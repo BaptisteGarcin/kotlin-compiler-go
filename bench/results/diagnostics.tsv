@@ -3391,7 +3391,7 @@ tests/destructuring/positionalDestructuringShortFormErrors.kt	rejects invalid	on
 tests/destructuring/suppressOnNameBasedDestructuring.kt	accepts valid		
 tests/destructuring/topLevelWithLambda.kt	rejects invalid	on an expected line	
 tests/destructuring/unresoledReferenceInNbd.kt	rejects invalid	on an expected line	
-tests/diagnostics/VirtualMemberHiddenOnMemberFromMappedJavaScope.kt	rejects valid	unresolved import: _	common.kt:3: unresolved import: kotlin.toString
+tests/diagnostics/VirtualMemberHiddenOnMemberFromMappedJavaScope.kt	accepts valid		
 tests/diagnostics/abstractSuperCall.kt	rejects invalid	on an expected line	
 tests/diagnostics/abstractSuperCallInPresenseOfNonAbstractMethodInParent.kt	rejects invalid	on an expected line	
 tests/diagnostics/annotationArgumentKClassLiteralTypeError.kt	rejects invalid	on an expected line	
@@ -6593,7 +6593,7 @@ tests/modifiers/primaryConstructorMissingKeyword.kt	rejects invalid	on an expect
 tests/modifiers/privateInInterface.kt	rejects invalid	on an expected line	
 tests/modifiers/protected.kt	rejects invalid	on an expected line	
 tests/modifiers/protectedEnum.kt	rejects invalid	on an expected line	
-tests/modifiers/protectedInExpectActual.kt	rejects invalid	elsewhere	
+tests/modifiers/protectedInExpectActual.kt	rejects invalid	on an expected line	
 tests/modifiers/redundantTargets.kt	accepts valid		
 tests/modifiers/repeatedModifiers.kt	rejects invalid	on an expected line	
 tests/modifiers/suspendAnonymousFunction.kt	rejects invalid	on an expected line	
@@ -6804,7 +6804,7 @@ tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassif
 tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/supertypeIsExpectActual_simpleOverride_transitiveSubstitutionFakeOverride.kt	accepts valid		
 tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/supertypeIsExpectActual_supertypeIsActualTypealias_injectMethod.kt	accepts valid		
 tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/supertypeIsExpectActual_supertypeIsActualTypealias_injectMethod_transitiveSubstitutionFakeOverride.kt	accepts valid		
-tests/multiplatform/actualDeprecated.kt	rejects valid	unresolved reference: _	jvm.kt:8: unresolved reference: modCount
+tests/multiplatform/actualDeprecated.kt	accepts valid		
 tests/multiplatform/actualMissingConstructor.kt	skip	IGNORE_FIR_DIAGNOSTICS	
 tests/multiplatform/actualTypealiasCycle.kt	skip	IGNORE_FIR_DIAGNOSTICS	
 tests/multiplatform/actualTypealiasForNotExpectClass.kt	skip	IGNORE_FIR_DIAGNOSTICS	
@@ -6837,10 +6837,10 @@ tests/multiplatform/complexMatchings/expectCtorlessFinalToActualObject.kt	skip	I
 tests/multiplatform/complexMatchings/expectCtorlessFinalToActualObjectViaTypealias.kt	skip	IGNORE_FIR_DIAGNOSTICS	
 tests/multiplatform/defaultArguments/annotationArgumentEquality.kt	accepts valid		
 tests/multiplatform/defaultArguments/annotationDefaultArgKclassWithNestedClassViaActualTypeAlias.kt	accepts valid		
-tests/multiplatform/defaultArguments/annotations.kt	accepts invalid	(no error marked)	
-tests/multiplatform/defaultArguments/annotationsViaActualTypeAlias.kt	rejects invalid	elsewhere	
+tests/multiplatform/defaultArguments/annotations.kt	rejects invalid	on an expected line	
+tests/multiplatform/defaultArguments/annotationsViaActualTypeAlias.kt	rejects invalid	on an expected line	
 tests/multiplatform/defaultArguments/annotationsViaActualTypeAlias2.kt	accepts valid		
-tests/multiplatform/defaultArguments/annotationsViaActualTypeAliasExpectEnumArg.kt	accepts invalid	(no error marked)	
+tests/multiplatform/defaultArguments/annotationsViaActualTypeAliasExpectEnumArg.kt	rejects invalid	on an expected line	
 tests/multiplatform/defaultArguments/companionMethodViaActualTypealias.kt	skip	IGNORE_FIR_DIAGNOSTICS	
 tests/multiplatform/defaultArguments/constructor.kt	skip	IGNORE_FIR_DIAGNOSTICS	
 tests/multiplatform/defaultArguments/constructorDefaultArgsViaActualTypealias.kt	skip	IGNORE_FIR_DIAGNOSTICS	
@@ -9384,10 +9384,10 @@ tests/strictEquals/enabled/kjk.kt	accepts valid
 tests/strictEquals/enabled/kjk_multimodule.kt	accepts valid		
 tests/strictEquals/enabled/local.kt	accepts valid		
 tests/strictEquals/enabled/mpp/actualTypealiasMatches.kt	accepts valid		
-tests/strictEquals/enabled/mpp/actualTypealiasMismatches.kt	accepts invalid	EXPECT_ACTUAL_INCOMPATIBLE_CLASS_SCOPE	p/platformFile.kt:7: EXPECT_ACTUAL_INCOMPATIBLE_CLASS_SCOPE
-tests/strictEquals/enabled/mpp/dataClassActualization.kt	accepts invalid	EXPECT_ACTUAL_INCOMPATIBLE_CLASS_SCOPE	platformFile.kt:3: EXPECT_ACTUAL_INCOMPATIBLE_CLASS_SCOPE
+tests/strictEquals/enabled/mpp/actualTypealiasMismatches.kt	rejects invalid	on an expected line	
+tests/strictEquals/enabled/mpp/dataClassActualization.kt	rejects invalid	on an expected line	
 tests/strictEquals/enabled/mpp/matches.kt	accepts valid		
-tests/strictEquals/enabled/mpp/mismatches.kt	accepts invalid	EXPECT_ACTUAL_INCOMPATIBLE_EQUALITY_BOUNDS; EXPECT_ACTUAL_INCOMPATIBLE_CLASS_SCOPE	platformFile.kt:4: EXPECT_ACTUAL_INCOMPATIBLE_EQUALITY_BOUNDS
+tests/strictEquals/enabled/mpp/mismatches.kt	rejects invalid	on an expected line	
 tests/strictEquals/enabled/mpp/notSupertype.kt	rejects invalid	on an expected line	
 tests/strictEquals/enabled/simple.kt	accepts valid		
 tests/strictEquals/enabled/smartcasts/directEqualsCallSmartcast_fail.kt	rejects invalid	on an expected line	

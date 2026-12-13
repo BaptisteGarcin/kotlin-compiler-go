@@ -25,6 +25,7 @@ func (c *Checker) localWarnings() {
 	c.inPlaceWarnings()
 	c.redundantBackingFields()
 	c.redundantReturns()
+	c.expectActualClassesInBeta()
 	if c.u.extraWarnings {
 		c.unusedVarWarnings()
 		c.unusedLambdaParams()

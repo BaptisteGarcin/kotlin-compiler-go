@@ -167,6 +167,14 @@ func defaultInit(p *types.VarSym, init syntax.Expr) bool {
 // does, outside the contexts where Kotlin requires a constant.
 func constOf(e syntax.Expr, depth int) (any, bool) { return evaluator{}.of(e, depth) }
 
+// RequiredConstValue computes the value of e, a checked constant
+// expression in a context where Kotlin requires a constant, such as an
+// annotation's argument, as ConstValue does, also with the standard
+// library's functions kotlinc evaluates there and unsigned arithmetic.
+// The checker compares the arguments of expect and actual annotations
+// with it.
+func RequiredConstValue(e syntax.Expr) (any, bool) { return evaluator{full: true}.of(e, 0) }
+
 // constTrim computes a call of trimIndent() or trimMargin() on a
 // constant String, as evaluator.constTrim does.
 func constTrim(e *syntax.Call, depth int) (string, bool) { return evaluator{}.constTrim(e, depth) }

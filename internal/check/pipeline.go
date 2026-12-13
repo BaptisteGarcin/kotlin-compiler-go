@@ -25,7 +25,7 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 		config: config{module: types.ModuleSuffix(lib.Module), noJVMDefault: lib.NoJVMDefault, jvmDefaultCompat: lib.JVMDefaultCompat,
 			parcelize: lib.Parcelize, serialization: lib.Serialization, compose: lib.Compose, metro: lib.MetroPlan, partial: opts.Signatures,
 			extraWarnings: opts.ExtraWarnings, experimentalWarnings: opts.ExperimentalWarnings,
-			explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, fragments: opts.Fragments, lenient: opts.Lenient, matchExpects: opts.MatchExpects, jvmExposeBoxed: opts.JvmExposeBoxed,
+			explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, fragments: opts.Fragments, lenient: opts.Lenient, expectActualClasses: opts.ExpectActualClasses, matchExpects: opts.MatchExpects, jvmExposeBoxed: opts.JvmExposeBoxed,
 			kotlinPackage: opts.KotlinPackage, features: opts.Features, jvmTarget: max(int(opts.JVMTarget), 52), noJVMTarget: opts.NoJVMTarget}}
 	u.lookups, _ = rec.(LookupRecorder)
 	if o, ok := rec.(lookupOptOut); ok && !o.RecordsLookups() {
@@ -47,8 +47,15 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 			lookupCaches: lookupCaches{classCache: map[string]classifier{}, starCache: map[string][]classifier{}, funCache: map[funKey][]*types.FunSym{},
 				levelCache: map[levelKey][][]*types.FunSym{}}}
 	}
+	if len(opts.Fragments) > 0 {
+		of, common := fragmentIndex(checkers, opts.Fragments)
+		for i, c := range checkers {
+			c.inCommon = of[i] >= 0 && common[of[i]]
+		}
+	}
 	unaliasAnnotations(files)
 	u.expectDefaults = inheritDefaults(files)
+	u.expectAnnotParams = expectAnnotationParams(files)
 	dropContracts(checkers)
 	if u.parcelize {
 		u.parcelSealed = parcelizeSealed(checkers)

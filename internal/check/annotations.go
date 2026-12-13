@@ -280,6 +280,7 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 			}
 			continue
 		}
+		c.annotName = a.Name
 		if local {
 			values, ok := c.annotationValues(cls, a.TypeArgs, args, a.P)
 			if vrec != nil {
@@ -522,7 +523,9 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 			case v.Vararg:
 				// No arguments for a vararg parameter: kotlinc writes [].
 				values = append(values, syntax.AnnotationValue{Name: v.Name, Type: v.Type, Array: true, Omitted: true})
-			case !v.Default && (cls.Annotation || javaAnnotation(cls) || cls.External && cls.FromKotlin && cls.AnnotationParams != nil):
+			case !v.Default && (cls.Annotation || javaAnnotation(cls) || cls.External && cls.FromKotlin && cls.AnnotationParams != nil) &&
+				!(c.nestedAnnots == 0 && c.expectAliasDefault(c.annotName, v.Name)):
+				// An actual typealias's expect class may give the default.
 				c.errorf(p, "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", v.Name)
 				ok = false
 			}
@@ -1047,7 +1050,7 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 					ok = len(c.errs) == n
 				}
 			}
-			nested := &syntax.Annotation{P: call.Pos(), Class: t.C, Values: values}
+			nested := &syntax.Annotation{P: call.Pos(), Class: t.C, Values: values, TypeArgs: call.TypeArgs}
 			if rec := c.u.rec; rec != nil {
 				rec.Annotation(c.file, nested, t.C)
 			}

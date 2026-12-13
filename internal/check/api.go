@@ -348,6 +348,10 @@ type Options struct {
 	// Lenient is kotlinc's -XXlenient-mode: an expect declaration needs
 	// no actual one (NO_ACTUAL_FOR_EXPECT).
 	Lenient bool
+	// ExpectActualClasses is kotlinc's -Xexpect-actual-classes: expect
+	// and actual classes and typealiases are stable, without
+	// EXPECT_ACTUAL_CLASSIFIERS_ARE_IN_BETA_WARNING.
+	ExpectActualClasses bool
 	// MatchExpects matches the program's expect declarations with its
 	// actual ones, as K2 does (matchExpects), for a compilation of a
 	// multiplatform module's fragments, such as kc's. The analysis API,
@@ -485,6 +489,13 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		}
 		c.wrappedLHSErrors()
 		c.inferredActualTypes()
+		c.expectEqualityBounds()
+		c.expectAnnotationDefaults()
+		c.actualDefaultArguments()
+		if !opts.Signatures && opts.Warnings {
+			c.expectIgnorability()
+			c.expectAnnotations()
+		}
 		c.returnValueChecks(!opts.Signatures && opts.Warnings)
 		c.checkNames(!opts.Signatures && opts.Warnings)
 		if !opts.Signatures && opts.Warnings {

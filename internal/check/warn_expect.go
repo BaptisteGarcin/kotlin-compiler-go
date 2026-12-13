@@ -130,3 +130,50 @@ func (c *Checker) actualMember(outer []*syntax.ClassDecl, d *syntax.FunDecl) (*t
 	}
 	return k, f
 }
+
+// expectActualClassesInBeta reports EXPECT_ACTUAL_CLASSIFIERS_ARE_IN_BETA_WARNING
+// on the file's expect and actual classes and typealiases, nested ones
+// too, as K2's FirExpectActualClassifiersAreInBetaChecker does in a
+// multiplatform compilation without -Xexpect-actual-classes: at the
+// modifier, or the name of a class nested in an expect class, which is
+// expect without one.
+func (c *Checker) expectActualClassesInBeta() {
+	if c.u.notMultiplatform || c.u.expectActualClasses {
+		return
+	}
+	seen := map[syntax.Decl]bool{}
+	var walk func(ds []syntax.Decl, inExpect bool)
+	walk = func(ds []syntax.Decl, inExpect bool) {
+		for _, d := range ds {
+			if seen[d] {
+				continue
+			}
+			seen[d] = true
+			var m *syntax.Modifiers
+			var members []syntax.Decl
+			switch d := d.(type) {
+			case *syntax.ClassDecl:
+				m, members = &d.Modifiers, d.Members
+			case *syntax.TypeAliasDecl:
+				m = &d.Modifiers
+			default:
+				continue
+			}
+			expect := inExpect || m.Expect
+			switch {
+			case m.Expect && m.ExpectP.Line > 0:
+				c.robustWarnf(m.ExpectP, "EXPECT_ACTUAL_CLASSIFIERS_ARE_IN_BETA_WARNING", "%s", inBetaMsg)
+			case m.Actual && m.ActualP.Line > 0:
+				c.robustWarnf(m.ActualP, "EXPECT_ACTUAL_CLASSIFIERS_ARE_IN_BETA_WARNING", "%s", inBetaMsg)
+			case expect || m.Actual:
+				c.robustWarnf(declNamePos(d), "EXPECT_ACTUAL_CLASSIFIERS_ARE_IN_BETA_WARNING", "%s", inBetaMsg)
+			}
+			walk(members, expect)
+		}
+	}
+	walk(c.file.Expects, true)
+	walk(c.file.Decls, false)
+}
+
+const inBetaMsg = "'expect'/'actual' classes (including interfaces, objects, annotations, enums, and 'actual' typealiases) are in Beta. " +
+	"Consider using the '-Xexpect-actual-classes' flag to suppress this warning. Also see: https://youtrack.jetbrains.com/issue/KT-61573"

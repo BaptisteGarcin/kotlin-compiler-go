@@ -227,8 +227,13 @@ func fragmentViews(frontend string, paths, srcs []string, lib *check.Library, jo
 
 // matchingDiagnostic reports whether name is a diagnostic of matching
 // expect and actual declarations, which the platform's view reports, or
-// of the JVM backend, which compiles the module as one.
+// of the JVM backend, which compiles the module as one. The warning that
+// expect and actual classes are in Beta is a common checker's, which each
+// fragment's view reports.
 func matchingDiagnostic(name string) bool {
+	if name == "EXPECT_ACTUAL_CLASSIFIERS_ARE_IN_BETA_WARNING" {
+		return false
+	}
 	for _, p := range []string{"ACTUAL_", "EXPECT_ACTUAL_", "NO_ACTUAL_", "AMBIGUOUS_ACTUALS", "AMBIGUOUS_EXPECTS", "CONFLICTING_JVM_DECLARATIONS",
 		"CONFLICTING_INHERITED_JVM_DECLARATIONS", "ACCIDENTAL_OVERRIDE"} {
 		if strings.HasPrefix(name, p) {

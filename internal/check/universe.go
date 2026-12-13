@@ -149,8 +149,13 @@ type config struct {
 	// declarations inherit from their expect ones (inheritDefaults),
 	// which an actual override may have.
 	expectDefaults map[syntax.Expr]bool
+	// expectAnnotParams are the parameters of the program's expect
+	// annotation classes (expectAnnotationParams).
+	expectAnnotParams map[string][]*syntax.Param
 	// lenient is Options.Lenient.
 	lenient bool
+	// expectActualClasses is Options.ExpectActualClasses.
+	expectActualClasses bool
 	// matchExpects is Options.MatchExpects.
 	matchExpects bool
 	// jvmExposeBoxed is Options.JvmExposeBoxed.

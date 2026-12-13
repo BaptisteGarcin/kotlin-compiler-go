@@ -38,9 +38,7 @@ func (s *Set) Details(name string) *classfile.Details {
 			mr := &resolver{s: s, c: c, mparams: sm.TypeParams}
 			md.Annotations = mr.annotations(sm.Annotations)
 			if sm.HasDefault {
-				// The value isn't evaluated: an element value of no
-				// kind says that there is one.
-				md.Default = &classfile.ElementValue{}
+				md.Default = s.annotationDefault(c, sm, m.Desc)
 			}
 			annotated := false
 			for _, p := range sm.Params {

@@ -294,6 +294,16 @@ type contractInfo struct {
 	// inferredActuals are the expect and actual declarations whose types
 	// inferredActualTypes compares, once the actual one's is inferred.
 	inferredActuals []inferredActual
+	// expectPairs are the expect declarations and the actual ones of this
+	// file they match, which expectIgnorability, expectAnnotations and
+	// expectEqualityBounds compare.
+	expectPairs []expectPair
+	// annotName is the name of the annotation whose arguments
+	// annotationValues checks, as written.
+	annotName string
+	// inCommon is set on the checker of a file of a common fragment,
+	// one another refines.
+	inCommon bool
 	// contractCalls are, by body, the calls of the contract's builder
 	// functions, returns, implies, callsInPlace and the like, which are
 	// @ExperimentalContracts too.

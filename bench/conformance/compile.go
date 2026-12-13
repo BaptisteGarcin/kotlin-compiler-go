@@ -236,6 +236,11 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 		}
 		args = append(args, explicitAPIFlags(t, m)...)
 		args = append(args, languageFlags(t, m)...)
+		if !t.has("ENABLE_EXPECT_ACTUAL_CLASSES_WARNING") {
+			// The test infrastructure mutes the warning that expect and
+			// actual classes are in Beta, unless a test asks for it.
+			args = append(args, "-Xexpect-actual-classes")
+		}
 		if len(frags) == 1 && slices.Contains(args, "-XXLanguage:+MultiPlatformProjects") {
 			// A multiplatform test of one module: a fragment that no other
 			// refines, whose expect declarations need no actual ones, as

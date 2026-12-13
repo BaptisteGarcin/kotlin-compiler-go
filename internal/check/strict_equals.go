@@ -50,7 +50,14 @@ func (c *Checker) equalityBoundAnnotation(p *syntax.Param) (*syntax.Annotation, 
 		if cls == nil || cls.Name != "kotlin/EqualityBound" {
 			continue
 		}
-		return a, c.lookupAlias(a.Name) != nil
+		al := c.lookupAlias(a.Name)
+		if d, ok := aliasDecl(al); ok && d.Actual && c.inCommon {
+			// An expect annotation class in a common file, which its
+			// platform's actual typealias doesn't make an @EqualityBound
+			// there.
+			continue
+		}
+		return a, al != nil
 	}
 	return nil, false
 }
@@ -743,4 +750,14 @@ func (c *Checker) implBoundMismatch(d *syntax.ClassDecl, pos syntax.Pos, sig fun
 		return true
 	}
 	return false
+}
+
+// aliasDecl returns the declaration of typealias al, if it is the
+// program's.
+func aliasDecl(al *types.AliasSym) (*syntax.TypeAliasDecl, bool) {
+	if al == nil {
+		return nil, false
+	}
+	d, ok := al.Decl.(*syntax.TypeAliasDecl)
+	return d, ok
 }

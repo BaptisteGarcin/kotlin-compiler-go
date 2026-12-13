@@ -1020,9 +1020,7 @@ func (s *Set) Info(name string) (*classfile.Info, error) {
 		mm.BoundAnnotations = mr.boundAnnotations(m.TypeParams)
 		mm.TypeNulls = mr.boundTypeNulls(mm.TypeNulls, classfile.TargetTypeParamBound, m.TypeParams)
 		if c.Kind == KindAnnotation && m.HasDefault {
-			// The value isn't evaluated, as in Details: an element value
-			// of no kind says that there is one.
-			mm.Default = &classfile.ElementValue{}
+			mm.Default = s.annotationDefault(c, m, desc)
 		}
 		for i, p := range m.Params {
 			mm.TypeNulls = mr.typeNulls(mm.TypeNulls, classfile.TargetParam, i, p.Type, nil)
