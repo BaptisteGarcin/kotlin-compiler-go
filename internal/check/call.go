@@ -2143,6 +2143,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				c.assignable(best.ext, want, syntax.StartPos(x), "TYPE_MISMATCH")
 			} else {
 				c.assignable(best.ext, want, x.Fun.Pos(), "UNRESOLVED_REFERENCE_WRONG_RECEIVER")
+				c.pclaRecvMismatch(x, best.ext, want, n)
 				if len(c.errs) > n && !delegateCall(x) && c.recvFirstMismatch(x, best, ts) {
 					// As K2, which fixes the variables to the receiver
 					// first, the arguments that don't fit are wrong.
@@ -3662,7 +3663,9 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 			}
 		}
 		if best.ext.K != types.Invalid {
+			n := len(c.errs)
 			c.assignable(best.ext, best.f.Recv, x.Fun.Pos(), "UNRESOLVED_REFERENCE_WRONG_RECEIVER")
+			c.pclaRecvMismatch(x, best.ext, best.f.Recv, n)
 		}
 	} else {
 		ts := c.args(x, nil)

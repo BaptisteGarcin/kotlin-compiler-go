@@ -99,7 +99,13 @@ Medians of 6 runs, Go 1.27.2, 4-core Intel Xeon (linux/amd64), on
   the statements, or declarations, it still can't lower, and records
   them in `syntax.File.Lost`, which scopes the warnings reported (see
   [unsupported.md](unsupported.md)) and which `kc -features` prints as
-  `dropped` lines. So the type errors around a syntax error are
+  `dropped` lines. Of a statement it leaves out, the expressions in it
+  that lower on their own are still checked, as FIR resolves those
+  around its error expressions (the `map` of `text.map
+  Any?::toString`), but not code that runs only if another part does
+  (a loop's body, the right operand of `&&`), nor `x!!`, casts,
+  assignments and jumps, which would change what the code after it
+  knows. So the type errors around a syntax error are
   reported too, but for those at or after the first syntax error on a
   line it left code out of, which would be about what parsing left
   (`syntax.ErrorLines`). Parsing every file with both would add about 35 ms, 5%, to

@@ -1207,3 +1207,34 @@ func (c *Checker) elvisRightType(y syntax.Expr) (types.Type, bool) {
 	}
 	return c.elvisRightFirst(y)
 }
+
+// pclaRecvMismatch reports, after the receiver check at n of call x of
+// an extension in a builder's lambda, the mismatch of a type argument of
+// the receiver, ext, that is a variable of the builder (a stub), with
+// want's: as in K2, where the receiver's constraint on the variable
+// contradicts the other calls', the call is inapplicable
+// (UNRESOLVED_REFERENCE_WRONG_RECEIVER), and the variable's argument
+// doesn't fit (ARGUMENT_TYPE_MISMATCH), on the receiver, or the call if
+// it has none: setTypeVariable(DifferentType()) and then
+// consumeBuildeeReceiver(), of a Buildee<TargetType>.
+func (c *Checker) pclaRecvMismatch(x *syntax.Call, ext, want types.Type, n int) {
+	if c.pclaRun() == nil || len(c.errs) != n+1 || c.errs[n].Name != "UNRESOLVED_REFERENCE_WRONG_RECEIVER" {
+		return
+	}
+	e, w := ext.NonNull(), want.NonNull()
+	if e.K != types.Class || w.K != types.Class || e.C != w.C || e.A.Len() != w.A.Len() {
+		return
+	}
+	for i := range e.A.Len() {
+		a, b := e.A.Get(i).T, w.A.Get(i).T
+		if a.K != types.TypeVar || c.stubs[a.Param()] == nil || b.HasVars() || b.K == types.Invalid {
+			continue
+		}
+		p := syntax.StartPos(x)
+		if m, ok := x.Fun.(*syntax.Member); ok {
+			p = syntax.StartPos(m.X)
+		}
+		c.errorf(p, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is '%s', but '%s' was expected.", a, b)
+		return
+	}
+}

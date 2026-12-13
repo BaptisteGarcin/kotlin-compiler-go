@@ -90,8 +90,82 @@ func (l *lowerer) stmts(n psi.NodeRef) (out []syntax.Stmt, lostJump bool) {
 		if v := l.placeholderVar(c); v != nil {
 			out = append(out, v)
 		}
+		out = append(out, l.salvage(c)...)
 	}
 	return out, lostJump
+}
+
+// salvage returns, for statement n that recovery left out, the
+// expressions in it that lower on their own, as statements, so that
+// they are checked: as kotlinc's FIR keeps the parts of broken code it
+// can build, around error expressions, and resolves them. Of text.map
+// Any?::toString, the map of text.map. Only those that don't depend on
+// what is around them: not a selector, a callee, a jump, or what is in
+// a lambda or a declaration, whose names are its own. Their syntax
+// errors are reported already, and what lowering them reports again is
+// dropped.
+func (l *lowerer) salvage(n psi.NodeRef) []syntax.Stmt {
+	var out []syntax.Stmt
+	var walk func(n psi.NodeRef)
+	walk = func(n psi.NodeRef) {
+		for _, k := range kids(n) {
+			switch k.NumericKind() {
+			case psi.KindLAMBDA_EXPRESSION, psi.KindFUNCTION_LITERAL, psi.KindFUN, psi.KindCLASS, psi.KindOBJECT_LITERAL,
+				psi.KindOBJECT_DECLARATION, psi.KindPROPERTY, psi.KindTYPE_REFERENCE, psi.KindTYPEALIAS, psi.KindRETURN,
+				psi.KindTHROW, psi.KindBREAK, psi.KindCONTINUE, psi.KindOPERATION_REFERENCE, psi.KindLABEL_QUALIFIER,
+				psi.KindTYPE_ARGUMENT_LIST, psi.KindMODIFIER_LIST, psi.KindANNOTATION_ENTRY, psi.KindDESTRUCTURING_DECLARATION,
+				psi.KindTHIS_EXPRESSION, psi.KindSUPER_EXPRESSION, psi.KindFOR, psi.KindWHILE, psi.KindDO_WHILE,
+				psi.KindBODY, psi.KindBLOCK, psi.KindTHEN, psi.KindELSE, psi.KindWHEN_ENTRY, psi.KindCATCH, psi.KindFINALLY:
+				// Code that runs only if something else does.
+				continue
+			}
+			if conditional(k) || changesFlow(k) {
+				continue
+			}
+			if !salvageable(k) {
+				walk(k)
+				continue
+			}
+			errs, later := len(l.errs), len(l.later)
+			var x syntax.Expr
+			ok := l.attempt(func() {
+				l.syntaxError(k)
+				x = l.expr(k)
+			})
+			l.errs, l.later = l.errs[:errs], l.later[:later]
+			if ok {
+				out = append(out, &syntax.ExprStmt{X: x})
+			} else {
+				walk(k)
+			}
+		}
+	}
+	walk(n)
+	return out
+}
+
+// salvageable reports whether n is an expression that salvage keeps, if
+// it lowers: not one that is a selector, a callee, or a name that its
+// parent gives a meaning, such as a callable reference's.
+func salvageable(n psi.NodeRef) bool {
+	switch n.NumericKind() {
+	case psi.KindCALL_EXPRESSION, psi.KindDOT_QUALIFIED_EXPRESSION, psi.KindSAFE_ACCESS_EXPRESSION, psi.KindREFERENCE_EXPRESSION,
+		psi.KindCALLABLE_REFERENCE_EXPRESSION, psi.KindBINARY_EXPRESSION, psi.KindBINARY_WITH_TYPE, psi.KindPARENTHESIZED,
+		psi.KindPREFIX_EXPRESSION, psi.KindPOSTFIX_EXPRESSION, psi.KindARRAY_ACCESS_EXPRESSION, psi.KindIS_EXPRESSION,
+		psi.KindCLASS_LITERAL_EXPRESSION:
+	default:
+		return false
+	}
+	p := n.Parent()
+	switch p.NumericKind() {
+	case psi.KindDOT_QUALIFIED_EXPRESSION, psi.KindSAFE_ACCESS_EXPRESSION, psi.KindARRAY_ACCESS_EXPRESSION:
+		// The receiver, not the selector.
+		return first(p) == n
+	case psi.KindCALL_EXPRESSION, psi.KindCALLABLE_REFERENCE_EXPRESSION, psi.KindCLASS_LITERAL_EXPRESSION, psi.KindUSER_TYPE, psi.KindLABELED_EXPRESSION,
+		psi.KindVALUE_ARGUMENT_NAME, psi.KindIMPORT_DIRECTIVE, psi.KindPACKAGE_DIRECTIVE:
+		return false
+	}
+	return true
 }
 
 // hasJump reports whether n is or has a return or a throw, outside of
@@ -541,4 +615,38 @@ func (l *lowerer) localVar(n psi.NodeRef) *syntax.VarStmt {
 	}
 	syntax.Annotate(&l.annotated, vs, as)
 	return vs
+}
+
+// conditional reports whether n is the right operand of &&, || or ?:,
+// which runs only as the left one says.
+func conditional(n psi.NodeRef) bool {
+	p := n.Parent()
+	if p.NumericKind() != psi.KindBINARY_EXPRESSION || first(p) == n {
+		return false
+	}
+	op := child(p, psi.KindOPERATION_REFERENCE)
+	switch first(op).NumericKind() {
+	case psi.KindANDAND, psi.KindOROR, psi.KindELVIS:
+		return true
+	}
+	return false
+}
+
+// changesFlow reports whether n is or has what changes what the code
+// after it knows: x!!, x as T, or an assignment, which salvage leaves
+// out, as code that may not run, or a jump.
+func changesFlow(n psi.NodeRef) bool {
+	switch n.NumericKind() {
+	case psi.KindLAMBDA_EXPRESSION, psi.KindOBJECT_LITERAL:
+		return false
+	case psi.KindEXCLEXCL, psi.KindAS_KEYWORD, psi.KindAS_SAFE, psi.KindEQ, psi.KindPLUSEQ, psi.KindMINUSEQ, psi.KindMULTEQ,
+		psi.KindDIVEQ, psi.KindPERCEQ, psi.KindPLUSPLUS, psi.KindMINUSMINUS, psi.KindRETURN, psi.KindTHROW, psi.KindBREAK, psi.KindCONTINUE:
+		return true
+	}
+	for _, c := range kids(n) {
+		if changesFlow(c) {
+			return true
+		}
+	}
+	return false
 }

@@ -24,6 +24,11 @@ type parser struct {
 	// that kotlinc reports apart. Elsewhere such code fails, for the
 	// file to be parsed with kotlinc's grammar (see driver's parse).
 	annotationArg bool
+	// typed is the file whose annotation's argument is parsed, given by
+	// ParseAnnotatedArg, which records in it the names written with
+	// type arguments but without a call, x<Int> (File.PropTypeArgs and
+	// File.QualifierTypeArgs), as kotlinc's grammar has them.
+	typed *File
 	// recover is set by ParseAll: an error in a declaration is recorded in
 	// errs, and parsing goes on with the next declaration.
 	recover bool
@@ -1410,6 +1415,57 @@ func (p *parser) typeArgsAhead() bool {
 	}
 }
 
+// typeArgsWithoutCall reports whether the < at the current token opens
+// type arguments that no call follows, at the end of an annotation's
+// argument or before a dot, x<Int> and C<Int>.Companion, which
+// kotlinc's grammar reads as type arguments.
+func (p *parser) typeArgsWithoutCall() bool {
+	depth := 0
+	for j := p.i; ; j++ {
+		switch p.toks[j].Kind {
+		case LT:
+			depth++
+		case GT:
+			if depth--; depth == 0 {
+				switch p.toks[j+1].Kind {
+				case EOF, DOT, SAFE_DOT:
+					return true
+				}
+				return false
+			}
+		case IDENT, DOT, COMMA, QUEST, STAR, IN, LPAREN, RPAREN, ARROW, COLON:
+		default:
+			return false
+		}
+	}
+}
+
+// typeArgsOnly parses the type arguments of x, a name or a member access
+// with no call (typeArgsWithoutCall), and records them in p.typed, as
+// psi's lowering does: a name before a dot is a qualifier with type
+// arguments, and else x is read as it is, with its type arguments
+// reported.
+func (p *parser) typeArgsOnly(x Expr) {
+	pos := p.tok().Pos
+	targs := p.parseTypeArgs()
+	f := p.typed
+	if _, ok := x.(*Ident); ok && p.at(DOT) {
+		if f.QualifierTypeArgs == nil {
+			f.QualifierTypeArgs = map[Expr]Pos{}
+		}
+		f.QualifierTypeArgs[x] = pos
+		return
+	}
+	if f.PropTypeArgs == nil {
+		f.PropTypeArgs = map[Expr]Pos{}
+	}
+	f.PropTypeArgs[x] = pos
+	if f.PropTypeArgLists == nil {
+		f.PropTypeArgLists = map[Expr][]*TypeArg{}
+	}
+	f.PropTypeArgLists[x] = targs
+}
+
 // gtInParens reports whether a > is between the ( at token j and its ).
 func (p *parser) gtInParens(j int) bool {
 	for depth := 0; ; j++ {
@@ -2609,6 +2665,20 @@ func ParseAnnotationArg(path string, arg *AnnotationArg) (elems []Expr, array bo
 // (ANNOTATION_USED_AS_ANNOTATION_ARGUMENT, as kotlinc's
 // FirAnnotationExpressionChecker reports it).
 func ParseAnnotatedArg(path string, arg *AnnotationArg) (elems []Expr, array bool, annotated map[any][]Annotation, err *Error, also []*Error) {
+	return parseAnnotatedArg(&File{Path: path}, false, arg)
+}
+
+// ParseFileAnnotatedArg is ParseAnnotatedArg of an annotation of file f,
+// in which it records the names of the argument written with type
+// arguments but without a call, @Target(FIELD<Int>) (File.PropTypeArgs,
+// File.QualifierTypeArgs), which kotlinc's grammar has and reports in
+// later phases.
+func ParseFileAnnotatedArg(f *File, arg *AnnotationArg) (elems []Expr, array bool, annotated map[any][]Annotation, err *Error, also []*Error) {
+	return parseAnnotatedArg(f, true, arg)
+}
+
+func parseAnnotatedArg(f *File, typed bool, arg *AnnotationArg) (elems []Expr, array bool, annotated map[any][]Annotation, err *Error, also []*Error) {
+	path := f.Path
 	if arg.X != nil {
 		return []Expr{arg.X}, false, nil, nil, nil
 	}
@@ -2618,6 +2688,9 @@ func ParseAnnotatedArg(path string, arg *AnnotationArg) (elems []Expr, array boo
 	}
 	end := Token{Kind: EOF, Pos: toks[len(toks)-1].Pos}
 	p := &parser{file: path, toks: append(slices.Clone(toks), end), annotationArg: true}
+	if typed {
+		p.typed = f
+	}
 	defer func() {
 		if r := recover(); r != nil {
 			if _, ok := r.(bailout); !ok {
@@ -3151,6 +3224,10 @@ func (p *parser) parsePostfix() Expr {
 				}
 				if p.typeArgsAhead() {
 					x = p.parseCall(x, p.parseTypeArgs())
+					continue
+				}
+				if p.typed != nil && p.typeArgsWithoutCall() {
+					p.typeArgsOnly(x)
 					continue
 				}
 				if p.toks[p.i+1].Kind == LPAREN && p.gtInParens(p.i+1) {

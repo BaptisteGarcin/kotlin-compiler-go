@@ -31,10 +31,11 @@ own tests.
     compiled from the tree of `kotlinc`'s grammar instead, as is
     `(x)<Int>`, a call of `x`'s `invoke` that doesn't resolve, and a
     package name with type arguments, `kotlin<Int>.annotation`, which
-    is unresolved, as in `kotlinc`. In an annotation's argument that
-    parser has no such fallback: there, `@A(kotlin<Int>.x.Y)` is a
-    syntax error, as is an annotation's package qualifier with type
-    arguments, `@p<Int>.q.A`.
+    is unresolved, as in `kotlinc`. In an annotation's argument, which
+    that parser reads apart, it takes them, as `kotlinc`'s grammar
+    does: `@A(X<Int>)`, `@A(kotlin<Int>.x.Y)`, but not a list of more
+    than one, `@A(X<Int, Int>)`, which is a syntax error, as is an
+    annotation's package qualifier with type arguments, `@p<Int>.q.A`.
   - Of the diagnostics that are a `_WARNING` until a language version
     makes them an `_ERROR`, `kc` reports `IMPOSSIBLE_IS_CHECK_WARNING`,
     `IMPOSSIBLE_IS_CHECK_RELYING_ON_NULL_WARNING`,
