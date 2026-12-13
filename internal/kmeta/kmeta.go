@@ -289,6 +289,10 @@ type Part struct {
 // top-level declarations.
 type Module struct {
 	Packages map[string][]Part // by package name, e.g. kotlin.collections
+	// OptionalAnnotations are the annotation classes marked
+	// @OptionalExpectation without an actual class, which have no class
+	// files: the standard library's kotlin.js.JsName, for one.
+	OptionalAnnotations []*Class
 }
 
 // ReadModule decodes a .kotlin_module file (ModuleMapping.loadModuleMapping).
@@ -296,7 +300,8 @@ func ReadModule(data []byte) (m *Module, err error) {
 	defer catch(&err)
 	m = &Module{Packages: map[string][]Part{}}
 	var jvmPackages []string
-	var parts [][]byte
+	var parts, optional [][]byte
+	var strs, qnames []byte
 	d := decoder{skipVersion(data, true)}
 	for d.more() {
 		f, w := d.key()
@@ -305,8 +310,20 @@ func ReadModule(data []byte) (m *Module, err error) {
 			parts = append(parts, d.bytes())
 		case 3:
 			jvmPackages = append(jvmPackages, string(d.bytes()))
+		case 4:
+			strs = d.bytes()
+		case 5:
+			qnames = d.bytes()
+		case 16:
+			optional = append(optional, d.bytes())
 		default:
 			d.skip(w)
+		}
+	}
+	if len(optional) > 0 {
+		s := scope{names: &tableNames{strs: readStringTable(strs), qnames: readQualifiedNames(qnames)}}
+		for _, c := range optional {
+			m.OptionalAnnotations = append(m.OptionalAnnotations, s.class(c))
 		}
 	}
 	for _, b := range parts {

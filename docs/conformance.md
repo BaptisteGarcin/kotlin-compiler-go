@@ -468,6 +468,13 @@ Some *accepts invalid* tests are out of `kc`'s reach, and stay so:
 
 - **A directive `kc` doesn't model**: `PROGRESSIVE_MODE`
   (`dataClassInternalConstructorUsageWillBecomeInaccessible`).
+- **A compilation `kotlinc` doesn't do**: under
+  `SEPARATE_KMP_COMPILATION`, the test framework compiles each common
+  module to metadata on its own, without its dependencies' dependencies,
+  and reports `MISSING_DEPENDENCY_SUPERCLASS` there
+  (`missingSupertypeOfDependencyClassKmpSeparateCompilation`). Compiled
+  for the JVM, with `-Xmulti-platform` or without, `kotlinc` accepts the
+  code too.
 
 ## Checking the harness
 
@@ -492,35 +499,32 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 | Box tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 7,740) | 7,097 | |
-| pass | 7,097 | 100% |
+| run (of 7,740) | 7,299 | |
+| pass | 7,299 | 100% |
 | any other result | 0 | |
 
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
 | run (of 11,608) | 10,859 | |
-| rejects invalid | 5,688 | 52.4% |
+| rejects invalid | 5,690 | 52.4% |
 | accepts valid | 5,168 | 47.6% |
 | rejects valid | 0 | |
 | parse/unsupported | 0 | |
-| accepts invalid | 3 | |
+| accepts invalid | 1 | |
 | crash | 0 | |
 
-`kc` agrees with `kotlinc` on every diagnostics test it runs except three
-multiplatform ones that it accepts: a missing superclass of a dependency's
+`kc` agrees with `kotlinc` on every diagnostics test it runs except one
+multiplatform test that it accepts: a missing superclass of a dependency's
 class in a common module compiled on its own
-(`missingSupertypeOfDependencyClassKmpSeparateCompilation`), a clash of
-JVM signatures in common code (`noOverrideClashWithSignatureInMppCommon`),
-and an `equals` smart cast through an expect supertype
-(`equalsSmartcastOfIntersectionOfParentAndChildWithExpectSupertype`).
-It misses 24 expected errors on their lines
+(`missingSupertypeOfDependencyClassKmpSeparateCompilation`, see above).
+It misses 20 expected errors on their lines
 ([diagnostics-missed.tsv](../bench/results/diagnostics-missed.tsv)),
 most in tests it rejects. The others are of the test environment, in
 code `kc`'s parser recovery leaves out, or differences
 [unsupported.md](unsupported.md) describes.
 
-It reports 30,070 of the 30,094 expected errors (99.9%) on their
-lines, 29,426 of them (97.8%) under the names `kotlinc` gives them (the
+It reports 30,074 of the 30,094 expected errors (99.9%) on their
+lines, 29,430 of them (97.8%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
 and 5,857 of the 5,896 expected warnings (99.3%), with 5 warnings on
@@ -530,8 +534,7 @@ reports 70 errors on lines that expect none
 three of them where it rejects a union type in a signature, which
 `kotlinc`'s JVM backend fails on with no error on a line.
 
-Every box test that runs passes, except three multiplatform ones (see
-multiplatform compilation in [unsupported.md](unsupported.md)). The tests of the
+Every box test that runs passes. The tests of the
 features still experimental in Kotlin 2.5 that `kc` can't turn on aren't
 run: those that turn one on with `LANGUAGE`, as well as
 `tests/jvm/javaDirect/` (16 tests, `-Xjava-direct`). Those that turn

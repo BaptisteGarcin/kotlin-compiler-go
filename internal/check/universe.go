@@ -142,6 +142,10 @@ type config struct {
 	notMultiplatform bool
 	// fragments is Options.Fragments.
 	fragments []Fragment
+	// hiddenActuals are the actual functions deprecated with level
+	// HIDDEN whose expect functions aren't (unhideActuals): common code
+	// sees the expect function, and only the platform's doesn't.
+	hiddenActuals map[*types.FunSym]bool
 	// missingActuals are the expect declarations without an actual one
 	// (matchExpects), which missingActuals reports.
 	missingActuals []lateError

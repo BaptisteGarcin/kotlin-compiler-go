@@ -3,9 +3,9 @@
 `kc` is a Kotlin compiler for the JVM, written in Go. On real libraries
 it compiles 10x faster or more than `kotlinc` in a warm Gradle daemon, and
 uses a seventh to a tenth of the memory. The libraries it builds pass their own test
-suites ([Survey of real code](docs/survey.md)). It passes all 7,097
+suites ([Survey of real code](docs/survey.md)). It passes all 7,299
 `kotlinc` box tests that it runs, and agrees with `kotlinc` on all but
-3 of the 10,859 diagnostics tests it runs ([Conformance](docs/conformance.md)).
+1 of the 10,859 diagnostics tests it runs ([Conformance](docs/conformance.md)).
 
 It is a prototype: it compiles most of Kotlin but not all of it, and it
 checks less than `kotlinc` does ([What it doesn't do](#what-it-doesnt-do)).

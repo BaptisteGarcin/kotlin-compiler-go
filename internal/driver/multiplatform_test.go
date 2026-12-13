@@ -266,3 +266,232 @@ actual fun param(x: Int) {}
 		t.Errorf("warnings at %v, want %v", got, want)
 	}
 }
+
+// TestOptionalExpectationAcrossModules compiles a multiplatform module
+// whose common code declares annotation classes marked
+// @OptionalExpectation, one without an actual class, and then a module
+// whose common code uses that one: kc writes it in the first module's
+// .kotlin_module file, as kotlinc does, and reads it from there.
+func TestOptionalExpectationAcrossModules(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	tmp := t.TempDir()
+	write := func(name, text string) string {
+		p := filepath.Join(tmp, name)
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	c := write("expected.kt", `package a
+
+@OptionalExpectation
+expect annotation class A(val x: Int)
+
+@OptionalExpectation
+expect annotation class B(val s: String) {
+    @OptionalExpectation
+    annotation class C(val a: Boolean)
+}
+`)
+	l := write("library.kt", "package a\n\nactual annotation class A(actual val x: Int)\n")
+	libOut := t.TempDir()
+	fs := []check.Fragment{{Name: "common", Paths: []string{c}}, {Name: "jvm", Paths: []string{l}, Refines: []string{"common"}}}
+	if err := Compile([]string{c, l}, Options{OutDir: libOut, Jobs: 1, ClassPath: []string{lib}, MultiPlatform: true, Fragments: fs,
+		ModuleName: "library", OptIns: []string{"kotlin.ExperimentalMultiplatform"}}); err != nil {
+		t.Fatalf("compile library: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(libOut, "a", "B.class")); err == nil {
+		t.Errorf("a/B.class written for an optional expectation without an actual class")
+	}
+	use := func(annotation string) error {
+		c2 := write("common2.kt", "package usage\n\nimport a.B\n\n"+annotation+"\nfun ok() = \"OK\"\n")
+		m := write("main.kt", "package usage\n\nimport a.A\n\n@A(42)\nfun box(): String = ok()\n")
+		fs := []check.Fragment{{Name: "common2", Paths: []string{c2}}, {Name: "main", Paths: []string{m}, Refines: []string{"common2"}}}
+		return Compile([]string{c2, m}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib, libOut}, MultiPlatform: true, Fragments: fs})
+	}
+	if err := use("@B(\"OK\")\n@B.C(true)"); err != nil {
+		t.Fatalf("compile the module that uses it: %v", err)
+	}
+	if err := use("@Unknown(\"OK\")"); err == nil || !strings.Contains(err.Error(), "unresolved reference: Unknown") {
+		t.Errorf("an unknown annotation: error %v, want unresolved reference", err)
+	}
+}
+
+// TestHiddenActual checks that an actual function deprecated with level
+// HIDDEN, whose expect function isn't, is visible to common code, which
+// calls the expect function in K2, and not to the platform's.
+func TestHiddenActual(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	tmp := t.TempDir()
+	c, p := filepath.Join(tmp, "common.kt"), filepath.Join(tmp, "platform.kt")
+	os.WriteFile(c, []byte("expect fun warn(): String\nexpect fun error(): String\nexpect fun hidden(): String\nfun common() = warn() + error() + hidden()\n"), 0o644)
+	actuals := `@Deprecated("", level = DeprecationLevel.WARNING)
+actual fun warn(): String = "O"
+@Deprecated("", level = DeprecationLevel.ERROR)
+actual fun error(): String = "K"
+@Deprecated("", level = DeprecationLevel.HIDDEN)
+actual fun hidden(): String = ""
+`
+	fs := []check.Fragment{{Name: "common", Paths: []string{c}}, {Name: "jvm", Paths: []string{p}, Refines: []string{"common"}}}
+	for _, tc := range []struct{ platform, want string }{
+		{actuals + "fun box() = common()\n", ""},
+		{actuals + "fun box() = hidden()\n", "platform.kt:7:13: unresolved reference: hidden"},
+	} {
+		os.WriteFile(p, []byte(tc.platform), 0o644)
+		var warns []*syntax.Error
+		err := compile([]string{c, p}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}, MultiPlatform: true, Fragments: fs}, &warns)
+		switch {
+		case tc.want == "" && err != nil:
+			t.Errorf("compile: %v", err)
+		case tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)):
+			t.Errorf("error %v, want %q", err, tc.want)
+		}
+		for _, w := range warns {
+			if strings.HasPrefix(w.Name, "DEPRECATION") && filepath.Base(w.File) == "common.kt" {
+				t.Errorf("warning in common code: %v", w)
+			}
+		}
+	}
+}
+
+// TestExpectSupertypeEquals checks that a == b doesn't smart cast b in
+// common code where a's class extends an expect class, whose actual class
+// may override equals, as K2 has it.
+func TestExpectSupertypeEquals(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	tmp := t.TempDir()
+	c, p := filepath.Join(tmp, "common.kt"), filepath.Join(tmp, "platform.kt")
+	os.WriteFile(c, []byte(`expect open class A()
+class C : A() {
+    fun c() = Unit
+}
+fun test(a: C, x: Any?) {
+    if (a == x) {
+        x.c()
+    }
+}
+`), 0o644)
+	os.WriteFile(p, []byte("actual open class A actual constructor()\n"), 0o644)
+	fs := []check.Fragment{{Name: "common", Paths: []string{c}}, {Name: "jvm", Paths: []string{p}, Refines: []string{"common"}}}
+	err := Compile([]string{c, p}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}, MultiPlatform: true, Fragments: fs})
+	if want := "common.kt:7:11: unresolved reference: c"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("error %v, want %q", err, want)
+	}
+}
+
+// TestExpectGetOfCharSequence checks the matching of an expect function
+// get(index: Int): Char with an actual class that inherits a Java class's
+// own get(int) and charAt(int), CharSequence's get: AMBIGUOUS_ACTUALS, or
+// for an override ACCIDENTAL_OVERRIDE_CLASH_BY_JVM_SIGNATURE, as kotlinc
+// reports; and with one that inherits only charAt, or a Kotlin override
+// of get, which match.
+func TestExpectGetOfCharSequence(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	tmp := t.TempDir()
+	write := func(name, text string) string {
+		p := filepath.Join(tmp, name)
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	a := write("A.java", `abstract public class A implements CharSequence {
+    public final int length() { return 0; }
+    public char charAt(int index) { return ' '; }
+    public char get(int index) { return 'X'; }
+}
+`)
+	j := write("J.java", `abstract public class J implements CharSequence {
+    public final int length() { return 0; }
+    public char charAt(int index) { return ' '; }
+}
+`)
+	for _, tc := range []struct{ common, platform, want string }{
+		{"expect abstract class B() {\n    fun get(index: Int): Char\n}\n", "actual abstract class B : A()\n",
+			"common.kt:2:9: 'get' has several compatible actual declarations"},
+		{"expect abstract class B() {\n    open fun get(index: Int): Char\n}\nexpect abstract class KA : B {\n    override fun get(index: Int): Char\n}\n",
+			"actual abstract class B : A()\nactual abstract class KA : B()\n",
+			"common.kt:5:18: this function accidentally overrides both 'get' defined in 'A' and a renamed function 'charAt' defined in 'A'"},
+		{"expect abstract class B() {\n    fun get(index: Int): Char\n}\n", "actual abstract class B : J()\n", ""},
+		{"expect abstract class B() {\n    fun get(index: Int): Char\n}\n",
+			"abstract class K : CharSequence {\n    override fun get(index: Int): Char = ' '\n}\nactual abstract class B : K()\n", ""},
+	} {
+		c, p := write("common.kt", tc.common), write("platform.kt", tc.platform)
+		fs := []check.Fragment{{Name: "common", Paths: []string{c}}, {Name: "jvm", Paths: []string{p}, Refines: []string{"common"}}}
+		err := Compile([]string{c, p, a, j}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}, MultiPlatform: true, Fragments: fs})
+		switch {
+		case tc.want == "" && err != nil:
+			t.Errorf("platform:\n%s\ncompile: %v", tc.platform, err)
+		case tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)):
+			t.Errorf("platform:\n%s\nerror %v, want %q", tc.platform, err, tc.want)
+		}
+	}
+}
+
+// TestNestedAliasesAndSyntaxErrors checks that an expect member's type
+// written as a nested typealias matches the actual's expanded type, and
+// that a module with a syntax error is still matched expect against
+// actual, as kotlinc does.
+func TestNestedAliasesAndSyntaxErrors(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	tmp := t.TempDir()
+	c, b, p := filepath.Join(tmp, "common.kt"), filepath.Join(tmp, "broken.kt"), filepath.Join(tmp, "platform.kt")
+	os.WriteFile(c, []byte(`open class IBase {
+    typealias A = String
+    open fun foo(a: A) {}
+}
+expect class Base : IBase {
+    override fun foo(a: IBase.A)
+}
+expect class E {
+    class I
+}
+`), 0o644)
+	os.WriteFile(p, []byte(`actual class Base : IBase() {
+    actual override fun foo(a: String) {}
+}
+class K {
+    typealias I = Int
+}
+actual typealias E = K
+`), 0o644)
+	os.WriteFile(b, []byte("fun broken() {\n"), 0o644)
+	for _, tc := range []struct {
+		common []string
+		want   []string
+	}{
+		{[]string{c}, []string{"platform.kt:7:8: actual typealias 'E' has a nested typealias"}},
+		{[]string{c, b}, []string{"broken.kt:", "platform.kt:7:8: actual typealias 'E' has a nested typealias"}},
+	} {
+		fs := []check.Fragment{{Name: "common", Paths: tc.common}, {Name: "jvm", Paths: []string{p}, Refines: []string{"common"}}}
+		err := Compile(append(tc.common, p), Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}, MultiPlatform: true, Fragments: fs})
+		if err == nil {
+			t.Errorf("%v: no error", tc.common)
+			continue
+		}
+		t.Logf("%v", err)
+		for _, w := range tc.want {
+			if !strings.Contains(err.Error(), w) {
+				t.Errorf("error %v, want %q", err, w)
+			}
+		}
+		if strings.Count(err.Error(), "platform.kt") != 1 {
+			t.Errorf("error %v, want one error in platform.kt", err)
+		}
+	}
+}

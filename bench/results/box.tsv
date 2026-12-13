@@ -5100,9 +5100,9 @@ multiDecl/positionalDestructuringShortForm.kt	pass
 multiDecl/returnInElvis.kt	pass		
 multiplatform/k2/actualInnerClassesFirMemberMapping.kt	pass		
 multiplatform/k2/aliasSuperTypeInLazy.kt	pass		
-multiplatform/k2/annotations/deprecatedAnnotationOnlyOnActual_useInCommon.kt	check error	unresolved reference: _	common.kt:12: unresolved reference: hidden
+multiplatform/k2/annotations/deprecatedAnnotationOnlyOnActual_useInCommon.kt	pass		
 multiplatform/k2/annotations/expectAnnotationCallInLibrary.kt	pass		
-multiplatform/k2/annotations/optionalExpectation.kt	check error	unresolved import: _	common2.kt:4: unresolved import: a.B
+multiplatform/k2/annotations/optionalExpectation.kt	pass		
 multiplatform/k2/annotations/optionalExpectationAnnotation.kt	pass		
 multiplatform/k2/anonymousObjectAndSpecificImplementationInDeserializedIr.kt	pass		
 multiplatform/k2/assertDisabledAsActualFunction.kt	skip	TARGET_BACKEND: NATIVE	
@@ -5163,7 +5163,7 @@ multiplatform/k2/basic/nameBasedDestructuringFullForm.kt	pass
 multiplatform/k2/basic/nameBasedDestructuringShortForm.kt	pass		
 multiplatform/k2/basic/nonExternalEquals.kt	pass		
 multiplatform/k2/basic/overridesOfExpectMembers.kt	pass		
-multiplatform/k2/basic/removeExpectDeclarationsFromMetadata.kt	check error	unresolved reference: _	common2.kt:2: unresolved reference: WithoutActual
+multiplatform/k2/basic/removeExpectDeclarationsFromMetadata.kt	pass		
 multiplatform/k2/basic/substitutionOverrideInCommonModule.kt	pass		
 multiplatform/k2/basic/transitiveSuperclassActualization.kt	pass		
 multiplatform/k2/basic/widerVisibilityInActualClassifier.kt	pass		

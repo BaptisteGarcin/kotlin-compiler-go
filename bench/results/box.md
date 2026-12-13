@@ -2,13 +2,13 @@
 
 The box tests of JetBrains/kotlin v2.5.0 (`compiler/testData/codegen/box`), each compiled by kc and run: its `box()` must return `"OK"`. `bench/kotlin-tests.sh box` writes this file, and [docs/conformance.md](../../docs/conformance.md) explains it.
 
-Of 7740 test files, 441 are skipped and 7299 run. 7296 pass (100.0%).
+Of 7740 test files, 441 are skipped and 7299 run. 7299 pass (100.0%).
 
 | Result | Tests | Share |
 |:---|---:|---:|
-| pass | 7296 | 100.0% |
+| pass | 7299 | 100.0% |
 | parse/unsupported | 0 | 0.0% |
-| check error | 3 | 0.0% |
+| check error | 0 | 0.0% |
 | crash | 0 | 0.0% |
 | codegen error | 0 | 0.0% |
 | VerifyError | 0 | 0.0% |
@@ -50,7 +50,7 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | callableReference | 322 | 322 | 0 | 0 | 0 | 0 | 0 |
 | controlStructures | 222 | 222 | 0 | 0 | 0 | 0 | 0 |
 | inference | 209 | 209 | 0 | 0 | 0 | 0 | 0 |
-| multiplatform | 197 | 194 | 0 | 3 | 0 | 0 | 0 |
+| multiplatform | 197 | 197 | 0 | 0 | 0 | 0 | 0 |
 | delegatedProperty | 155 | 155 | 0 | 0 | 0 | 0 | 0 |
 | bridges | 140 | 140 | 0 | 0 | 0 | 0 | 0 |
 | inline | 140 | 140 | 0 | 0 | 0 | 0 | 0 |
@@ -206,13 +206,4 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | stringTrim | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | suppressions | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | trailingComma | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
-
-## Check errors
-
-Tests kotlinc compiles that kc's checker rejects, by its first error, with names replaced by _.
-
-| First error | Tests | Examples |
-|:---|---:|:---|
-| `unresolved reference: _` | 2 | `multiplatform/k2/annotations/deprecatedAnnotationOnlyOnActual_useInCommon.kt`, `multiplatform/k2/basic/removeExpectDeclarationsFromMetadata.kt` |
-| `unresolved import: _` | 1 | `multiplatform/k2/annotations/optionalExpectation.kt` |
 

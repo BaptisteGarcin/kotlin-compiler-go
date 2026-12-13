@@ -2206,6 +2206,15 @@ func (w *optWalker) funNamed(f *types.FunSym, name string, p syntax.Pos, t types
 		ms = append(ms, w.o.typeMarkers(t)...)
 	}
 	w.require(p, ms)
+	if w.c.u.hiddenActuals[f] {
+		// An actual function hidden where its expect function isn't:
+		// common code calls the expect one, and the platform's doesn't
+		// see it (unhideActuals).
+		if !w.c.inCommon && !w.hiddenOff {
+			w.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
+		}
+		return
+	}
 	if level.since != "" && !w.hiddenOff {
 		// A function or accessor of the class path later than the API
 		// version: K2's FutureApiDeprecationInfo hides it, unresolved.

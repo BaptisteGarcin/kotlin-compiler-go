@@ -84,6 +84,7 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 		return nil, nil, err
 	}
 	expectActual(checkers)
+	unhideActuals(checkers)
 	// Imports can name declarations of any file.
 	for _, c := range checkers {
 		c.resolveImports()

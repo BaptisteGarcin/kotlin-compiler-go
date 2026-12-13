@@ -425,3 +425,77 @@ func expectClass(s *types.ClassSym) bool {
 	d, ok := s.Decl.(*syntax.ClassDecl)
 	return ok && s != nil && d.Expect
 }
+
+// OptionalExpect is an annotation class marked @OptionalExpectation
+// without an actual class, of File.
+type OptionalExpect struct {
+	File *syntax.File
+	Decl *syntax.ClassDecl
+}
+
+// OptionalExpects returns the annotation classes of files marked
+// @OptionalExpectation that ExpectView made declarations of the program
+// for want of an actual class: kotlinc writes them in the module's
+// .kotlin_module file, from which other modules' common code sees them.
+func OptionalExpects(files []*syntax.File) []OptionalExpect {
+	var out []OptionalExpect
+	for _, f := range files {
+		if len(f.Expects) == 0 {
+			continue
+		}
+		for _, d := range f.Decls {
+			if cd, ok := d.(*syntax.ClassDecl); ok && isExpect(d) && optionalExpectation(d) {
+				out = append(out, OptionalExpect{f, cd})
+			}
+		}
+	}
+	return out
+}
+
+// unhideActuals makes the top-level actual functions of a multiplatform
+// module that are deprecated with level HIDDEN, where their expect
+// functions aren't, visible: K2 resolves the common fragments' calls to
+// the expect function, which the actual one then stands for, and only
+// the platform's code doesn't see it. The checker resolves common code
+// against the actual function, so it can't be hidden; the opt-in walker
+// reports the platform's uses as unresolved (u.hiddenActuals).
+func unhideActuals(checkers []*Checker) {
+	if len(checkers) == 0 || len(checkers[0].u.fragments) == 0 {
+		return
+	}
+	u := checkers[0].u
+	m := &matcher{aliases: map[string]string{}}
+	visible := map[matchKey]map[string]bool{}
+	for _, c := range checkers {
+		for _, d := range c.file.Expects {
+			fd, ok := d.(*syntax.FunDecl)
+			if !ok || fd.Hidden() {
+				continue
+			}
+			if k, ok := topKey(c.file.Package, d); ok {
+				if visible[k] == nil {
+					visible[k] = map[string]bool{}
+				}
+				visible[k][m.shape(d, nil)] = true
+			}
+		}
+	}
+	if len(visible) == 0 {
+		return
+	}
+	for _, c := range checkers {
+		for _, d := range c.file.Decls {
+			fd, ok := d.(*syntax.FunDecl)
+			if !ok || !fd.Actual || fd.Sym == nil || !fd.Sym.Hidden {
+				continue
+			}
+			if k, ok := topKey(c.file.Package, d); ok && visible[k][m.shape(d, nil)] {
+				fd.Sym.Hidden = false
+				if u.hiddenActuals == nil {
+					u.hiddenActuals = map[*types.FunSym]bool{}
+				}
+				u.hiddenActuals[fd.Sym] = true
+			}
+		}
+	}
+}

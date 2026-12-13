@@ -44,6 +44,15 @@ type matcher struct {
 	// eclasses are the expect classes whose members matchClass or
 	// matchAlias matches, outermost first.
 	eclasses []*syntax.ClassDecl
+	// nested are the program's typealiases nested in classes, without
+	// type parameters, by their class's and their own names, Outer.A: a
+	// type written so is what it expands to, as K2 compares types.
+	nested    map[string]*syntax.TypeRef
+	expanding int // the nested typealiases writeType is expanding
+	// renamed are the methods memberMatches last counted for an expect
+	// function, if one is a built-in member the JVM names otherwise: the
+	// Java class's own method of its name, and that one.
+	renamed [2]*types.FunSym
 }
 
 // expectPair is an expect declaration and the actual one it matches,
@@ -181,7 +190,7 @@ func matchExpects(checkers []*Checker, fragments []Fragment) []lateError {
 	if len(checkers) == 0 || checkers[0].u.notMultiplatform || !checkers[0].u.matchExpects {
 		return nil
 	}
-	m := &matcher{aliases: map[string]string{}, owner: map[syntax.Decl]*Checker{}}
+	m := &matcher{aliases: map[string]string{}, owner: map[syntax.Decl]*Checker{}, nested: nestedAliases(checkers)}
 	type at struct {
 		d syntax.Decl
 		c *Checker
@@ -453,6 +462,12 @@ func (m *matcher) writeType(b *strings.Builder, tps []*syntax.TypeParam, t *synt
 		}
 		return
 	}
+	if x := m.nestedAlias(t); x != nil && m.expanding < 8 {
+		m.expanding++
+		m.writeType(b, tps, x)
+		m.expanding--
+		return
+	}
 	name := lastPart(t.Name)
 	if i := slices.IndexFunc(tps, func(tp *syntax.TypeParam) bool { return tp.Name == t.Name }); i >= 0 {
 		name = "#" + strconv.Itoa(i)
@@ -699,29 +714,69 @@ func (m *matcher) inherited(ec *Checker, a *syntax.ClassDecl, k matchKey, em syn
 
 // found reports whether n members match expect member em, and if more
 // than one does, records AMBIGUOUS_ACTUALS on it.
+//
+// An override that matches a Java class's own method and a built-in
+// member the JVM names otherwise, get(int) and CharSequence's charAt,
+// which the class implements with a method that isn't final, is
+// ACCIDENTAL_OVERRIDE_CLASH_BY_JVM_SIGNATURE in K2, as the actual
+// class's own override would be (mixedOverrideClash).
 func (m *matcher) found(ec *Checker, em syntax.Decl, n int) bool {
 	if n > 1 && ec != nil {
+		if plain, special := m.renamedClash(em); special != nil {
+			ec.errorf(declNamePos(em), "ACCIDENTAL_OVERRIDE_CLASH_BY_JVM_SIGNATURE", "this function accidentally overrides both '%s' defined in '%s' and a renamed function '%s' defined in '%s' from JVM point of view because of mixed Java/Kotlin hierarchy",
+				plain.Name, plain.Owner.DisplayName(), special.Name, special.Owner.DisplayName())
+			return true
+		}
 		m.late = append(m.late, lateError{ec, declNamePos(em), "AMBIGUOUS_ACTUALS", declName(em) + " has several compatible actual declarations"})
 	}
 	return n > 0
+}
+
+// renamedClash returns, for expect override em that memberMatches last
+// matched with a Java class's own method and a renamed built-in member,
+// that method and the Java class's method that implements the built-in
+// one, if it isn't final.
+func (m *matcher) renamedClash(em syntax.Decl) (plain, special *types.FunSym) {
+	fd, ok := em.(*syntax.FunDecl)
+	plain = m.renamed[0]
+	if !ok || !fd.Override || plain == nil || m.renamed[1] == nil || plain.Owner == nil {
+		return nil, nil
+	}
+	jvm := m.renamed[1].JVM()
+	for _, g := range plain.Owner.Methods[jvm] {
+		if !g.Final && !g.Static && len(g.Params) == len(plain.Params) {
+			return plain, g
+		}
+	}
+	return nil, nil
 }
 
 // memberMatches returns the number of members of class s or its
 // supertypes of kind k.kind named k.name that expect member em may stand
 // for: those with its number of context parameters and parameters, and
 // parameters of its types by their classes' names, counted once for each
-// JVM method, in the closest class that has any, and the first of them:
+// JVM method, in the closest class that has any, with the built-in
+// members of its supertypes of another JVM name, and the first of them:
 // a *types.FunSym, a *types.VarSym, or nil for a Java field or a class.
 func (m *matcher) memberMatches(s *types.ClassSym, k matchKey, em syntax.Decl, tps []*syntax.TypeParam) (int, any) {
 	n := 0
 	var first any
 	seen := map[string]bool{}
+	renamedOnly := false
+	m.renamed = [2]*types.FunSym{}
 	s.Supertypes(func(cs *types.ClassSym) bool {
 		switch k.kind {
 		case 'f':
 			fd := em.(*syntax.FunDecl)
 			all := append(slices.Clip(tps), fd.TypeParams...)
-			for _, f := range cs.Methods[k.name] {
+			ms := cs.Methods[k.name]
+			if renamedOnly {
+				ms = nil
+			}
+			if jvm := renamedBuiltin(cs, k.name); jvm != "" {
+				ms = append(slices.Clip(ms), cs.Methods[jvm]...)
+			}
+			for _, f := range ms {
 				if len(f.Params) != len(fd.Params) || len(f.Contexts) != len(fd.Contexts) || f.Ext != (fd.Recv != nil) {
 					continue
 				}
@@ -737,13 +792,24 @@ func (m *matcher) memberMatches(s *types.ClassSym, k matchKey, em syntax.Decl, t
 					if n == 0 {
 						first = f
 					}
+					if renamedOnly {
+						m.renamed = [2]*types.FunSym{first.(*types.FunSym), f}
+					}
 					n++
 				}
 			}
-			if n > 0 {
+			if n > 0 && !renamedOnly {
 				// The closest class's: an override in a subclass
-				// stands for what it overrides.
-				return false
+				// stands for what it overrides. A built-in member the
+				// JVM names otherwise, CharSequence.get's charAt, is
+				// another method all the same, which a Java class's
+				// own get(int) doesn't override (renamedBuiltin).
+				f, _ := first.(*types.FunSym)
+				_, kotlin := cs.Decl.(*syntax.ClassDecl)
+				if f == nil || kotlin || cs.FromKotlin || f.JVM() != k.name {
+					return false
+				}
+				renamedOnly = true
 			}
 		case 'p':
 			if n == 0 && cs.Prop(k.name) != nil {
@@ -765,6 +831,74 @@ func (m *matcher) memberMatches(s *types.ClassSym, k matchKey, em syntax.Decl, t
 		return true
 	})
 	return n, first
+}
+
+// renamedBuiltin returns the JVM name of the member named name that
+// Kotlin maps Java class s's method to, if it is another that s's members
+// don't list by name: CharSequence's get is charAt. (java.util.List's
+// members list remove(int) as removeAt.)
+func renamedBuiltin(s *types.ClassSym, name string) string {
+	if s.Name == charSequence && name == "get" {
+		return "charAt"
+	}
+	return ""
+}
+
+// nestedAliases returns the typealiases nested in the classes of the
+// checkers' files, without type parameters, by their class's and their
+// own names (matcher.nested), nil for a name two of them have.
+func nestedAliases(checkers []*Checker) map[string]*syntax.TypeRef {
+	var out map[string]*syntax.TypeRef
+	var walk func(cd *syntax.ClassDecl)
+	walk = func(cd *syntax.ClassDecl) {
+		for _, d := range cd.Members {
+			switch d := d.(type) {
+			case *syntax.ClassDecl:
+				walk(d)
+			case *syntax.TypeAliasDecl:
+				if d.Type != nil && len(d.TypeParams) == 0 && !d.Expect && !d.Actual {
+					if out == nil {
+						out = map[string]*syntax.TypeRef{}
+					}
+					// Two classes of a name may both nest one: then
+					// neither expands (nil).
+					k := cd.Name + "." + d.Name
+					if _, ok := out[k]; ok {
+						out[k] = nil
+					} else {
+						out[k] = d.Type
+					}
+				}
+			}
+		}
+	}
+	for _, c := range checkers {
+		for _, d := range c.file.Decls {
+			if cd, ok := d.(*syntax.ClassDecl); ok {
+				walk(cd)
+			}
+		}
+	}
+	return out
+}
+
+// nestedAlias returns what written type t expands to if it names a
+// nested typealias (matcher.nested) by its class, Outer.A, or nil.
+func (m *matcher) nestedAlias(t *syntax.TypeRef) *syntax.TypeRef {
+	if len(m.nested) == 0 || t.Args != nil || !strings.Contains(t.Name, ".") {
+		return nil
+	}
+	parts := strings.Split(t.Name, ".")
+	x := m.nested[parts[len(parts)-2]+"."+parts[len(parts)-1]]
+	if x == nil || x == t || x.Ret == nil && x.Name == t.Name {
+		return nil
+	}
+	if t.Nullable && !x.Nullable {
+		y := *x
+		y.Nullable = true
+		x = &y
+	}
+	return x
 }
 
 // sameClass reports whether written type w, of a declaration with type

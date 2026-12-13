@@ -83,6 +83,12 @@ type stringTable struct {
 	records []strRecord
 	index   map[strKey]int
 	local   []int // the indices of local class names
+	// qualified makes class ids indices into qnames, a QualifiedNameTable,
+	// as .kotlin_module and .kotlin_builtins files have them, not JVM
+	// descriptors in the string table.
+	qualified bool
+	qnames    []qname
+	qindex    map[[2]int]int // by parent and short name
 }
 
 type strKey struct {
@@ -114,6 +120,9 @@ func (t *stringTable) str(s string) int {
 // predefined one, or its descriptor with DESC_TO_CLASS_ID, as kotlinc
 // writes it.
 func (t *stringTable) class(id string) int {
+	if t.qualified {
+		return t.qualifiedName(id)
+	}
 	k := strKey{id, true}
 	if i, ok := t.index[k]; ok {
 		return i
@@ -141,6 +150,57 @@ func (t *stringTable) class(id string) int {
 	t.records = append(t.records, r)
 	t.index[k] = i
 	return i
+}
+
+// qualifiedName returns the index in the qualified name table of class id
+// kotlin/collections/Map.Entry: of its last class, whose parents are its
+// outer classes and then its packages.
+func (t *stringTable) qualifiedName(id string) int {
+	pkg, cls := "", id
+	if i := strings.LastIndexByte(id, '/'); i >= 0 {
+		pkg, cls = id[:i], id[i+1:]
+	}
+	parent := -1
+	add := func(short string, kind int) {
+		k := [2]int{parent, t.str(short)}
+		i, ok := t.qindex[k]
+		if !ok {
+			i = len(t.qnames)
+			t.qnames = append(t.qnames, qname{parent: parent, short: k[1], kind: kind})
+			t.qindex[k] = i
+		}
+		parent = i
+	}
+	if pkg != "" {
+		for _, p := range strings.Split(pkg, "/") {
+			add(p, qnamePackage)
+		}
+	}
+	for _, c := range strings.Split(cls, ".") {
+		add(c, qnameClass)
+	}
+	return parent
+}
+
+// tables encodes the StringTable and QualifiedNameTable messages of a
+// qualified table.
+func (t *stringTable) tables() (strs, qnames []byte) {
+	var s, q enc
+	for _, x := range t.strs {
+		s.msg(1, []byte(x))
+	}
+	for _, n := range t.qnames {
+		var e enc
+		if n.parent != -1 {
+			e.int(1, n.parent)
+		}
+		e.int(2, n.short)
+		if n.kind != qnamePackage {
+			e.int(3, n.kind)
+		}
+		q.msg(1, e.b)
+	}
+	return s.b, q.b
 }
 
 // types encodes the StringTableTypes message: records, with runs of equal

@@ -549,7 +549,8 @@ func (c *Checker) identNarrows(x *syntax.Binary) []narrow {
 // its type, as K2's EqualsOverrideContract.SAFE_FOR_SMART_CAST has it: a
 // String, or a final class that, with its superclasses, doesn't declare
 // equals, an enum among them, but not a data class, whose equals kotlinc
-// only trusts for exhaustiveness, nor a Float or a Double. A type
+// only trusts for exhaustiveness, nor a Float or a Double, nor a subclass
+// of an expect class. A type
 // parameter or an intersection is if one of its types is.
 func (c *Checker) safeEquals(t types.Type) bool {
 	t = t.Flex().NonNull()
@@ -570,6 +571,11 @@ func (c *Checker) safeEquals(t types.Type) bool {
 	}
 	for k := cls; k != nil; k = k.Super {
 		k.Ensure()
+		if d, ok := k.Decl.(*syntax.ClassDecl); ok && d.Expect {
+			// An expect class, whose actual class may declare equals: K2's
+			// contract is unknown, as in common code.
+			return false
+		}
 		switch k.Name {
 		case "java/lang/Object", "java/lang/Enum", "kotlin/Any", "kotlin/Enum":
 			continue

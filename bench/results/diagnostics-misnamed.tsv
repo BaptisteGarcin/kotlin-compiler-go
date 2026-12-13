@@ -363,7 +363,6 @@ tests/invalidAnnotation.kt	invalidAnnotation.kt:10	UNRESOLVED_REFERENCE	SYNTAX
 tests/invalidAnnotation.kt	invalidAnnotation.kt:10	UNRESOLVED_REFERENCE	SYNTAX
 tests/invalidAnnotation.kt	invalidAnnotation.kt:14	ANONYMOUS_FUNCTION_WITH_NAME	SYNTAX
 tests/invalidAnnotation.kt	invalidAnnotation.kt:14	WRONG_MODIFIER_TARGET	SYNTAX
-tests/j+k/collectionOverrides/overrideAnClashWithJvmSignatureInMPP.kt	Common.kt:6	ACCIDENTAL_OVERRIDE_CLASH_BY_JVM_SIGNATURE	missed
 tests/j+k/deprecations/javaWithHiddenDeprecation.kt	main.kt:5	UNRESOLVED_REFERENCE	DEPRECATION_ERROR
 tests/j+k/deprecations/javaWithHiddenDeprecation.kt	main.kt:5	VARIABLE_EXPECTED	DEPRECATION_ERROR
 tests/j+k/purelyImplementedSupertype.kt	main.kt:33	LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR	EXPOSED_TYPE_PARAMETER_BOUND,INVISIBLE_REFERENCE
@@ -427,8 +426,6 @@ tests/nestedTypeAliases/KJInterop.kt	main.kt:32	EXPOSED_TYPEALIAS_EXPANDED_TYPE	
 tests/nestedTypeAliases/KJInterop.kt	main.kt:34	INVISIBLE_REFERENCE	EXPOSED_TYPEALIAS_EXPANDED_TYPE
 tests/nestedTypeAliases/KJInterop.kt	main.kt:38	EXPOSED_PARAMETER_TYPE	EXPOSED_FUNCTION_RETURN_TYPE,WRONG_NUMBER_OF_TYPE_ARGUMENTS
 tests/nestedTypeAliases/kmp.kt	actual.kt:2	NO_ACTUAL_CLASS_MEMBER_FOR_EXPECTED_CLASS	missed
-tests/nestedTypeAliases/kmp.kt	actual1.kt:3	EXPECT_ACTUAL_INCOMPATIBLE_NESTED_TYPE_ALIAS	missed
-tests/nestedTypeAliases/kmp.kt	actual2.kt:6	EXPECT_ACTUAL_INCOMPATIBLE_CLASS_SCOPE	missed
 tests/nestedTypeAliases/kmp.kt	expect.kt:3	WRONG_MODIFIER_TARGET	SYNTAX
 tests/nestedTypeAliases/localTypeAliasesDisabled.kt	localTypeAliasesDisabled.kt:5	UNSUPPORTED_FEATURE	UNSUPPORTED
 tests/operatorsOverloading/InconsistentGetSet.kt	InconsistentGetSet.kt:24	UNRESOLVED_REFERENCE	ARGUMENT_TYPE_MISMATCH
@@ -536,7 +533,6 @@ tests/sealed/NeverConstructed.kt	NeverConstructed.kt:3	SEALED_CLASS_CONSTRUCTOR_
 tests/secondaryConstructors/argumentsResolveInBodyAndDelegationCall.kt	argumentsResolveInBodyAndDelegationCall.kt:21	ARGUMENT_TYPE_MISMATCH	NONE_APPLICABLE,UNRESOLVED_REFERENCE
 tests/secondaryConstructors/errorsOnEmptyDelegationCall.kt	errorsOnEmptyDelegationCall.kt:41	EXPLICIT_DELEGATION_CALL_REQUIRED	INVISIBLE_REFERENCE
 tests/secondaryConstructors/nestedExtendsInner.kt	nestedExtendsInner.kt:6	EXPLICIT_DELEGATION_CALL_REQUIRED	INACCESSIBLE_OUTER_CLASS_RECEIVER
-tests/smartCasts/equalsSmartcastOfIntersectionOfParentAndChildWithExpectSupertype.kt	file1.kt:15	UNRESOLVED_REFERENCE	missed
 tests/smartCasts/intersectionScope/unstableSmartCast.kt	unstableSmartCast.kt:34	SMARTCAST_IMPOSSIBLE	TOO_MANY_ARGUMENTS
 tests/smartCasts/smartcastToInvisibleType_java.kt	differentPackage.kt:9	UNRESOLVED_REFERENCE	INVISIBLE_REFERENCE
 tests/smartCasts/varOnFinalReceiver.kt	varOnFinalReceiver.kt:83	SMARTCAST_IMPOSSIBLE	UNSAFE_CALL

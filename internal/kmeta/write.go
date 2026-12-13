@@ -18,8 +18,12 @@ type ModulePart struct {
 // and multi-file class parts of a module's packages, by package name
 // (dotted), as kotlinc writes it: its metadata version, flags, and a
 // PackageParts message for each package, which lists the parts first,
-// each with the index of its facade's name (+1).
-func WriteModule(facades map[string][]ModulePart) []byte {
+// each with the index of its facade's name (+1). optional are the
+// module's annotation classes marked @OptionalExpectation that have no
+// actual class, which other modules' common code may still use: kotlinc
+// writes their metadata there (optional_annotation_class), the names they
+// refer to in the module's string and qualified name tables.
+func WriteModule(facades map[string][]ModulePart, optional []*Class) []byte {
 	var out []byte
 	for _, v := range []uint32{3, 1, 9, 0, 0} { // version 1.9.0, then no flags
 		out = binary.BigEndian.AppendUint32(out, v)
@@ -60,9 +64,21 @@ func WriteModule(facades map[string][]ModulePart) []byte {
 		}
 		out = field(out, 1, part)
 	}
-	// An empty string table and qualified name table, as kotlinc writes.
-	out = field(out, 4, nil)
-	return field(out, 5, nil)
+	// The string table and qualified name table, empty without optional
+	// annotation classes, as kotlinc writes them.
+	w := &writer{st: newStringTable()}
+	w.st.qualified, w.st.qindex = true, map[[2]int]int{}
+	var classes [][]byte
+	for _, c := range optional {
+		classes = append(classes, w.class(c))
+	}
+	strs, qnames := w.st.tables()
+	out = field(out, 4, strs)
+	out = field(out, 5, qnames)
+	for _, c := range classes {
+		out = field(out, 16, c)
+	}
+	return out
 }
 
 // field appends a length-delimited protobuf field.

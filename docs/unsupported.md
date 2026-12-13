@@ -558,22 +558,21 @@ own tests.
   `-Xexpect-actual-classes` and `-XXlenient-mode`) compiles a module's fragments together for the JVM,
   matches expect declarations with actual ones by kind, name and shape,
   and checks each common fragment's files again on their own, against
-  its expect declarations, as K2 does. It differs from `kotlinc`'s in
+  its expect declarations, as K2 does. An `@OptionalExpectation`
+  annotation class without an actual one is written, as `kotlinc` writes
+  it, in the module's `.kotlin_module` file, from which other modules'
+  common code, compiled by either compiler, resolves it. It differs from `kotlinc`'s in
   these shapes (the conformance tests' gaps are listed in
   `bench/results/`):
   - `ACTUAL_ANNOTATIONS_NOT_MATCH_EXPECT` doesn't compare the arguments
     of an annotation on a Java class that an actual typealias expands
     to (`typealiasToJavaWithAnnotationArgument`).
-  - `noOverrideClashWithSignatureInMppCommon`'s clash isn't reported.
-  - In a module with a syntax error, only that error and the checks of
-    its own file are reported, without the expect/actual matching
+  - In a module with a syntax error, an expect class's member that
+    parsing recovered without, such as `expect typealias A` with no
+    type, isn't reported missing from the actual class
     (`nestedTypeAliases/kmp.kt`).
-  - An `@OptionalExpectation` annotation class without an actual one is
-    left out of the class files, so another module's common code that
-    uses it through a regular dependency doesn't resolve it
-    (`optionalExpectation`, `removeExpectDeclarationsFromMetadata`).
-  - An actual declaration `@Deprecated(level = HIDDEN)` hides the
-    expect one from common code too
+  - An actual property or class `@Deprecated(level = HIDDEN)` hides the
+    expect one from common code too; an actual function doesn't
     (`deprecatedAnnotationOnlyOnActual_useInCommon`).
   - The experimental features `ExpectRefinement` and
     `DirectJavaActualization` can't be turned on.

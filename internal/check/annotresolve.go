@@ -133,13 +133,14 @@ func annotTypeParam(name string, owner *types.ClassSym, tps []*types.TypeParamSy
 // library's annotation classes for other platforms, as kotlin.js.JsName
 // or kotlin.native.concurrent.ThreadLocal, which are optional
 // expectations: the JVM's library has no class for them, but kotlinc
-// knows them.
+// knows them. So are those of other modules' common code without an
+// actual class, which their .kotlin_module files list.
 func (c *Checker) optionalAnnotations(name string) bool {
 	optional := func(path string) bool {
 		return strings.HasPrefix(path, "kotlin.js.") || strings.HasPrefix(path, "kotlin.native.") ||
 			path == "kotlin.js" || path == "kotlin.native"
 	}
-	if optional(name) {
+	if optional(name) || c.u.ext.optionalAnnotation(name) {
 		return true
 	}
 	if c.file == nil {
@@ -149,6 +150,27 @@ func (c *Checker) optionalAnnotations(name string) bool {
 		if optional(imp.Path) {
 			return true
 		}
+	}
+	// One of the class path's (readOptional), by the name an import or
+	// the file's package gives it.
+	head, rest, _ := strings.Cut(name, ".")
+	if rest != "" {
+		rest = "." + rest
+	}
+	for _, imp := range c.file.Imports {
+		switch {
+		case imp.Star:
+			if c.u.ext.optionalAnnotation(imp.Path + "." + name) {
+				return true
+			}
+		case imp.Alias == head || imp.Alias == "" && imp.Path[strings.LastIndexByte(imp.Path, '.')+1:] == head:
+			if c.u.ext.optionalAnnotation(imp.Path + rest) {
+				return true
+			}
+		}
+	}
+	if c.file.Package != "" {
+		return c.u.ext.optionalAnnotation(c.file.Package + "." + name)
 	}
 	return false
 }

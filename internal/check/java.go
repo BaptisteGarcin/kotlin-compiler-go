@@ -1464,7 +1464,7 @@ func (c *Checker) resolveImports() {
 				memberStars = append(memberStars, imp)
 			} else if a := c.importedAlias(imp.Path); user == nil && a != nil {
 				c.aliasStars = append(c.aliasStars, aliasStar{alias: a, imp: imp})
-			} else if user == nil && !optionalExpectationPackages[imp.Path] && !c.u.isPackage(imp.Path) && !ext.hasPackageTree(name) {
+			} else if user == nil && !c.u.ext.optionalPackage(imp.Path) && !c.u.isPackage(imp.Path) && !ext.hasPackageTree(name) {
 				// A package with only packages in it, as java, is one all
 				// the same: import java.* imports nothing, as in K2.
 				c.errorf(imp.P, "UNRESOLVED_IMPORT", "unresolved import: %s.*", imp.Path)
@@ -1641,7 +1641,7 @@ func (c *Checker) resolveImports() {
 			}
 			continue
 		}
-		if optionalExpectations[imp.Path] {
+		if c.u.ext.optionalAnnotation(imp.Path) {
 			continue // an annotation the JVM has no class of
 		}
 		if pkg == "kotlin" && kotlinTypes[simple] && alias == simple {

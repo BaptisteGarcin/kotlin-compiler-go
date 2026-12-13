@@ -346,7 +346,7 @@ func TestModule(t *testing.T) {
 }
 
 func TestWriteModule(t *testing.T) {
-	data := WriteModule(map[string][]ModulePart{"a.b": {{Name: "FKt"}, {Name: "EKt"}, {Name: "G__HKt", Facade: "G"}}, "": {{Name: "MainKt"}}})
+	data := WriteModule(map[string][]ModulePart{"a.b": {{Name: "FKt"}, {Name: "EKt"}, {Name: "G__HKt", Facade: "G"}}, "": {{Name: "MainKt"}}}, nil)
 	m, err := ReadModule(data)
 	if err != nil {
 		t.Fatal(err)
@@ -354,6 +354,49 @@ func TestWriteModule(t *testing.T) {
 	want := map[string][]Part{"a.b": {{"a/b/G__HKt", "a/b/G"}, {"a/b/EKt", ""}, {"a/b/FKt", ""}}, "": {{"MainKt", ""}}}
 	if !reflect.DeepEqual(m.Packages, want) {
 		t.Errorf("got %v, want %v", m.Packages, want)
+	}
+}
+
+// TestModuleOptionalAnnotations checks that the optional annotation
+// classes a .kotlin_module lists, kotlinc's optional_annotation_class,
+// are written and read back with their names in the module's tables.
+func TestModuleOptionalAnnotations(t *testing.T) {
+	str := &Type{Class: "kotlin/String"}
+	b := &Class{Flags: MakeClassFlags(false, Public, Final, KindAnnotation) | ClassExpect, Name: "a/b/B", Nested: []string{"C"},
+		Supers: []*Type{{Class: "kotlin/Annotation"}},
+		Ctors:  []*Constructor{{Flags: 6, Params: []*Param{{Name: "s", Type: str}}}}}
+	c := &Class{Flags: MakeClassFlags(false, Public, Final, KindAnnotation) | ClassExpect, Name: "a/b/B.C", Supers: []*Type{{Class: "kotlin/Annotation"}}}
+	data := WriteModule(map[string][]ModulePart{"a.b": {{Name: "FKt"}}}, []*Class{b, c})
+	m, err := ReadModule(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.OptionalAnnotations) != 2 {
+		t.Fatalf("optional annotations: %d, want 2", len(m.OptionalAnnotations))
+	}
+	got := m.OptionalAnnotations[0]
+	if got.Name != "a/b/B" || got.Flags != b.Flags || !slices.Equal(got.Nested, []string{"C"}) || len(got.Ctors) != 1 ||
+		got.Ctors[0].Params[0].Name != "s" || got.Ctors[0].Params[0].Type.Class != "kotlin/String" || got.Supers[0].Class != "kotlin/Annotation" {
+		t.Errorf("got %+v", got)
+	}
+	if n := m.OptionalAnnotations[1].Name; n != "a/b/B.C" {
+		t.Errorf("nested name %s, want a/b/B.C", n)
+	}
+	if !reflect.DeepEqual(m.Packages, map[string][]Part{"a.b": {{"a/b/FKt", ""}}}) {
+		t.Errorf("packages %v", m.Packages)
+	}
+
+	// The standard library's: kotlin.js.JsName, among others.
+	cp := openStdlib(t)
+	data, err = cp.Resource("META-INF/kotlin-stdlib.kotlin_module")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m, err = ReadModule(data); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(m.OptionalAnnotations, func(c *Class) bool { return c.Name == "kotlin/js/JsName" }) {
+		t.Errorf("kotlin.js.JsName not among the standard library's optional annotations (%d)", len(m.OptionalAnnotations))
 	}
 }
 

@@ -1693,3 +1693,29 @@ func parseRequiredVersion(s string) (major, minor, patch int, ok bool) {
 	}
 	return ns[0], ns[1], ns[2], true
 }
+
+// OptionalAnnotationMeta returns the metadata of annotation class cd of
+// file f, marked @OptionalExpectation and without an actual class, and of
+// the annotation classes nested in it, which kotlinc writes in the
+// module's .kotlin_module file (optional_annotation_class), not in class
+// files: other modules' common code may still use them. They are expect
+// classes, with the names they refer to in the module's tables, and none
+// of the JVM's extensions.
+func OptionalAnnotationMeta(f *syntax.File, cd *syntax.ClassDecl, opts Options) []*kmeta.Class {
+	if cd.Sym == nil {
+		return nil
+	}
+	c := newGen(f, opts).classMeta(cd)
+	c.Flags |= kmeta.ClassExpect
+	c.ModuleName, c.Locals, c.JVMFlags = "", nil, 0
+	for _, k := range c.Ctors {
+		k.JVM = kmeta.JVMSig{}
+	}
+	out := []*kmeta.Class{c}
+	for _, m := range cd.Members {
+		if nd, ok := m.(*syntax.ClassDecl); ok && nd.Annotation {
+			out = append(out, OptionalAnnotationMeta(f, nd, opts)...)
+		}
+	}
+	return out
+}

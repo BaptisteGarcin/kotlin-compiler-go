@@ -373,6 +373,14 @@ type Cache struct {
 
 func (g *gen) cache() *Cache { return g.shared.opts.Cache }
 
+// newGen returns the generator of file f.
+func newGen(f *syntax.File, opts Options) *gen {
+	return &gen{file: f, shared: &fileState{opts: opts, slots: map[*types.VarSym]int{}, count: map[string]int{}, classes: map[string]*cf.Class{}, access: map[*types.VarSym]uint8{}, cp: map[*types.VarSym]uint8{},
+		annotated: map[*types.VarSym][2]string{}, markers: map[*types.FunSym]bool{}, impls: map[*types.ClassSym]*cf.Class{},
+		begun: map[*types.ClassSym]*cf.Class{}, methods: map[privateMethod]bool{}, companions: map[*types.ClassSym]bool{}, outers: map[*types.ClassSym]bool{}, stabilities: map[types.Type]stability{},
+		stableInits: map[*syntax.ClassDecl]func(){}}}
+}
+
 // GenerateFile generates the facade class (if the file has top-level
 // functions or properties) and one class per class declaration.
 func GenerateFile(f *syntax.File, opts Options) (out []Output, err error) {
@@ -390,10 +398,7 @@ func GenerateFile(f *syntax.File, opts Options) (out []Output, err error) {
 	if opts.Cache == nil {
 		opts.Cache = &Cache{}
 	}
-	g := &gen{file: f, shared: &fileState{opts: opts, slots: map[*types.VarSym]int{}, count: map[string]int{}, classes: map[string]*cf.Class{}, access: map[*types.VarSym]uint8{}, cp: map[*types.VarSym]uint8{},
-		annotated: map[*types.VarSym][2]string{}, markers: map[*types.FunSym]bool{}, impls: map[*types.ClassSym]*cf.Class{},
-		begun: map[*types.ClassSym]*cf.Class{}, methods: map[privateMethod]bool{}, companions: map[*types.ClassSym]bool{}, outers: map[*types.ClassSym]bool{}, stabilities: map[types.Type]stability{},
-		stableInits: map[*syntax.ClassDecl]func(){}}}
+	g := newGen(f, opts)
 	if fc := g.facade(); fc != nil {
 		g.shared.classes[fc.Name] = fc
 		o := Output{Name: fc.Name} // written below

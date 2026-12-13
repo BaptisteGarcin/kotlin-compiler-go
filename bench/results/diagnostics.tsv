@@ -7082,7 +7082,7 @@ tests/multiplatform/nestedClassViaActualTypealiasExpandInTypeParam.kt	accepts va
 tests/multiplatform/nestedClassViaActualTypealiasIncompatibilities.kt	skip	IGNORE_FIR_DIAGNOSTICS	
 tests/multiplatform/nestedClassViaActualTypealiasWithTypeParam.kt	skip	IGNORE_FIR_DIAGNOSTICS	
 tests/multiplatform/noImplicitDefaultConstructorOnExpectClass.kt	skip	IGNORE_FIR_DIAGNOSTICS	
-tests/multiplatform/noOverrideClashWithSignatureInMppCommon.kt	accepts invalid	(no error marked)	
+tests/multiplatform/noOverrideClashWithSignatureInMppCommon.kt	rejects invalid	on an expected line	
 tests/multiplatform/optionalExpectationDiagnostics.kt	skip	IGNORE_FIR_DIAGNOSTICS	
 tests/multiplatform/overloadsWithPotentialRecursion.kt	accepts valid		
 tests/multiplatform/packageConflictsWithClassifierInMultiplatform.kt	skip	IGNORE_FIR_DIAGNOSTICS	
@@ -8875,7 +8875,7 @@ tests/smartCasts/equalitySmartcast.kt	rejects invalid	on an expected line
 tests/smartCasts/equals.kt	accepts valid		
 tests/smartCasts/equalsAndIdentity.kt	rejects invalid	on an expected line	
 tests/smartCasts/equalsSmartcastOfIntersectedExpectSealedClassAndSealedInterface.kt	rejects invalid	on an expected line	
-tests/smartCasts/equalsSmartcastOfIntersectionOfParentAndChildWithExpectSupertype.kt	accepts invalid	UNRESOLVED_REFERENCE	file1.kt:15: UNRESOLVED_REFERENCE
+tests/smartCasts/equalsSmartcastOfIntersectionOfParentAndChildWithExpectSupertype.kt	rejects invalid	on an expected line	
 tests/smartCasts/exclUnderAnd.kt	rejects invalid	on an expected line	
 tests/smartCasts/explicitDefaultGetter.kt	accepts valid		
 tests/smartCasts/explicitTypeArguments.kt	accepts valid		

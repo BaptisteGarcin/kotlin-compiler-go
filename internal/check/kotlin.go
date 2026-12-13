@@ -186,6 +186,13 @@ type kotlinTable struct {
 	moduleOnce sync.Once
 	parts      map[string][]kmeta.Part // by package name
 
+	// optional are the class path's annotation classes marked
+	// @OptionalExpectation without an actual class, by dotted name
+	// (a.B.C), and optionalPkgs their packages: see optionalAnnotation.
+	optionalOnce sync.Once
+	optional     map[string]bool
+	optionalPkgs map[string]bool
+
 	// pkgs are the packages of parts, by name, made with them. A package's
 	// declarations are read on first use (see pkg).
 	pkgs map[string]*kpkg
@@ -2779,6 +2786,64 @@ func (t *classTable) modules() map[string][]kmeta.Part {
 		t.timed(start, 0)
 	})
 	return t.parts
+}
+
+// readOptional reads the annotation classes marked @OptionalExpectation
+// that the class path's .kotlin_module files list, which have no class
+// files: those of other modules' common code without an actual class,
+// and the standard library's for other platforms, as kotlin.js.JsName.
+func (t *classTable) readOptional() {
+	t.optionalOnce.Do(func() {
+		t.optional, t.optionalPkgs = map[string]bool{}, map[string]bool{}
+		if t.cp == nil {
+			return
+		}
+		for _, name := range t.cp.Resources(".kotlin_module") {
+			all, err := t.cp.ResourceAll(name)
+			if err != nil {
+				continue
+			}
+			for _, data := range all {
+				m, err := kmeta.ReadModule(data)
+				if err != nil {
+					continue
+				}
+				for _, c := range m.OptionalAnnotations {
+					pkg, cls := "", c.Name
+					if i := strings.LastIndexByte(c.Name, '/'); i >= 0 {
+						pkg, cls = strings.ReplaceAll(c.Name[:i], "/", "."), c.Name[i+1:]
+					}
+					fq := cls
+					if pkg != "" {
+						fq = pkg + "." + cls
+					}
+					t.optional[fq] = true
+					t.optionalPkgs[pkg] = true
+				}
+			}
+		}
+	})
+}
+
+// optionalAnnotation reports whether fq, a dotted name, is an annotation
+// class of the class path marked @OptionalExpectation that has no class:
+// the JVM drops its uses, as kotlinc does.
+func (t *classTable) optionalAnnotation(fq string) bool {
+	if optionalExpectations[fq] {
+		return true
+	}
+	t.readOptional()
+	return t.optional[fq]
+}
+
+// optionalPackage reports whether package pkg has such annotation
+// classes, which a star import may import.
+func (t *classTable) optionalPackage(pkg string) bool {
+	if optionalExpectationPackages[pkg] {
+		return true
+	}
+	t.readOptional()
+	return t.optionalPkgs[pkg]
 }
 
 // setModules sets the parts of the packages that have top-level Kotlin
