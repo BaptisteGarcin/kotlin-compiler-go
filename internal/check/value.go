@@ -31,7 +31,7 @@ func (c *Checker) valueClass(d *syntax.ClassDecl) {
 	case d.Local:
 		c.errorf(valueModPos(d), "VALUE_CLASS_NOT_TOP_LEVEL", "value class cannot be local or inner")
 		c.errorf(valueModPos(d), "WRONG_MODIFIER_TARGET", "modifier '%s' is not applicable to 'local class'", valueModName(d))
-	case !full && !d.JvmInline && !inlineValue(d) && writtenMod(d, "value") && d.HasPrimary && len(d.CtorParams) == 1:
+	case !full && !d.JvmInline && !d.Expect && !inlineValue(d) && writtenMod(d, "value") && d.HasPrimary && len(d.CtorParams) == 1:
 		// kotlinc's FirJvmInlineApplicabilityChecker: a value class needs
 		// @JvmInline unless it is an inline value class (2.5's
 		// ExplicitInlineValueClassesSyntax); one without exactly one

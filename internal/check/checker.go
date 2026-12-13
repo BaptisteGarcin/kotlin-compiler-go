@@ -291,6 +291,9 @@ type contractInfo struct {
 	// contractSuppress are the ranges of the @Suppress annotations on the
 	// contract { } calls that dropContract removes, and in them.
 	contractSuppress []suppressRange
+	// inferredActuals are the expect and actual declarations whose types
+	// inferredActualTypes compares, once the actual one's is inferred.
+	inferredActuals []inferredActual
 	// contractCalls are, by body, the calls of the contract's builder
 	// functions, returns, implies, callsInPlace and the like, which are
 	// @ExperimentalContracts too.

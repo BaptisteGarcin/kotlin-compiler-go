@@ -140,6 +140,19 @@ type config struct {
 	explicitAPI, explicitReturnTypes APIMode
 	// notMultiplatform is Options.NotMultiplatform.
 	notMultiplatform bool
+	// fragments is Options.Fragments.
+	fragments []Fragment
+	// missingActuals are the expect declarations without an actual one
+	// (matchExpects), which missingActuals reports.
+	missingActuals []lateError
+	// expectDefaults are the default values the parameters of actual
+	// declarations inherit from their expect ones (inheritDefaults),
+	// which an actual override may have.
+	expectDefaults map[syntax.Expr]bool
+	// lenient is Options.Lenient.
+	lenient bool
+	// matchExpects is Options.MatchExpects.
+	matchExpects bool
 	// jvmExposeBoxed is Options.JvmExposeBoxed.
 	jvmExposeBoxed bool
 	// kotlinPackage is Options.KotlinPackage.

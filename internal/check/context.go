@@ -138,7 +138,7 @@ func (c *Checker) propContexts(d *syntax.PropDecl, sym *types.VarSym) {
 		// backing field.
 	case d.Lateinit:
 		c.errorf(d.PosOf("lateinit", d.P), "INAPPLICABLE_LATEINIT_MODIFIER", "'lateinit' modifier is not allowed on properties with context receivers")
-	case !sym.Abstract && (d.Getter == nil || d.Mutable && d.Setter == nil):
+	case !sym.Abstract && !d.Expect && (d.Getter == nil || d.Mutable && d.Setter == nil):
 		c.contextsWithField(d)
 	}
 	sym.Contexts = c.contextSyms(d.Contexts)

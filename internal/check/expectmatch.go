@@ -1,0 +1,818 @@
+package check
+
+import (
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/barteo/kotlin-compiler-go/internal/syntax"
+	"github.com/barteo/kotlin-compiler-go/internal/types"
+)
+
+// Matching expect declarations with actual ones, as K2's
+// FirExpectActualMatchingChecker and IrActualizer do. A declaration
+// matches by its kind, name and shape (Mismatch in K2's terms): the
+// receiver, the context parameters' and the parameters' types and the
+// number of type parameters, compared as written, with a type parameter
+// by its index, a qualified name by its last part and an expect class
+// whose actual declaration is a typealias by what the alias names. An
+// actual declaration that matches no expect one is ACTUAL_WITHOUT_EXPECT;
+// one that matches but differs in what K2 checks after (Incompatible),
+// as its return type, is EXPECT_ACTUAL_INCOMPATIBLE_*.
+
+// matchKey identifies the expect and actual declarations a declaration
+// may match: those of the same kind and name in the same scope.
+type matchKey struct {
+	scope string // the package, or the classes it is nested in
+	kind  byte   // 'f' function, 'p' property, 'c' classifier, 'i' constructor
+	name  string
+}
+
+// matcher matches the program's expect and actual declarations.
+type matcher struct {
+	// aliases are the names of the expect classes whose actual
+	// declarations are typealiases, by the last part of what they name:
+	// a type written as either matches the other.
+	aliases map[string]string
+	// owner is the checker of the file of each top-level expect
+	// declaration.
+	owner map[syntax.Decl]*Checker
+	// late are the errors K2 reports once it actualizes the IR:
+	// AMBIGUOUS_ACTUALS, which missingActuals reports.
+	late []lateError
+}
+
+// lateError is an error that K2 reports once it actualizes the IR, after
+// its frontend found none.
+type lateError struct {
+	c         *Checker
+	p         syntax.Pos
+	name, msg string
+}
+
+// fragmentIndex returns, for each checker, the index of its file's
+// fragment among fragments, -1 if there are none, and which fragments are
+// common: refined by another.
+func fragmentIndex(checkers []*Checker, fragments []Fragment) ([]int, map[int]bool) {
+	of := make([]int, len(checkers))
+	common := map[int]bool{}
+	for i := range of {
+		of[i] = -1
+	}
+	if len(fragments) == 0 {
+		return of, common
+	}
+	byPath := map[string]int{}
+	rest := -1
+	for k, f := range fragments {
+		for _, p := range f.Paths {
+			byPath[p] = k
+		}
+		if f.Rest {
+			rest = k
+		}
+		for _, r := range f.Refines {
+			for j, g := range fragments {
+				if g.Name == r {
+					common[j] = true
+				}
+			}
+		}
+	}
+	for i, c := range checkers {
+		k, ok := byPath[filepath.Clean(c.file.Path)]
+		if !ok {
+			if abs, err := filepath.Abs(c.file.Path); err == nil {
+				k, ok = byPath[abs]
+			}
+		}
+		if !ok {
+			k = rest
+		}
+		of[i] = k
+	}
+	return of, common
+}
+
+// isExpect reports whether top-level or member declaration d is an expect
+// one: written so, or a member of an expect class (markExpectMembers).
+func isExpect(d syntax.Decl) bool {
+	switch d := d.(type) {
+	case *syntax.FunDecl:
+		return d.Expect
+	case *syntax.PropDecl:
+		return d.Expect
+	case *syntax.ClassDecl:
+		return d.Expect
+	case *syntax.TypeAliasDecl:
+		return d.Expect
+	case *syntax.SecondaryCtor:
+		return d.Expect
+	}
+	return false
+}
+
+// matchExpects checks the program's actual declarations against its
+// expect ones, once their signatures are resolved, and returns the expect
+// declarations in common fragments that no actual declaration matches,
+// for missingActuals.
+func matchExpects(checkers []*Checker, fragments []Fragment) []lateError {
+	if len(checkers) == 0 || checkers[0].u.notMultiplatform || !checkers[0].u.matchExpects {
+		return nil
+	}
+	m := &matcher{aliases: map[string]string{}, owner: map[syntax.Decl]*Checker{}}
+	type at struct {
+		d syntax.Decl
+		c *Checker
+	}
+	expects := map[matchKey][]at{}
+	var actuals []at
+	seen := map[syntax.Decl]bool{}
+	for _, c := range checkers {
+		for _, d := range c.file.Expects {
+			if !seen[d] {
+				seen[d] = true
+				if k, ok := topKey(c.file.Package, d); ok {
+					expects[k] = append(expects[k], at{d, c})
+					m.owner[d] = c
+				}
+			}
+		}
+		for _, d := range c.file.Decls {
+			if seen[d] {
+				continue
+			}
+			if isExpect(d) {
+				seen[d] = true
+				if k, ok := topKey(c.file.Package, d); ok {
+					expects[k] = append(expects[k], at{d, c})
+					m.owner[d] = c
+				}
+			} else if actual(d) {
+				actuals = append(actuals, at{d, c})
+				if a, ok := d.(*syntax.TypeAliasDecl); ok && a.Type != nil {
+					m.aliases[a.Name] = lastPart(a.Type.Name)
+				}
+			}
+		}
+	}
+	matched := map[syntax.Decl]bool{}
+	for _, a := range actuals {
+		k, _ := topKey(a.c.file.Package, a.d)
+		var cands []syntax.Decl
+		for _, e := range expects[k] {
+			cands = append(cands, e.d)
+		}
+		if e := m.matchOne(a.c, a.d, cands, nil); e != nil {
+			matched[e] = true
+		}
+	}
+	of, common := fragmentIndex(checkers, fragments)
+	late := m.late
+	for _, es := range expects {
+		for _, e := range es {
+			if matched[e.d] || optionalExpectation(e.d) {
+				continue
+			}
+			// Without fragments, the module is its own common one, as
+			// kotlinc's -Xmulti-platform has it.
+			i := slices.Index(checkers, e.c)
+			if (len(fragments) == 0 || i >= 0 && of[i] >= 0 && common[of[i]]) && !(e.c.u.lenient && lenientPlaceholder(e.d)) {
+				late = append(late, lateError{e.c, expectPos(e.d), "NO_ACTUAL_FOR_EXPECT", "expected " + declName(e.d) + " has no actual declaration in module for JVM"})
+			}
+		}
+	}
+	return late
+}
+
+// declName names declaration d in a message: 'name'.
+func declName(d syntax.Decl) string {
+	switch d := d.(type) {
+	case *syntax.FunDecl:
+		return "'" + d.Name + "'"
+	case *syntax.PropDecl:
+		return "'" + d.Name + "'"
+	case *syntax.ClassDecl:
+		return "'" + d.Name + "'"
+	case *syntax.TypeAliasDecl:
+		return "'" + d.Name + "'"
+	}
+	return "declaration"
+}
+
+// topKey returns the matchKey of a top-level declaration.
+func topKey(pkg string, d syntax.Decl) (matchKey, bool) {
+	switch d := d.(type) {
+	case *syntax.FunDecl:
+		return matchKey{pkg, 'f', d.Name}, true
+	case *syntax.PropDecl:
+		return matchKey{pkg, 'p', d.Name}, true
+	case *syntax.ClassDecl:
+		return matchKey{pkg, 'c', d.Name}, true
+	case *syntax.TypeAliasDecl:
+		return matchKey{pkg, 'c', d.Name}, true
+	}
+	return matchKey{}, false
+}
+
+// namePos returns the position of declaration d's name, where kotlinc
+// reports its expect and actual errors.
+func declNamePos(d syntax.Decl) syntax.Pos {
+	switch d := d.(type) {
+	case *syntax.FunDecl:
+		if d.NameP.Line > 0 {
+			return d.NameP
+		}
+		return d.P
+	case *syntax.PropDecl:
+		if d.NameP.Line > 0 {
+			return d.NameP
+		}
+		return d.P
+	case *syntax.ClassDecl:
+		if d.NameP.Line > 0 {
+			return d.NameP
+		}
+		return d.P
+	case *syntax.TypeAliasDecl:
+		return d.P
+	case *syntax.SecondaryCtor:
+		return d.P
+	}
+	return syntax.Pos{}
+}
+
+// matchOne matches actual declaration a, of c's file, with those of cands,
+// the expect declarations of its kind and name, and reports what doesn't
+// match. tps are the type parameters of the classes it is a member of. It
+// returns the expect declaration it matches, or nil.
+func (m *matcher) matchOne(c *Checker, a syntax.Decl, cands []syntax.Decl, tps []*syntax.TypeParam) syntax.Decl {
+	if len(cands) == 0 {
+		c.errorf(declNamePos(a), "ACTUAL_WITHOUT_EXPECT", "%s has no corresponding 'expect' declaration", declDesc(a))
+		return nil
+	}
+	switch a := a.(type) {
+	case *syntax.ClassDecl:
+		e, ok := cands[0].(*syntax.ClassDecl)
+		if !ok {
+			return cands[0]
+		}
+		m.matchClass(c, m.owner[e], e, a, false, nil, nil)
+		return e
+	case *syntax.TypeAliasDecl:
+		if e, ok := cands[0].(*syntax.ClassDecl); ok {
+			m.matchAlias(c, m.owner[e], e, a)
+		}
+		return cands[0]
+	}
+	sig := m.shape(a, tps)
+	for _, e := range cands {
+		if m.shape(e, tps) == sig {
+			m.compatible(c, e, a, tps, tps)
+			return e
+		}
+	}
+	c.errorf(declNamePos(a), "ACTUAL_WITHOUT_EXPECT", "%s has no corresponding 'expect' declaration", declDesc(a))
+	return nil
+}
+
+// declDesc describes declaration d in a message.
+func declDesc(d syntax.Decl) string {
+	switch d := d.(type) {
+	case *syntax.FunDecl:
+		return "actual function '" + d.Name + "'"
+	case *syntax.PropDecl:
+		return "actual property '" + d.Name + "'"
+	case *syntax.ClassDecl:
+		return "actual class '" + d.Name + "'"
+	case *syntax.TypeAliasDecl:
+		return "actual typealias '" + d.Name + "'"
+	case *syntax.SecondaryCtor:
+		return "actual constructor"
+	}
+	return "actual declaration"
+}
+
+// shape returns what a callable must have in common with an expect
+// declaration to match it: K2's Mismatch kinds.
+func (m *matcher) shape(d syntax.Decl, outer []*syntax.TypeParam) string {
+	var b strings.Builder
+	switch d := d.(type) {
+	case *syntax.FunDecl:
+		tps := append(slices.Clip(outer), d.TypeParams...)
+		b.WriteString(strconv.Itoa(len(d.TypeParams)))
+		m.writeShape(&b, tps, d.Modifiers, d.Recv, d.CompanionRecv, d.Params)
+	case *syntax.PropDecl:
+		tps := append(slices.Clip(outer), d.TypeParams...)
+		b.WriteString(strconv.Itoa(len(d.TypeParams)))
+		m.writeShape(&b, tps, d.Modifiers, d.Recv, d.CompanionRecv, nil)
+	case *syntax.SecondaryCtor:
+		m.writeShape(&b, outer, syntax.Modifiers{}, nil, nil, d.Params)
+	}
+	return b.String()
+}
+
+func (m *matcher) writeShape(b *strings.Builder, tps []*syntax.TypeParam, mods syntax.Modifiers, recv, companionRecv *syntax.TypeRef, ps []*syntax.Param) {
+	b.WriteString("[")
+	for _, p := range mods.Contexts {
+		m.writeType(b, tps, p.Type)
+		b.WriteByte(',')
+	}
+	b.WriteString("]")
+	if mods.Companion && companionRecv == nil {
+		companionRecv = recv
+		recv = nil
+	}
+	if companionRecv != nil {
+		b.WriteString("companion ")
+		m.writeType(b, tps, companionRecv)
+	}
+	b.WriteByte('(')
+	m.writeType(b, tps, recv)
+	for _, p := range ps {
+		b.WriteByte(',')
+		if p.Vararg {
+			b.WriteString("...")
+		}
+		m.writeType(b, tps, p.Type)
+	}
+	b.WriteByte(')')
+}
+
+// typeString returns type t as matching compares it.
+func (m *matcher) typeString(tps []*syntax.TypeParam, t *syntax.TypeRef) string {
+	var b strings.Builder
+	m.writeType(&b, tps, t)
+	return b.String()
+}
+
+// writeType writes type t as matching compares it: a function type as
+// the types of all its parameters, context parameters and receiver
+// included, as K2's types are.
+func (m *matcher) writeType(b *strings.Builder, tps []*syntax.TypeParam, t *syntax.TypeRef) {
+	if t == nil {
+		return
+	}
+	if t.Ret != nil {
+		if t.Suspend {
+			b.WriteString("suspend ")
+		}
+		b.WriteByte('(')
+		for _, p := range t.Contexts {
+			m.writeType(b, tps, p)
+			b.WriteByte(',')
+		}
+		if t.Recv != nil {
+			m.writeType(b, tps, t.Recv)
+			b.WriteByte(',')
+		}
+		for _, p := range t.Params {
+			m.writeType(b, tps, p)
+			b.WriteByte(',')
+		}
+		b.WriteString(")->")
+		m.writeType(b, tps, t.Ret)
+		if t.Nullable {
+			b.WriteByte('?')
+		}
+		return
+	}
+	name := lastPart(t.Name)
+	if i := slices.IndexFunc(tps, func(tp *syntax.TypeParam) bool { return tp.Name == t.Name }); i >= 0 {
+		name = "#" + strconv.Itoa(i)
+	} else if a, ok := m.aliases[name]; ok {
+		name = a
+	}
+	b.WriteString(name)
+	if t.Args != nil {
+		b.WriteByte('<')
+		for _, a := range t.Args {
+			if a.Type == nil {
+				b.WriteByte('*')
+			}
+			m.writeType(b, tps, a.Type)
+			b.WriteByte(',')
+		}
+		b.WriteByte('>')
+	}
+	if t.Nullable {
+		b.WriteByte('?')
+	}
+}
+
+func lastPart(name string) string { return name[strings.LastIndexByte(name, '.')+1:] }
+
+// compatible reports what K2 checks of expect declaration e and actual
+// declaration a once they match: their return types, and the names of
+// their context parameters.
+func (m *matcher) compatible(c *Checker, e, a syntax.Decl, eouter, aouter []*syntax.TypeParam) {
+	var et, at *syntax.TypeRef
+	var em, am syntax.Modifiers
+	var etps, atps []*syntax.TypeParam
+	switch e := e.(type) {
+	case *syntax.FunDecl:
+		a := a.(*syntax.FunDecl)
+		et, at, em, am, etps, atps = e.Ret, a.Ret, e.Modifiers, a.Modifiers, e.TypeParams, a.TypeParams
+		if et == nil && e.Body == nil && e.ExprBody == nil {
+			et = &syntax.TypeRef{Name: "Unit"}
+		}
+		if at == nil && a.Body != nil {
+			at = &syntax.TypeRef{Name: "Unit"}
+		}
+	case *syntax.PropDecl:
+		a := a.(*syntax.PropDecl)
+		et, at, em, am, etps, atps = e.Type, a.Type, e.Modifiers, a.Modifiers, e.TypeParams, a.TypeParams
+		if e.Mutable != a.Mutable {
+			c.errorf(declNamePos(a), "EXPECT_ACTUAL_INCOMPATIBLE_PROPERTY_KIND", "actual property '%s' is %s, but its expected declaration is %s", a.Name, valVar(a.Mutable), valVar(e.Mutable))
+			return
+		}
+	default:
+		return
+	}
+	if et != nil && at == nil && len(etps) == 0 && len(eouter) == 0 {
+		if ec := m.owner[e]; ec != nil {
+			c.inferredActuals = append(c.inferredActuals, inferredActual{ec, e, et, a}) // see inferredActualTypes
+		}
+	}
+	if et != nil && at != nil && m.typeString(append(slices.Clip(eouter), etps...), et) != m.typeString(append(slices.Clip(aouter), atps...), at) {
+		c.errorf(declNamePos(a), "EXPECT_ACTUAL_INCOMPATIBLE_RETURN_TYPE", "the return type of %s is different from its expected declaration's", declDesc(a))
+		return
+	}
+	for i, p := range em.Contexts {
+		if i < len(am.Contexts) && p.Name != am.Contexts[i].Name {
+			c.errorf(declNamePos(a), "EXPECT_ACTUAL_INCOMPATIBLE_CONTEXT_PARAMETER_NAMES", "the context parameter names of %s are different from its expected declaration's", declDesc(a))
+			return
+		}
+	}
+}
+
+func valVar(mutable bool) string {
+	if mutable {
+		return "var"
+	}
+	return "val"
+}
+
+// memberScope are the members of a class that match by kind and name:
+// those of its body, and those of its companion block, apart.
+type memberScope map[matchKey][]syntax.Decl
+
+func classMembers(d *syntax.ClassDecl) memberScope {
+	s := memberScope{}
+	add := func(scope string, m syntax.Decl) {
+		switch m := m.(type) {
+		case *syntax.FunDecl:
+			s[matchKey{scope, 'f', m.Name}] = append(s[matchKey{scope, 'f', m.Name}], m)
+		case *syntax.PropDecl:
+			s[matchKey{scope, 'p', m.Name}] = append(s[matchKey{scope, 'p', m.Name}], m)
+		case *syntax.ClassDecl:
+			s[matchKey{scope, 'c', m.Name}] = append(s[matchKey{scope, 'c', m.Name}], m)
+		case *syntax.TypeAliasDecl:
+			s[matchKey{scope, 'c', m.Name}] = append(s[matchKey{scope, 'c', m.Name}], m)
+		case *syntax.SecondaryCtor:
+			s[matchKey{scope, 'i', ""}] = append(s[matchKey{scope, 'i', ""}], m)
+		}
+	}
+	for _, m := range d.Members {
+		if b, ok := m.(*syntax.CompanionBlock); ok {
+			for _, bm := range b.Members {
+				add("companion", bm)
+			}
+			continue
+		}
+		add("", m)
+	}
+	return s
+}
+
+// primaryCtor returns class d's primary constructor as a secondary one,
+// for matching, or nil if it has none.
+func primaryCtor(d *syntax.ClassDecl) *syntax.SecondaryCtor {
+	if !d.HasPrimary || d.Expect && !d.WrittenPrimary {
+		return nil // an expect class has only the constructors it writes
+	}
+	return &syntax.SecondaryCtor{Modifiers: d.CtorMods, P: d.P, Params: ctorParams(d.CtorParams)}
+}
+
+// matchClass matches the members of actual class a with those of expect
+// class e.
+func (m *matcher) matchClass(c, ec *Checker, e, a *syntax.ClassDecl, inner bool, eouter, aouter []*syntax.TypeParam) {
+	// A final expect class without constructors may be an actual object.
+	ctorless := !e.Object && !e.Interface && !e.Enum && !e.Annotation && !e.Open && !e.Abstract && !e.Sealed && !e.WrittenPrimary && len(e.Secondaries()) == 0
+	if e.Interface != a.Interface || e.Object != a.Object && !(ctorless && a.Object) || e.Enum != a.Enum || e.Annotation != a.Annotation {
+		c.errorf(declNamePos(a), "EXPECT_ACTUAL_INCOMPATIBLE_CLASS_KIND", "actual class '%s' is a different kind of class than its expected declaration", a.Name)
+		return
+	}
+	if !inner {
+		eouter, aouter = nil, nil
+	}
+	tps := append(slices.Clip(eouter), e.TypeParams...)
+	atps := append(slices.Clip(aouter), a.TypeParams...)
+	if len(e.TypeParams) != len(a.TypeParams) {
+		c.errorf(declNamePos(a), "EXPECT_ACTUAL_INCOMPATIBLE_CLASS_TYPE_PARAMETER_COUNT", "actual class '%s' has a different number of type parameters than its expected declaration", a.Name)
+		return
+	}
+	es, as := classMembers(e), classMembers(a)
+	if p := primaryCtor(e); p != nil {
+		es[matchKey{"", 'i', ""}] = append(es[matchKey{"", 'i', ""}], p)
+	}
+	if p := primaryCtor(a); p != nil {
+		as[matchKey{"", 'i', ""}] = append(as[matchKey{"", 'i', ""}], p)
+	}
+	matched := map[syntax.Decl]bool{}
+	missing := false
+	for k, ems := range es {
+		for _, em := range ems {
+			var found syntax.Decl
+			if k.kind == 'c' {
+				if len(as[k]) > 0 {
+					found = as[k][0]
+				}
+			} else {
+				sig := m.shape(em, tps)
+				for _, am := range as[k] {
+					if m.shape(am, atps) == sig {
+						found = am
+						break
+					}
+				}
+			}
+			if found == nil && k.kind == 'i' && (len(as[k]) == 0 && len(ctorParamsOf(em)) == 0 || e.Annotation) {
+				// The actual class's implicit constructor, or one of an
+				// annotation class, whose parameters may have defaults.
+				continue
+			}
+			if found == nil {
+				if !m.inherited(ec, a, k, em, tps) {
+					missing = true
+				}
+				continue
+			}
+			matched[found] = true
+			if nested, ok := em.(*syntax.ClassDecl); ok {
+				if ac, ok := found.(*syntax.ClassDecl); ok {
+					m.matchClass(c, ec, nested, ac, nested.Inner, tps, atps)
+				}
+			} else if isActualDecl(found) {
+				m.compatible(c, em, found, tps, atps)
+			}
+		}
+	}
+	if missing {
+		c.errorf(declNamePos(a), "NO_ACTUAL_CLASS_MEMBER_FOR_EXPECTED_CLASS", "actual class '%s' has no corresponding members for expected class members", a.Name)
+	}
+	for _, ams := range as {
+		for _, am := range ams {
+			if !matched[am] && isActualDecl(am) {
+				c.errorf(declNamePos(am), "ACTUAL_WITHOUT_EXPECT", "%s has no corresponding 'expect' declaration", declDesc(am))
+			}
+		}
+	}
+}
+
+func ctorParamsOf(d syntax.Decl) []*syntax.Param {
+	if s, ok := d.(*syntax.SecondaryCtor); ok {
+		return s.Params
+	}
+	return nil
+}
+
+// isActualDecl reports whether member declaration d is marked actual.
+func isActualDecl(d syntax.Decl) bool {
+	switch d := d.(type) {
+	case *syntax.SecondaryCtor:
+		return d.Actual
+	}
+	return actual(d)
+}
+
+// inherited reports whether actual class a has a member that expect
+// member em may stand for that it doesn't declare: one it inherits, as
+// K2 matches a fake override. ec is the checker of em's file.
+func (m *matcher) inherited(ec *Checker, a *syntax.ClassDecl, k matchKey, em syntax.Decl, tps []*syntax.TypeParam) bool {
+	if a.Sym == nil || k.scope != "" {
+		return false
+	}
+	return m.found(ec, em, m.memberMatches(a.Sym, k, em, tps))
+}
+
+// found reports whether n members match expect member em, and if more
+// than one does, records AMBIGUOUS_ACTUALS on it.
+func (m *matcher) found(ec *Checker, em syntax.Decl, n int) bool {
+	if n > 1 && ec != nil {
+		m.late = append(m.late, lateError{ec, declNamePos(em), "AMBIGUOUS_ACTUALS", declName(em) + " has several compatible actual declarations"})
+	}
+	return n > 0
+}
+
+// memberMatches returns the number of members of class s or its
+// supertypes of kind k.kind named k.name that expect member em may stand
+// for: those with its number of context parameters and parameters, and
+// parameters of its types by their classes' names, counted once for each
+// JVM method, in the closest class that has any.
+func (m *matcher) memberMatches(s *types.ClassSym, k matchKey, em syntax.Decl, tps []*syntax.TypeParam) int {
+	n := 0
+	seen := map[string]bool{}
+	s.Supertypes(func(cs *types.ClassSym) bool {
+		switch k.kind {
+		case 'f':
+			fd := em.(*syntax.FunDecl)
+			all := append(slices.Clip(tps), fd.TypeParams...)
+			for _, f := range cs.Methods[k.name] {
+				if len(f.Params) != len(fd.Params) || len(f.Contexts) != len(fd.Contexts) || f.Ext != (fd.Recv != nil) {
+					continue
+				}
+				desc := f.JVM()
+				ok := true
+				for i, p := range fd.Params {
+					t := f.Params[i].Type
+					desc += "," + t.String()
+					ok = ok && m.sameClass(all, p.Type, t)
+				}
+				if ok && !seen[desc] {
+					seen[desc] = true
+					n++
+				}
+			}
+			if n > 0 {
+				// The closest class's: an override in a subclass
+				// stands for what it overrides.
+				return false
+			}
+		case 'p':
+			if n == 0 && (cs.Prop(k.name) != nil || cs.JavaFields[k.name] != nil) {
+				n = 1
+			}
+			if n == 0 {
+				for _, f := range cs.Methods[types.GetterName(k.name)] {
+					if len(f.Params) == 0 {
+						n = 1
+					}
+				}
+			}
+		case 'c':
+			n = 1 // nested classes aren't looked up
+		}
+		return true
+	})
+	return n
+}
+
+// sameClass reports whether written type w, of a declaration with type
+// parameters tps, may be type t: their classes' names are the same, or
+// either is a type parameter or a function type.
+func (m *matcher) sameClass(tps []*syntax.TypeParam, w *syntax.TypeRef, t types.Type) bool {
+	if w == nil || w.Ret != nil || t.K == types.TypeParam || t.K == types.TypeVar || t.K == types.Invalid || t.IsFunc() {
+		return true
+	}
+	if slices.ContainsFunc(tps, func(tp *syntax.TypeParam) bool { return tp.Name == w.Name }) {
+		return true
+	}
+	name := lastPart(w.Name)
+	if a, ok := m.aliases[name]; ok {
+		name = a
+	}
+	got := t.String()
+	if i := strings.IndexAny(got, "<!?"); i >= 0 {
+		got = got[:i]
+	}
+	// A Java collection type is both the read-only and the mutable one.
+	return strings.TrimPrefix(lastPart(got), "Mutable") == strings.TrimPrefix(name, "Mutable")
+}
+
+// matchAlias matches the members of expect class e with those of the
+// class actual typealias a names, once it is resolved: each member needs
+// one of its name and number of parameters there.
+func (m *matcher) matchAlias(c, ec *Checker, e *syntax.ClassDecl, a *syntax.TypeAliasDecl) {
+	if a.Sym == nil || !a.Sym.Resolved || a.Sym.Type.K != types.Class || a.Sym.Type.C == nil {
+		return
+	}
+	target := a.Sym.Type.C
+	for k, ems := range classMembers(e) {
+		if k.scope != "" || k.kind == 'c' || k.kind == 'i' {
+			continue
+		}
+		for _, em := range ems {
+			if !m.found(ec, em, m.memberMatches(target, k, em, e.TypeParams)) {
+				c.errorf(declNamePos(a), "NO_ACTUAL_CLASS_MEMBER_FOR_EXPECTED_CLASS", "actual typealias '%s' has no corresponding members for expected class members", a.Name)
+				return
+			}
+		}
+	}
+	for k, ems := range classMembers(e) {
+		if k.scope != "companion" {
+			continue
+		}
+		for _, em := range ems {
+			if !staticMember(target, k, em) {
+				c.errorf(declNamePos(a), "NO_ACTUAL_CLASS_MEMBER_FOR_EXPECTED_CLASS", "actual typealias '%s' has no corresponding members for expected class members", a.Name)
+				return
+			}
+		}
+	}
+}
+
+// missingActuals adds to errs, the program's errors, those K2 reports
+// once it actualizes the IR (matchExpects): NO_ACTUAL_FOR_EXPECT for the
+// expect declarations of common fragments without an actual one, and
+// AMBIGUOUS_ACTUALS, if the program has no other error.
+// inferredActualTypes reports EXPECT_ACTUAL_INCOMPATIBLE_RETURN_TYPE on
+// the actual declarations of c's file whose types are inferred from their
+// bodies, which compatible can't compare as written, once they are.
+func (c *Checker) inferredActualTypes() {
+	for _, ia := range c.inferredActuals {
+		var at types.Type
+		switch a := ia.a.(type) {
+		case *syntax.FunDecl:
+			if a.Sym != nil {
+				at = a.Sym.Ret
+			}
+		case *syntax.PropDecl:
+			if a.Sym != nil {
+				at = a.Sym.Type
+			}
+		}
+		et := ia.ec.resolveTypeRef(ia.et)
+		if et.K == types.Invalid || at.K == types.Invalid || et.HasParams() || at.HasParams() || c.sameType(et, at) {
+			continue
+		}
+		c.errorf(declNamePos(ia.a), "EXPECT_ACTUAL_INCOMPATIBLE_RETURN_TYPE", "the return type of %s is different from its expected declaration's", declDesc(ia.a))
+	}
+}
+
+// inferredActual is an actual declaration a whose type is inferred, and
+// the expect declaration e it matches, of ec's file, whose type is et.
+type inferredActual struct {
+	ec *Checker
+	e  syntax.Decl
+	et *syntax.TypeRef
+	a  syntax.Decl
+}
+
+func missingActuals(late []lateError, errs []*syntax.Error) []*syntax.Error {
+	if len(errs) > 0 {
+		return errs
+	}
+	for _, l := range late {
+		errs = append(errs, &syntax.Error{File: l.c.file.Path, Pos: l.p, Name: l.name, Msg: l.msg})
+	}
+	return errs
+}
+
+// expectPos returns where kotlinc reports NO_ACTUAL_FOR_EXPECT on d: its
+// expect modifier.
+func expectPos(d syntax.Decl) syntax.Pos {
+	var m *syntax.Modifiers
+	switch d := d.(type) {
+	case *syntax.FunDecl:
+		m = &d.Modifiers
+	case *syntax.PropDecl:
+		m = &d.Modifiers
+	case *syntax.ClassDecl:
+		m = &d.Modifiers
+	case *syntax.TypeAliasDecl:
+		m = &d.Modifiers
+	}
+	if m != nil && m.ExpectP.Line > 0 {
+		return m.ExpectP
+	}
+	return declNamePos(d)
+}
+
+// optionalExpectation reports whether d is an annotation class annotated
+// @OptionalExpectation, which needs no actual declaration.
+func optionalExpectation(d syntax.Decl) bool {
+	cd, ok := d.(*syntax.ClassDecl)
+	return ok && cd.Annotation && (cd.Find("", "OptionalExpectation") != nil || cd.Find("", "kotlin.OptionalExpectation") != nil)
+}
+
+// staticMember reports whether class s has a static member that member
+// em of an expect class's companion block may stand for: a Java class's
+// static method or field.
+func staticMember(s *types.ClassSym, k matchKey, em syntax.Decl) bool {
+	switch k.kind {
+	case 'f':
+		fd := em.(*syntax.FunDecl)
+		for _, f := range s.Statics[k.name] {
+			if len(f.Params) == len(fd.Params) && len(fd.Contexts) == 0 {
+				return true
+			}
+		}
+	case 'p':
+		return s.Fields[k.name] != nil || len(s.Statics[types.GetterName(k.name)]) > 0
+	}
+	return false
+}
+
+// lenientPlaceholder reports whether kotlinc's lenient mode
+// (-XXlenient-mode) generates a placeholder for expect declaration d
+// without an actual one: not for an enum, annotation or value class, nor
+// for a class with a superclass, which it can't construct.
+func lenientPlaceholder(d syntax.Decl) bool {
+	cd, ok := d.(*syntax.ClassDecl)
+	if !ok {
+		return true
+	}
+	return !cd.Enum && !cd.Annotation && !cd.Value && (cd.Interface || cd.Object || len(cd.Supers) == 0)
+}

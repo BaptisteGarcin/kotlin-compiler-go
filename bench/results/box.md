@@ -2,13 +2,13 @@
 
 The box tests of JetBrains/kotlin v2.5.0 (`compiler/testData/codegen/box`), each compiled by kc and run: its `box()` must return `"OK"`. `bench/kotlin-tests.sh box` writes this file, and [docs/conformance.md](../../docs/conformance.md) explains it.
 
-Of 7740 test files, 643 are skipped and 7097 run. 7097 pass (100.0%).
+Of 7740 test files, 441 are skipped and 7299 run. 7296 pass (100.0%).
 
 | Result | Tests | Share |
 |:---|---:|---:|
-| pass | 7097 | 100.0% |
+| pass | 7296 | 100.0% |
 | parse/unsupported | 0 | 0.0% |
-| check error | 0 | 0.0% |
+| check error | 3 | 0.0% |
 | crash | 0 | 0.0% |
 | codegen error | 0 | 0.0% |
 | VerifyError | 0 | 0.0% |
@@ -23,9 +23,9 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 
 | Reason | Tests | Examples |
 |:---|---:|:---|
-| `LANGUAGE` | 291 | `annotations/instances/multiplatformInstantiation.kt`, `arithmetic/division.kt` |
 | `TARGET_BACKEND: WASM` | 121 | `casts/kt73931.kt`, `casts/wasmCastMessages.kt` |
-| `IGNORE_BACKEND: JVM_IR` | 54 | `binaryOp/call.kt`, `binaryOp/callNullable.kt` |
+| `LANGUAGE` | 82 | `arithmetic/division.kt`, `arithmetic/divisionByZero.kt` |
+| `IGNORE_BACKEND: JVM_IR` | 61 | `annotations/instances/multiplatformInstantiation.kt`, `binaryOp/call.kt` |
 | `TARGET_BACKEND: JS_IR, JS_IR_ES6` | 37 | `builtins/stringTemplateWithValueOf.kt`, `casts/functions/isFunKSmallJS.kt` |
 | `TARGET_BACKEND: JS_IR` | 35 | `bridges/jsName.kt`, `bridges/jsNative.kt` |
 | `TARGET_BACKEND: NATIVE` | 33 | `annotations/nativeThrows.kt`, `argumentOrder/varargAndDefaultParameters_ForNative.kt` |
@@ -45,11 +45,12 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | Directory | Run | Pass | Unsupported | Check error | Crash | Bad bytecode | Wrong |
 |:---|---:|---:|---:|---:|---:|---:|---:|
 | ranges | 823 | 823 | 0 | 0 | 0 | 0 | 0 |
-| inlineClasses | 789 | 789 | 0 | 0 | 0 | 0 | 0 |
+| inlineClasses | 790 | 790 | 0 | 0 | 0 | 0 | 0 |
 | coroutines | 515 | 515 | 0 | 0 | 0 | 0 | 0 |
 | callableReference | 322 | 322 | 0 | 0 | 0 | 0 | 0 |
 | controlStructures | 222 | 222 | 0 | 0 | 0 | 0 | 0 |
 | inference | 209 | 209 | 0 | 0 | 0 | 0 | 0 |
+| multiplatform | 197 | 194 | 0 | 3 | 0 | 0 | 0 |
 | delegatedProperty | 155 | 155 | 0 | 0 | 0 | 0 | 0 |
 | bridges | 140 | 140 | 0 | 0 | 0 | 0 | 0 |
 | inline | 140 | 140 | 0 | 0 | 0 | 0 | 0 |
@@ -70,7 +71,7 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | multiDecl | 69 | 69 | 0 | 0 | 0 | 0 | 0 |
 | casts | 68 | 68 | 0 | 0 | 0 | 0 | 0 |
 | diagnostics | 61 | 61 | 0 | 0 | 0 | 0 | 0 |
-| evaluate | 57 | 57 | 0 | 0 | 0 | 0 | 0 |
+| evaluate | 58 | 58 | 0 | 0 | 0 | 0 | 0 |
 | dataClasses | 54 | 54 | 0 | 0 | 0 | 0 | 0 |
 | reflection | 54 | 54 | 0 | 0 | 0 | 0 | 0 |
 | annotations | 53 | 53 | 0 | 0 | 0 | 0 | 0 |
@@ -78,8 +79,8 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | inlineEvaluationOrder | 52 | 52 | 0 | 0 | 0 | 0 | 0 |
 | innerNested | 52 | 52 | 0 | 0 | 0 | 0 | 0 |
 | funInterface | 50 | 50 | 0 | 0 | 0 | 0 | 0 |
+| versionOverloads | 49 | 49 | 0 | 0 | 0 | 0 | 0 |
 | reified | 47 | 47 | 0 | 0 | 0 | 0 | 0 |
-| versionOverloads | 46 | 46 | 0 | 0 | 0 | 0 | 0 |
 | unsignedTypes | 44 | 44 | 0 | 0 | 0 | 0 | 0 |
 | boxingOptimization | 41 | 41 | 0 | 0 | 0 | 0 | 0 |
 | ir | 41 | 41 | 0 | 0 | 0 | 0 | 0 |
@@ -205,4 +206,13 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | stringTrim | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | suppressions | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
 | trailingComma | 1 | 1 | 0 | 0 | 0 | 0 | 0 |
+
+## Check errors
+
+Tests kotlinc compiles that kc's checker rejects, by its first error, with names replaced by _.
+
+| First error | Tests | Examples |
+|:---|---:|:---|
+| `unresolved reference: _` | 2 | `multiplatform/k2/annotations/deprecatedAnnotationOnlyOnActual_useInCommon.kt`, `multiplatform/k2/basic/removeExpectDeclarationsFromMetadata.kt` |
+| `unresolved import: _` | 1 | `multiplatform/k2/annotations/optionalExpectation.kt` |
 

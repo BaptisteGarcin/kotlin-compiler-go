@@ -25,7 +25,7 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 		config: config{module: types.ModuleSuffix(lib.Module), noJVMDefault: lib.NoJVMDefault, jvmDefaultCompat: lib.JVMDefaultCompat,
 			parcelize: lib.Parcelize, serialization: lib.Serialization, compose: lib.Compose, metro: lib.MetroPlan, partial: opts.Signatures,
 			extraWarnings: opts.ExtraWarnings, experimentalWarnings: opts.ExperimentalWarnings,
-			explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, jvmExposeBoxed: opts.JvmExposeBoxed,
+			explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, fragments: opts.Fragments, lenient: opts.Lenient, matchExpects: opts.MatchExpects, jvmExposeBoxed: opts.JvmExposeBoxed,
 			kotlinPackage: opts.KotlinPackage, features: opts.Features, jvmTarget: max(int(opts.JVMTarget), 52), noJVMTarget: opts.NoJVMTarget}}
 	u.lookups, _ = rec.(LookupRecorder)
 	if o, ok := rec.(lookupOptOut); ok && !o.RecordsLookups() {
@@ -48,7 +48,7 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 				levelCache: map[levelKey][][]*types.FunSym{}}}
 	}
 	unaliasAnnotations(files)
-	inheritDefaults(files)
+	u.expectDefaults = inheritDefaults(files)
 	dropContracts(checkers)
 	if u.parcelize {
 		u.parcelSealed = parcelizeSealed(checkers)
@@ -156,6 +156,7 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
+	u.missingActuals = matchExpects(checkers, u.fragments)
 	return u, checkers, nil
 }
 

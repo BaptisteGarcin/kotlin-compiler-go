@@ -77,13 +77,22 @@ func parseOpenTag(s string) ([]string, int) {
 		if i == start || s[start] < 'A' || s[start] > 'Z' {
 			return nil, 0
 		}
-		names = append(names, s[start:i])
+		name := s[start:i]
 		if i < len(s) && s[i] == '{' {
 			end := strings.IndexByte(s[i:], '}')
 			if end < 0 {
 				return nil, 0
 			}
+			if s[i:i+end+1] == "{METADATA}" {
+				// Reported by the metadata compilation of a
+				// multiplatform test's common modules alone, not by the
+				// JVM one, which is the one compiled.
+				name = ""
+			}
 			i += end + 1
+		}
+		if name != "" {
+			names = append(names, name)
 		}
 		if i < len(s) && s[i] == '(' {
 			end := closeParen(s[i:])

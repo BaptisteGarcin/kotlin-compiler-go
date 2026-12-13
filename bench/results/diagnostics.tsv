@@ -164,8 +164,8 @@ foreignAnnotationsTests/java8Tests/jspecify/warnMode/kt86319.kt	accepts valid
 foreignAnnotationsTests/java8Tests/jspecify/warnMode/notNullTypeAgainstNullableWildcard.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecify/warnMode/nullUnmarkedOverrides.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecify/warnMode/nullableArray.kt	accepts valid		
-foreignAnnotationsTests/java8Tests/jspecify/warnMode/wrongNullabilityForOverridesCommon.kt	skip	LANGUAGE	
-foreignAnnotationsTests/java8Tests/jspecify/warnMode/wrongNullabilityForOverridesPlatform.kt	skip	LANGUAGE	
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/wrongNullabilityForOverridesCommon.kt	accepts valid		
+foreignAnnotationsTests/java8Tests/jspecify/warnMode/wrongNullabilityForOverridesPlatform.kt	accepts valid		
 foreignAnnotationsTests/java8Tests/jspecifyOld/default.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/AnnotatedBoundsOfWildcard.kt	rejects invalid	on an expected line	
 foreignAnnotationsTests/java8Tests/jspecifyOld/strictMode/Captured.kt	accepts valid		
@@ -1857,7 +1857,7 @@ tests/collectionLiterals/withPcla/kt86618.kt	rejects invalid	on an expected line
 tests/collectionLiterals/withPcla/withVariable.kt	rejects invalid	on an expected line	
 tests/collectionLiterals/withPcla/withVariableSemiFixation.kt	accepts valid		
 tests/collectionLiterals/withPcla/withVariableWithDUB.kt	rejects invalid	on an expected line	
-tests/commonObjectWithBackingField.kt	skip	LANGUAGE	
+tests/commonObjectWithBackingField.kt	rejects invalid	on an expected line	
 tests/companion.kt	accepts valid		
 tests/companionAccessInEnum.kt	accepts valid		
 tests/companionBlocks/allowBackingFields.kt	accepts valid		
@@ -1878,8 +1878,8 @@ tests/companionBlocks/contextSensitiveResolution.kt	accepts valid
 tests/companionBlocks/danglingModifierInsideCompanionBlock.kt	rejects invalid	on an expected line	
 tests/companionBlocks/ebf.kt	rejects invalid	on an expected line	
 tests/companionBlocks/enumInitilization.kt	rejects invalid	on an expected line	
-tests/companionBlocks/expectActualCompanionBlockInvalid.kt	skip	LANGUAGE	
-tests/companionBlocks/expectActualCompanionBlockValid.kt	skip	LANGUAGE	
+tests/companionBlocks/expectActualCompanionBlockInvalid.kt	rejects invalid	on an expected line	
+tests/companionBlocks/expectActualCompanionBlockValid.kt	accepts valid		
 tests/companionBlocks/extensionInCompanionBlock.kt	rejects invalid	on an expected line	
 tests/companionBlocks/illegalCompanionBlockMembers.kt	rejects invalid	on an expected line	
 tests/companionBlocks/implicitInvokeLfDisabled.kt	rejects invalid	on an expected line	
@@ -1888,7 +1888,7 @@ tests/companionBlocks/infix.kt	rejects invalid	on an expected line
 tests/companionBlocks/inheritanceChainWithFakeOverride.kt	rejects invalid	on an expected line	
 tests/companionBlocks/innerClassCompanionBlock.kt	accepts valid		
 tests/companionBlocks/interfaces.kt	rejects invalid	on an expected line	
-tests/companionBlocks/kmpInterfaceProperties.kt	skip	LANGUAGE	
+tests/companionBlocks/kmpInterfaceProperties.kt	rejects invalid	on an expected line	
 tests/companionBlocks/localCompanionWithConst.kt	rejects invalid	on an expected line	
 tests/companionBlocks/methodOfAnyInInterface.kt	accepts valid		
 tests/companionBlocks/nestedCompanionBlocks.kt	rejects invalid	on an expected line	
@@ -1918,8 +1918,8 @@ tests/companionExtensions/conflictingDeclarations.kt	accepts valid
 tests/companionExtensions/constUsage.kt	accepts valid		
 tests/companionExtensions/contextSensitiveResolution.kt	accepts valid		
 tests/companionExtensions/ebf.kt	rejects invalid	on an expected line	
-tests/companionExtensions/expectActualCompanionExtensionInvalid.kt	skip	LANGUAGE	
-tests/companionExtensions/expectActualCompanionExtensionValid.kt	skip	LANGUAGE	
+tests/companionExtensions/expectActualCompanionExtensionInvalid.kt	rejects invalid	on an expected line	
+tests/companionExtensions/expectActualCompanionExtensionValid.kt	accepts valid		
 tests/companionExtensions/fieldAccessInCompanionExtension.kt	accepts valid		
 tests/companionExtensions/illegalCompanionExtensions.kt	rejects invalid	on an expected line	
 tests/companionExtensions/implicitInvokeLfDisabled.kt	rejects invalid	on an expected line	
@@ -2122,14 +2122,14 @@ tests/contextParameters/dslMarker.kt	rejects invalid	on an expected line
 tests/contextParameters/dslMarker/dslMarkerOnContextType.kt	rejects invalid	on an expected line	
 tests/contextParameters/dslMarker/dslMarkerOnFunctionType.kt	rejects invalid	on an expected line	
 tests/contextParameters/dslMarker/multipleDslMarkers.kt	rejects invalid	on an expected line	
-tests/contextParameters/expectActualMatch.kt	skip	LANGUAGE	
-tests/contextParameters/expectActualMismatch.kt	skip	LANGUAGE	
+tests/contextParameters/expectActualMatch.kt	accepts valid		
+tests/contextParameters/expectActualMismatch.kt	rejects invalid	on an expected line	
 tests/contextParameters/explicit/ambiguityBetweenRegularAndContextual.disabled.kt	accepts valid		
 tests/contextParameters/explicit/ambiguityBetweenRegularAndContextual.kt	rejects invalid	on an expected line	
 tests/contextParameters/explicit/anonymousFunctions.kt	rejects invalid	on an expected line	
 tests/contextParameters/explicit/argumentPassedTwice.kt	rejects invalid	on an expected line	
 tests/contextParameters/explicit/contracts.kt	rejects invalid	on an expected line	
-tests/contextParameters/explicit/differentNamesInActual.kt	skip	LANGUAGE	
+tests/contextParameters/explicit/differentNamesInActual.kt	rejects invalid	on an expected line	
 tests/contextParameters/explicit/differentNamesInOverride.kt	rejects invalid	on an expected line	
 tests/contextParameters/explicit/disabled.kt	rejects invalid	on an expected line	
 tests/contextParameters/explicit/genericOverloads.kt	rejects invalid	on an expected line	
@@ -2156,14 +2156,14 @@ tests/contextParameters/inline.kt	rejects invalid	on an expected line
 tests/contextParameters/invoke.kt	rejects invalid	on an expected line	
 tests/contextParameters/invokeWithReceiverAgainstContextFunctionTypeContextDisabled.kt	skip	LANGUAGE	
 tests/contextParameters/localDeclsDisambiguation.kt	accepts valid		
-tests/contextParameters/multiplatform/contextInFunctionAsAType.kt	skip	LANGUAGE	
-tests/contextParameters/multiplatform/contextInPropertyAsAType.kt	skip	LANGUAGE	
-tests/contextParameters/multiplatform/extensionFunWithContextInExpectActual.kt	skip	LANGUAGE	
-tests/contextParameters/multiplatform/extensionPropertyWithContextInExpectActual.kt	skip	LANGUAGE	
-tests/contextParameters/multiplatform/funWithContextInExpectActual.kt	skip	LANGUAGE	
-tests/contextParameters/multiplatform/memberWithAContext.kt	skip	LANGUAGE	
-tests/contextParameters/multiplatform/overloadWithContext.kt	skip	LANGUAGE	
-tests/contextParameters/multiplatform/propertyWithContextInExpectActual.kt	skip	LANGUAGE	
+tests/contextParameters/multiplatform/contextInFunctionAsAType.kt	rejects invalid	on an expected line	
+tests/contextParameters/multiplatform/contextInPropertyAsAType.kt	rejects invalid	on an expected line	
+tests/contextParameters/multiplatform/extensionFunWithContextInExpectActual.kt	rejects invalid	on an expected line	
+tests/contextParameters/multiplatform/extensionPropertyWithContextInExpectActual.kt	rejects invalid	on an expected line	
+tests/contextParameters/multiplatform/funWithContextInExpectActual.kt	rejects invalid	on an expected line	
+tests/contextParameters/multiplatform/memberWithAContext.kt	accepts valid		
+tests/contextParameters/multiplatform/overloadWithContext.kt	accepts valid		
+tests/contextParameters/multiplatform/propertyWithContextInExpectActual.kt	rejects invalid	on an expected line	
 tests/contextParameters/operators/baseOperatorsWithContext.kt	rejects invalid	on an expected line	
 tests/contextParameters/operators/infixOperator.kt	rejects invalid	on an expected line	
 tests/contextParameters/operators/infixOperatorOnTypeWithContext.kt	rejects invalid	on an expected line	
@@ -2209,7 +2209,7 @@ tests/contextParameters/specificity/generics.kt	rejects invalid	on an expected l
 tests/contextParameters/specificity/implicitInvokeCall.kt	rejects invalid	on an expected line	
 tests/contextParameters/specificity/intVsLongWithContext.kt	accepts valid		
 tests/contextParameters/specificity/overrides.kt	rejects invalid	on an expected line	
-tests/contextParameters/specificity/specificityInExpectAndActual.kt	skip	LANGUAGE	
+tests/contextParameters/specificity/specificityInExpectAndActual.kt	rejects invalid	on an expected line	
 tests/contextParameters/specificity/subtyping.kt	rejects invalid	on an expected line	
 tests/contextParameters/specificity/transaction.kt	rejects invalid	on an expected line	
 tests/contextParameters/upperBoundViolatedDiagnosticInContextualFunctionType.kt	rejects invalid	on an expected line	
@@ -2671,14 +2671,14 @@ tests/crv/contracts.kt	accepts valid
 tests/crv/controlFlow.kt	accepts valid		
 tests/crv/enums.kt	accepts valid		
 tests/crv/exclusions.kt	accepts valid		
-tests/crv/expectActual/actualizeInheritance.kt	skip	LANGUAGE	
-tests/crv/expectActual/actualizeInheritanceUnspecified.kt	skip	LANGUAGE	
-tests/crv/expectActual/actualizeSpecified.kt	skip	LANGUAGE	
-tests/crv/expectActual/actualizeTypealias.kt	skip	LANGUAGE	
-tests/crv/expectActual/actualizeTypealiasToUnspecified.kt	skip	LANGUAGE	
-tests/crv/expectActual/actualizeUnspecified.kt	skip	LANGUAGE	
-tests/crv/expectActual/inheritanceInCommon.kt	skip	LANGUAGE	
-tests/crv/expectActual/noMemberInExpect.kt	skip	LANGUAGE	
+tests/crv/expectActual/actualizeInheritance.kt	accepts valid		
+tests/crv/expectActual/actualizeInheritanceUnspecified.kt	accepts valid		
+tests/crv/expectActual/actualizeSpecified.kt	accepts valid		
+tests/crv/expectActual/actualizeTypealias.kt	accepts valid		
+tests/crv/expectActual/actualizeTypealiasToUnspecified.kt	accepts valid		
+tests/crv/expectActual/actualizeUnspecified.kt	accepts valid		
+tests/crv/expectActual/inheritanceInCommon.kt	accepts valid		
+tests/crv/expectActual/noMemberInExpect.kt	accepts valid		
 tests/crv/ignorabilityOnClassMembers.kt	accepts valid		
 tests/crv/ignorabilityOnOverride.kt	accepts valid		
 tests/crv/inheritanceChainIgnorability.kt	accepts valid		
@@ -2709,7 +2709,7 @@ tests/crvDifferent/overrideDisabledWithFull.kt	accepts valid
 tests/crvDifferent/overrideFullWithChecker.kt	accepts valid		
 tests/crvDifferent/overrideFullWithDisabledToPropagate.kt	accepts valid		
 tests/crvDifferent/overridesWithAny.kt	accepts valid		
-tests/crvDifferent/unitActualization.kt	skip	LANGUAGE	
+tests/crvDifferent/unitActualization.kt	accepts valid		
 tests/crvDifferent/unitOverrides.kt	accepts valid		
 tests/crvDisabled/contractDisabledErrorMessage.kt	accepts valid		
 tests/crvDisabled/disabledChecker.kt	accepts valid		
@@ -3011,7 +3011,7 @@ tests/declarationChecks/valVarFunctionParameter.kt	rejects invalid	on an expecte
 tests/defaultArguments/inheritedDefaultValue.kt	rejects invalid	on an expected line	
 tests/defaultArguments/inheritedDefaultValueWithIntersectionOverride.kt	rejects invalid	elsewhere	
 tests/defaultArguments/kt5232.kt	rejects invalid	on an expected line	
-tests/defaultArguments/overrideWithoutDefaultButBaseWithDefaultAndKMP.kt	skip	LANGUAGE	
+tests/defaultArguments/overrideWithoutDefaultButBaseWithDefaultAndKMP.kt	accepts valid		
 tests/defaultArguments/superCall.kt	rejects invalid	on an expected line	
 tests/defaultArguments/superCallWithDelegation.kt	rejects invalid	on an expected line	
 tests/defaultJavaImportHiding.kt	rejects invalid	on an expected line	
@@ -3391,7 +3391,7 @@ tests/destructuring/positionalDestructuringShortFormErrors.kt	rejects invalid	on
 tests/destructuring/suppressOnNameBasedDestructuring.kt	accepts valid		
 tests/destructuring/topLevelWithLambda.kt	rejects invalid	on an expected line	
 tests/destructuring/unresoledReferenceInNbd.kt	rejects invalid	on an expected line	
-tests/diagnostics/VirtualMemberHiddenOnMemberFromMappedJavaScope.kt	skip	LANGUAGE	
+tests/diagnostics/VirtualMemberHiddenOnMemberFromMappedJavaScope.kt	rejects valid	unresolved import: _	common.kt:3: unresolved import: kotlin.toString
 tests/diagnostics/abstractSuperCall.kt	rejects invalid	on an expected line	
 tests/diagnostics/abstractSuperCallInPresenseOfNonAbstractMethodInParent.kt	rejects invalid	on an expected line	
 tests/diagnostics/annotationArgumentKClassLiteralTypeError.kt	rejects invalid	on an expected line	
@@ -3660,7 +3660,7 @@ tests/exhaustiveness/negative/exhaustiveWithNegativeUntrustworthySealedTypesFrom
 tests/exhaustiveness/negative/exhaustiveWithNegativeValueClasses.kt	rejects invalid	on an expected line	
 tests/exhaustiveness/negative/exhaustiveWithReversedNegativeUntrustworthySealedTypes.kt	accepts valid		
 tests/exhaustiveness/negative/exhaustiveWithUnstableNegativeInformation.kt	rejects invalid	on an expected line	
-tests/exhaustiveness/negative/exhaustiveWithUntrustworthyExpectAny.kt	skip	LANGUAGE	
+tests/exhaustiveness/negative/exhaustiveWithUntrustworthyExpectAny.kt	accepts valid		
 tests/exhaustiveness/negative/inheritorNameClashesWithBase.kt	rejects invalid	on an expected line	
 tests/exhaustiveness/negative/missingBooleanBranch.kt	rejects invalid	on an expected line	
 tests/exhaustiveness/negative/missingElse.kt	rejects invalid	on an expected line	
@@ -3832,7 +3832,7 @@ tests/extensionShadowedByMember.kt	accepts valid
 tests/extensionShadowedByMemberExtensionFalsePositive.kt	accepts valid		
 tests/extensionShadowedByMemberExtensionFalsePositiveContext.kt	accepts valid		
 tests/extensionShadowedByMemberOverride.kt	accepts valid		
-tests/extensionShadowedByMemberWithMpp.kt	skip	LANGUAGE	
+tests/extensionShadowedByMemberWithMpp.kt	accepts valid		
 tests/extensions/ExtensionFunctions.kt	rejects invalid	on an expected line	
 tests/extensions/ExtensionsCalledOnSuper.kt	rejects invalid	on an expected line	
 tests/extensions/GenericIterator.kt	accepts valid		
@@ -3879,7 +3879,7 @@ tests/extraCheckers/RedundantCallOfConversionMethod/uInt.kt	accepts valid
 tests/extraCheckers/RedundantCallOfConversionMethod/uLong.kt	accepts valid		
 tests/extraCheckers/RedundantCallOfConversionMethod/uShort.kt	accepts valid		
 tests/extraCheckers/RedundantCallOfConversionMethod/variable.kt	accepts valid		
-tests/extraCheckers/RedundantModalityModifierChecker.kt	skip	LANGUAGE	
+tests/extraCheckers/RedundantModalityModifierChecker.kt	rejects invalid	on an expected line	
 tests/extraCheckers/RedundantReturnUnitTypeChecker.kt	rejects invalid	on an expected line	
 tests/extraCheckers/RedundantSetterParameterTypeChecker.kt	rejects invalid	on an expected line	
 tests/extraCheckers/RedundantSingleExpressionStringTemplateChecker.kt	accepts valid		
@@ -3936,7 +3936,7 @@ tests/falseNegativeDuplicateDefaultValues1.kt	accepts valid
 tests/falseNegativeDuplicateDefaultValues1_error.kt	skip	LANGUAGE	
 tests/falseNegativeDuplicateDefaultValues2.kt	accepts valid		
 tests/falseNegativeDuplicateDefaultValues3.kt	accepts valid		
-tests/falseNegativeSuperCallWithDefaults.kt	skip	LANGUAGE	
+tests/falseNegativeSuperCallWithDefaults.kt	rejects invalid	on an expected line	
 tests/falseNegativeUpperBoundViolated.kt	rejects invalid	on an expected line	
 tests/falseNegativeUpperBoundViolated_WithPlaceholderAndOuterFunction.kt	rejects invalid	on an expected line	
 tests/falseOperatorAssignmentWithBooleanNot.kt	accepts valid		
@@ -5742,7 +5742,7 @@ tests/innerClasses/inCallableReferenceLHS/classReference.kt	rejects invalid	on a
 tests/innerClasses/inCallableReferenceLHS/fromSuperclass.kt	rejects invalid	on an expected line	
 tests/innerClasses/inCallableReferenceLHS/genericFunction.kt	rejects invalid	on an expected line	
 tests/innerClasses/inCallableReferenceLHS/genericWithUnderscoreArgument.kt	rejects invalid	on an expected line	
-tests/innerClasses/inCallableReferenceLHS/innerClassInCallableReferenceLHS.kt	skip	LANGUAGE	
+tests/innerClasses/inCallableReferenceLHS/innerClassInCallableReferenceLHS.kt	rejects invalid	on an expected line	
 tests/innerClasses/inCallableReferenceLHS/innerLocalClasses.kt	rejects invalid	on an expected line	
 tests/innerClasses/inCallableReferenceLHS/javaInner.kt	rejects invalid	on an expected line	
 tests/innerClasses/inCallableReferenceLHS/misplacedArgumentsInChain.kt	rejects invalid	on an expected line	
@@ -5834,7 +5834,7 @@ tests/j+k/collectionOverrides/irrelevantMapGetAbstract.kt	accepts valid
 tests/j+k/collectionOverrides/mapGetOverride.kt	accepts valid		
 tests/j+k/collectionOverrides/mapMethodsImplementedInJava.kt	accepts valid		
 tests/j+k/collectionOverrides/nonDirectHiddenOverride.kt	rejects invalid	on an expected line	
-tests/j+k/collectionOverrides/overrideAnClashWithJvmSignatureInMPP.kt	skip	LANGUAGE	
+tests/j+k/collectionOverrides/overrideAnClashWithJvmSignatureInMPP.kt	rejects invalid	on an expected line	
 tests/j+k/collectionOverrides/removeAt.kt	accepts valid		
 tests/j+k/collectionOverrides/sizeFromKotlinOverriddenInJava.kt	accepts valid		
 tests/j+k/collectionOverrides/twoInheritedContains.kt	accepts valid		
@@ -6582,7 +6582,7 @@ tests/modifiers/inlineParameters.kt	rejects invalid	on an expected line
 tests/modifiers/internalInInterface.kt	rejects invalid	on an expected line	
 tests/modifiers/modifierOnParameterInFunctionType.kt	rejects invalid	on an expected line	
 tests/modifiers/multipleSuspendFunctionType.kt	rejects invalid	on an expected line	
-tests/modifiers/openInExpectInterface.kt	skip	LANGUAGE	
+tests/modifiers/openInExpectInterface.kt	rejects invalid	on an expected line	
 tests/modifiers/openInInterface.kt	accepts valid		
 tests/modifiers/operatorInfix/LocalFunctions.kt	rejects invalid	on an expected line	
 tests/modifiers/operatorInfix/MemberFunctions.kt	rejects invalid	on an expected line	
@@ -6593,7 +6593,7 @@ tests/modifiers/primaryConstructorMissingKeyword.kt	rejects invalid	on an expect
 tests/modifiers/privateInInterface.kt	rejects invalid	on an expected line	
 tests/modifiers/protected.kt	rejects invalid	on an expected line	
 tests/modifiers/protectedEnum.kt	rejects invalid	on an expected line	
-tests/modifiers/protectedInExpectActual.kt	skip	LANGUAGE	
+tests/modifiers/protectedInExpectActual.kt	rejects invalid	elsewhere	
 tests/modifiers/redundantTargets.kt	accepts valid		
 tests/modifiers/repeatedModifiers.kt	rejects invalid	on an expected line	
 tests/modifiers/suspendAnonymousFunction.kt	rejects invalid	on an expected line	
@@ -6608,7 +6608,7 @@ tests/multifile/simpleAliasedImport.kt	accepts valid
 tests/multifile/simpleImport.kt	accepts valid		
 tests/multifile/simpleImportNested.kt	accepts valid		
 tests/multifile/simpleImportOuter.kt	accepts valid		
-tests/multifile/simpleStarImport.kt	skip	LANGUAGE	
+tests/multifile/simpleStarImport.kt	rejects invalid	on an expected line	
 tests/multimodule/AnonymousFunctionParametersOfInaccessibleTypes.kt	rejects invalid	on an expected line	
 tests/multimodule/BoxedInaccessibleGenericTypeUsedByDependencies.kt	rejects invalid	on an expected line	
 tests/multimodule/FalseNegativeInaccessibleTypeInDefaultArg.kt	skip	LANGUAGE	
@@ -6628,7 +6628,7 @@ tests/multimodule/SuperclassErrorFormatting.kt	rejects invalid	on an expected li
 tests/multimodule/SupertypesWithInaccessibleTypeArguments.kt	accepts valid		
 tests/multimodule/accessibleTypeAliasIfItsRhsIsInDependencies.kt	accepts valid		
 tests/multimodule/dependencyModule.kt	rejects invalid	on an expected line	
-tests/multimodule/dependsOnModule.kt	skip	LANGUAGE	
+tests/multimodule/dependsOnModule.kt	accepts valid		
 tests/multimodule/duplicateClass/collectionMethodStub.kt	accepts valid		
 tests/multimodule/duplicateClass/differentGenericArguments.kt	accepts valid		
 tests/multimodule/duplicateClass/differentGenericArgumentsReversed.kt	rejects invalid	on an expected line	
@@ -6685,190 +6685,190 @@ tests/multimodule/inaccessibleTypeAliasNoForbidTypeAliasWithMissingDependencyTyp
 tests/multimodule/inaccessibleTypeAliasWithForbidTypeAliasWithMissingDependencyType.kt	rejects invalid	on an expected line	
 tests/multimodule/internal.kt	rejects invalid	on an expected line	
 tests/multimodule/kt14249.kt	accepts valid		
-tests/multimodule/missingSupertypeOfDependencyClassKmpSeparateCompilation.kt	skip	LANGUAGE	
+tests/multimodule/missingSupertypeOfDependencyClassKmpSeparateCompilation.kt	accepts invalid	MISSING_DEPENDENCY_SUPERCLASS	app-common.kt:1: MISSING_DEPENDENCY_SUPERCLASS
 tests/multimodule/packagePrivate.kt	rejects invalid	on an expected line	
 tests/multimodule/publishedApiInternal.kt	rejects invalid	on an expected line	
 tests/multimodule/redundantElseInWhen.kt	accepts valid		
 tests/multimodule/samWithSuspendFunctionFromAnotherModule.kt	accepts valid		
 tests/multimodule/varargConflict.kt	accepts valid		
-tests/multiplatform/abstractEnumInIr.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/actualInnerClassMissingMember.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/actualizeExpectProtectedToJavaProtected.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/actualizePropertyByJavaField_supportedCase.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/actualizePropertyByJavaField_unsupportedCase.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/annotationArgRendering.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/annotationArgumentsConstExpressions.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/annotationArgumentsDefaults.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/annotationArgumentsWithLazyResolve.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/annotationTarget.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/annotationTypeParameters.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/basicOnDeclaration.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/checkDiagnosticFullText.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/classScopeInnerClasses.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/classScopeViaTypealiasIncompatible.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/compatibleOverrides.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/defaultValueParametersRendering.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/deprecatedAnnotationOnlyOnActual_useInPlatform.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/differentOrder.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/enumEntries.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/fakeOverrides.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/floatNumbersComparison.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/functionTypeContext.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/gettersAndSetters.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/intrinsicConstEvaluation.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/kclassArgWithExpectClass.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/kotlinAnaloguesForJavaAnnotations.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/nestedAnnotationClassViaActualTypeAlias.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/repeatableNoArg.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/repeatableWithArg.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/skippedAnnotations.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
+tests/multiplatform/abstractEnumInIr.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/actualInnerClassMissingMember.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualAnnotationsNotMatchExpect/actualizeExpectProtectedToJavaProtected.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualAnnotationsNotMatchExpect/actualizePropertyByJavaField_supportedCase.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/actualizePropertyByJavaField_unsupportedCase.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualAnnotationsNotMatchExpect/annotationArgRendering.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/annotationArgumentsConstExpressions.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/annotationArgumentsDefaults.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/annotationArgumentsWithLazyResolve.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/annotationTarget.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/annotationTypeParameters.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/basicOnDeclaration.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/checkDiagnosticFullText.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/classScopeInnerClasses.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/classScopeViaTypealiasIncompatible.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualAnnotationsNotMatchExpect/compatibleOverrides.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/defaultValueParametersRendering.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/deprecatedAnnotationOnlyOnActual_useInPlatform.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualAnnotationsNotMatchExpect/differentOrder.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/enumEntries.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualAnnotationsNotMatchExpect/fakeOverrides.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/floatNumbersComparison.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/functionTypeContext.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/gettersAndSetters.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/intrinsicConstEvaluation.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/kclassArgWithExpectClass.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/kotlinAnaloguesForJavaAnnotations.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/nestedAnnotationClassViaActualTypeAlias.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/repeatableNoArg.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/repeatableWithArg.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/skippedAnnotations.kt	skip	IGNORE_FIR_DIAGNOSTICS	
 tests/multiplatform/actualAnnotationsNotMatchExpect/sourceRetentionAnnotationsWhenTypealias.kt	skip	LANGUAGE	
-tests/multiplatform/actualAnnotationsNotMatchExpect/substitutionOverrideInTwoClasses.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/twoActualTypealiasesToSameClass.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/typeParameters.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/typeUsage.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/typeUsageTypealiasInSuper.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/typeUsageWithImplicitType.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/typeUsageWithUnresolvedReference.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/typealias.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
+tests/multiplatform/actualAnnotationsNotMatchExpect/substitutionOverrideInTwoClasses.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/twoActualTypealiasesToSameClass.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/typeParameters.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualAnnotationsNotMatchExpect/typeUsage.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualAnnotationsNotMatchExpect/typeUsageTypealiasInSuper.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/typeUsageWithImplicitType.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/typeUsageWithUnresolvedReference.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualAnnotationsNotMatchExpect/typealias.kt	accepts valid		
 tests/multiplatform/actualAnnotationsNotMatchExpect/typealiasToJavaLibrary.kt	skip	LANGUAGE	
-tests/multiplatform/actualAnnotationsNotMatchExpect/typealiasToJavaWithAnnotationArgument.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
+tests/multiplatform/actualAnnotationsNotMatchExpect/typealiasToJavaWithAnnotationArgument.kt	accepts valid		
 tests/multiplatform/actualAnnotationsNotMatchExpect/typealiasToKtLibrary.kt	skip	LANGUAGE	
-tests/multiplatform/actualAnnotationsNotMatchExpect/unresolvedReference.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/valueParameters.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/withAnnotationActualTypealias.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualAnnotationsNotMatchExpect/withOtherIncomatibilities.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassDelegationWithImplicitType.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/actualTypealias.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/actualizeFakeOverridePropertyToJavaMethod.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/actualizePrimaryConstructorWithSecondaryConstructor.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/actualizeSecondaryConstructorWithPrimaryConstructor.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/changeClassTypeParameterNames.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/changeFunctionTypeParameterNamesInOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/changeLateinitInOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/changeModalityFromAbstractToFinalInOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/changeModalityFromAbstractToOpenInOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/changeModalityFromOpenToAbstractInOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/changeModalityFromOpenToFinalInOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/changeModalityOfSubstitutedFakeOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/changeModalityOfToStringInOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/changeParameterNameInOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/changeSetterVisibilityInOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/changeVarargModifierInOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/changeVisibilityInOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/covariantFunctionOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/covariantOverrideGenericUpperBound.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/covariantOverrideGenerics.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/covariantPropertyOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/fakeOverrideChangedToRealOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/finalClassIsActualizedByOpenClass.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/finalMethodIsActualizedByOpenMethod.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/flexibleTypesMatching.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectClass.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectContextReceiverOverload.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectEmptySuperClass.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectExtensionReceiverOverload.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectGenericUpperBoundOverload.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectMethod_internalMethod.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectMethod_privateMethod.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectMethod_protectedMethod.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectMethod_publicMethod.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectMethod_publicMethodInJava.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectParameterOverload.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectParameterOverloadWithGenerics.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectPrimaryConstructor.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectPrivateProperty.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectProperty.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectPropertyWithTheSameSignatureAsExistingFunction.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectPublicFakeOverrideMethod.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectSecondaryConstructor.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectSupertype_SupertypeIsExpectActualPair.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectSupertype_SupertypeIsExpectActualPair_transitiveFakeOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectVarargParameterOverload.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/kt62027.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/nestedExpectOpenClass.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/overloadMethodInjectedInSuper.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/propertyKindOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/severalMismatches.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/substitutedFakeOverrideChangedToRealOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/superTypesAreTheSameModuloActualTypealias.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/superTypesAreTheSameModuloTypealias1.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/superTypesAreTheSameModuloTypealias2.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/supertypeIsExpectActual_covariantOverrideOfInjectedFromSuper.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/supertypeIsExpectActual_covariantOverrideOfInjectedFromSuper_transitiveSubstitutionFakeOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/supertypeIsExpectActual_injectMethod.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/supertypeIsExpectActual_injectMethod_transitiveSubstitutionFakeOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/supertypeIsExpectActual_injectSupertype.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/supertypeIsExpectActual_injectSupertype_transitiveSubstitutionFakeOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/supertypeIsExpectActual_simpleOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/supertypeIsExpectActual_simpleOverride_transitiveSubstitutionFakeOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/supertypeIsExpectActual_supertypeIsActualTypealias_injectMethod.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/supertypeIsExpectActual_supertypeIsActualTypealias_injectMethod_transitiveSubstitutionFakeOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualDeprecated.kt	skip	LANGUAGE	
-tests/multiplatform/actualMissingConstructor.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualTypealiasCycle.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualTypealiasForNotExpectClass.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualTypealiasToNonexistent.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
+tests/multiplatform/actualAnnotationsNotMatchExpect/unresolvedReference.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualAnnotationsNotMatchExpect/valueParameters.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualAnnotationsNotMatchExpect/withAnnotationActualTypealias.kt	accepts valid		
+tests/multiplatform/actualAnnotationsNotMatchExpect/withOtherIncomatibilities.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualClassDelegationWithImplicitType.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/actualTypealias.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/actualizeFakeOverridePropertyToJavaMethod.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/actualizePrimaryConstructorWithSecondaryConstructor.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/actualizeSecondaryConstructorWithPrimaryConstructor.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/changeClassTypeParameterNames.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/changeFunctionTypeParameterNamesInOverride.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/changeLateinitInOverride.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/changeModalityFromAbstractToFinalInOverride.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/changeModalityFromAbstractToOpenInOverride.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/changeModalityFromOpenToAbstractInOverride.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/changeModalityFromOpenToFinalInOverride.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/changeModalityOfSubstitutedFakeOverride.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/changeModalityOfToStringInOverride.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/changeParameterNameInOverride.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/changeSetterVisibilityInOverride.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/changeVarargModifierInOverride.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/changeVisibilityInOverride.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/covariantFunctionOverride.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/covariantOverrideGenericUpperBound.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/covariantOverrideGenerics.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/covariantPropertyOverride.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/fakeOverrideChangedToRealOverride.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/finalClassIsActualizedByOpenClass.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/finalMethodIsActualizedByOpenMethod.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/flexibleTypesMatching.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectClass.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectContextReceiverOverload.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectEmptySuperClass.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectExtensionReceiverOverload.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectGenericUpperBoundOverload.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectMethod_internalMethod.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectMethod_privateMethod.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectMethod_protectedMethod.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectMethod_publicMethod.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectMethod_publicMethodInJava.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectParameterOverload.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectParameterOverloadWithGenerics.kt	rejects invalid	on an expected line	
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectPrimaryConstructor.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectPrivateProperty.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectProperty.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectPropertyWithTheSameSignatureAsExistingFunction.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectPublicFakeOverrideMethod.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectSecondaryConstructor.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectSupertype_SupertypeIsExpectActualPair.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectSupertype_SupertypeIsExpectActualPair_transitiveFakeOverride.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/injectVarargParameterOverload.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/kt62027.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/nestedExpectOpenClass.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/overloadMethodInjectedInSuper.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/propertyKindOverride.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/severalMismatches.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/substitutedFakeOverrideChangedToRealOverride.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/superTypesAreTheSameModuloActualTypealias.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/superTypesAreTheSameModuloTypealias1.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/superTypesAreTheSameModuloTypealias2.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/supertypeIsExpectActual_covariantOverrideOfInjectedFromSuper.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/supertypeIsExpectActual_covariantOverrideOfInjectedFromSuper_transitiveSubstitutionFakeOverride.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/supertypeIsExpectActual_injectMethod.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/supertypeIsExpectActual_injectMethod_transitiveSubstitutionFakeOverride.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/supertypeIsExpectActual_injectSupertype.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/supertypeIsExpectActual_injectSupertype_transitiveSubstitutionFakeOverride.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/supertypeIsExpectActual_simpleOverride.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/supertypeIsExpectActual_simpleOverride_transitiveSubstitutionFakeOverride.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/supertypeIsExpectActual_supertypeIsActualTypealias_injectMethod.kt	accepts valid		
+tests/multiplatform/actualClassifierMustHasTheSameMembersAsNonFinalExpectClassifierChecker/supertypeIsExpectActual_supertypeIsActualTypealias_injectMethod_transitiveSubstitutionFakeOverride.kt	accepts valid		
+tests/multiplatform/actualDeprecated.kt	rejects valid	unresolved reference: _	jvm.kt:8: unresolved reference: modCount
+tests/multiplatform/actualMissingConstructor.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualTypealiasCycle.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualTypealiasForNotExpectClass.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualTypealiasToNonexistent.kt	skip	IGNORE_FIR_DIAGNOSTICS	
 tests/multiplatform/actualTypealiasToSpecialAnnotation.kt	skip	LANGUAGE	
-tests/multiplatform/actualTypealiasWithoutExpect.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualTypealias_defaultParamsIncompatibility.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualWithUnimportedClass.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualWithoutExpectWhenExpectIsFakeOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/actualizationToKotlinCompiledAnnotation.kt	skip	LANGUAGE	
-tests/multiplatform/actualizationToKotlinCompiledAnnotation_pre22Library.kt	skip	LANGUAGE	
-tests/multiplatform/aliasedRepeatedAnnotationInMultiplatform.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
+tests/multiplatform/actualTypealiasWithoutExpect.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualTypealias_defaultParamsIncompatibility.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualWithUnimportedClass.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualWithoutExpectWhenExpectIsFakeOverride.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/actualizationToKotlinCompiledAnnotation.kt	accepts valid		
+tests/multiplatform/actualizationToKotlinCompiledAnnotation_pre22Library.kt	skip	API_VERSION	
+tests/multiplatform/aliasedRepeatedAnnotationInMultiplatform.kt	skip	IGNORE_FIR_DIAGNOSTICS	
 tests/multiplatform/aliasedRepeatedAnnotationInMultiplatformDisabled.kt	skip	LANGUAGE	
-tests/multiplatform/ambiguousActualsJavaPrimitiveIntTypeVsIntegerObject.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/annotationArgArrayVsOutArray.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/annotationArgArrayVsVararg.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/annotationArgTypeAliasWithArray.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/arrayLimitationsInJvm.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/arraySort.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/arraySortFixed.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/callConflictsOnExpectAndActualWeaklyCompatible.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/changeModalityFromOpenToFinalInOverride_finalExpectClass_finalActualClass.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/changeModalityFromOpenToFinalInOverride_finalExpectClass_openActualClass.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/checkNoActualForExpectInLastModule.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/collections.kt	skip	LANGUAGE	
-tests/multiplatform/commonObjectWithDelegate.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/commonObjectWithWhenInAnnotation.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/commonObjectWithWhenInSupertype.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/complexMatchings/expectCtorlessFinalToActualObject.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/complexMatchings/expectCtorlessFinalToActualObjectViaTypealias.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/defaultArguments/annotationArgumentEquality.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/defaultArguments/annotationDefaultArgKclassWithNestedClassViaActualTypeAlias.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/defaultArguments/annotations.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/defaultArguments/annotationsViaActualTypeAlias.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/defaultArguments/annotationsViaActualTypeAlias2.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/defaultArguments/annotationsViaActualTypeAliasExpectEnumArg.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/defaultArguments/companionMethodViaActualTypealias.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/defaultArguments/constructor.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/defaultArguments/constructorDefaultArgsViaActualTypealias.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/defaultArguments/expectAnnotationAndInlineClassWithDefaultValue.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/defaultArguments/expectedDeclaresDefaultArguments.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/defaultArguments/expectedInheritsDefaultArguments.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/defaultArguments/expectedVsNonExpectedWithDefaults.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/defaultArguments/genericArrayClassReference.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/defaultArguments/methodDefaultArgsViaActualFakeOverride/constructor.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/defaultArguments/methodDefaultArgsViaActualFakeOverride/delegation.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/defaultArguments/methodDefaultArgsViaActualFakeOverride/delegation2.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
+tests/multiplatform/ambiguousActualsJavaPrimitiveIntTypeVsIntegerObject.kt	rejects invalid	on an expected line	
+tests/multiplatform/annotationArgArrayVsOutArray.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/annotationArgArrayVsVararg.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/annotationArgTypeAliasWithArray.kt	accepts valid		
+tests/multiplatform/arrayLimitationsInJvm.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/arraySort.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/arraySortFixed.kt	accepts valid		
+tests/multiplatform/callConflictsOnExpectAndActualWeaklyCompatible.kt	accepts valid		
+tests/multiplatform/changeModalityFromOpenToFinalInOverride_finalExpectClass_finalActualClass.kt	accepts valid		
+tests/multiplatform/changeModalityFromOpenToFinalInOverride_finalExpectClass_openActualClass.kt	accepts valid		
+tests/multiplatform/checkNoActualForExpectInLastModule.kt	rejects invalid	on an expected line	
+tests/multiplatform/collections.kt	accepts valid		
+tests/multiplatform/commonObjectWithDelegate.kt	accepts valid		
+tests/multiplatform/commonObjectWithWhenInAnnotation.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/commonObjectWithWhenInSupertype.kt	accepts valid		
+tests/multiplatform/complexMatchings/expectCtorlessFinalToActualObject.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/complexMatchings/expectCtorlessFinalToActualObjectViaTypealias.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/defaultArguments/annotationArgumentEquality.kt	accepts valid		
+tests/multiplatform/defaultArguments/annotationDefaultArgKclassWithNestedClassViaActualTypeAlias.kt	accepts valid		
+tests/multiplatform/defaultArguments/annotations.kt	accepts invalid	(no error marked)	
+tests/multiplatform/defaultArguments/annotationsViaActualTypeAlias.kt	rejects invalid	elsewhere	
+tests/multiplatform/defaultArguments/annotationsViaActualTypeAlias2.kt	accepts valid		
+tests/multiplatform/defaultArguments/annotationsViaActualTypeAliasExpectEnumArg.kt	accepts invalid	(no error marked)	
+tests/multiplatform/defaultArguments/companionMethodViaActualTypealias.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/defaultArguments/constructor.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/defaultArguments/constructorDefaultArgsViaActualTypealias.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/defaultArguments/expectAnnotationAndInlineClassWithDefaultValue.kt	accepts valid		
+tests/multiplatform/defaultArguments/expectedDeclaresDefaultArguments.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/defaultArguments/expectedInheritsDefaultArguments.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/defaultArguments/expectedVsNonExpectedWithDefaults.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/defaultArguments/genericArrayClassReference.kt	accepts valid		
+tests/multiplatform/defaultArguments/methodDefaultArgsViaActualFakeOverride/constructor.kt	accepts valid		
+tests/multiplatform/defaultArguments/methodDefaultArgsViaActualFakeOverride/delegation.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/defaultArguments/methodDefaultArgsViaActualFakeOverride/delegation2.kt	skip	IGNORE_FIR_DIAGNOSTICS	
 tests/multiplatform/defaultArguments/methodDefaultArgsViaActualFakeOverride/disabledFeature.kt	skip	LANGUAGE	
-tests/multiplatform/defaultArguments/methodDefaultArgsViaActualFakeOverride/intersectionOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/defaultArguments/methodDefaultArgsViaActualFakeOverride/nestedClass.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/defaultArguments/methodDefaultArgsViaActualFakeOverride/realOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/defaultArguments/methodDefaultArgsViaActualFakeOverride/simple.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/defaultArguments/methodDefaultArgsViaActualFakeOverride/simpleIncompatible.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/defaultArguments/methodDefaultArgsViaActualFakeOverride/substitutionOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/defaultArguments/methodDefaultArgsViaActualTypealias.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/defaultArguments/nestedAnnotationClassViaActualTypealias.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/defaultArguments/nestedClassMethodsViaActualTypealias.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/delegationToExpectInterfaceMixedWithInheritance.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/delegationToExpectInterfacesWithClashingScopes.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/delegationToTypeParameterWithBond.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/delegationWithIntersectionAndTypeParameters.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/delegationWithTypeParametersAndInheritance.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/delegationWithTypeParametersAndJavaActualization.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/deprecatedAnnotation/hidden.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
+tests/multiplatform/defaultArguments/methodDefaultArgsViaActualFakeOverride/intersectionOverride.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/defaultArguments/methodDefaultArgsViaActualFakeOverride/nestedClass.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/defaultArguments/methodDefaultArgsViaActualFakeOverride/realOverride.kt	accepts valid		
+tests/multiplatform/defaultArguments/methodDefaultArgsViaActualFakeOverride/simple.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/defaultArguments/methodDefaultArgsViaActualFakeOverride/simpleIncompatible.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/defaultArguments/methodDefaultArgsViaActualFakeOverride/substitutionOverride.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/defaultArguments/methodDefaultArgsViaActualTypealias.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/defaultArguments/nestedAnnotationClassViaActualTypealias.kt	accepts valid		
+tests/multiplatform/defaultArguments/nestedClassMethodsViaActualTypealias.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/delegationToExpectInterfaceMixedWithInheritance.kt	accepts valid		
+tests/multiplatform/delegationToExpectInterfacesWithClashingScopes.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/delegationToTypeParameterWithBond.kt	accepts valid		
+tests/multiplatform/delegationWithIntersectionAndTypeParameters.kt	rejects invalid	on an expected line	
+tests/multiplatform/delegationWithTypeParametersAndInheritance.kt	rejects invalid	on an expected line	
+tests/multiplatform/delegationWithTypeParametersAndJavaActualization.kt	rejects invalid	on an expected line	
+tests/multiplatform/deprecatedAnnotation/hidden.kt	skip	IGNORE_FIR_DIAGNOSTICS	
 tests/multiplatform/directJavaActualization/directJavaActualization_actualClassWithoutExpect_sharedActual.kt	skip	LANGUAGE	
 tests/multiplatform/directJavaActualization/directJavaActualization_actualMemberWithoutExpect_sharedActual.kt	skip	LANGUAGE	
 tests/multiplatform/directJavaActualization/directJavaActualization_actualWithoutExpect.kt	skip	LANGUAGE	
@@ -6900,119 +6900,119 @@ tests/multiplatform/directJavaActualization/directJavaActualization_sealedClass.
 tests/multiplatform/directJavaActualization/directJavaActualization_simple.kt	skip	LANGUAGE	
 tests/multiplatform/directJavaActualization/directJavaActualization_visibilityModifiers.kt	skip	LANGUAGE	
 tests/multiplatform/directJavaActualization/directJavaActualization_withTypeParameter.kt	skip	LANGUAGE	
-tests/multiplatform/dontDeprioritizeExpectFunIfShapeIsMoreSpecific.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/duplicateSupertype.kt	skip	LANGUAGE	
-tests/multiplatform/enum/additionalEntriesInImpl.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/enum/constructorInHeaderEnum.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/enum/differentEntryOrder.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/enum/enumEntryWithBody.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/enum/javaEnum.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/enum/simpleEnum.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/errorProneAtomicArrayArgumentsInKMP.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/errorProneAtomicReferenceArgumentsInKMP.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/errorProneAtomicReferencePrimitivesInKMP.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/errorWhenUseExpectAnnWithoutDefaultConstructor.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/exhaustiveness/commonSealedWithPlatformInheritor.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/exhaustiveness/expectEnum.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/exhaustiveness/expectEnumIntersection.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/exhaustiveness/expectSealedClass.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/exhaustiveness/expectSealedClassIntersection.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/exhaustiveness/expectSealedClassWithActualTypealias.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/exhaustiveness/expectSealedClassWithInheritorsInSeveralModules.kt	skip	LANGUAGE	
-tests/multiplatform/exhaustiveness/expectSealedClassWithInheritorsInSeveralModules_typealiasActualization.kt	skip	LANGUAGE	
-tests/multiplatform/exhaustiveness/expectSealedInterface.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/exhaustiveness/kt45796.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/exhaustiveness/sealedHierarchyInBambooMppStructure.kt	skip	LANGUAGE	
-tests/multiplatform/expectAbstractToString.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/expectActualClassesAreInBetaWarning.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
+tests/multiplatform/dontDeprioritizeExpectFunIfShapeIsMoreSpecific.kt	accepts valid		
+tests/multiplatform/duplicateSupertype.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/enum/additionalEntriesInImpl.kt	accepts valid		
+tests/multiplatform/enum/constructorInHeaderEnum.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/enum/differentEntryOrder.kt	accepts valid		
+tests/multiplatform/enum/enumEntryWithBody.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/enum/javaEnum.kt	accepts valid		
+tests/multiplatform/enum/simpleEnum.kt	accepts valid		
+tests/multiplatform/errorProneAtomicArrayArgumentsInKMP.kt	accepts valid		
+tests/multiplatform/errorProneAtomicReferenceArgumentsInKMP.kt	accepts valid		
+tests/multiplatform/errorProneAtomicReferencePrimitivesInKMP.kt	accepts valid		
+tests/multiplatform/errorWhenUseExpectAnnWithoutDefaultConstructor.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/exhaustiveness/commonSealedWithPlatformInheritor.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/exhaustiveness/expectEnum.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/exhaustiveness/expectEnumIntersection.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/exhaustiveness/expectSealedClass.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/exhaustiveness/expectSealedClassIntersection.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/exhaustiveness/expectSealedClassWithActualTypealias.kt	accepts valid		
+tests/multiplatform/exhaustiveness/expectSealedClassWithInheritorsInSeveralModules.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/exhaustiveness/expectSealedClassWithInheritorsInSeveralModules_typealiasActualization.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/exhaustiveness/expectSealedInterface.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/exhaustiveness/kt45796.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/exhaustiveness/sealedHierarchyInBambooMppStructure.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/expectAbstractToString.kt	accepts valid		
+tests/multiplatform/expectActualClassesAreInBetaWarning.kt	accepts valid		
 tests/multiplatform/expectActualClassesAreInBeta_suppressWarningWithLv.kt	skip	LANGUAGE	
-tests/multiplatform/expectActualExtensionOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/expectActualInTheSameModule.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/expectActualInTheSameModuleDifferentFiles.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/expectActualMainInTheSameModuleDifferentFiles.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/expectConstructors.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/expectDataObject.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/expectExternal.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/expectInlineProperty.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/expectInterfaceApplicability.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/expectObjectWithAbstractMember.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/expectOptInAnnotation.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
+tests/multiplatform/expectActualExtensionOverride.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/expectActualInTheSameModule.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/expectActualInTheSameModuleDifferentFiles.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/expectActualMainInTheSameModuleDifferentFiles.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/expectConstructors.kt	accepts valid		
+tests/multiplatform/expectDataObject.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/expectExternal.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/expectInlineProperty.kt	accepts valid		
+tests/multiplatform/expectInterfaceApplicability.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/expectObjectWithAbstractMember.kt	accepts valid		
+tests/multiplatform/expectOptInAnnotation.kt	skip	IGNORE_FIR_DIAGNOSTICS	
 tests/multiplatform/expectRefinement/introducedAtInActual.kt	skip	LANGUAGE	
 tests/multiplatform/expectRefinement/introducedAtInOverrideOfActual.kt	skip	LANGUAGE	
-tests/multiplatform/expectTailrec.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/extraNestedClassOnActualViaActualTypealias.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/fullValueClasses/expectPrimaryConstructorParameters.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
+tests/multiplatform/expectTailrec.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/extraNestedClassOnActualViaActualTypealias.kt	accepts valid		
+tests/multiplatform/fullValueClasses/expectPrimaryConstructorParameters.kt	accepts valid		
 tests/multiplatform/fullValueClasses/expectValueClassWithNoPrimaryConstructor.kt	skip	LANGUAGE	
-tests/multiplatform/fullValueClasses/multiFieldWithoutFeature.kt	skip	LANGUAGE	
-tests/multiplatform/fullValueClasses/valueClassNotFinal.kt	skip	LANGUAGE	
-tests/multiplatform/generic/functionTypeParameterBounds.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/generic/genericMemberBounds.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/generic/membersInGenericClass.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/generic/typeParameterBoundsDifferentOrderActualMissing.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/actualClassWithDefaultValuesInAnnotationViaTypealias.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/actualClassWithDifferentConstructors.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/actualMethodInExpectClass.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/actualMissing.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/baseExpectClassWithoutConstructor.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/classKinds.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/dontOverrideMethodsFromInterfaceInCommonCode.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/equalsOverrideInActualInterface.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/expectClassWithExplicitAbstractMember.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/expectClassWithoutConstructor.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/expectDeclarationWithStrongIncompatibilities.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/expectDeclarationWithWeakIncompatibilities.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/expectFinalActualOpen.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/expectFunInterface.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/expectedClassConstructorPropertyParameters.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/explicitConstructorDelegation.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/extendExpectedClassWithAbstractMember.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/extendExpectedClassWithoutExplicitOverrideOfMethod.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/extraHeaderOnMembers.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/functionAndPropertyWithSameName.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/genericClassImplTypeAlias.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/headerClassMember.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/headerClassWithFunctionBody.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/implDataClass.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/implOpenClass.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/inheritanceByDelegationInExpectClass.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/memberPropertyKinds.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/modalityCheckForExplicitAndImplicitOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/morePermissiveVisibilityOnActual.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/morePermissiveVisibilityOnActualViaTypeAlias_finalMember.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/morePermissiveVisibilityOnActualViaTypeAlias_openMember.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/nestedClasses.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/nestedClassesWithErrors.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/noImplKeywordOnMember.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/privateMembers.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/simpleHeaderClass.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/smartCastOnExpectClass.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerClass/superClass.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/headerFunInNonHeaderClass.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/hmpp/actualizationToExpectClass.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/hmpp/actualizeSubtypeBeforeSupertype.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/hmpp/actualizedInPlatformSession.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/hmpp/ambiguousActuals.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/hmpp/hmppModalityClash.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/hmpp/hmppRedeclaration.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/hmpp/hmppRedeclarationWithExpectActualPair.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/hmpp/hmppSignatureClash.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/hmpp/intermediateActualHasAdditionalSupertypes.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/hmpp/kt-55570.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/hmpp/kt57320.kt	skip	LANGUAGE	
-tests/multiplatform/hmpp/multiplatformCompositeAnalysis/annotationMatching/sourceRetentionAnnotationsWhenTypealias.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/hmpp/multiplatformCompositeAnalysis/annotationMatching/typealiasedAnnotation.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/hmpp/multiplatformCompositeAnalysis/annotationMatching/typealiasedAnnotationAsArgument.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/hmpp/multiplatformCompositeAnalysis/annotationMatching/typealiasedAsKClassArg.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/hmpp/multiplatformCompositeAnalysis/expectAndActualInTheSameModule.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/hmpp/multiplatformCompositeAnalysis/expectAndActualInTheSameModuleIncompatibilities.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/hmpp/multiplatformCompositeAnalysis/intermediateWithActualAndExpect.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/hmpp/multiplatformCompositeAnalysis/sealedInheritorsCorrectExpect.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/hmpp/multiplatformCompositeAnalysis/sealedInheritorsInComplexModuleStructure.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/hmpp/multiplatformCompositeAnalysis/sealedInheritorsIncorrectExpect.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/hmpp/multiplatformCompositeAnalysis/sealedInheritorsIncorrectNonExpect.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/hmpp/recursiveActualTypealiasExpansion_1.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/hmpp/recursiveActualTypealiasExpansion_2.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/hmpp/simple.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
+tests/multiplatform/fullValueClasses/multiFieldWithoutFeature.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/fullValueClasses/valueClassNotFinal.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/generic/functionTypeParameterBounds.kt	accepts valid		
+tests/multiplatform/generic/genericMemberBounds.kt	accepts valid		
+tests/multiplatform/generic/membersInGenericClass.kt	accepts valid		
+tests/multiplatform/generic/typeParameterBoundsDifferentOrderActualMissing.kt	rejects invalid	on an expected line	
+tests/multiplatform/headerClass/actualClassWithDefaultValuesInAnnotationViaTypealias.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/actualClassWithDifferentConstructors.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/actualMethodInExpectClass.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/actualMissing.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/baseExpectClassWithoutConstructor.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/classKinds.kt	accepts valid		
+tests/multiplatform/headerClass/dontOverrideMethodsFromInterfaceInCommonCode.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/equalsOverrideInActualInterface.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/expectClassWithExplicitAbstractMember.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/expectClassWithoutConstructor.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/expectDeclarationWithStrongIncompatibilities.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/expectDeclarationWithWeakIncompatibilities.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/expectFinalActualOpen.kt	accepts valid		
+tests/multiplatform/headerClass/expectFunInterface.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/expectedClassConstructorPropertyParameters.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/explicitConstructorDelegation.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/extendExpectedClassWithAbstractMember.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/extendExpectedClassWithoutExplicitOverrideOfMethod.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/extraHeaderOnMembers.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/functionAndPropertyWithSameName.kt	accepts valid		
+tests/multiplatform/headerClass/genericClassImplTypeAlias.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/headerClassMember.kt	accepts valid		
+tests/multiplatform/headerClass/headerClassWithFunctionBody.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/implDataClass.kt	accepts valid		
+tests/multiplatform/headerClass/implOpenClass.kt	accepts valid		
+tests/multiplatform/headerClass/inheritanceByDelegationInExpectClass.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/memberPropertyKinds.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/modalityCheckForExplicitAndImplicitOverride.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/morePermissiveVisibilityOnActual.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/morePermissiveVisibilityOnActualViaTypeAlias_finalMember.kt	accepts valid		
+tests/multiplatform/headerClass/morePermissiveVisibilityOnActualViaTypeAlias_openMember.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/nestedClasses.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/nestedClassesWithErrors.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/noImplKeywordOnMember.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/privateMembers.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/simpleHeaderClass.kt	accepts valid		
+tests/multiplatform/headerClass/smartCastOnExpectClass.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerClass/superClass.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/headerFunInNonHeaderClass.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/hmpp/actualizationToExpectClass.kt	accepts valid		
+tests/multiplatform/hmpp/actualizeSubtypeBeforeSupertype.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/hmpp/actualizedInPlatformSession.kt	accepts valid		
+tests/multiplatform/hmpp/ambiguousActuals.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/hmpp/hmppModalityClash.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/hmpp/hmppRedeclaration.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/hmpp/hmppRedeclarationWithExpectActualPair.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/hmpp/hmppSignatureClash.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/hmpp/intermediateActualHasAdditionalSupertypes.kt	accepts valid		
+tests/multiplatform/hmpp/kt-55570.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/hmpp/kt57320.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/hmpp/multiplatformCompositeAnalysis/annotationMatching/sourceRetentionAnnotationsWhenTypealias.kt	accepts valid		
+tests/multiplatform/hmpp/multiplatformCompositeAnalysis/annotationMatching/typealiasedAnnotation.kt	accepts valid		
+tests/multiplatform/hmpp/multiplatformCompositeAnalysis/annotationMatching/typealiasedAnnotationAsArgument.kt	accepts valid		
+tests/multiplatform/hmpp/multiplatformCompositeAnalysis/annotationMatching/typealiasedAsKClassArg.kt	accepts valid		
+tests/multiplatform/hmpp/multiplatformCompositeAnalysis/expectAndActualInTheSameModule.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/hmpp/multiplatformCompositeAnalysis/expectAndActualInTheSameModuleIncompatibilities.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/hmpp/multiplatformCompositeAnalysis/intermediateWithActualAndExpect.kt	accepts valid		
+tests/multiplatform/hmpp/multiplatformCompositeAnalysis/sealedInheritorsCorrectExpect.kt	accepts valid		
+tests/multiplatform/hmpp/multiplatformCompositeAnalysis/sealedInheritorsInComplexModuleStructure.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/hmpp/multiplatformCompositeAnalysis/sealedInheritorsIncorrectExpect.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/hmpp/multiplatformCompositeAnalysis/sealedInheritorsIncorrectNonExpect.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/hmpp/recursiveActualTypealiasExpansion_1.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/hmpp/recursiveActualTypealiasExpansion_2.kt	skip	kotlinc crashes	
+tests/multiplatform/hmpp/simple.kt	accepts valid		
 tests/multiplatform/hmppRefinement/actualTypealias.kt	skip	LANGUAGE	
 tests/multiplatform/hmppRefinement/actualWithoutExpect.kt	skip	LANGUAGE	
 tests/multiplatform/hmppRefinement/addNewMembersRefinement.kt	skip	LANGUAGE	
@@ -7026,145 +7026,145 @@ tests/multiplatform/hmppRefinement/invalidRefinement_dropMember.kt	skip	LANGUAGE
 tests/multiplatform/hmppRefinement/invalidRefinement_incorrectDependsOnGraph.kt	skip	LANGUAGE	
 tests/multiplatform/hmppRefinement/invalidRefinement_returnType.kt	skip	LANGUAGE	
 tests/multiplatform/hmppRefinement/propertiesRefinement.kt	skip	LANGUAGE	
-tests/multiplatform/hmppRefinement/turnOffExpectRefinementFeature.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
+tests/multiplatform/hmppRefinement/turnOffExpectRefinementFeature.kt	skip	IGNORE_FIR_DIAGNOSTICS	
 tests/multiplatform/hmppRefinement/unrelatedExpects.kt	skip	LANGUAGE	
 tests/multiplatform/hmppRefinement/widenVisibilityRefinement.kt	skip	LANGUAGE	
-tests/multiplatform/implDelegatedMember.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/implDynamic.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/implFakeOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/incDecOperatorsInExpectClass.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/incompatibles.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/inlineClasses/expectActualInlineClass.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
+tests/multiplatform/implDelegatedMember.kt	accepts valid		
+tests/multiplatform/implDynamic.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/implFakeOverride.kt	accepts valid		
+tests/multiplatform/incDecOperatorsInExpectClass.kt	accepts valid		
+tests/multiplatform/incompatibles.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/inlineClasses/expectActualInlineClass.kt	skip	IGNORE_FIR_DIAGNOSTICS	
 tests/multiplatform/inlineClasses/expectValueClassWithNoPrimaryConstructor.kt	skip	LANGUAGE	
-tests/multiplatform/inlineClasses/jvmInlineExpectValueClass.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/inlineClasses/valueClassNotFinal.kt	skip	LANGUAGE	
-tests/multiplatform/inlineClasses/valueClassWithInapplicableParameterType.kt	skip	LANGUAGE	
-tests/multiplatform/java/actualJavaSealedClass.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/java/atomicTypes.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/java/flexibleTypes.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/java/implicitJavaActualizationAllowed.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/java/implicitJavaActualizationDisallowed.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/java/implicitJavaActualization_multipleActuals.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/java/inheritedJavaMembers.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/java/parameterNames.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/java/propertyAgainstFakeOverrideInJava.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/java/propertyAgainstFakeOverrideOfJavaField.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/java/propertyAgainstJavaMethod.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/java/propertyAgainstJavaPrivateFieldAndPublicMethod.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/java/propertyAgainstJavaPublicFieldAndPublicGetter.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/java/propertyAgainstValInJavaWithExtraSetter.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/java/varPropertyAgainstJavaField.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/java/varPropertyAgainstJavaGetterAndNonFinalField.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/jvmOverloads.kt	skip	LANGUAGE	
-tests/multiplatform/kt54827.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/kt58153.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/kt60902.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/kt63860.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/kt63860_2.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/kt64045.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/kt64045_2.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/kt64166.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/lenientMode/supported.kt	skip	LANGUAGE	
-tests/multiplatform/lenientMode/unsupported.kt	skip	LANGUAGE	
-tests/multiplatform/missingActual.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/missingActualOnlySubclassIsNotActualized.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/missingActualWithFunctionCallInPlatformModule.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/modifierApplicability.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
+tests/multiplatform/inlineClasses/jvmInlineExpectValueClass.kt	accepts valid		
+tests/multiplatform/inlineClasses/valueClassNotFinal.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/inlineClasses/valueClassWithInapplicableParameterType.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/java/actualJavaSealedClass.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/java/atomicTypes.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/java/flexibleTypes.kt	accepts valid		
+tests/multiplatform/java/implicitJavaActualizationAllowed.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/java/implicitJavaActualizationDisallowed.kt	rejects invalid	on an expected line	
+tests/multiplatform/java/implicitJavaActualization_multipleActuals.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/java/inheritedJavaMembers.kt	accepts valid		
+tests/multiplatform/java/parameterNames.kt	accepts valid		
+tests/multiplatform/java/propertyAgainstFakeOverrideInJava.kt	accepts valid		
+tests/multiplatform/java/propertyAgainstFakeOverrideOfJavaField.kt	accepts valid		
+tests/multiplatform/java/propertyAgainstJavaMethod.kt	accepts valid		
+tests/multiplatform/java/propertyAgainstJavaPrivateFieldAndPublicMethod.kt	accepts valid		
+tests/multiplatform/java/propertyAgainstJavaPublicFieldAndPublicGetter.kt	accepts valid		
+tests/multiplatform/java/propertyAgainstValInJavaWithExtraSetter.kt	accepts valid		
+tests/multiplatform/java/varPropertyAgainstJavaField.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/java/varPropertyAgainstJavaGetterAndNonFinalField.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/jvmOverloads.kt	accepts valid		
+tests/multiplatform/kt54827.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/kt58153.kt	accepts valid		
+tests/multiplatform/kt60902.kt	accepts valid		
+tests/multiplatform/kt63860.kt	accepts valid		
+tests/multiplatform/kt63860_2.kt	accepts valid		
+tests/multiplatform/kt64045.kt	accepts valid		
+tests/multiplatform/kt64045_2.kt	accepts valid		
+tests/multiplatform/kt64166.kt	accepts valid		
+tests/multiplatform/lenientMode/supported.kt	accepts valid		
+tests/multiplatform/lenientMode/unsupported.kt	rejects invalid	on an expected line	
+tests/multiplatform/missingActual.kt	rejects invalid	on an expected line	
+tests/multiplatform/missingActualOnlySubclassIsNotActualized.kt	rejects invalid	on an expected line	
+tests/multiplatform/missingActualWithFunctionCallInPlatformModule.kt	rejects invalid	on an expected line	
+tests/multiplatform/modifierApplicability.kt	skip	IGNORE_FIR_DIAGNOSTICS	
 tests/multiplatform/multipleExpectsSameActualConflicts1.kt	skip	LANGUAGE	
 tests/multiplatform/multipleExpectsSameActualConflicts2.kt	skip	LANGUAGE	
 tests/multiplatform/multipleExpectsSameActualConflicts3.kt	skip	LANGUAGE	
 tests/multiplatform/multipleExpectsSameActualFirstWaveFiltering.kt	skip	LANGUAGE	
 tests/multiplatform/multipleExpectsSameActualHMPP.kt	skip	LANGUAGE	
-tests/multiplatform/multipleExpectsSameActual_Off.kt	skip	LANGUAGE	
-tests/multiplatform/namedArguments.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/nestedClassViaActualTypealias.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/nestedClassViaActualTypealiasExpandInTypeParam.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/nestedClassViaActualTypealiasIncompatibilities.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/nestedClassViaActualTypealiasWithTypeParam.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/noImplicitDefaultConstructorOnExpectClass.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/noOverrideClashWithSignatureInMppCommon.kt	skip	LANGUAGE	
-tests/multiplatform/optionalExpectationDiagnostics.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/overloadsWithPotentialRecursion.kt	skip	LANGUAGE	
-tests/multiplatform/packageConflictsWithClassifierInMultiplatform.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/privateExpectFakeOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/privateExpectFakeOverride_incompatibleReturnType.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/privateTopLevelDeclarations.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/redeclarationOfExpectActualFromDependency.kt	skip	LANGUAGE	
-tests/multiplatform/redundantCallOfConversionMethodOnUnsafeNumber.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/referenceWithVararg.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/returnTypeVsGenericsUpperBoundIncompatibility.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/scopes/actualAbstractClassWithAdditionalMembers.kt	skip	LANGUAGE	
-tests/multiplatform/scopes/actualFakeOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/scopes/actualFakeOverrideVirtual.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/scopes/actualFakeOverride_defaultParamsIncompatibility.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/scopes/actualFakeOverride_paramsAreCompatibleViaSharedMethodWithDefaultParams.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/scopes/actualFakeOverride_paramsAreCompatibleViaTransitiveSharedMethodWithDefaultParams.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/scopes/actualFakeOverride_substitutionFakeOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/scopes/actualFakeOverride_transitiveFakeOverrides_compatible.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/scopes/actualFakeOverride_transitiveFakeOverrides_incompatible.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/scopes/defaultParams_inheritanceByDelegation_negative.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/scopes/defaultParams_inheritanceByDelegation_positive.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/scopes/expectFunInterface.kt	skip	LANGUAGE	
-tests/multiplatform/scopes/expectFunInterfaceIsHeirOfExpect.kt	skip	LANGUAGE	
-tests/multiplatform/scopes/funInterfaceDiagnostics.kt	skip	LANGUAGE	
-tests/multiplatform/scopes/funInterfaceIsHeirOfExpect.kt	skip	LANGUAGE	
-tests/multiplatform/scopes/funInterfaceIsHeirOfExpectJK.kt	skip	LANGUAGE	
-tests/multiplatform/scopes/funInterfaceIsHeirOfTwoExpect.kt	skip	LANGUAGE	
-tests/multiplatform/scopes/implicitActualFakeOverride_AbstractMap.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/scopes/implicitActualFakeOverride_simple.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/scopes/manyImplMemberNotImplemented.kt	skip	LANGUAGE	
-tests/multiplatform/scopes/manyInterfacesMemberNotImplemented.kt	skip	LANGUAGE	
-tests/multiplatform/scopes/methodsConflictingOverloads.kt	skip	LANGUAGE	
-tests/multiplatform/scopes/mixedFunctionalTypesInSupertypes.kt	skip	LANGUAGE	
-tests/multiplatform/scopes/multipleDefaultsInhereted.kt	skip	LANGUAGE	
-tests/multiplatform/scopes/multipleExpectInterfacesImplementation.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/scopes/nestedClassesRedeclaration.kt	skip	LANGUAGE	
-tests/multiplatform/scopes/propertyRedeclaration.kt	skip	LANGUAGE	
-tests/multiplatform/sealedClassWithPrivateConstructor.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/sealedTypeAlias.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/sealedTypeAliasTopLevel.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/smartCasts/classNoDefaultConstructor.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/smartCasts/inlineFunction.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/smartCasts/kt61340_commonCode.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/smartCasts/kt61340_platformCode.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/smartcastOnMemberPropertyFromCommonClass.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/superCallDefaultArguments.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/supertypeActualizationWithAny.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/topLevelFun/callHeaderFun.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/topLevelFun/callableReferenceOnExpectFun.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/topLevelFun/conflictingHeaderDeclarations.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/topLevelFun/conflictingImplDeclarations.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/topLevelFun/expectActualExtension.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/topLevelFun/functionModifiers.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/topLevelFun/headerAndImplInDIfferentPackages.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/topLevelFun/headerDeclarationWithBody.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/topLevelFun/headerWithoutImpl.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/topLevelFun/implDeclarationWithoutBody.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/topLevelFun/implWithoutHeader.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/topLevelFun/inlineFun.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/topLevelFun/simpleHeaderFun.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/topLevelFun/valueParameterModifiers.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/topLevelProperty/differentKindsOfProperties.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/topLevelProperty/expectActualExtensionProperty.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/topLevelProperty/redeclarationBasicCases.kt	skip	LANGUAGE	
-tests/multiplatform/topLevelProperty/redeclarationBasicCasesHMPP.kt	skip	LANGUAGE	
-tests/multiplatform/topLevelProperty/simpleHeaderVar.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/typeResolutionOfNestedClassActualizedViaTypealias.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/typealias/actualTypealiasClassifierRedeclaration.kt	skip	LANGUAGE	
+tests/multiplatform/multipleExpectsSameActual_Off.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/namedArguments.kt	accepts valid		
+tests/multiplatform/nestedClassViaActualTypealias.kt	accepts valid		
+tests/multiplatform/nestedClassViaActualTypealiasExpandInTypeParam.kt	accepts valid		
+tests/multiplatform/nestedClassViaActualTypealiasIncompatibilities.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/nestedClassViaActualTypealiasWithTypeParam.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/noImplicitDefaultConstructorOnExpectClass.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/noOverrideClashWithSignatureInMppCommon.kt	accepts invalid	(no error marked)	
+tests/multiplatform/optionalExpectationDiagnostics.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/overloadsWithPotentialRecursion.kt	accepts valid		
+tests/multiplatform/packageConflictsWithClassifierInMultiplatform.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/privateExpectFakeOverride.kt	accepts valid		
+tests/multiplatform/privateExpectFakeOverride_incompatibleReturnType.kt	accepts valid		
+tests/multiplatform/privateTopLevelDeclarations.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/redeclarationOfExpectActualFromDependency.kt	accepts valid		
+tests/multiplatform/redundantCallOfConversionMethodOnUnsafeNumber.kt	accepts valid		
+tests/multiplatform/referenceWithVararg.kt	accepts valid		
+tests/multiplatform/returnTypeVsGenericsUpperBoundIncompatibility.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/scopes/actualAbstractClassWithAdditionalMembers.kt	accepts valid		
+tests/multiplatform/scopes/actualFakeOverride.kt	accepts valid		
+tests/multiplatform/scopes/actualFakeOverrideVirtual.kt	accepts valid		
+tests/multiplatform/scopes/actualFakeOverride_defaultParamsIncompatibility.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/scopes/actualFakeOverride_paramsAreCompatibleViaSharedMethodWithDefaultParams.kt	accepts valid		
+tests/multiplatform/scopes/actualFakeOverride_paramsAreCompatibleViaTransitiveSharedMethodWithDefaultParams.kt	accepts valid		
+tests/multiplatform/scopes/actualFakeOverride_substitutionFakeOverride.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/scopes/actualFakeOverride_transitiveFakeOverrides_compatible.kt	accepts valid		
+tests/multiplatform/scopes/actualFakeOverride_transitiveFakeOverrides_incompatible.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/scopes/defaultParams_inheritanceByDelegation_negative.kt	accepts valid		
+tests/multiplatform/scopes/defaultParams_inheritanceByDelegation_positive.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/scopes/expectFunInterface.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/scopes/expectFunInterfaceIsHeirOfExpect.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/scopes/funInterfaceDiagnostics.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/scopes/funInterfaceIsHeirOfExpect.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/scopes/funInterfaceIsHeirOfExpectJK.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/scopes/funInterfaceIsHeirOfTwoExpect.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/scopes/implicitActualFakeOverride_AbstractMap.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/scopes/implicitActualFakeOverride_simple.kt	accepts valid		
+tests/multiplatform/scopes/manyImplMemberNotImplemented.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/scopes/manyInterfacesMemberNotImplemented.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/scopes/methodsConflictingOverloads.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/scopes/mixedFunctionalTypesInSupertypes.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/scopes/multipleDefaultsInhereted.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/scopes/multipleExpectInterfacesImplementation.kt	accepts valid		
+tests/multiplatform/scopes/nestedClassesRedeclaration.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/scopes/propertyRedeclaration.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/sealedClassWithPrivateConstructor.kt	accepts valid		
+tests/multiplatform/sealedTypeAlias.kt	accepts valid		
+tests/multiplatform/sealedTypeAliasTopLevel.kt	accepts valid		
+tests/multiplatform/smartCasts/classNoDefaultConstructor.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/smartCasts/inlineFunction.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/smartCasts/kt61340_commonCode.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/smartCasts/kt61340_platformCode.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/smartcastOnMemberPropertyFromCommonClass.kt	accepts valid		
+tests/multiplatform/superCallDefaultArguments.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/supertypeActualizationWithAny.kt	accepts valid		
+tests/multiplatform/topLevelFun/callHeaderFun.kt	accepts valid		
+tests/multiplatform/topLevelFun/callableReferenceOnExpectFun.kt	accepts valid		
+tests/multiplatform/topLevelFun/conflictingHeaderDeclarations.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/topLevelFun/conflictingImplDeclarations.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/topLevelFun/expectActualExtension.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/topLevelFun/functionModifiers.kt	accepts valid		
+tests/multiplatform/topLevelFun/headerAndImplInDIfferentPackages.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/topLevelFun/headerDeclarationWithBody.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/topLevelFun/headerWithoutImpl.kt	rejects invalid	on an expected line	
+tests/multiplatform/topLevelFun/implDeclarationWithoutBody.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/topLevelFun/implWithoutHeader.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/topLevelFun/inlineFun.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/topLevelFun/simpleHeaderFun.kt	accepts valid		
+tests/multiplatform/topLevelFun/valueParameterModifiers.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/topLevelProperty/differentKindsOfProperties.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/topLevelProperty/expectActualExtensionProperty.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/topLevelProperty/redeclarationBasicCases.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/topLevelProperty/redeclarationBasicCasesHMPP.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/topLevelProperty/simpleHeaderVar.kt	accepts valid		
+tests/multiplatform/typeResolutionOfNestedClassActualizedViaTypealias.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/typealias/actualTypealiasClassifierRedeclaration.kt	skip	IGNORE_FIR_DIAGNOSTICS	
 tests/multiplatform/typealias/actualTypealiasToAnyFromInterface.kt	skip	LANGUAGE	
 tests/multiplatform/typealias/actualTypealiasToAnyFromInterfaceMultiModule.kt	skip	LANGUAGE	
 tests/multiplatform/typealias/actualTypealiasToAnyFromInterfaceMultiModule_disabled.kt	skip	LANGUAGE	
-tests/multiplatform/typealias/actualTypealiasToNothing.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/typealias/actualTypealiasToNullableType.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/valueClassWithExtraProperty.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/valueClassWithPrivateConstructor.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/varSetterVisibility.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/widerVisibilityInActualClassifier.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/widerVisibility_expectIsEffectivelyFinal.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/widerVisibility_expectIsEffectivelyFinal_fakeOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
+tests/multiplatform/typealias/actualTypealiasToNothing.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/typealias/actualTypealiasToNullableType.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/valueClassWithExtraProperty.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/valueClassWithPrivateConstructor.kt	accepts valid		
+tests/multiplatform/varSetterVisibility.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/widerVisibilityInActualClassifier.kt	skip	IGNORE_FIR_DIAGNOSTICS	
+tests/multiplatform/widerVisibility_expectIsEffectivelyFinal.kt	accepts valid		
+tests/multiplatform/widerVisibility_expectIsEffectivelyFinal_fakeOverride.kt	accepts valid		
 tests/multiplatform/widerVisibility_expectIsEffectivelyFinal_oldLanguageVersion.kt	skip	LANGUAGE	
-tests/multiplatform/widerVisibility_expectSetterIsEffectivelyFinal.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
-tests/multiplatform/widerVisibility_expectSetterIsEffectivelyFinal_fakeOverride.kt	skip	LANGUAGE +MultiPlatformProjects (directory)	
+tests/multiplatform/widerVisibility_expectSetterIsEffectivelyFinal.kt	accepts valid		
+tests/multiplatform/widerVisibility_expectSetterIsEffectivelyFinal_fakeOverride.kt	accepts valid		
 tests/multipleDefaultsAnonymousObject.kt	rejects invalid	on an expected line	
 tests/multipleDefaultsIncorrectlyAllowed1.kt	rejects invalid	on an expected line	
 tests/multipleDefaultsIncorrectlyAllowed2.kt	accepts valid		
@@ -7207,20 +7207,20 @@ tests/nestedTypeAliases/annotations.kt	accepts valid
 tests/nestedTypeAliases/companion.kt	rejects invalid	on an expected line	
 tests/nestedTypeAliases/declarationNegatives.kt	skip	LANGUAGE	
 tests/nestedTypeAliases/deepInnerRHS.kt	rejects invalid	on an expected line	
-tests/nestedTypeAliases/expectClassWithNestedTypeAlias.kt	skip	LANGUAGE	
+tests/nestedTypeAliases/expectClassWithNestedTypeAlias.kt	rejects invalid	on an expected line	
 tests/nestedTypeAliases/forFun.kt	accepts valid		
 tests/nestedTypeAliases/innerRHS.kt	rejects invalid	on an expected line	
 tests/nestedTypeAliases/innerRHSInGeneric.kt	rejects invalid	on an expected line	
-tests/nestedTypeAliases/kmp.kt	skip	LANGUAGE	
+tests/nestedTypeAliases/kmp.kt	rejects invalid	on an expected line	
 tests/nestedTypeAliases/localTypeAliases.kt	skip	LANGUAGE	
 tests/nestedTypeAliases/localTypeAliasesDisabled.kt	rejects invalid	on an expected line	
 tests/nestedTypeAliases/overrides.kt	accepts valid		
 tests/nestedTypeAliases/simple.kt	accepts valid		
 tests/nestedTypeAliases/typeAliasExpansionCapturesOuterTypeParametersErrorMessage.kt	rejects invalid	on an expected line	
 tests/nestedTypeAliases/visibility.kt	rejects invalid	on an expected line	
-tests/noLibraryProvidersDuplication.kt	skip	modules with dependsOn	
-tests/noLibraryProvidersDuplicationWithMpp.kt	skip	LANGUAGE	
-tests/noSymbolProvidersDuplicationInDiamond.kt	skip	LANGUAGE	
+tests/noLibraryProvidersDuplication.kt	accepts valid		
+tests/noLibraryProvidersDuplicationWithMpp.kt	accepts valid		
+tests/noSymbolProvidersDuplicationInDiamond.kt	accepts valid		
 tests/noUnusedOnDelegationWithProvider.kt	accepts valid		
 tests/noValueForParameterOfLambda.kt	rejects invalid	on an expected line	
 tests/nonConstNotCall.kt	accepts valid		
@@ -7762,7 +7762,7 @@ tests/problems/deprecatedJavaEnumEntry.kt	accepts valid
 tests/problems/doubleGenericDiamond.kt	accepts valid		
 tests/problems/emptySelectorInQualifiedExpression.kt	rejects invalid	on an expected line	
 tests/problems/enumEntryFieldShadow.kt	rejects invalid	on an expected line	
-tests/problems/expectConstructor.kt	skip	LANGUAGE	
+tests/problems/expectConstructor.kt	accepts valid		
 tests/problems/fakeTypeMismatchOnExtensionReference.kt	accepts valid		
 tests/problems/falseIntersection.kt	accepts valid		
 tests/problems/flexibleTypeVarAgainstNull.kt	accepts valid		
@@ -7799,7 +7799,7 @@ tests/problems/kt19065.kt	accepts valid
 tests/problems/kt19143.kt	accepts valid		
 tests/problems/kt19343.kt	rejects invalid	on an expected line	
 tests/problems/kt19665.kt	accepts valid		
-tests/problems/kt20641.kt	skip	LANGUAGE	
+tests/problems/kt20641.kt	accepts valid		
 tests/problems/kt20801.kt	accepts valid		
 tests/problems/kt21402.kt	accepts valid		
 tests/problems/kt22961.kt	accepts valid		
@@ -8465,7 +8465,7 @@ tests/returnTypeMismatchOnLambdaInReturnOfLambda.kt	rejects invalid	on an expect
 tests/richErrors/diagnostics/classExtendsRichError.kt	rejects invalid	on an expected line	
 tests/richErrors/diagnostics/errorClassSuperTypesAndTypeParameters.kt	rejects invalid	on an expected line	
 tests/richErrors/diagnostics/errorModifierApplicability.kt	rejects invalid	on an expected line	
-tests/richErrors/diagnostics/forbiddenNonErrorUsage.kt	skip	LANGUAGE	
+tests/richErrors/diagnostics/forbiddenNonErrorUsage.kt	rejects invalid	on an expected line	
 tests/richErrors/diagnostics/onlyOneTypeParameterBoundedByRichError.kt	rejects invalid	on an expected line	
 tests/richErrors/diagnostics/reifiedTypeArgument.kt	rejects invalid	on an expected line	
 tests/richErrors/diagnostics/unionTypeInSupertype.kt	rejects invalid	on an expected line	
@@ -8603,7 +8603,7 @@ tests/scopes/invisibleInternalSetterAccessFromDeriviedClass_direct.kt	skip	LANGU
 tests/scopes/invisibleInternalSetterAccessFromDeriviedClass_inherited.kt	skip	LANGUAGE	
 tests/scopes/invisibleSetter.kt	rejects invalid	on an expected line	
 tests/scopes/javaFunctionAndKotlinPropertyFromDifferentSupertypes.kt	accepts valid		
-tests/scopes/jkjSyntheticProperty.kt	skip	LANGUAGE	
+tests/scopes/jkjSyntheticProperty.kt	accepts valid		
 tests/scopes/kotlinAccessorsLikeFunctionsThrowJavaClass.kt	rejects invalid	elsewhere	
 tests/scopes/kt1078.kt	accepts valid		
 tests/scopes/kt1080.kt	rejects invalid	on an expected line	
@@ -8623,8 +8623,8 @@ tests/scopes/kt2262.kt	accepts valid
 tests/scopes/kt323.kt	rejects invalid	on an expected line	
 tests/scopes/kt37.kt	rejects invalid	on an expected line	
 tests/scopes/kt587.kt	accepts valid		
-tests/scopes/kt75366MemberFunction.kt	skip	LANGUAGE	
-tests/scopes/kt75366Sam.kt	skip	LANGUAGE	
+tests/scopes/kt75366MemberFunction.kt	accepts valid		
+tests/scopes/kt75366Sam.kt	accepts valid		
 tests/scopes/kt900-1.kt	rejects invalid	on an expected line	
 tests/scopes/kt900-2.kt	rejects invalid	on an expected line	
 tests/scopes/kt900.kt	rejects invalid	on an expected line	
@@ -8874,8 +8874,8 @@ tests/smartCasts/enumEntryMembers.kt	rejects invalid	on an expected line
 tests/smartCasts/equalitySmartcast.kt	rejects invalid	on an expected line	
 tests/smartCasts/equals.kt	accepts valid		
 tests/smartCasts/equalsAndIdentity.kt	rejects invalid	on an expected line	
-tests/smartCasts/equalsSmartcastOfIntersectedExpectSealedClassAndSealedInterface.kt	skip	LANGUAGE	
-tests/smartCasts/equalsSmartcastOfIntersectionOfParentAndChildWithExpectSupertype.kt	skip	LANGUAGE	
+tests/smartCasts/equalsSmartcastOfIntersectedExpectSealedClassAndSealedInterface.kt	rejects invalid	on an expected line	
+tests/smartCasts/equalsSmartcastOfIntersectionOfParentAndChildWithExpectSupertype.kt	accepts invalid	UNRESOLVED_REFERENCE	file1.kt:15: UNRESOLVED_REFERENCE
 tests/smartCasts/exclUnderAnd.kt	rejects invalid	on an expected line	
 tests/smartCasts/explicitDefaultGetter.kt	accepts valid		
 tests/smartCasts/explicitTypeArguments.kt	accepts valid		
@@ -9249,7 +9249,7 @@ tests/smartCasts/variables/nestedDelegatesStress.kt	accepts valid
 tests/smartCasts/variables/objectMembers.kt	rejects invalid	on an expected line	
 tests/smartCasts/variables/property.kt	rejects invalid	on an expected line	
 tests/smartCasts/variables/propertyFromDependencyModule.kt	rejects invalid	on an expected line	
-tests/smartCasts/variables/propertyFromDependsOnModule.kt	skip	modules with dependsOn	
+tests/smartCasts/variables/propertyFromDependsOnModule.kt	accepts valid		
 tests/smartCasts/variables/propertyFromFriendsModule.kt	accepts valid		
 tests/smartCasts/variables/propertyNotNeeded.kt	accepts valid		
 tests/smartCasts/variables/propertyOfLocalClass.kt	accepts valid		
@@ -9348,7 +9348,7 @@ tests/stdlib/j+k/flexibleWildcard.kt	accepts valid
 tests/strictEquals/disabled/aliasedEqualityBound.kt	rejects invalid	on an expected line	
 tests/strictEquals/disabled/apiVersionLess25.kt	rejects invalid	on an expected line	
 tests/strictEquals/disabled/disabledFeature.kt	rejects invalid	on an expected line	
-tests/strictEquals/enabled/actualTypeAliasToEqualityBound.kt	skip	LANGUAGE	
+tests/strictEquals/enabled/actualTypeAliasToEqualityBound.kt	rejects invalid	on an expected line	
 tests/strictEquals/enabled/aliasedEqualityBound.kt	rejects invalid	on an expected line	
 tests/strictEquals/enabled/attributeThroughMultipleFiles.kt	accepts valid		
 tests/strictEquals/enabled/bodyOfEquals/inheritedBound_fail.kt	rejects invalid	on an expected line	
@@ -9383,12 +9383,12 @@ tests/strictEquals/enabled/interfaceDelegation_ok.kt	accepts valid
 tests/strictEquals/enabled/kjk.kt	accepts valid		
 tests/strictEquals/enabled/kjk_multimodule.kt	accepts valid		
 tests/strictEquals/enabled/local.kt	accepts valid		
-tests/strictEquals/enabled/mpp/actualTypealiasMatches.kt	skip	LANGUAGE	
-tests/strictEquals/enabled/mpp/actualTypealiasMismatches.kt	skip	LANGUAGE	
-tests/strictEquals/enabled/mpp/dataClassActualization.kt	skip	LANGUAGE	
-tests/strictEquals/enabled/mpp/matches.kt	skip	LANGUAGE	
-tests/strictEquals/enabled/mpp/mismatches.kt	skip	LANGUAGE	
-tests/strictEquals/enabled/mpp/notSupertype.kt	skip	LANGUAGE	
+tests/strictEquals/enabled/mpp/actualTypealiasMatches.kt	accepts valid		
+tests/strictEquals/enabled/mpp/actualTypealiasMismatches.kt	accepts invalid	EXPECT_ACTUAL_INCOMPATIBLE_CLASS_SCOPE	p/platformFile.kt:7: EXPECT_ACTUAL_INCOMPATIBLE_CLASS_SCOPE
+tests/strictEquals/enabled/mpp/dataClassActualization.kt	accepts invalid	EXPECT_ACTUAL_INCOMPATIBLE_CLASS_SCOPE	platformFile.kt:3: EXPECT_ACTUAL_INCOMPATIBLE_CLASS_SCOPE
+tests/strictEquals/enabled/mpp/matches.kt	accepts valid		
+tests/strictEquals/enabled/mpp/mismatches.kt	accepts invalid	EXPECT_ACTUAL_INCOMPATIBLE_EQUALITY_BOUNDS; EXPECT_ACTUAL_INCOMPATIBLE_CLASS_SCOPE	platformFile.kt:4: EXPECT_ACTUAL_INCOMPATIBLE_EQUALITY_BOUNDS
+tests/strictEquals/enabled/mpp/notSupertype.kt	rejects invalid	on an expected line	
 tests/strictEquals/enabled/simple.kt	accepts valid		
 tests/strictEquals/enabled/smartcasts/directEqualsCallSmartcast_fail.kt	rejects invalid	on an expected line	
 tests/strictEquals/enabled/smartcasts/directEqualsCallSmartcast_ok.kt	accepts valid		
@@ -10334,7 +10334,7 @@ testsWithStdLib/annotations/JvmSyntheticOnDelegate.kt	rejects invalid	on an expe
 testsWithStdLib/annotations/Synchronized.kt	rejects invalid	on an expected line	
 testsWithStdLib/annotations/SynchronizedOnInterfaceCompanionMember.kt	accepts valid		
 testsWithStdLib/annotations/TransientOnDelegate.kt	accepts valid		
-testsWithStdLib/annotations/Volatile.kt	skip	LANGUAGE	
+testsWithStdLib/annotations/Volatile.kt	rejects invalid	on an expected line	
 testsWithStdLib/annotations/annotationAllRepeatable.kt	rejects invalid	on an expected line	
 testsWithStdLib/annotations/annotationAllUseSiteTarget.kt	rejects invalid	on an expected line	
 testsWithStdLib/annotations/annotationAllUseSiteTargetCompilable.kt	accepts valid		
@@ -11264,10 +11264,10 @@ testsWithStdLib/listPlusAssign.kt	rejects invalid	on an expected line
 testsWithStdLib/lowPriorityInResolution.kt	accepts valid		
 testsWithStdLib/mapList.kt	accepts valid		
 testsWithStdLib/multiModule/Basic.kt	accepts valid		
-testsWithStdLib/multiModule/FakeOverrides.kt	skip	LANGUAGE	
-testsWithStdLib/multiModule/MemberType.kt	skip	LANGUAGE	
-testsWithStdLib/multiModule/Members.kt	skip	LANGUAGE	
-testsWithStdLib/multiModule/SuperTypes.kt	skip	LANGUAGE	
+testsWithStdLib/multiModule/FakeOverrides.kt	rejects invalid	on an expected line	
+testsWithStdLib/multiModule/MemberType.kt	accepts valid		
+testsWithStdLib/multiModule/Members.kt	accepts valid		
+testsWithStdLib/multiModule/SuperTypes.kt	accepts valid		
 testsWithStdLib/multipleImplicitReceivers.kt	accepts valid		
 testsWithStdLib/native/abstract.kt	rejects invalid	on an expected line	
 testsWithStdLib/native/body.kt	rejects invalid	on an expected line	
@@ -11415,7 +11415,7 @@ testsWithStdLib/properties/backingField/explicitBackingFieldsInInlineWithPublish
 testsWithStdLib/properties/backingField/explicitBackingFieldsInInlineWithVisibilityFromOverriddenFun.kt	rejects invalid	on an expected line	
 testsWithStdLib/properties/backingField/explicitBackingFieldsInInlines.kt	rejects invalid	on an expected line	
 testsWithStdLib/properties/backingField/explicitBackingFieldsWithDelegates.kt	rejects invalid	on an expected line	
-testsWithStdLib/properties/backingField/explicitBackingFieldsWithKMP.kt	skip	LANGUAGE	
+testsWithStdLib/properties/backingField/explicitBackingFieldsWithKMP.kt	rejects invalid	elsewhere	
 testsWithStdLib/properties/backingField/explicitFieldAndBodylessAccessor.kt	rejects invalid	on an expected line	
 testsWithStdLib/properties/backingField/explicitFieldControlFlowGraph.kt	rejects invalid	on an expected line	
 testsWithStdLib/properties/backingField/explicitFieldRefersToThePropertyInTheInitializer.kt	rejects invalid	on an expected line	
@@ -11583,9 +11583,9 @@ testsWithStdLib/versionOverloads/inlineDefaultLambdaCapture.kt	rejects invalid	o
 testsWithStdLib/versionOverloads/interfaceMember.kt	rejects invalid	on an expected line	
 testsWithStdLib/versionOverloads/invalid.kt	rejects invalid	on an expected line	
 testsWithStdLib/versionOverloads/locals.kt	rejects invalid	on an expected line	
-testsWithStdLib/versionOverloads/multiplatformAnnotations.kt	skip	LANGUAGE	
-testsWithStdLib/versionOverloads/multiplatformDefaults.kt	skip	LANGUAGE	
-testsWithStdLib/versionOverloads/multiplatformOk.kt	skip	LANGUAGE	
+testsWithStdLib/versionOverloads/multiplatformAnnotations.kt	accepts valid		
+testsWithStdLib/versionOverloads/multiplatformDefaults.kt	rejects invalid	on an expected line	
+testsWithStdLib/versionOverloads/multiplatformOk.kt	accepts valid		
 testsWithStdLib/versionOverloads/noDefaultExpression.kt	rejects invalid	on an expected line	
 testsWithStdLib/versionOverloads/nonAscending.kt	rejects invalid	on an expected line	
 testsWithStdLib/versionOverloads/nonAscendingSuppressed.kt	accepts valid		

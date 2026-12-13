@@ -29,7 +29,7 @@ annotations/instances/instanceEquality.kt	pass
 annotations/instances/mixedArray.kt	pass		
 annotations/instances/multifileEqHc.kt	pass		
 annotations/instances/multimoduleTypeParams.kt	pass		
-annotations/instances/multiplatformInstantiation.kt	skip	LANGUAGE	
+annotations/instances/multiplatformInstantiation.kt	skip	IGNORE_BACKEND: JVM_IR	
 annotations/instances/naNAndZero.kt	pass		
 annotations/instances/nested.kt	pass		
 annotations/instances/nestedAnnotationInstances.kt	pass		
@@ -1827,7 +1827,7 @@ coroutines/featureIntersection/callableReference/function/genericCallableReferen
 coroutines/featureIntersection/callableReference/function/local/equalsHashCode.kt	pass		
 coroutines/featureIntersection/callableReference/lambdaParameterUsed.kt	pass		
 coroutines/featureIntersection/callableReference/longArgs.kt	pass		
-coroutines/featureIntersection/defaultExpect.kt	skip	LANGUAGE	
+coroutines/featureIntersection/defaultExpect.kt	skip	IGNORE_BACKEND: JVM_IR	
 coroutines/featureIntersection/delegate.kt	pass		
 coroutines/featureIntersection/destructuringInLambdas.kt	pass		
 coroutines/featureIntersection/funInterface.kt	pass		
@@ -2860,7 +2860,7 @@ evaluate/kt9443.kt	pass
 evaluate/longOperations.kt	pass		
 evaluate/nanBitPattern.kt	pass		
 evaluate/objectConstValInAnnotationArgument.kt	pass		
-evaluate/serialization/actualAnnotationOnFakeOverride.kt	skip	LANGUAGE	
+evaluate/serialization/actualAnnotationOnFakeOverride.kt	pass		
 evaluate/serialization/annotationInArguments.kt	pass		
 evaluate/serialization/annotationOnFakeOverride.kt	pass		
 evaluate/serialization/annotationOnFakeOverrideProperty.kt	pass		
@@ -4601,7 +4601,7 @@ inlineClasses/useThisInsideInlineClass.kt	pass
 inlineClasses/useThisInsideInlineClassGeneric.kt	pass		
 inlineClasses/valueClassEqualsDoesNotAllocate.kt	skip	TARGET_BACKEND: NATIVE	
 inlineClasses/valueClassEqualsDoesNotCallEquals.kt	skip	TARGET_BACKEND: JS_IR, JS_IR_ES6	
-inlineClasses/valueClassInValueClass.kt	skip	LANGUAGE	
+inlineClasses/valueClassInValueClass.kt	pass		
 inlineClasses/valueClassInstanceOfNumberAndComparable.kt	pass		
 inlineClasses/valueClassInstanceOfNumberAndComparableInFunction.kt	pass		
 inlineClasses/valueClassInstanceOfNumberAndComparableInInlineFunction.kt	pass		
@@ -4820,7 +4820,7 @@ ir/privateSignatures/topLevelPrivateDelegate.kt	skip	TARGET_BACKEND: JS_IR
 ir/recursiveGeneric.kt	pass		
 ir/recursiveGeneric2.kt	pass		
 ir/serializationRegressions/anonFakeOverride.kt	pass		
-ir/serializationRegressions/dispatchReceiverValue.kt	skip	LANGUAGE	
+ir/serializationRegressions/dispatchReceiverValue.kt	skip	IGNORE_BACKEND: JVM_IR	
 ir/serializationRegressions/innerClassInEnumEntryClass.kt	pass		
 ir/serializationRegressions/signatureClash.kt	pass		
 ir/serializationRegressions/transitiveClash.kt	pass		
@@ -5098,226 +5098,226 @@ multiDecl/nameBasedDestructuringUnderscoreWithRenaming.kt	pass
 multiDecl/positionalDestructuringFullForm.kt	pass		
 multiDecl/positionalDestructuringShortForm.kt	pass		
 multiDecl/returnInElvis.kt	pass		
-multiplatform/k2/actualInnerClassesFirMemberMapping.kt	skip	LANGUAGE	
-multiplatform/k2/aliasSuperTypeInLazy.kt	skip	LANGUAGE	
-multiplatform/k2/annotations/deprecatedAnnotationOnlyOnActual_useInCommon.kt	skip	LANGUAGE	
-multiplatform/k2/annotations/expectAnnotationCallInLibrary.kt	skip	LANGUAGE	
-multiplatform/k2/annotations/optionalExpectation.kt	skip	LANGUAGE	
-multiplatform/k2/annotations/optionalExpectationAnnotation.kt	skip	LANGUAGE	
-multiplatform/k2/anonymousObjectAndSpecificImplementationInDeserializedIr.kt	skip	LANGUAGE	
+multiplatform/k2/actualInnerClassesFirMemberMapping.kt	pass		
+multiplatform/k2/aliasSuperTypeInLazy.kt	pass		
+multiplatform/k2/annotations/deprecatedAnnotationOnlyOnActual_useInCommon.kt	check error	unresolved reference: _	common.kt:12: unresolved reference: hidden
+multiplatform/k2/annotations/expectAnnotationCallInLibrary.kt	pass		
+multiplatform/k2/annotations/optionalExpectation.kt	check error	unresolved import: _	common2.kt:4: unresolved import: a.B
+multiplatform/k2/annotations/optionalExpectationAnnotation.kt	pass		
+multiplatform/k2/anonymousObjectAndSpecificImplementationInDeserializedIr.kt	pass		
 multiplatform/k2/assertDisabledAsActualFunction.kt	skip	TARGET_BACKEND: NATIVE	
 multiplatform/k2/assertDisabledAsActualFunctionHmpp.kt	skip	TARGET_BACKEND: NATIVE	
 multiplatform/k2/assertEnabledAsActualFunction.kt	skip	TARGET_BACKEND: NATIVE	
 multiplatform/k2/assertEnabledAsActualFunctionHmpp.kt	skip	TARGET_BACKEND: NATIVE	
-multiplatform/k2/basic/accessToLocalClassFromBackend.kt	skip	LANGUAGE	
-multiplatform/k2/basic/actualFunctionWithArgumentOfExpectType.kt	skip	LANGUAGE	
-multiplatform/k2/basic/anyMethodInExpect.kt	skip	LANGUAGE	
-multiplatform/k2/basic/contextInFakeOverride.kt	skip	LANGUAGE	
-multiplatform/k2/basic/contextOnExpect.kt	skip	LANGUAGE	
-multiplatform/k2/basic/contextOnExpectActual.kt	skip	LANGUAGE	
-multiplatform/k2/basic/correctParentForTypeParameter.kt	skip	LANGUAGE	
-multiplatform/k2/basic/delegatedByExpectExtensionProperty.kt	skip	LANGUAGE	
-multiplatform/k2/basic/enumEntryNameCall.kt	skip	LANGUAGE	
-multiplatform/k2/basic/expectActualCallableReference.kt	skip	LANGUAGE	
-multiplatform/k2/basic/expectActualDifferentExtensionReceiversOnOverloads.kt	skip	LANGUAGE	
-multiplatform/k2/basic/expectActualDifferentPackages.kt	skip	LANGUAGE	
-multiplatform/k2/basic/expectActualFakeOverrides.kt	skip	LANGUAGE	
-multiplatform/k2/basic/expectActualFakeOverrides2.kt	skip	LANGUAGE	
-multiplatform/k2/basic/expectActualFakeOverrides3.kt	skip	LANGUAGE	
-multiplatform/k2/basic/expectActualFakeOverridesWithTypeParameters.kt	skip	LANGUAGE	
-multiplatform/k2/basic/expectActualFakeOverridesWithTypeParameters2.kt	skip	LANGUAGE	
-multiplatform/k2/basic/expectActualIntersectionOverride.kt	skip	LANGUAGE	
-multiplatform/k2/basic/expectActualIntersectionOverride2.kt	skip	LANGUAGE	
-multiplatform/k2/basic/expectActualMultiCommon.kt	skip	LANGUAGE	
-multiplatform/k2/basic/expectActualNullabilityBasedOverloads.kt	skip	LANGUAGE	
-multiplatform/k2/basic/expectActualOverloads.kt	skip	LANGUAGE	
-multiplatform/k2/basic/expectActualSimple.kt	skip	LANGUAGE	
-multiplatform/k2/basic/expectActualTypeParameters.kt	skip	LANGUAGE	
-multiplatform/k2/basic/expectActualTypealias.kt	skip	LANGUAGE	
+multiplatform/k2/basic/accessToLocalClassFromBackend.kt	pass		
+multiplatform/k2/basic/actualFunctionWithArgumentOfExpectType.kt	pass		
+multiplatform/k2/basic/anyMethodInExpect.kt	pass		
+multiplatform/k2/basic/contextInFakeOverride.kt	pass		
+multiplatform/k2/basic/contextOnExpect.kt	pass		
+multiplatform/k2/basic/contextOnExpectActual.kt	pass		
+multiplatform/k2/basic/correctParentForTypeParameter.kt	pass		
+multiplatform/k2/basic/delegatedByExpectExtensionProperty.kt	pass		
+multiplatform/k2/basic/enumEntryNameCall.kt	pass		
+multiplatform/k2/basic/expectActualCallableReference.kt	pass		
+multiplatform/k2/basic/expectActualDifferentExtensionReceiversOnOverloads.kt	pass		
+multiplatform/k2/basic/expectActualDifferentPackages.kt	pass		
+multiplatform/k2/basic/expectActualFakeOverrides.kt	pass		
+multiplatform/k2/basic/expectActualFakeOverrides2.kt	pass		
+multiplatform/k2/basic/expectActualFakeOverrides3.kt	pass		
+multiplatform/k2/basic/expectActualFakeOverridesWithTypeParameters.kt	pass		
+multiplatform/k2/basic/expectActualFakeOverridesWithTypeParameters2.kt	pass		
+multiplatform/k2/basic/expectActualIntersectionOverride.kt	pass		
+multiplatform/k2/basic/expectActualIntersectionOverride2.kt	pass		
+multiplatform/k2/basic/expectActualMultiCommon.kt	pass		
+multiplatform/k2/basic/expectActualNullabilityBasedOverloads.kt	skip	IGNORE_BACKEND: JVM_IR	
+multiplatform/k2/basic/expectActualOverloads.kt	pass		
+multiplatform/k2/basic/expectActualSimple.kt	pass		
+multiplatform/k2/basic/expectActualTypeParameters.kt	pass		
+multiplatform/k2/basic/expectActualTypealias.kt	pass		
 multiplatform/k2/basic/expectActualTypealiasCoercion.kt	skip	LANGUAGE	
-multiplatform/k2/basic/expectAndCommonFunctionOverloads.kt	skip	LANGUAGE	
-multiplatform/k2/basic/expectInterfaceInSupertypes.kt	skip	LANGUAGE	
-multiplatform/k2/basic/expectInterfaceInSupertypes2.kt	skip	LANGUAGE	
-multiplatform/k2/basic/expectProperty.kt	skip	LANGUAGE	
-multiplatform/k2/basic/extensionAndFakeOverride.kt	skip	LANGUAGE	
-multiplatform/k2/basic/extensionFunction.kt	skip	LANGUAGE	
+multiplatform/k2/basic/expectAndCommonFunctionOverloads.kt	pass		
+multiplatform/k2/basic/expectInterfaceInSupertypes.kt	pass		
+multiplatform/k2/basic/expectInterfaceInSupertypes2.kt	pass		
+multiplatform/k2/basic/expectProperty.kt	pass		
+multiplatform/k2/basic/extensionAndFakeOverride.kt	pass		
+multiplatform/k2/basic/extensionFunction.kt	pass		
 multiplatform/k2/basic/extensionFunctionAsASupertype.kt	skip	LANGUAGE	
 multiplatform/k2/basic/extensionFunctionAsASupertypeConversion.kt	skip	LANGUAGE	
-multiplatform/k2/basic/extensionFunctionAsAType.kt	skip	LANGUAGE	
-multiplatform/k2/basic/extensionFunctionAsAnonymous.kt	skip	LANGUAGE	
-multiplatform/k2/basic/extensionFunctionInDelegatedSam.kt	skip	LANGUAGE	
-multiplatform/k2/basic/extensionFunctionOnExpect.kt	skip	LANGUAGE	
-multiplatform/k2/basic/extensionMember.kt	skip	LANGUAGE	
-multiplatform/k2/basic/extensionOnNestedReceiver.kt	skip	LANGUAGE	
-multiplatform/k2/basic/extensionPropertyWithAnonymousExtension.kt	skip	LANGUAGE	
-multiplatform/k2/basic/fakeOverridesInPlatformModule.kt	skip	LANGUAGE	
-multiplatform/k2/basic/independentCommonSourceModules.kt	skip	LANGUAGE	
-multiplatform/k2/basic/interfaceMethodFromSuperTypeIsImplementedInOtherExpectSuperClass.kt	skip	LANGUAGE	
-multiplatform/k2/basic/intersectionOverrideInCommonModule.kt	skip	LANGUAGE	
-multiplatform/k2/basic/intersectionOverrideWithDefaultParameterInCommonModule.kt	skip	LANGUAGE	
-multiplatform/k2/basic/kt-56329.kt	skip	LANGUAGE	
-multiplatform/k2/basic/localIntersectionOverrideInCommonModule.kt	skip	LANGUAGE	
-multiplatform/k2/basic/localIntersectionOverrideWithDefaultParameterInCommonModule.kt	skip	LANGUAGE	
-multiplatform/k2/basic/localSubstitutionOverrideInCommonModule.kt	skip	LANGUAGE	
-multiplatform/k2/basic/nameBasedDestructuringFullForm.kt	skip	LANGUAGE	
-multiplatform/k2/basic/nameBasedDestructuringShortForm.kt	skip	LANGUAGE	
-multiplatform/k2/basic/nonExternalEquals.kt	skip	LANGUAGE	
-multiplatform/k2/basic/overridesOfExpectMembers.kt	skip	LANGUAGE	
-multiplatform/k2/basic/removeExpectDeclarationsFromMetadata.kt	skip	LANGUAGE	
-multiplatform/k2/basic/substitutionOverrideInCommonModule.kt	skip	LANGUAGE	
-multiplatform/k2/basic/transitiveSuperclassActualization.kt	skip	LANGUAGE	
-multiplatform/k2/basic/widerVisibilityInActualClassifier.kt	skip	LANGUAGE	
-multiplatform/k2/commonExhaustiveWhen.kt	skip	LANGUAGE	
-multiplatform/k2/commonFakeOverridePropertyRef.kt	skip	LANGUAGE	
-multiplatform/k2/commonInternal.kt	skip	LANGUAGE	
-multiplatform/k2/complexInheritanceWithDelegation.kt	skip	LANGUAGE	
-multiplatform/k2/complexMatchings/expectCtorlessFinalToActualObject.kt	skip	LANGUAGE	
+multiplatform/k2/basic/extensionFunctionAsAType.kt	pass		
+multiplatform/k2/basic/extensionFunctionAsAnonymous.kt	pass		
+multiplatform/k2/basic/extensionFunctionInDelegatedSam.kt	pass		
+multiplatform/k2/basic/extensionFunctionOnExpect.kt	pass		
+multiplatform/k2/basic/extensionMember.kt	pass		
+multiplatform/k2/basic/extensionOnNestedReceiver.kt	pass		
+multiplatform/k2/basic/extensionPropertyWithAnonymousExtension.kt	pass		
+multiplatform/k2/basic/fakeOverridesInPlatformModule.kt	pass		
+multiplatform/k2/basic/independentCommonSourceModules.kt	pass		
+multiplatform/k2/basic/interfaceMethodFromSuperTypeIsImplementedInOtherExpectSuperClass.kt	pass		
+multiplatform/k2/basic/intersectionOverrideInCommonModule.kt	pass		
+multiplatform/k2/basic/intersectionOverrideWithDefaultParameterInCommonModule.kt	pass		
+multiplatform/k2/basic/kt-56329.kt	pass		
+multiplatform/k2/basic/localIntersectionOverrideInCommonModule.kt	pass		
+multiplatform/k2/basic/localIntersectionOverrideWithDefaultParameterInCommonModule.kt	pass		
+multiplatform/k2/basic/localSubstitutionOverrideInCommonModule.kt	pass		
+multiplatform/k2/basic/nameBasedDestructuringFullForm.kt	pass		
+multiplatform/k2/basic/nameBasedDestructuringShortForm.kt	pass		
+multiplatform/k2/basic/nonExternalEquals.kt	pass		
+multiplatform/k2/basic/overridesOfExpectMembers.kt	pass		
+multiplatform/k2/basic/removeExpectDeclarationsFromMetadata.kt	check error	unresolved reference: _	common2.kt:2: unresolved reference: WithoutActual
+multiplatform/k2/basic/substitutionOverrideInCommonModule.kt	pass		
+multiplatform/k2/basic/transitiveSuperclassActualization.kt	pass		
+multiplatform/k2/basic/widerVisibilityInActualClassifier.kt	pass		
+multiplatform/k2/commonExhaustiveWhen.kt	pass		
+multiplatform/k2/commonFakeOverridePropertyRef.kt	pass		
+multiplatform/k2/commonInternal.kt	pass		
+multiplatform/k2/complexInheritanceWithDelegation.kt	pass		
+multiplatform/k2/complexMatchings/expectCtorlessFinalToActualObject.kt	pass		
 multiplatform/k2/complexMatchings/expectCtorlessFinalToActualPromiseOfUnit.kt	skip	TARGET_BACKEND: JS_IR, JS_IR_ES6	
-multiplatform/k2/complexMatchings/expectCtorlessFinalToActualUnit.kt	skip	LANGUAGE	
-multiplatform/k2/covariantOverrideInActual.kt	skip	LANGUAGE	
-multiplatform/k2/dataClassInCommonAndPlatform.kt	skip	LANGUAGE	
-multiplatform/k2/defaultArguments/bothInExpectAndActual.kt	skip	LANGUAGE	
-multiplatform/k2/defaultArguments/bothInExpectAndActual2.kt	skip	LANGUAGE	
-multiplatform/k2/defaultArguments/constructor.kt	skip	LANGUAGE	
-multiplatform/k2/defaultArguments/defaultArgumentInDelegatedFunction.kt	skip	LANGUAGE	
-multiplatform/k2/defaultArguments/delegatedExpectedInterface.kt	skip	LANGUAGE	
-multiplatform/k2/defaultArguments/dispatchReceiverValue.kt	skip	LANGUAGE	
-multiplatform/k2/defaultArguments/expectPropertyAsDefaultArgument.kt	skip	LANGUAGE	
-multiplatform/k2/defaultArguments/extensionReceiverValue.kt	skip	LANGUAGE	
-multiplatform/k2/defaultArguments/function.kt	skip	LANGUAGE	
-multiplatform/k2/defaultArguments/functionFromOtherModule.kt	skip	LANGUAGE	
-multiplatform/k2/defaultArguments/inheritedFromCommonClass.kt	skip	LANGUAGE	
-multiplatform/k2/defaultArguments/inheritedFromExpectedClass.kt	skip	LANGUAGE	
-multiplatform/k2/defaultArguments/inheritedFromExpectedInterface.kt	skip	LANGUAGE	
-multiplatform/k2/defaultArguments/inheritedFromExpectedMethod.kt	skip	LANGUAGE	
-multiplatform/k2/defaultArguments/inheritedInExpectedDeclarations.kt	skip	LANGUAGE	
-multiplatform/k2/defaultArguments/inheritedViaAnotherInterfaceIndirectly.kt	skip	LANGUAGE	
-multiplatform/k2/defaultArguments/inlineFunctionWithDefaultLambda.kt	skip	LANGUAGE	
-multiplatform/k2/defaultArguments/kt23239.kt	skip	LANGUAGE	
-multiplatform/k2/defaultArguments/kt23739.kt	skip	LANGUAGE	
-multiplatform/k2/defaultArguments/kt67488.kt	skip	LANGUAGE	
-multiplatform/k2/defaultArguments/nestedEnumEntryValue.kt	skip	LANGUAGE	
-multiplatform/k2/defaultArguments/parametersInArgumentValues.kt	skip	LANGUAGE	
-multiplatform/k2/defaultArguments/superCall.kt	skip	LANGUAGE	
-multiplatform/k2/defaultArguments/suspend.kt	skip	LANGUAGE	
-multiplatform/k2/defaultArguments/typeAlias.kt	skip	LANGUAGE	
-multiplatform/k2/defaultArguments/typeAlias2.kt	skip	LANGUAGE	
-multiplatform/k2/defaultArguments/withTypeParameter.kt	skip	LANGUAGE	
-multiplatform/k2/delegation/delegationToExpectInterfaceByExpectFun.kt	skip	LANGUAGE	
-multiplatform/k2/delegation/delegationToExpectInterfaceWithOverride_noNewMembers.kt	skip	LANGUAGE	
-multiplatform/k2/delegation/delegationToExpectInterface_noNewMembers.kt	skip	LANGUAGE	
-multiplatform/k2/delegation/delegationToExpectInterface_withNewMembers.kt	skip	LANGUAGE	
-multiplatform/k2/delegation/delegationToExpectInterface_withNewMembersSameName.kt	skip	LANGUAGE	
-multiplatform/k2/delegation/delegationToExpectInterface_withOverrideInDelegated.kt	skip	LANGUAGE	
-multiplatform/k2/delegation/delegationWithIntersection.kt	skip	LANGUAGE	
-multiplatform/k2/enumStaticMethods.kt	skip	LANGUAGE	
-multiplatform/k2/exhaustiveness/commonEnum.kt	skip	LANGUAGE	
-multiplatform/k2/exhaustiveness/commonSealedClass.kt	skip	LANGUAGE	
-multiplatform/k2/exhaustiveness/commonSealedInterface.kt	skip	LANGUAGE	
-multiplatform/k2/expectNonExpectOverloads.kt	skip	LANGUAGE	
+multiplatform/k2/complexMatchings/expectCtorlessFinalToActualUnit.kt	pass		
+multiplatform/k2/covariantOverrideInActual.kt	pass		
+multiplatform/k2/dataClassInCommonAndPlatform.kt	pass		
+multiplatform/k2/defaultArguments/bothInExpectAndActual.kt	pass		
+multiplatform/k2/defaultArguments/bothInExpectAndActual2.kt	pass		
+multiplatform/k2/defaultArguments/constructor.kt	pass		
+multiplatform/k2/defaultArguments/defaultArgumentInDelegatedFunction.kt	pass		
+multiplatform/k2/defaultArguments/delegatedExpectedInterface.kt	pass		
+multiplatform/k2/defaultArguments/dispatchReceiverValue.kt	pass		
+multiplatform/k2/defaultArguments/expectPropertyAsDefaultArgument.kt	pass		
+multiplatform/k2/defaultArguments/extensionReceiverValue.kt	pass		
+multiplatform/k2/defaultArguments/function.kt	pass		
+multiplatform/k2/defaultArguments/functionFromOtherModule.kt	pass		
+multiplatform/k2/defaultArguments/inheritedFromCommonClass.kt	pass		
+multiplatform/k2/defaultArguments/inheritedFromExpectedClass.kt	pass		
+multiplatform/k2/defaultArguments/inheritedFromExpectedInterface.kt	pass		
+multiplatform/k2/defaultArguments/inheritedFromExpectedMethod.kt	pass		
+multiplatform/k2/defaultArguments/inheritedInExpectedDeclarations.kt	pass		
+multiplatform/k2/defaultArguments/inheritedViaAnotherInterfaceIndirectly.kt	pass		
+multiplatform/k2/defaultArguments/inlineFunctionWithDefaultLambda.kt	pass		
+multiplatform/k2/defaultArguments/kt23239.kt	pass		
+multiplatform/k2/defaultArguments/kt23739.kt	pass		
+multiplatform/k2/defaultArguments/kt67488.kt	pass		
+multiplatform/k2/defaultArguments/nestedEnumEntryValue.kt	pass		
+multiplatform/k2/defaultArguments/parametersInArgumentValues.kt	pass		
+multiplatform/k2/defaultArguments/superCall.kt	skip	IGNORE_BACKEND: JVM_IR	
+multiplatform/k2/defaultArguments/suspend.kt	pass		
+multiplatform/k2/defaultArguments/typeAlias.kt	pass		
+multiplatform/k2/defaultArguments/typeAlias2.kt	pass		
+multiplatform/k2/defaultArguments/withTypeParameter.kt	pass		
+multiplatform/k2/delegation/delegationToExpectInterfaceByExpectFun.kt	pass		
+multiplatform/k2/delegation/delegationToExpectInterfaceWithOverride_noNewMembers.kt	pass		
+multiplatform/k2/delegation/delegationToExpectInterface_noNewMembers.kt	pass		
+multiplatform/k2/delegation/delegationToExpectInterface_withNewMembers.kt	pass		
+multiplatform/k2/delegation/delegationToExpectInterface_withNewMembersSameName.kt	pass		
+multiplatform/k2/delegation/delegationToExpectInterface_withOverrideInDelegated.kt	pass		
+multiplatform/k2/delegation/delegationWithIntersection.kt	pass		
+multiplatform/k2/enumStaticMethods.kt	pass		
+multiplatform/k2/exhaustiveness/commonEnum.kt	pass		
+multiplatform/k2/exhaustiveness/commonSealedClass.kt	pass		
+multiplatform/k2/exhaustiveness/commonSealedInterface.kt	pass		
+multiplatform/k2/expectNonExpectOverloads.kt	pass		
 multiplatform/k2/expectRefinement.kt	skip	LANGUAGE	
-multiplatform/k2/expectStatic.kt	skip	LANGUAGE	
-multiplatform/k2/expectValInInlineClass.kt	skip	LANGUAGE	
+multiplatform/k2/expectStatic.kt	pass		
+multiplatform/k2/expectValInInlineClass.kt	skip	IGNORE_BACKEND: JVM_IR	
 multiplatform/k2/expectValueClassWithNoPrimaryConstructor.kt	skip	LANGUAGE	
-multiplatform/k2/extensionPropertiesOverloads.kt	skip	LANGUAGE	
-multiplatform/k2/fullValueClasses/expectBasicAndFullValueClasses.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/abstractExpectedActual2-2.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/aliasToExpectGeneric.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/arrayDeque.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/arrayDequeExtension.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/classpathSubstitution2-2.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/defaultImplsMultiInheritance.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/defaultImplsMultiInheritanceConflict.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/defaultImplsMultiInheritanceConflictDefaults.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/differentDependenciesWithTheSameName.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/expectActualChain2-2.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/expectActualChain2-3.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/expectActualChain3-3-1.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/expectActualChain3-3.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/expectActualChain3-4.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/expectActualChain4-4.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/expectActualChainExtra3-3.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/expectActualExtensions2-3.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/expectActualExtensions3-3.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/expectActualGeneric2-2.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/expectActualGeneric3-3.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/expectActualGenericTwoLibs.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/expectActualInheritance2-2.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/expectActualInheritance3-3.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/expectActualInheritanceTwoLibs.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/expectActualInline2-2.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/expectActualInline3-3.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/expectActualInlineTwoLibs.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/expectActualOverload2-2.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/expectActualOverload3-3.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/expectActualOverloadTwoLibs.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/expectOfActualTypeAliasNotReferenced.kt	skip	LANGUAGE	
+multiplatform/k2/extensionPropertiesOverloads.kt	pass		
+multiplatform/k2/fullValueClasses/expectBasicAndFullValueClasses.kt	pass		
+multiplatform/k2/hmpp/abstractExpectedActual2-2.kt	pass		
+multiplatform/k2/hmpp/aliasToExpectGeneric.kt	pass		
+multiplatform/k2/hmpp/arrayDeque.kt	pass		
+multiplatform/k2/hmpp/arrayDequeExtension.kt	pass		
+multiplatform/k2/hmpp/classpathSubstitution2-2.kt	pass		
+multiplatform/k2/hmpp/defaultImplsMultiInheritance.kt	pass		
+multiplatform/k2/hmpp/defaultImplsMultiInheritanceConflict.kt	pass		
+multiplatform/k2/hmpp/defaultImplsMultiInheritanceConflictDefaults.kt	pass		
+multiplatform/k2/hmpp/differentDependenciesWithTheSameName.kt	pass		
+multiplatform/k2/hmpp/expectActualChain2-2.kt	pass		
+multiplatform/k2/hmpp/expectActualChain2-3.kt	pass		
+multiplatform/k2/hmpp/expectActualChain3-3-1.kt	pass		
+multiplatform/k2/hmpp/expectActualChain3-3.kt	pass		
+multiplatform/k2/hmpp/expectActualChain3-4.kt	pass		
+multiplatform/k2/hmpp/expectActualChain4-4.kt	pass		
+multiplatform/k2/hmpp/expectActualChainExtra3-3.kt	pass		
+multiplatform/k2/hmpp/expectActualExtensions2-3.kt	pass		
+multiplatform/k2/hmpp/expectActualExtensions3-3.kt	pass		
+multiplatform/k2/hmpp/expectActualGeneric2-2.kt	pass		
+multiplatform/k2/hmpp/expectActualGeneric3-3.kt	pass		
+multiplatform/k2/hmpp/expectActualGenericTwoLibs.kt	pass		
+multiplatform/k2/hmpp/expectActualInheritance2-2.kt	pass		
+multiplatform/k2/hmpp/expectActualInheritance3-3.kt	pass		
+multiplatform/k2/hmpp/expectActualInheritanceTwoLibs.kt	pass		
+multiplatform/k2/hmpp/expectActualInline2-2.kt	pass		
+multiplatform/k2/hmpp/expectActualInline3-3.kt	pass		
+multiplatform/k2/hmpp/expectActualInlineTwoLibs.kt	pass		
+multiplatform/k2/hmpp/expectActualOverload2-2.kt	pass		
+multiplatform/k2/hmpp/expectActualOverload3-3.kt	pass		
+multiplatform/k2/hmpp/expectActualOverloadTwoLibs.kt	pass		
+multiplatform/k2/hmpp/expectOfActualTypeAliasNotReferenced.kt	pass		
 multiplatform/k2/hmpp/expectRefinement.kt	skip	LANGUAGE	
 multiplatform/k2/hmpp/expectRefinement3-3.kt	skip	LANGUAGE	
 multiplatform/k2/hmpp/expectRefinement4-4.kt	skip	LANGUAGE	
 multiplatform/k2/hmpp/expectRefinementLibVsApp.kt	skip	LANGUAGE	
 multiplatform/k2/hmpp/expectRefinementPlatformExtraMembers.kt	skip	LANGUAGE	
 multiplatform/k2/hmpp/externalClassExtendsJsAnyInWeb.kt	skip	DONT_TARGET_EXACT_BACKEND: JVM_IR	
-multiplatform/k2/hmpp/fakeOverrideExpectSuperType.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/fakeOverrideExpectSuperTypeFromLib.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/friendDependency.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/friends3-3.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/genericTypealiasSameNameTwoLibs.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/iheritanceFromExpected2-2.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/incorrectIntersectionOverride.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/incorrectIntersectionOverride2.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/inheritanceFromExpected2-3.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/inheritanceFromExpected3-3.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/inheritanceFromExpected3-4.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/inheritanceFromExpected4-4.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/inheritanceFromExpectedInApp2-2.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/inheritanceFromExpectedInApp2-3.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/inheritanceFromExpectedInApp3-3.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/inheritanceFromLibraryExpectClass.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/innerClassWithGenericsInDependencies.kt	skip	LANGUAGE	
+multiplatform/k2/hmpp/fakeOverrideExpectSuperType.kt	pass		
+multiplatform/k2/hmpp/fakeOverrideExpectSuperTypeFromLib.kt	pass		
+multiplatform/k2/hmpp/friendDependency.kt	pass		
+multiplatform/k2/hmpp/friends3-3.kt	pass		
+multiplatform/k2/hmpp/genericTypealiasSameNameTwoLibs.kt	pass		
+multiplatform/k2/hmpp/iheritanceFromExpected2-2.kt	pass		
+multiplatform/k2/hmpp/incorrectIntersectionOverride.kt	pass		
+multiplatform/k2/hmpp/incorrectIntersectionOverride2.kt	pass		
+multiplatform/k2/hmpp/inheritanceFromExpected2-3.kt	pass		
+multiplatform/k2/hmpp/inheritanceFromExpected3-3.kt	pass		
+multiplatform/k2/hmpp/inheritanceFromExpected3-4.kt	pass		
+multiplatform/k2/hmpp/inheritanceFromExpected4-4.kt	pass		
+multiplatform/k2/hmpp/inheritanceFromExpectedInApp2-2.kt	pass		
+multiplatform/k2/hmpp/inheritanceFromExpectedInApp2-3.kt	pass		
+multiplatform/k2/hmpp/inheritanceFromExpectedInApp3-3.kt	pass		
+multiplatform/k2/hmpp/inheritanceFromLibraryExpectClass.kt	pass		
+multiplatform/k2/hmpp/innerClassWithGenericsInDependencies.kt	pass		
 multiplatform/k2/hmpp/kt83572.kt	skip	DONT_TARGET_EXACT_BACKEND: JVM_IR	
-multiplatform/k2/hmpp/moveToDiagnostic/deprecationActual3-3.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/moveToDiagnostic/deprecationActual4-4.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/moveToDiagnostic/deprecationActualTypealias2-2.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/moveToDiagnostic/optInActual2-2.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/mutlipleExpectsForOneActual.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/openExpectedActual2-2.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/overloadAlias3-3.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/overloadAliasTwoLibs.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/overridingInternalFromFriend.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/propertyAlias3-3.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/propertyAliasTwoLibs.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/sameLibraryInTwoEdgesOfDiamond.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/simple.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/stdlibRegressions.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/typealiasActualisation2-2.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/typealiasNameClash.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/typealiasNameClash2-2.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/typealiasNameClash2-3.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/typealiasNameClash3-3.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/typealiasReturnType.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/typealiasReturnTypeIntersectionBound.kt	skip	LANGUAGE	
-multiplatform/k2/hmpp/typealiasSameNameTwoLibs.kt	skip	LANGUAGE	
-multiplatform/k2/internalOverride.kt	skip	LANGUAGE	
-multiplatform/k2/internalOverride2.kt	skip	LANGUAGE	
-multiplatform/k2/internalSetterInCommon.kt	skip	LANGUAGE	
-multiplatform/k2/kt-65249.kt	skip	LANGUAGE	
-multiplatform/k2/kt57391.kt	skip	LANGUAGE	
-multiplatform/k2/kt59613.kt	skip	LANGUAGE	
-multiplatform/k2/kt61166.kt	skip	LANGUAGE	
-multiplatform/k2/kt66970.kt	skip	LANGUAGE	
-multiplatform/k2/kt68801.kt	skip	LANGUAGE	
-multiplatform/k2/mergedOverrides.kt	skip	LANGUAGE	
-multiplatform/k2/migratedOldTests/mpp1.kt	skip	LANGUAGE	
-multiplatform/k2/migratedOldTests/mpp2.kt	skip	LANGUAGE	
-multiplatform/k2/migratedOldTests/mpp_default_args.kt	skip	LANGUAGE	
-multiplatform/k2/migratedOldTests/mpp_optional_expectation.kt	skip	LANGUAGE	
-multiplatform/k2/migratedOldTests/remap_expect_property_ref.kt	skip	LANGUAGE	
+multiplatform/k2/hmpp/moveToDiagnostic/deprecationActual3-3.kt	pass		
+multiplatform/k2/hmpp/moveToDiagnostic/deprecationActual4-4.kt	pass		
+multiplatform/k2/hmpp/moveToDiagnostic/deprecationActualTypealias2-2.kt	pass		
+multiplatform/k2/hmpp/moveToDiagnostic/optInActual2-2.kt	pass		
+multiplatform/k2/hmpp/mutlipleExpectsForOneActual.kt	pass		
+multiplatform/k2/hmpp/openExpectedActual2-2.kt	pass		
+multiplatform/k2/hmpp/overloadAlias3-3.kt	pass		
+multiplatform/k2/hmpp/overloadAliasTwoLibs.kt	pass		
+multiplatform/k2/hmpp/overridingInternalFromFriend.kt	pass		
+multiplatform/k2/hmpp/propertyAlias3-3.kt	pass		
+multiplatform/k2/hmpp/propertyAliasTwoLibs.kt	pass		
+multiplatform/k2/hmpp/sameLibraryInTwoEdgesOfDiamond.kt	pass		
+multiplatform/k2/hmpp/simple.kt	pass		
+multiplatform/k2/hmpp/stdlibRegressions.kt	pass		
+multiplatform/k2/hmpp/typealiasActualisation2-2.kt	pass		
+multiplatform/k2/hmpp/typealiasNameClash.kt	pass		
+multiplatform/k2/hmpp/typealiasNameClash2-2.kt	pass		
+multiplatform/k2/hmpp/typealiasNameClash2-3.kt	pass		
+multiplatform/k2/hmpp/typealiasNameClash3-3.kt	pass		
+multiplatform/k2/hmpp/typealiasReturnType.kt	pass		
+multiplatform/k2/hmpp/typealiasReturnTypeIntersectionBound.kt	pass		
+multiplatform/k2/hmpp/typealiasSameNameTwoLibs.kt	pass		
+multiplatform/k2/internalOverride.kt	pass		
+multiplatform/k2/internalOverride2.kt	pass		
+multiplatform/k2/internalSetterInCommon.kt	pass		
+multiplatform/k2/kt-65249.kt	pass		
+multiplatform/k2/kt57391.kt	pass		
+multiplatform/k2/kt59613.kt	pass		
+multiplatform/k2/kt61166.kt	pass		
+multiplatform/k2/kt66970.kt	pass		
+multiplatform/k2/kt68801.kt	pass		
+multiplatform/k2/mergedOverrides.kt	pass		
+multiplatform/k2/migratedOldTests/mpp1.kt	pass		
+multiplatform/k2/migratedOldTests/mpp2.kt	pass		
+multiplatform/k2/migratedOldTests/mpp_default_args.kt	pass		
+multiplatform/k2/migratedOldTests/mpp_optional_expectation.kt	pass		
+multiplatform/k2/migratedOldTests/remap_expect_property_ref.kt	pass		
 multiplatform/k2/multipleExpectsSameActual_On.kt	skip	LANGUAGE	
 multiplatform/k2/numericExpectClassAnnotations.kt	skip	TARGET_BACKEND: NATIVE	
-multiplatform/k2/privateConstructorWithDefaults.kt	skip	LANGUAGE	
-multiplatform/k2/regularAndDeprecatedOverloads.kt	skip	LANGUAGE	
-multiplatform/k2/starImportOfExpectEnumWithActualTypeAlias.kt	skip	LANGUAGE	
+multiplatform/k2/privateConstructorWithDefaults.kt	pass		
+multiplatform/k2/regularAndDeprecatedOverloads.kt	skip	IGNORE_BACKEND: JVM_IR	
+multiplatform/k2/starImportOfExpectEnumWithActualTypeAlias.kt	pass		
 nameBasedDestructuring/fakeOverridenFunctionReturnsDataClass.kt	pass		
 nameBasedDestructuring/fullForm.kt	pass		
 nameBasedDestructuring/fullFormExtraPropType.kt	pass		
@@ -7442,7 +7442,7 @@ versionOverloads/defaultExpressions.kt	pass
 versionOverloads/enumConstructor.kt	pass		
 versionOverloads/enumMultipleVersions.kt	pass		
 versionOverloads/equivalentVersionStrings.kt	pass		
-versionOverloads/expectActualMember.kt	skip	LANGUAGE	
+versionOverloads/expectActualMember.kt	pass		
 versionOverloads/fullValueClassPrimaryConstructor.kt	pass		
 versionOverloads/genericBoundsAndDefaults.kt	pass		
 versionOverloads/genericCallableReferences.kt	pass		
@@ -7454,13 +7454,13 @@ versionOverloads/inlineTrailingLambda.kt	pass
 versionOverloads/innerSecondaryConstructor.kt	pass		
 versionOverloads/interfaceOverride.kt	pass		
 versionOverloads/introducedAtFinalOverride.kt	pass		
-versionOverloads/introducedAtFinalOverrideFromExpect.kt	skip	LANGUAGE	
+versionOverloads/introducedAtFinalOverrideFromExpect.kt	pass		
 versionOverloads/memberNameCollision.kt	pass		
 versionOverloads/memberOperators.kt	pass		
 versionOverloads/memberSuspendAndReferences.kt	pass		
 versionOverloads/memberTrailingLambdas.kt	pass		
 versionOverloads/multiFileDefaults.kt	pass		
-versionOverloads/multiplatformExpectDefaults.kt	skip	LANGUAGE	
+versionOverloads/multiplatformExpectDefaults.kt	pass		
 versionOverloads/multipleContextParameters.kt	pass		
 versionOverloads/nameCollision.kt	pass		
 versionOverloads/namedArgumentGap.kt	pass		

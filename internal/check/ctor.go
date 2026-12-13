@@ -217,7 +217,7 @@ func (c *Checker) checkSecondaries(d *syntax.ClassDecl) {
 			c.errorf(x.P, "DELEGATION_SUPER_CALL_IN_ENUM_CONSTRUCTOR", "call to super is not allowed in enum constructor")
 		}
 		switch {
-		case d.HasPrimary && (x == nil || !sc.ToThis):
+		case d.HasPrimary && (x == nil || !sc.ToThis) && !d.Expect:
 			c.errorf(sc.P, "PRIMARY_CONSTRUCTOR_DELEGATION_CALL_EXPECTED", "primary constructor call expected")
 			if x != nil {
 				c.state = state{scope: params(), tparams: cls.TypeParams}

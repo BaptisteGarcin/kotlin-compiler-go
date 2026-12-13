@@ -282,8 +282,11 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 // arguments, reports the call kotlinc resolves as missing them
 // (NO_VALUE_FOR_PARAMETER).
 func (c *Checker) superNotInitialized(cd *syntax.ClassDecl, st *syntax.SuperType, sc *types.ClassSym) {
-	if st.Call != nil || !cd.HasPrimary || sc.Super != nil && sc.Super.Name == "java/lang/Enum" {
+	if st.Call != nil || !cd.HasPrimary || cd.Expect || sc.Super != nil && sc.Super.Name == "java/lang/Enum" {
 		return
+	}
+	if d, ok := sc.Decl.(*syntax.ClassDecl); ok && d.Expect && !d.WrittenPrimary && len(d.Secondaries()) == 0 {
+		return // an expect class declares no constructor it doesn't write
 	}
 	if slices.ContainsFunc(cd.Supers, func(o *syntax.SuperType) bool { return o != st && o.Call != nil }) {
 		return // another class is called: MANY_CLASSES_IN_SUPERTYPE_LIST
@@ -2042,6 +2045,11 @@ func descOf(t types.Type) string {
 // abstract inherits and doesn't implement, but those named in reported,
 // which checkInheritedFuns reported.
 func (c *Checker) checkImplemented(d *syntax.ClassDecl, reported map[string]bool) {
+	if d.Expect {
+		// Checked of its actual declaration: K2 checks an expect class
+		// only in the metadata compilation.
+		return
+	}
 	cls := d.Sym
 	this := cls.This()
 	// missing reports the abstract member name of supertype s, which

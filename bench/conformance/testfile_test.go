@@ -49,8 +49,10 @@ func TestLanguageSkip(t *testing.T) {
 		{"// LANGUAGE: +UnnamedLocalVariables +AllowReturnsResultOfContract\n", ""},
 		{"// LANGUAGE: -UnnamedLocalVariables\n", "LANGUAGE"},
 		// Experimental in 2.5.
-		{"// LANGUAGE: +MultiPlatformProjects\n", "LANGUAGE"},
-		{"// LANGUAGE: -MultiPlatformProjects\n", ""},
+		{"// LANGUAGE: +ForbidParenthesizedLhsInAssignments +ContractSyntaxV2\n", "LANGUAGE"},
+		{"// LANGUAGE: -ContractSyntaxV2\n", ""},
+		// Experimental in 2.5, but kc turns it on (kcFeatures).
+		{"// LANGUAGE: +MultiPlatformProjects\n", ""},
 		// Experimental in 2.5, as CompanionBlocksAndExtensions' halves,
 		// but kc turns them on (kcFeatures).
 		{"// LANGUAGE: +CompanionBlocks\n", ""},

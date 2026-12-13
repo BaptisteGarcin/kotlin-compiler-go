@@ -1015,12 +1015,24 @@ func (g *gen) lvalue(x syntax.Expr) lvalue {
 			param := x.Setter.Params[0].Type
 			return lvalue{t: t, prepare: func() { g.expr(x.X) }, recv: 1, reread: true,
 				load: func() {
-					g.invokeJava(x.Getter, rt)
+					if f := x.Getter; f.Static && !f.Ext {
+						// An object's property with a @JvmStatic getter only.
+						g.code.Op(cf.POP)
+						g.code.Invoke(cf.INVOKESTATIC, f.Owner.Name, f.JVM(), funDesc(f))
+					} else {
+						g.invokeJava(f, rt)
+					}
 					g.coerce(types.JVMRet(x.Getter), t)
 				},
 				store: func() {
 					g.coerce(t, param)
-					g.invokeJava(x.Setter, rt)
+					if s := x.Setter; s.Static && !s.Ext {
+						// An object's property with a @JvmStatic setter only.
+						g.dropUnder(param)
+						g.code.Invoke(cf.INVOKESTATIC, s.Owner.Name, s.JVM(), funDesc(s))
+					} else {
+						g.invokeJava(x.Setter, rt)
+					}
 					g.pop(types.JVMRet(x.Setter)) // a setter that returns a value
 				}}
 		}

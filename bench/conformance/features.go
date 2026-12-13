@@ -57,6 +57,7 @@ var kcFeatures = map[string]bool{
 	"StrictEquals":                                             true,
 	"RichErrors":                                               true,
 	"ForbidParenthesizedLhsInAssignments":                      true,
+	"MultiPlatformProjects":                                    true,
 	"FullValueClasses":                                         true,
 }
 

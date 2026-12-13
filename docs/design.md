@@ -178,9 +178,15 @@ a `Call` marked `Operator`. Compound assignments and `++` are rewritten
 into statements that evaluate receivers and indexes once.
 
 **Multiplatform and contracts.** Code compiles for the JVM only: with
-`-Xmulti-platform`, as with `kotlinc` (without it, the `expect` and
-`actual` modifiers are errors), actual declarations are ordinary ones, and
-expect declarations are only checked against them (`expect.go`).
+`-Xmulti-platform` or `-Xfragments`, as with `kotlinc` (without it, the
+`expect` and `actual` modifiers are errors), a module's fragments compile
+together: actual declarations are ordinary ones, expect declarations
+without an actual one stand for themselves in the checks and are left out
+of code generation, and the two are matched by kind, name and shape, as
+K2 matches them (`expectmatch.go`). The files of each common fragment are
+checked again on their own, seeing the expect declarations and not the
+platform's actual ones, and that check's diagnostics are theirs
+(`driver/fragment.go`).
 Contracts (`contracts.go`), those of Kotlin 2.3 included (on property
 accessors, `holdsIn`, `condition implies returns...`, erased type
 checks, some operators), are read from source and metadata, checked,

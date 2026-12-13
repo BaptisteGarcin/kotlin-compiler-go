@@ -1,40 +1,21 @@
 package check
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
+	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
 
 // kc compiles multiplatform code for the JVM only: an actual declaration
 // is an ordinary one, and the parser leaves expect declarations out of the
-// program (syntax.File.Expects). They are only checked against the actual
-// ones, by name and kind, here.
+// program (syntax.File.Expects). ExpectView puts those without an actual
+// declaration back, and matchExpects checks them against the actual ones.
 
-// expectKey identifies an expect or actual declaration.
-type expectKey struct {
-	pkg, kind, name string
-}
-
-// declKey returns the key of a top-level declaration.
-func declKey(pkg string, d syntax.Decl) (expectKey, syntax.Pos, bool) {
-	switch d := d.(type) {
-	case *syntax.FunDecl:
-		return expectKey{pkg, "function", d.Name}, d.P, true
-	case *syntax.PropDecl:
-		return expectKey{pkg, "property", d.Name}, d.P, true
-	case *syntax.ClassDecl:
-		return expectKey{pkg, "class", d.Name}, d.P, true
-	case *syntax.TypeAliasDecl:
-		// actual typealias A = B is the actual of expect class A.
-		return expectKey{pkg, "class", d.Name}, d.P, true
-	}
-	return expectKey{}, syntax.Pos{}, false
-}
-
-// expectActual checks the program's expect declarations: they have no
-// bodies, each has an actual declaration, and, if there are any, each
-// actual declaration has one.
+// expectActual checks the program's expect declarations' bodies, and
+// reports the expect and actual modifiers of a compilation that isn't
+// multiplatform. matchExpects matches them, once signatures are resolved.
 func expectActual(checkers []*Checker) {
 	if len(checkers) > 0 && checkers[0].u.notMultiplatform {
 		for _, c := range checkers {
@@ -46,34 +27,13 @@ func expectActual(checkers []*Checker) {
 			}
 		}
 	}
-	expects := map[expectKey]bool{}
-	actuals := map[expectKey]bool{}
 	for _, c := range checkers {
 		for _, d := range c.file.Expects {
 			c.checkExpect(d)
-			if k, _, ok := declKey(c.file.Package, d); ok {
-				expects[k] = true
-			}
 		}
 		for _, d := range c.file.Decls {
-			if k, _, ok := declKey(c.file.Package, d); ok && actual(d) {
-				actuals[k] = true
-			}
-		}
-	}
-	if len(expects) == 0 {
-		// The expect declarations aren't part of this compilation.
-		return
-	}
-	for _, c := range checkers {
-		for _, d := range c.file.Expects {
-			if k, p, ok := declKey(c.file.Package, d); ok && !actuals[k] {
-				c.errorf(p, "NOT_A_MULTIPLATFORM_COMPILATION", "the 'expect' declaration '%s' has no 'actual' declaration", k.name)
-			}
-		}
-		for _, d := range c.file.Decls {
-			if k, p, ok := declKey(c.file.Package, d); ok && actual(d) && !expects[k] {
-				c.errorf(p, "NOT_A_MULTIPLATFORM_COMPILATION", "'%s' has no corresponding 'expect' declaration", k.name)
+			if isExpect(d) && !slices.Contains(c.file.Expects, d) {
+				c.checkExpect(d)
 			}
 		}
 	}
@@ -138,7 +98,7 @@ func (c *Checker) checkExpect(d syntax.Decl) {
 		switch {
 		case d.Init != nil:
 			c.errorf(d.P, "EXPECTED_PROPERTY_INITIALIZER", "'expect' property cannot have an initializer")
-		case d.Getter != nil:
+		case d.Getter != nil && (d.Getter.Body != nil || d.Getter.ExprBody != nil):
 			c.errorf(d.P, "EXPECTED_DECLARATION_WITH_BODY", "'expect' declaration cannot have a body")
 		}
 	case *syntax.ClassDecl:
@@ -182,7 +142,7 @@ func (c *Checker) expectMembers(d *syntax.ClassDecl) {
 // Kotlin's actual declarations inherit and can't repeat: okio's actual
 // ByteString.indexOf(other, fromIndex) has fromIndex = 0 of its expect
 // declaration. The values are checked where the actual declarations are.
-func inheritDefaults(files []*syntax.File) {
+func inheritDefaults(files []*syntax.File) map[syntax.Expr]bool {
 	expects := map[string][]*syntax.Param{}
 	var collect func(prefix string, ds []syntax.Decl)
 	collect = func(prefix string, ds []syntax.Decl) {
@@ -208,13 +168,15 @@ func inheritDefaults(files []*syntax.File) {
 		collect(f.Package+":", f.Expects)
 	}
 	if len(expects) == 0 {
-		return
+		return nil
 	}
+	inherited := map[syntax.Expr]bool{}
 	inherit := func(key string, ps []*syntax.Param) {
 		e := expects[key]
 		for i, p := range ps {
 			if i < len(e) && p.Default == nil && e[i].Default != nil {
 				p.Default = e[i].Default
+				inherited[p.Default] = true
 			}
 		}
 	}
@@ -244,6 +206,7 @@ func inheritDefaults(files []*syntax.File) {
 	for _, f := range files {
 		visit(f.Package+":", f.Decls, false)
 	}
+	return inherited
 }
 
 func ctorParams(cps []*syntax.CtorParam) []*syntax.Param {
@@ -307,4 +270,123 @@ func writeTypeRef(b *strings.Builder, t *syntax.TypeRef) {
 	if t.Nullable {
 		b.WriteByte('?')
 	}
+}
+
+// ExpectView makes the expect declarations of files without an actual
+// declaration among them declarations of the program, in the place they
+// are written, as K2 has them in the session of their fragment: code in
+// a common fragment resolves to them, and the platform's doesn't see what
+// they lack. Those with an actual declaration stay out of the program, as
+// the actual one stands for them. They all stay in File.Expects, which
+// matchExpects matches. Code generation leaves out the declarations it
+// puts in the program (Expect).
+func ExpectView(files []*syntax.File) {
+	actuals := map[matchKey][]syntax.Decl{}
+	aliases := map[string]string{}
+	for _, f := range files {
+		for _, d := range f.Decls {
+			if k, ok := topKey(f.Package, d); ok && actual(d) {
+				actuals[k] = append(actuals[k], d)
+				if a, ok := d.(*syntax.TypeAliasDecl); ok && a.Type != nil {
+					aliases[a.Name] = lastPart(a.Type.Name)
+				}
+			}
+		}
+	}
+	m := &matcher{aliases: aliases}
+	for _, f := range files {
+		for _, d := range f.Expects {
+			k, ok := topKey(f.Package, d)
+			if !ok {
+				continue
+			}
+			paired := false
+			for _, a := range actuals[k] {
+				switch d.(type) {
+				case *syntax.ClassDecl, *syntax.TypeAliasDecl:
+					paired = true
+				default:
+					paired = paired || m.shape(a, nil) == m.shape(d, nil)
+				}
+			}
+			if paired {
+				continue
+			}
+			p := declNamePos(d)
+			i := slices.IndexFunc(f.Decls, func(o syntax.Decl) bool {
+				q := declNamePos(o)
+				return q.Line > p.Line || q.Line == p.Line && q.Col > p.Col
+			})
+			if i < 0 {
+				i = len(f.Decls)
+			}
+			f.Decls = slices.Insert(f.Decls, i, d)
+			switch d := d.(type) {
+			case *syntax.ClassDecl:
+				markExpectMembers(d)
+			case *syntax.PropDecl:
+				expectAccessors(d)
+			}
+		}
+	}
+}
+
+// DropExpects leaves the expect declarations that ExpectView put in the
+// program out of files, for code generation: the JVM has their actual
+// declarations, or nothing.
+func DropExpects(files []*syntax.File) {
+	for _, f := range files {
+		if len(f.Expects) > 0 {
+			f.Decls = slices.DeleteFunc(f.Decls, isExpect)
+		}
+	}
+}
+
+// markExpectMembers marks the members of expect class d, its constructors
+// and the members of its nested classes expect, as they are without the
+// modifier.
+func markExpectMembers(d *syntax.ClassDecl) {
+	d.CtorMods.Expect = true
+	mark := func(m syntax.Decl) {
+		switch m := m.(type) {
+		case *syntax.FunDecl:
+			m.Expect = true
+		case *syntax.PropDecl:
+			m.Expect = true
+			expectAccessors(m)
+		case *syntax.SecondaryCtor:
+			m.Expect = true
+		case *syntax.ClassDecl:
+			m.Expect = true
+			markExpectMembers(m)
+		}
+	}
+	for _, m := range d.Members {
+		if b, ok := m.(*syntax.CompanionBlock); ok {
+			for _, bm := range b.Members {
+				mark(bm)
+			}
+			continue
+		}
+		mark(m)
+	}
+}
+
+// expectAccessors gives expect extension property d the accessors it
+// declares without bodies: an extension property has no field, so the
+// checker resolves the types of one with a getter only.
+func expectAccessors(d *syntax.PropDecl) {
+	if d.Recv == nil || d.Getter != nil {
+		return
+	}
+	d.Getter = &syntax.FunDecl{P: d.P, Name: "get", Property: d.Name, Ret: d.Type}
+	if d.Mutable && d.Setter == nil {
+		d.Setter = &syntax.FunDecl{P: d.P, Name: "set", Property: d.Name, Params: []*syntax.Param{{P: d.P, Name: "value"}}}
+	}
+}
+
+// expectClass reports whether class s is an expect class of the program.
+func expectClass(s *types.ClassSym) bool {
+	d, ok := s.Decl.(*syntax.ClassDecl)
+	return ok && s != nil && d.Expect
 }

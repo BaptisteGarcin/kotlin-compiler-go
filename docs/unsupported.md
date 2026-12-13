@@ -413,9 +413,7 @@ own tests.
   feature as it is by default changes nothing; one that turns on any
   other experimental feature, or turns off one that is on, fails the
   compile (`language feature X is not supported`), so the Gradle
-  integration hands the module to `kotlinc`. The features `kc` can't
-  turn on, whose conformance tests the harness skips:
-  - multiplatform projects (MultiPlatformProjects, 370).
+  integration hands the module to `kotlinc`.
 
   Collection literals are checked and compiled as `kotlinc` 2.5 does:
   `[a, b]` calls the `operator fun of` of its expected type's class, in
@@ -551,8 +549,32 @@ own tests.
   - A misplaced `error` in an expression (`val x = error object {}`)
     reports only the syntax error, without `kotlinc`'s
     `UNRESOLVED_REFERENCE` (`errorModifierApplicability`).
-  - `forbiddenNonErrorUsage`, the one conformance test that needs
-    multiplatform modules (`dependsOn`), isn't run.
+
+  Multiplatform compilation (`-Xmulti-platform`, `-Xfragments`,
+  `-Xfragment-sources`, `-Xfragment-refines`, `-Xcommon-sources` and
+  `-XXlenient-mode`) compiles a module's fragments together for the JVM,
+  matches expect declarations with actual ones by kind, name and shape,
+  and checks each common fragment's files again on their own, against
+  its expect declarations, as K2 does. It differs from `kotlinc`'s in
+  these shapes (the conformance tests' gaps are listed in
+  `bench/results/`):
+  - The warnings `ACTUAL_ANNOTATIONS_NOT_MATCH_EXPECT`,
+    `ACTUAL_IGNORABILITY_NOT_MATCH_EXPECT` and
+    `EXPECT_ACTUAL_CLASSIFIERS_ARE_IN_BETA_WARNING` aren't reported, nor
+    `ACTUAL_ANNOTATION_CONFLICTING_DEFAULT_ARGUMENT_VALUE`, the strict
+    equality checks of an actual class's scope
+    (`EXPECT_ACTUAL_INCOMPATIBLE_CLASS_SCOPE`,
+    `EXPECT_ACTUAL_INCOMPATIBLE_EQUALITY_BOUNDS`) and
+    `noOverrideClashWithSignatureInMppCommon`'s clash.
+  - An `@OptionalExpectation` annotation class without an actual one is
+    left out of the class files, so another module's common code that
+    uses it through a regular dependency doesn't resolve it
+    (`optionalExpectation`, `removeExpectDeclarationsFromMetadata`).
+  - An actual declaration `@Deprecated(level = HIDDEN)` hides the
+    expect one from common code too
+    (`deprecatedAnnotationOnlyOnActual_useInCommon`).
+  - The experimental features `ExpectRefinement` and
+    `DirectJavaActualization` can't be turned on.
 
   Context-sensitive resolution differs from `kotlinc`'s in these
   shapes (the conformance tests' gaps are listed in `bench/results/`):

@@ -49,7 +49,7 @@ func (c *Checker) inheritDefaults() {
 				continue
 			}
 			for _, p := range fd.Params {
-				if p.Default != nil {
+				if p.Default != nil && !c.u.expectDefaults[p.Default] {
 					c.errorf(p.Default.Pos(), "DEFAULT_VALUE_NOT_ALLOWED_IN_OVERRIDE", "an overriding function is not allowed to specify default values for its parameters")
 				}
 			}

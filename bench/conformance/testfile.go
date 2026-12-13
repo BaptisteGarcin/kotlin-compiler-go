@@ -144,11 +144,32 @@ func readTest(abs, rel string) (*test, error) {
 	flush()
 	// Drop the files that hold only directives and comments, as the text
 	// before the first // FILE: usually does.
+	// A multiplatform module without files of its own is still a
+	// fragment: a platform module's compilation is of the common modules
+	// it depends on (dependsOn).
+	mpp := map[string]bool{}
+	for _, m := range t.modules {
+		if len(m.dependsOn) > 0 {
+			mpp[m.name] = true
+			for _, d := range m.dependsOn {
+				mpp[d] = true
+			}
+		}
+	}
 	var mods []*module
 	for _, m := range t.modules {
 		m.files = filterFiles(m.files, func(f *srcFile) bool { return !onlyComments(f.text) })
-		if len(m.files) > 0 {
+		if len(m.files) > 0 || mpp[m.name] {
 			mods = append(mods, m)
+		}
+		// As the test infrastructure names a module's file without a
+		// // FILE: line in a multiplatform test, whose fragments are
+		// compiled together: module_common_test.kt and
+		// module_jvm_test.kt, whose facades don't clash.
+		for _, f := range m.files {
+			if len(mpp) > 0 && f.name == defaultName {
+				f.name = "module_" + m.name + "_" + defaultName
+			}
 		}
 	}
 	t.modules = mods
@@ -223,7 +244,7 @@ func (t *test) files() []*srcFile {
 
 // commonSkip returns why the harnesses don't run a test, or "": it is for
 // another platform, needs kotlinc's options or sources other than Kotlin
-// and Java, or has multiplatform modules (dependsOn).
+// and Java.
 func commonSkip(t *test) string {
 	if vs := t.values("TARGET_BACKEND"); len(vs) > 0 && !t.anyOf("TARGET_BACKEND", "JVM", "JVM_IR") {
 		return "TARGET_BACKEND: " + strings.Join(vs, ", ")
@@ -263,11 +284,6 @@ func commonSkip(t *test) string {
 	for _, f := range t.files() {
 		if !strings.HasSuffix(f.name, ".kt") && !isJava(f) {
 			return "other sources (" + filepath.Ext(f.name) + ")"
-		}
-	}
-	for _, m := range t.modules {
-		if len(m.dependsOn) > 0 {
-			return "modules with dependsOn"
 		}
 	}
 	return ""

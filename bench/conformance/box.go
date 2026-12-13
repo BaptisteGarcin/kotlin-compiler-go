@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -235,7 +236,10 @@ func (c *boxConfig) runOne(i int, t *test) *result {
 		classifyCompile(r, cr)
 		return r
 	}
-	o := c.pool.run(facadeClass(boxFile(t)), reverse(cr.outDirs), withReflect)
+	// The common modules of a multiplatform test have no directory of
+	// their own: their classes are in their platform modules'.
+	dirs := slices.DeleteFunc(reverse(cr.outDirs), func(d string) bool { return d == "" })
+	o := c.pool.run(facadeClass(boxFile(t)), dirs, withReflect)
 	classifyRun(r, o)
 	return r
 }

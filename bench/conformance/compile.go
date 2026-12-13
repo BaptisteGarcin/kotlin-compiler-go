@@ -104,15 +104,47 @@ type libraries struct {
 func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries) (*compileResult, error) {
 	res := &compileResult{tried: map[string]bool{}}
 	byPath := map[string]string{}
+	common, last := commonModules(t)
 	for mi, m := range t.modules {
+		if common[m.name] {
+			// Compiled as a fragment of the platform modules that depend
+			// on it.
+			res.outDirs = append(res.outDirs, "")
+			continue
+		}
 		src := filepath.Join(dir, fmt.Sprintf("m%d", mi), "src")
 		out := filepath.Join(dir, fmt.Sprintf("m%d", mi), "out")
 		files := append(m.files[:len(m.files):len(m.files)], extra...)
+		// A platform module's compilation has the files of the common
+		// modules it depends on (dependsOn), each a fragment of its own.
+		frags := fragmentsOf(t, m)
+		fragOf := map[*srcFile]string{}
+		if len(frags) > 1 {
+			files = nil
+			for _, fm := range frags {
+				for _, f := range fm.files {
+					fragOf[f] = fm.name
+				}
+				files = append(files, fm.files...)
+			}
+			// The helpers go in the most common fragment.
+			for _, f := range extra {
+				fragOf[f] = frags[len(frags)-1].name
+			}
+			files = append(files, extra...)
+		}
 		var paths, javas []string
+		var fragSources []string
 		kotlin := false
 		for _, f := range files {
 			res.tried[f.name] = true
 			p := filepath.Join(src, filepath.FromSlash(f.name))
+			if fm, ok := fragOf[f]; ok && fm != m.name {
+				p = filepath.Join(src, "_"+fm, filepath.FromSlash(f.name))
+			}
+			if fm, ok := fragOf[f]; ok && !isJava(f) {
+				fragSources = append(fragSources, fm+":"+p)
+			}
 			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 				return nil, err
 			}
@@ -150,9 +182,34 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 		if libs.reflect {
 			cp = append(cp, c.reflect)
 		}
-		deps, friends := moduleDeps(t.modules[:mi], res.outDirs, m)
+		var deps, friends []string
+		for _, fm := range frags {
+			d, f := moduleDeps(t.modules[:mi], res.outDirs, fm)
+			for _, o := range d {
+				if !slices.Contains(deps, o) {
+					deps = append(deps, o)
+				}
+			}
+			friends = append(friends, f...)
+		}
 		cp = append(cp, deps...)
 		args := []string{"-d", out, "-module-name", m.name}
+		if len(frags) > 1 {
+			var names, refines []string
+			for _, fm := range frags {
+				names = append(names, fm.name)
+				for _, d := range fm.dependsOn {
+					refines = append(refines, fm.name+":"+d)
+				}
+			}
+			args = append(args, "-Xmulti-platform", "-Xfragments="+strings.Join(names, ","), "-Xfragment-refines="+strings.Join(refines, ","))
+			if t.has("LENIENT_MODE") {
+				args = append(args, "-XXlenient-mode")
+			}
+			if len(fragSources) > 0 {
+				args = append(args, "-Xfragment-sources="+strings.Join(fragSources, ","))
+			}
+		}
 		if len(cp) > 0 {
 			args = append(args, "-cp", strings.Join(cp, string(os.PathListSeparator)))
 		}
@@ -179,6 +236,21 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 		}
 		args = append(args, explicitAPIFlags(t, m)...)
 		args = append(args, languageFlags(t, m)...)
+		if len(frags) == 1 && slices.Contains(args, "-XXLanguage:+MultiPlatformProjects") {
+			// A multiplatform test of one module: a fragment that no other
+			// refines, whose expect declarations need no actual ones, as
+			// in the test infrastructure.
+			var srcs []string
+			for _, p := range paths {
+				if !strings.HasSuffix(p, ".java") {
+					srcs = append(srcs, m.name+":"+p)
+				}
+			}
+			args = append(args, "-Xfragments="+m.name)
+			if len(srcs) > 0 {
+				args = append(args, "-Xfragment-sources="+strings.Join(srcs, ","))
+			}
+		}
 		if allowsKotlinPackage(t) {
 			args = append(args, "-Xallow-kotlin-package")
 		}
@@ -232,7 +304,7 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 		// The Java sources of a module the next ones depend on are
 		// compiled with javac, after the Kotlin ones, as the test
 		// infrastructure does; those of the last module are only read.
-		later := mi < len(t.modules)-1
+		later := mi < last
 		javaAfter := len(javas) > 0 && (later || libs.javaLast)
 		if !kotlin {
 			res.outDirs = append(res.outDirs, out)
@@ -242,7 +314,7 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 					return res, err
 				}
 			}
-			if later {
+			if later && len(javas) > 0 {
 				if err := c.compileJava(out, cp, javas); err != nil {
 					return nil, err
 				}
@@ -630,6 +702,40 @@ func template(msg string) string {
 // moduleDeps returns the class path of m's output directories of the
 // modules before it, outs[i] being mods[i]'s, and those of them that
 // are its friends. As the test infrastructure's, the class path holds
+// commonModules returns the names of t's modules that a later one depends
+// on (dependsOn), which are compiled as fragments of the platform modules
+// that do, not on their own, and the index of the last module compiled.
+func commonModules(t *test) (map[string]bool, int) {
+	common := map[string]bool{}
+	for _, m := range t.modules {
+		for _, d := range m.dependsOn {
+			common[d] = true
+		}
+	}
+	last := len(t.modules) - 1
+	for last > 0 && common[t.modules[last].name] {
+		last--
+	}
+	return common, last
+}
+
+// fragmentsOf returns the modules whose files are fragments of m's
+// compilation: m, then those it depends on (dependsOn), directly or not,
+// the most common last.
+func fragmentsOf(t *test, m *module) []*module {
+	out := []*module{m}
+	for i := 0; i < len(out); i++ {
+		for _, d := range out[i].dependsOn {
+			for _, o := range t.modules {
+				if o.name == d && !slices.Contains(out, o) {
+					out = append(out, o)
+				}
+			}
+		}
+	}
+	return out
+}
+
 // only the modules m's // MODULE: line names, its dependencies and then
 // its friends, in that order: of two modules that declare one class,
 // the one named first wins. It isn't transitive: a module that m's

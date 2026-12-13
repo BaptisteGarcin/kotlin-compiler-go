@@ -121,7 +121,8 @@ func TestPathSkip(t *testing.T) {
 		// kc turns StrictEquals on.
 		{"diagnostics/", "tests/strictEquals/enabled/a.kt", "", ""},
 		{"diagnostics/", "tests/strictEquals/disabled/a.kt", "// LANGUAGE: -StrictEquals\n", ""},
-		{"diagnostics/", "tests/multiplatform/a.kt", "", "LANGUAGE +MultiPlatformProjects (directory)"},
+		// kc turns MultiPlatformProjects on.
+		{"diagnostics/", "tests/multiplatform/a.kt", "", ""},
 		// Features on by default in 2.5 change nothing.
 		{"diagnostics/", "tests/crv/a.kt", "", ""},
 		{"diagnostics/", "tests/crvFull/contracts/a.kt", "", ""},

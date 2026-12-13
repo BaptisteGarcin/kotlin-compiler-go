@@ -55,6 +55,7 @@ func init() {
 		"DEPRECATION_ERROR":                                 `' is deprecated with level ERROR`,
 		"EQUALITY_NOT_APPLICABLE":                           `^operator '(==|!=|===|!==)' cannot be applied to `,
 		"INCOMPATIBLE_ENUM_COMPARISON_ERROR":                `^comparison of incompatible enums `,
+		"IMPOSSIBLE_IS_CHECK_ERROR":                         `^check for instance is always .*: .* are incompatible`,
 		"INCOMPATIBLE_TYPES":                                `^incompatible types `,
 		"INITIALIZER_TYPE_MISMATCH":                         typeMismatch,
 		"INTERFACE_WITH_SUPERCLASS":                         `^an interface cannot inherit from a class`,

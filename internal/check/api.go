@@ -342,6 +342,18 @@ type Options struct {
 	// as kotlinc's without -Xmulti-platform: the expect and actual
 	// modifiers are errors (NOT_A_MULTIPLATFORM_COMPILATION).
 	NotMultiplatform bool
+	// Fragments are the fragments of a multiplatform module, nil for a
+	// compilation of one: see Fragment.
+	Fragments []Fragment
+	// Lenient is kotlinc's -XXlenient-mode: an expect declaration needs
+	// no actual one (NO_ACTUAL_FOR_EXPECT).
+	Lenient bool
+	// MatchExpects matches the program's expect declarations with its
+	// actual ones, as K2 does (matchExpects), for a compilation of a
+	// multiplatform module's fragments, such as kc's. The analysis API,
+	// whose views of the fragments keep expect declarations of their own
+	// (analysis/ka), leaves it unset.
+	MatchExpects bool
 	// JvmExposeBoxed is kotlinc's -Xjvm-expose-boxed: every declaration
 	// that @JvmExposeBoxed could expose is exposed, as if its class had
 	// the annotation, and those it can't are left as they are.
@@ -472,6 +484,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 			c.inferredBoundErrors()
 		}
 		c.wrappedLHSErrors()
+		c.inferredActualTypes()
 		c.returnValueChecks(!opts.Signatures && opts.Warnings)
 		c.checkNames(!opts.Signatures && opts.Warnings)
 		if !opts.Signatures && opts.Warnings {
@@ -499,6 +512,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		warns = append(warns, c.warns...)
 	}
 	errs = frontInlineSuspends(checked, errs)
+	errs = missingActuals(u.missingActuals, errs)
 	if opts.Features.On(langfeat.ExplicitContextArguments) {
 		for _, c := range checked {
 			unviewCalls(c.file)
