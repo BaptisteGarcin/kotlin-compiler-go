@@ -535,6 +535,11 @@ func (t *classTable) load(cls *types.ClassSym) {
 	if t.javaTypes {
 		scopes = t.jsr305Scopes(info)
 		t.warnTypeParams(cls.TypeParams[:len(cls.TypeParams)-cls.OuterParams], info.BoundAnnotations, scopes)
+		for i, tp := range cls.TypeParams[:len(cls.TypeParams)-cls.OuterParams] {
+			if i < len(info.BoundAnnotations) && len(tp.Bounds) > 0 {
+				tp.WarnBoundMut = warnMutOf(info.BoundAnnotations[i], tp.Bounds[0])
+			}
+		}
 	}
 	supers := sync.OnceValue(func() map[string][]superMethod { return t.superMethods(info) })
 	for mi, m := range info.Methods {
@@ -709,7 +714,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 					continue
 				}
 				fieldType, notNullColl := t.fieldNullabilityColl(fd, javaFieldType(ft), classMarked, scopes)
-				cls.JavaFields[fd.Name] = &types.VarSym{Name: fd.Name, Type: fieldType, NotNullColl: notNullColl, WarnNull: t.fieldWarnNull(fd, ft, scopes), WarnMut: t.fieldWarnMut(fd, ft), Kind: types.Prop, Owner: cls, Resolved: true, Final: true,
+				cls.JavaFields[fd.Name] = &types.VarSym{Name: fd.Name, Type: fieldType, NotNullColl: notNullColl, WarnNull: t.fieldWarnNull(fd, ft, scopes), WarnMut: t.fieldWarnMut(fd, ft), WarnElems: t.fieldWarnElems(fd, ft, scopes), Kind: types.Prop, Owner: cls, Resolved: true, Final: true,
 					JvmField: true, Mutable: fd.Access&classfile.AccFinal == 0, Protected: fd.Access&classfile.AccProtected != 0, PackagePrivate: pkgPrivate,
 					Deprecated: t.fieldDeprecation(&fd)}
 			}
@@ -749,7 +754,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 		}
 		if ok && ft.K != types.Unit {
 			fieldType, notNullColl := t.fieldNullabilityColl(fd, ft, classMarked, scopes)
-			cls.Fields[fd.Name] = &types.VarSym{Name: fd.Name, Type: fieldType, NotNullColl: notNullColl, WarnNull: t.fieldWarnNull(fd, ft, scopes), WarnMut: t.fieldWarnMut(fd, ft), Kind: types.Static, Owner: cls, Resolved: true,
+			cls.Fields[fd.Name] = &types.VarSym{Name: fd.Name, Type: fieldType, NotNullColl: notNullColl, WarnNull: t.fieldWarnNull(fd, ft, scopes), WarnMut: t.fieldWarnMut(fd, ft), WarnElems: t.fieldWarnElems(fd, ft, scopes), Kind: types.Static, Owner: cls, Resolved: true,
 				Constant: fieldConstant(fd), Mutable: fd.Access&classfile.AccFinal == 0, PackagePrivate: pkgPrivate,
 				Protected: fd.Access&classfile.AccProtected != 0, MaybeConst: fd.MaybeConstant, ConstReads: fd.KotlinReads, Deprecated: t.fieldDeprecation(&fd)}
 		}
@@ -1007,6 +1012,8 @@ func (t *classTable) warnSignature(f *types.FunSym, m classfile.Member, off int,
 	if f.Ret.P && m.Name != "<init>" {
 		rscopes := t.withTopDefaults(scopes, topTypeNulls(m.TypeNulls, classfile.TargetReturn, 0))
 		f.WarnRet = t.warnNull(retWarnAnnotations(m, f.Ret), rscopes, "METHOD", f.Ret.IsParam())
+		f.WarnRetArg = f.WarnRet == types.WarnNone && f.Ret.K == types.TypeParam && t.warnAsArg(retWarnAnnotations(m, f.Ret), rscopes, "METHOD")
+		f.WarnRetType = t.warnElemsAt(f.Ret, f.WarnRet, m.TypeNulls, classfile.TargetReturn, 0, rscopes, sigRetStars(m.Sig))
 	}
 	for j, p := range f.Params {
 		if !p.Type.P || varargs && j == len(f.Params)-1 {
@@ -1017,6 +1024,9 @@ func (t *classTable) warnSignature(f *types.FunSym, m classfile.Member, off int,
 		p.WarnNull = t.warnNull(as, pscopes, "PARAMETER", p.Type.IsParam())
 		p.WarnArg = p.WarnNull == types.WarnNone && p.Type.K == types.TypeParam && t.warnAsArg(as, pscopes, "PARAMETER")
 		p.WarnElems = t.warnElems(p.Type, p.WarnNull, m.TypeNulls, j, pscopes, sigStars(m.Sig, j, len(f.Params)))
+	}
+	for j, p := range f.Params {
+		p.WarnArgMuts = argWarnMuts(m.TypeNulls, j, p.Type)
 	}
 }
 
@@ -1098,6 +1108,45 @@ func (t *classTable) fieldWarnNull(fd classfile.Member, ft types.Type, scopes []
 	}
 	as := withUnknown(warnAnnotations(classfile.Nullability(fd.Annotations, fd.When), topTypeNulls(fd.TypeNulls, classfile.TargetField, 0), ft), fd.When)
 	return t.warnNull(as, t.withTopDefaults(scopes, topTypeNulls(fd.TypeNulls, classfile.TargetField, 0)), "FIELD", ft.IsParam())
+}
+
+// argWarnMuts returns the mutability, for warnings, of the type
+// arguments of the type t of a Java method's parameter j, by the type
+// annotations among nulls on them (see types.VarSym.WarnArgMuts).
+func argWarnMuts(nulls []classfile.TypeNull, j int, t types.Type) []types.WarnMut {
+	if t.K != types.Class || t.A == nil {
+		return nil
+	}
+	var out []types.WarnMut
+	for i, a := range t.A.List {
+		var as []string
+		for _, n := range nulls {
+			if n.Target == classfile.TargetParam && n.Index == j && len(n.Path) == 1 && n.Path[0].Kind == classfile.PathTypeArg && int(n.Path[0].Arg) == i {
+				as = append(as, n.Desc)
+			}
+		}
+		if w := warnMutOf(as, a.T); w != types.WarnMutNone {
+			if out == nil {
+				out = make([]types.WarnMut, t.A.Len())
+			}
+			out[i] = w
+		}
+	}
+	return out
+}
+
+// fieldWarnElems returns the type, for warnings, of Java field fd of
+// type ft, if null-marked code makes its type arguments not null: see
+// warnElems.
+func (t *classTable) fieldWarnElems(fd classfile.Member, ft types.Type, scopes []jsr305Scope) *types.Type {
+	if !t.javaTypes || len(scopes) == 0 || !ft.P {
+		return nil
+	}
+	var sig *sigStar
+	if st, _, ok := sigStarType(fd.Sig, 0); ok && fd.Sig != "" {
+		sig = st
+	}
+	return t.warnElemsAt(ft, t.fieldWarnNull(fd, ft, scopes), fd.TypeNulls, classfile.TargetField, 0, t.withTopDefaults(scopes, topTypeNulls(fd.TypeNulls, classfile.TargetField, 0)), sig)
 }
 
 // paramWhen returns the when element of the JSR-305 @Nonnull of method

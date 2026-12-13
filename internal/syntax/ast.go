@@ -1480,9 +1480,14 @@ type Destructure struct {
 	Mutable     bool
 	// Form is how the declaration is written if it is in a form of
 	// Kotlin 2.5 (see DestructForm); nil for val (a, b) = e.
-	Form  *DestructForm
-	Init  Expr
-	Stmts []*VarStmt
+	Form *DestructForm
+	Init Expr
+	// NoInit is set on a declaration written without an initializer, val
+	// (a, b), an error whose Init is Invalid: the entries of the
+	// name-based form read their properties of an error type that, as
+	// K2's, reports them unresolved.
+	NoInit bool
+	Stmts  []*VarStmt
 	// Skipped are the entries _ of a positional form, val (_, b) = e: the
 	// checker checks their componentN() calls, as kotlinc resolves them,
 	// but they declare nothing and code doesn't make the calls.

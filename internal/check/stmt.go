@@ -1088,7 +1088,14 @@ func (c *Checker) destructure(s *syntax.Destructure) {
 	if s.Stmts == nil {
 		c.temps++
 		tmp := fmt.Sprintf("<destructured%d>", c.temps)
-		s.Stmts = []*syntax.VarStmt{{P: s.P, Name: tmp, Init: s.Init}}
+		init := s.Init
+		if s.NoInit && nameBased {
+			// K2 reads the properties of the missing value's error
+			// type, which reports them unresolved.
+			init = syntax.Invalid(s.P)
+			init.(*syntax.As).Ref.Known = &errorNotNull
+		}
+		s.Stmts = []*syntax.VarStmt{{P: s.P, Name: tmp, Init: init}}
 		for i, name := range s.Names {
 			var e syntax.DestructEntry
 			if s.Form != nil && i < len(s.Form.Entries) {

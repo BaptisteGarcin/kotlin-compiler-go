@@ -504,10 +504,10 @@ there lacks), 4 are in code `kc`'s parser recovery leaves out, and 6 are
 differences [unsupported.md](unsupported.md) describes.
 
 It reports 29,674 of the 29,689 expected errors (99.95%) on their
-lines, 28,983 of them (97.6%) under the names `kotlinc` gives them (the
+lines, 29,016 of them (97.7%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 5,593 of the 5,635 expected warnings (99.3%), with 2 warnings on
+and 5,610 of the 5,635 expected warnings (99.6%), with 2 warnings on
 lines that expect none: one of the test infrastructure's mock JDK,
 whose `Object.finalize` isn't deprecated, and one where `kotlinc`
 resolves a call to another function (see

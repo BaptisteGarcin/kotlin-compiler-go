@@ -85,7 +85,7 @@ func (c *Checker) localWarnings() {
 					t, maybeNull = mt, false // stringProp!! for a MyEnum
 				}
 			}
-			if (definitelyNonNull(t) || t.K == types.Nothing && !t.N) && !maybeNull && !lambdaLike(n.X) && !c.classValues[n.X] || c.warnOfExpr(n.X) == types.WarnNotNull {
+			if (definitelyNonNull(t) || c.argsInvalidNonNull(n.X, t) || t.K == types.Nothing && !t.N) && !maybeNull && !lambdaLike(n.X) && !c.classValues[n.X] || c.warnOfExpr(n.X) == types.WarnNotNull {
 				c.warnf(n.P, "UNNECESSARY_NOT_NULL_ASSERTION", "unnecessary non-null assertion (!!) on a non-null receiver of type '%s'", nonNullShown(t))
 			}
 		case *syntax.Member:
@@ -204,10 +204,21 @@ func (c *Checker) prefixWarnings(x syntax.Expr) {
 	})
 }
 
+// maybeNullOperand returns the operand of x!! or x ?: y, n.
+func maybeNullOperand(n syntax.Expr) syntax.Expr {
+	switch n := n.(type) {
+	case *syntax.NotNull:
+		return n.X
+	case *syntax.Binary:
+		return n.X
+	}
+	return n
+}
+
 // noteMaybeNull records that a check of x!! or x ?: y found x of type t,
 // if x may be null.
 func (c *Checker) noteMaybeNull(n syntax.Expr, t types.Type) {
-	if definitelyNonNull(t) || t.K == types.Nothing && !t.N || t.HasVars() {
+	if definitelyNonNull(t) || c.argsInvalidNonNull(maybeNullOperand(n), t) || t.K == types.Nothing && !t.N || t.HasVars() {
 		// A type with variables not inferred yet says nothing: the
 		// warning judges the type they are inferred to.
 		return
@@ -406,6 +417,38 @@ func definitelyNonNull(t types.Type) bool {
 	return !t.P && !types.MayBeNull(t) && !hasInvalid(t, 0)
 }
 
+// argsInvalidNonNull reports whether x is of a class type t that isn't
+// nullable, only some of whose type arguments kc didn't find because a
+// name in x is unresolved: kotlinc still warns of a needless ?: or !!
+// on such a value, as on [a] or (a to b)!! of an unresolved a. Not of a
+// function type, a reference's to an unresolved member, nor of one
+// whose type arguments weren't inferred.
+func (c *Checker) argsInvalidNonNull(x syntax.Expr, t types.Type) bool {
+	if t.K != types.Class || t.C == nil || t.C.Missing || t.N || t.P || t.D || t.IsFunc() || types.MayBeNull(t) || lambdaLike(x) {
+		return false
+	}
+	unresolved := map[syntax.Pos]bool{}
+	for _, e := range c.errs {
+		if e.Name == "UNRESOLVED_REFERENCE" {
+			unresolved[e.Pos] = true
+		}
+	}
+	if len(unresolved) == 0 {
+		return false
+	}
+	found := false
+	syntax.Inspect(x, func(n any) bool {
+		switch e := n.(type) {
+		case *syntax.Call:
+			found = found || unresolved[e.Fun.Pos()]
+		case syntax.Expr:
+			found = found || unresolved[e.Pos()]
+		}
+		return !found
+	})
+	return found
+}
+
 // hasInvalid reports whether type t, or a type it is made of, is one kc
 // didn't find.
 func hasInvalid(t types.Type, depth int) bool {
@@ -487,7 +530,7 @@ func (c *Checker) binaryWarnings(x *syntax.Binary) {
 		}
 		// A left operand of type Nothing never gives a value: kotlinc
 		// warns of the elvis too.
-		if t := x.X.Type(); (definitelyNonNull(t) || t.K == types.Nothing && !t.N) && !c.maybeNull[x] && !c.classValues[x.X] {
+		if t := x.X.Type(); (definitelyNonNull(t) || t.K == types.Nothing && !t.N || c.argsInvalidNonNull(x.X, t)) && !c.maybeNull[x] && !c.classValues[x.X] {
 			c.warnf(x.P, "USELESS_ELVIS", "elvis operator (?:) always returns the left operand of non-nullable type '%s'", t)
 			return
 		}

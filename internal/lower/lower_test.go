@@ -324,6 +324,26 @@ func TestRecoveredParts(t *testing.T) {
 			fd, ok2 := ms[1].(*syntax.FunDecl)
 			return ok1 && ok2 && pd.Init == nil && fd.ExprBody == nil && fd.Body == nil
 		}},
+		{"local destructuring with a broken entry", "fun foo(p: P) {\n    val ( = p)\n}\n", func(f *syntax.File) bool {
+			d, ok := f.Decls[0].(*syntax.FunDecl).Body.Stmts[0].(*syntax.Destructure)
+			return ok && len(d.Names) == 0
+		}},
+		{"dotted type alias name", "typealias java.util.Date = String\n", func(f *syntax.File) bool {
+			_, ok := f.Decls[0].(*syntax.TypeAliasDecl)
+			return ok
+		}},
+		{"if without a body", "fun foo(c: Boolean) {\n    if (c)\n}\n", func(f *syntax.File) bool {
+			s := f.Decls[0].(*syntax.FunDecl).Body.Stmts
+			if len(s) != 1 {
+				return false
+			}
+			x, ok := s[0].(*syntax.ExprStmt).X.(*syntax.If)
+			return ok && len(x.Then.Stmts) == 1 && syntax.IsInvalid(x.Then.Stmts[0].(*syntax.ExprStmt).X)
+		}},
+		{"argument without its comma", "fun foo() {\n    f(1 2)\n}\n", func(f *syntax.File) bool {
+			c, ok := f.Decls[0].(*syntax.FunDecl).Body.Stmts[0].(*syntax.ExprStmt).X.(*syntax.Call)
+			return ok && len(c.Args) == 2
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, _, errs := FileRecovering(psi.Parse("A.kt", tc.src))

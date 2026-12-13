@@ -499,6 +499,19 @@ func (c *Checker) callExpr(x *syntax.Call, want types.Type, sink *system) types.
 		return c.collectionLiteral(x, want, sink)
 	}
 	c.arrayLiteralOutsideAnnotation(x)
+	if x.Literal && !c.annotDefault && c.annotArgs == 0 {
+		// As kotlinc, which resolves the literal outside an annotation
+		// as an argument, or a lambda's result, without its expected
+		// type, as arrayOf of its elements: an Array<Int> for an
+		// IntArray parameter. [] with no expected type, a receiver
+		// too, is an Array<Any>.
+		if c.elaArg == syntax.Expr(x) || c.lambdaTail == syntax.Expr(x) {
+			want, sink = noWant, nil
+		}
+		if len(x.Args) == 0 && want.K == types.Invalid && sink == nil {
+			want = types.ArrayOf(types.AnyType)
+		}
+	}
 	if w := want.Flex().NonNull(); x.Literal && c.annotDefault && c.clAnnotationResolution() &&
 		w.K != types.Invalid && w.K != types.TypeVar && !w.IsArray() && !(w.K == types.Class && types.IsUnsignedArray(w.C)) {
 		// [] as the default value of an annotation's parameter that
@@ -529,10 +542,12 @@ func (c *Checker) callExpr(x *syntax.Call, want types.Type, sink *system) types.
 		x.T = want
 		return want
 	}
+	primitive := false
 	if w := want.Flex().NonNull(); x.Literal && w.K == types.Class && w.C.Array && w.C.Elem.IsPrimitive() {
 		// [1, 2] where an IntArray is expected: intArrayOf(1, 2).
 		name := strings.TrimPrefix(w.C.KotlinName, "kotlin/")
 		x.Fun.(*syntax.Ident).Name = strings.ToLower(name[:1]) + name[1:] + "Of"
+		primitive = true
 	} else if x.Literal && w.K == types.Class && types.IsUnsignedArray(w.C) {
 		// [1u, 2u] where a UIntArray is expected: uintArrayOf(1u, 2u).
 		name := strings.TrimPrefix(w.C.Name, "kotlin/")
@@ -544,11 +559,54 @@ func (c *Checker) callExpr(x *syntax.Call, want types.Type, sink *system) types.
 		// its qualified name in kotlinc's array literal resolution:
 		// a declaration of the program named arrayOf doesn't take
 		// its place.
+		n := len(c.errs)
 		t = c.arrayCall(x, arrayFuns[id.Name], want, sink)
+		if primitive && !c.clOn() && !c.annotDefault && c.annotArgs == 0 {
+			t = c.primitiveLiteralMismatch(x, t, n)
+		}
+		if x.Literal && !c.clOn() && slices.ContainsFunc(x.Args, func(a syntax.Expr) bool { return a.Type().K == types.Invalid }) {
+			// As kotlinc, [a] of an unresolved a is an Array of an
+			// error type, not one whose type it can't infer: an elvis
+			// on it is still useless.
+			c.errs = append(c.errs[:n:n], slices.DeleteFunc(slices.Clone(c.errs[n:]), func(e *syntax.Error) bool {
+				return e.Pos == x.P && e.Name == "CANNOT_INFER_PARAMETER_TYPE"
+			})...)
+			if t.K == types.Invalid {
+				t = types.GenericType(types.ArrayClass, []types.Arg{{T: types.InvalidType}})
+				x.T = t
+			}
+		}
 	} else {
 		t = c.call(x, want, sink)
 	}
 	c.arrayNothingExpr(x, t)
+	return t
+}
+
+// primitiveLiteralMismatch checks array literal x outside an annotation,
+// checked as the primitive array factory call of its expected type, of
+// type t, whose errors start at c.errs[n]. As kotlinc, an element that
+// isn't of the array's element type makes the literal an Array of its
+// elements' type, which the expected type reports, as
+// INITIALIZER_TYPE_MISMATCH of val a: IntArray = [1.0], not the element.
+func (c *Checker) primitiveLiteralMismatch(x *syntax.Call, t types.Type, n int) types.Type {
+	ofElem := func(e *syntax.Error) bool {
+		return e.Name == "ARGUMENT_TYPE_MISMATCH" && slices.ContainsFunc(x.Args, func(a syntax.Expr) bool { return e.Pos == syntax.StartPos(a) })
+	}
+	if !slices.ContainsFunc(c.errs[n:], ofElem) {
+		return t
+	}
+	c.errs = append(c.errs[:n:n], slices.DeleteFunc(slices.Clone(c.errs[n:]), ofElem)...)
+	elem := types.InvalidType
+	for i, a := range x.Args {
+		if i == 0 {
+			elem = a.Type()
+		} else {
+			elem = c.lub(elem, a.Type())
+		}
+	}
+	t = types.GenericType(types.ArrayClass, []types.Arg{{T: elem}})
+	x.T = t
 	return t
 }
 

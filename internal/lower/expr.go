@@ -1133,6 +1133,10 @@ func (l *lowerer) destructuringEntries(d psi.NodeRef) ([]string, []*syntax.TypeR
 			continue
 		}
 		name := child(e, psi.KindIDENTIFIER)
+		if !name.Valid() && l.recovering {
+			// [ of [val a] in parentheses: FIR leaves the entry out.
+			continue
+		}
 		l.reserved(name, true)
 		entry := syntax.DestructEntry{P: l.pos(name), Quoted: strings.HasPrefix(name.Text(), "`")}
 		quoted = quoted || entry.Quoted
@@ -1180,7 +1184,7 @@ func (l *lowerer) destructuringEntries(d psi.NodeRef) ([]string, []*syntax.TypeR
 	if !form.Full && !form.Short && form.Bracket.Line == 0 && !quoted {
 		form = nil
 	}
-	if len(names) == 0 {
+	if len(names) == 0 && !(l.recovering && hasError(d)) {
 		if lb := child(d, psi.KindLBRACKET); lb.Valid() {
 			l.failAt(l.end(lb), "unexpected ']'")
 		}

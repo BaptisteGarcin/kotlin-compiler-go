@@ -391,7 +391,7 @@ func (l *lowerer) syntaxError(n psi.NodeRef) {
 	i := sort.Search(len(l.errorIDs), func(i int) bool { return l.errorIDs[i] >= lo })
 	for ; i < len(l.errorIDs) && l.errorIDs[i] < hi; i++ {
 		e := l.s.Node(l.errorIDs[i])
-		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || emptyParens(e) || unnamedReturnLabel(e) || missingOperand(e) || whenEntryError(e) || missingTargetColon(e) || emptyIndex(e) || emptySelector(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || destructuringClose(e) || namelessTypeParam(e) || typeParamListTail(e) || accessorExpected(e) || argTypeSpec(e) || missingType(e) || annotatedNothing(e) || missingInitError(e) || namelessRef(e) || namelessFun(e.Parent()) && (!prev(e).Valid() || prev(e).NumericKind() == psi.KindMODIFIER_LIST) && !first(e).Valid()) {
+		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || emptyParens(e) || unnamedReturnLabel(e) || missingOperand(e) || whenEntryError(e) || missingTargetColon(e) || emptyIndex(e) || emptySelector(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || destructuringClose(e) || brokenDestructuring(e) || aliasNameTail(e) || emptyBody(e) || missingIfRParen(e) || missingComma(e) || namelessTypeParam(e) || typeParamListTail(e) || accessorExpected(e) || argTypeSpec(e) || missingType(e) || annotatedNothing(e) || missingInitError(e) || namelessRef(e) || namelessFun(e.Parent()) && (!prev(e).Valid() || prev(e).NumericKind() == psi.KindMODIFIER_LIST) && !first(e).Valid()) {
 			continue
 		}
 		l.failSyntax(e)
@@ -409,6 +409,66 @@ func nonLocalDestructuring(e psi.NodeRef) bool {
 	}
 	k := d.Parent().NumericKind()
 	return k == psi.KindFILE || k == psi.KindCLASS_BODY
+}
+
+// brokenDestructuring reports whether the psi error element e is in the
+// entries of a local destructuring declaration, val ( = p) = e or val
+// (x = p = 42) = e, where an entry or the closing parenthesis is
+// missing: FIR keeps the declaration with the entries that have names
+// and the initializer after its own '=', if any.
+func brokenDestructuring(e psi.NodeRef) bool {
+	if e.NumericKind() != psi.KindERROR_ELEMENT {
+		return false
+	}
+	d := e.Parent()
+	if d.NumericKind() == psi.KindDESTRUCTURING_DECLARATION_ENTRY {
+		d = d.Parent()
+	}
+	return d.NumericKind() == psi.KindDESTRUCTURING_DECLARATION && d.Parent().NumericKind() == psi.KindBLOCK
+}
+
+// aliasNameTail reports whether the psi error element e is the dot after
+// a typealias's name where its '=' should be, typealias java.util.Date,
+// which FIR keeps as an alias of the type after it: util.Date.
+func aliasNameTail(e psi.NodeRef) bool {
+	return e.NumericKind() == psi.KindERROR_ELEMENT && e.Parent().NumericKind() == psi.KindTYPEALIAS &&
+		first(e).NumericKind() == psi.KindDOT && !next(first(e)).Valid() &&
+		prev(e).NumericKind() == psi.KindIDENTIFIER && next(e).NumericKind() == psi.KindTYPE_REFERENCE
+}
+
+// emptyBody reports whether the psi node e is the empty error element
+// that is all of an if's branch, if (c) at the end of a block, which the
+// lowering keeps as an expression of no type, as FIR does.
+func emptyBody(e psi.NodeRef) bool {
+	p := e.Parent()
+	return e.NumericKind() == psi.KindERROR_ELEMENT && !first(e).Valid() && !next(e).Valid() && !prev(e).Valid() &&
+		(p.NumericKind() == psi.KindTHEN || p.NumericKind() == psi.KindELSE)
+}
+
+// missingIfRParen reports whether the psi node e is the empty error
+// element where an if's ')' is missing after its condition, if (c {,
+// which FIR keeps.
+func missingIfRParen(e psi.NodeRef) bool {
+	return e.NumericKind() == psi.KindERROR_ELEMENT && !first(e).Valid() && e.Parent().NumericKind() == psi.KindIF &&
+		prev(e).NumericKind() == psi.KindCONDITION
+}
+
+// missingComma reports whether the psi node e is the empty error element
+// where a comma is missing between two arguments, f(context(c) fun() {}),
+// whose arguments FIR keeps.
+func missingComma(e psi.NodeRef) bool {
+	return e.NumericKind() == psi.KindERROR_ELEMENT && !first(e).Valid() && e.Parent().NumericKind() == psi.KindVALUE_ARGUMENT_LIST &&
+		prev(e).NumericKind() == psi.KindVALUE_ARGUMENT && next(e).NumericKind() == psi.KindVALUE_ARGUMENT
+}
+
+// hasError reports whether the subtree of n holds a psi error element.
+func hasError(n psi.NodeRef) bool {
+	found := false
+	psi.WalkNodes(n, func(c psi.NodeRef) bool {
+		found = found || c.NumericKind() == psi.KindERROR_ELEMENT
+		return !found
+	})
+	return found
 }
 
 // namelessTypeParam reports whether the psi error element e is a type

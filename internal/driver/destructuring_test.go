@@ -200,8 +200,7 @@ func diagnosticsOf(t *testing.T, src string, opts Options) []string {
 // nameBasedDestructuringErrorsSrc has errors in the forms of
 // nameBasedDestructuringSrc. Unlike kotlinc, kc reports the mismatched
 // type of an entry that doesn't rename a property, (val first: Int), at
-// its name, not at its type (17:17), and not the reads of (val first5)
-// without an initializer as unresolved (29:22). The short form's renaming,
+// its name, not at its type (17:17). The short form's renaming,
 // val (a = first), is an experimental feature, off by default (see
 // TestShortFormWarnings and testdata/run/stdlibNameBasedShortForm.kt).
 const nameBasedDestructuringErrorsSrc = `data class D(val first: String, val second: Int) {
@@ -238,13 +237,13 @@ fun f(d: D, n: N, nd: D?, ds: List<D>) {
 
 // nameBasedDestructuringErrors are the errors of
 // nameBasedDestructuringErrorsSrc as kotlinc 2.5.0 reports them, but
-// for the two above.
+// for the one above.
 var nameBasedDestructuringErrors = []string{
 	"10:10 UNRESOLVED_REFERENCE", "11:14 UNRESOLVED_REFERENCE", "12:10 UNRESOLVED_REFERENCE", "13:10 INVISIBLE_REFERENCE",
 	"14:19 UNSAFE_CALL", "15:10 NAME_BASED_DESTRUCTURING_UNDERSCORE_WITHOUT_RENAMING", "16:19 INITIALIZER_TYPE_MISMATCH", "17:10 INITIALIZER_TYPE_MISMATCH",
 	"21:5 VAL_REASSIGNMENT", "22:5 VAL_REASSIGNMENT", "24:15 UNRESOLVED_REFERENCE", "24:27 UNRESOLVED_REFERENCE",
 	"26:39 UNRESOLVED_REFERENCE", "27:12 UNSUPPORTED_FEATURE", "28:5 WRONG_MODIFIER_TARGET", "28:17 UNRESOLVED_REFERENCE",
-	"29:17 INITIALIZER_REQUIRED_FOR_DESTRUCTURING_DECLARATION",
+	"29:17 INITIALIZER_REQUIRED_FOR_DESTRUCTURING_DECLARATION", "29:22 UNRESOLVED_REFERENCE",
 }
 
 // TestNameBasedDestructuringErrors checks the errors of

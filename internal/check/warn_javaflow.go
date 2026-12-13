@@ -204,6 +204,12 @@ func (c *Checker) receiverArg(x *syntax.Call, tp *types.TypeParamSym) (arg types
 	if rt.K != types.Class {
 		return types.Arg{}, false, false
 	}
+	platform = rt.P
+	if w := warnTypeOfExpr(m.X); w != nil && w.C == rt.C {
+		// A Java method's result whose type arguments null-marked code
+		// makes not null for warnings, Box<String> of a Box<String>.
+		rt, platform = *w, false
+	}
 	sup, found := c.asSuper(rt.NonNull(), cls)
 	if !found || sup.A == nil || tp.Index >= sup.A.Len() {
 		return types.Arg{}, false, false
@@ -212,7 +218,28 @@ func (c *Checker) receiverArg(x *syntax.Call, tp *types.TypeParamSym) (arg types
 	if a.Raw || a.V != types.Star && (a.T.HasVars() || hasInvalid(a.T, 0)) {
 		return types.Arg{}, false, false
 	}
-	return a, rt.P, true
+	return a, platform, true
+}
+
+// warnTypeOfExpr returns the type, for warnings, of the value of e, a
+// call of a Java method or a read of a Java field that has one
+// (types.FunSym.WarnRetType, types.VarSym.WarnElems), or nil.
+func warnTypeOfExpr(e syntax.Expr) *types.Type {
+	switch x := unchecked(e).(type) {
+	case *syntax.Call:
+		if x.Sym != nil && !x.Invoke && x.Value == nil && x.T.P {
+			return x.Sym.WarnRetType
+		}
+	case *syntax.Member:
+		if x.Field != nil && !x.Safe && x.T.P {
+			return x.Field.WarnElems
+		}
+	case *syntax.Ident:
+		if x.Member != nil {
+			return warnTypeOfExpr(x.Member)
+		}
+	}
+	return nil
 }
 
 // capturedName returns how kotlinc names the type it captures of

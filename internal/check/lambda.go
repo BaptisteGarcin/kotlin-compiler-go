@@ -1171,7 +1171,10 @@ func (c *Checker) lambdaBody(b *syntax.Block, want types.Type) types.Type {
 		// The last expression is the lambda's result: { { -> } } for a
 		// () -> (Int) -> Unit is a RETURN_TYPE_MISMATCH.
 		tail := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt).X
+		saved := c.lambdaTail
+		c.lambdaTail = tail
 		t = c.checkedValue(tail, "RETURN_TYPE_MISMATCH", func() types.Type { return c.block(b, want, valueUsed) })
+		c.lambdaTail = saved
 	} else {
 		t = c.block(b, want, valueUsed)
 	}

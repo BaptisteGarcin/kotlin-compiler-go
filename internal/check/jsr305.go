@@ -503,12 +503,18 @@ func (t *classTable) warnAsArg(own []string, scopes []jsr305Scope, pos string) b
 // which of its arguments are written ? (see keepForcedStars). It returns
 // nil if that changes nothing inside t.
 func (t *classTable) warnElems(pt types.Type, w types.WarnNull, nulls []classfile.TypeNull, j int, scopes []jsr305Scope, sig *sigStar) *types.Type {
+	return t.warnElemsAt(pt, w, nulls, classfile.TargetParam, j, scopes, sig)
+}
+
+// warnElemsAt is warnElems of the type of target, a parameter j or the
+// result, whose type annotations are among nulls.
+func (t *classTable) warnElemsAt(pt types.Type, w types.WarnNull, nulls []classfile.TypeNull, target byte, j int, scopes []jsr305Scope, sig *sigStar) *types.Type {
 	if pt.K != types.Class || pt.A == nil || pt.IsFunc() || !t.warnAsArg(nil, scopes, "PARAMETER") {
 		return nil
 	}
 	u := typeUse{marked: true}
 	for _, n := range nulls {
-		if n.Target == classfile.TargetParam && n.Index == j && len(n.Path) > 0 && t.nullabilityDesc(n.Desc) {
+		if n.Target == target && n.Index == j && len(n.Path) > 0 && t.nullabilityDesc(n.Desc) {
 			d := warnTypeNullDesc(n.Desc)
 			if d == "" {
 				return nil // one this doesn't read inside types
@@ -618,6 +624,21 @@ func sigStars(sig string, j, n int) *sigStar {
 		return nil
 	}
 	return params[j]
+}
+
+// sigRetStars returns the sigStar of the result type of a method of
+// generic signature sig, or nil if it has a type sigStarType doesn't
+// follow.
+func sigRetStars(sig string) *sigStar {
+	i := strings.IndexByte(sig, ')')
+	if i < 0 {
+		return nil
+	}
+	st, _, ok := sigStarType(sig, i+1)
+	if !ok {
+		return nil
+	}
+	return st
 }
 
 // sigStarType reads the type of a generic signature at s[i:], returning

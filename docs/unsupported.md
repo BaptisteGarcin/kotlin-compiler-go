@@ -157,10 +157,8 @@ own tests.
     parameter of a type parameter, or a value `kc` smart casts; nor a
     value whose warn-level nullability a type argument gives inside one
     whose annotation is strict (`list.get(0)` of a `@NonNull
-    List<@WarnNullable List<…>>`), or the warn-level bound of a
-    wildcard, `FromJava<? extends @Nullable Object>`, gives
-    (`foreignAnnotationsTests/tests/errorArgumentOfWarningAfter.kt`,
-    `java8Tests/jspecify/warnMode/WildcardWithNullableUpperBoundInOutPosition.kt`). A Java
+    List<@WarnNullable List<…>>`,
+    `foreignAnnotationsTests/tests/errorArgumentOfWarningAfter.kt`). A Java
     method that overrides another keeps such nullability only where the
     methods it overrides have the same, as `kotlinc` merges theirs; the
     warn-level nullability a Java method inherits from those it
@@ -203,11 +201,14 @@ own tests.
     written or inferred, draws
     `UPPER_BOUND_VIOLATED_BASED_ON_JAVA_ANNOTATIONS`, and a use whose
     bound is nullable is as the receiver's type argument is (a
-    projection's capture taking no null). Not inside the types of
-    results and fields, so not of a value whose type's arguments the
-    annotations change: a parameter of a type parameter's type, called
-    on the result of a null-marked method, is judged only by the
-    projections of that result's type.
+    projection's capture taking no null). So are the type arguments of
+    a null-marked method's result and of a field: a member of such a
+    value whose parameter or result is of its class's type parameter
+    takes or gives what the value's type argument says, `consume(null)`
+    on a `Box<String>` warning, as does the `produce()` of a
+    `Box<@Nullable String>`, a `Box<? super String>` and, from a
+    null-marked method, a `Box<? extends @Nullable Object>` (by the
+    parameter's nullable bound for `? super`, and a raw type).
     `ignore` leaves them out, and with them the defaults of JSR-305 and
     Chromium, as `kotlinc`'s `disabledDefaultAnnotations`.
     `-Xnullability-annotations=@fq.name:level` sets the report level of
@@ -233,9 +234,11 @@ own tests.
     or extended by a mutable collection's extension that has no read-only
     overload, and `WRONG_TYPE_FOR_JAVA_OVERRIDE` of a Kotlin override
     that returns a read-only collection where the method returns a
-    mutable one. Not of a lambda's parameter whose type a Java SAM type's
-    argument gives (`J.foo { list -> list.add("") }`), nor of a value
-    whose type is a type parameter captured with such a bound.
+    mutable one, also of a lambda's parameter whose type a Java SAM
+    type's annotated argument gives (`J.foo { list -> list.add("") }`
+    for a `Consumer<@Unmodifiable List<String>>`) and of a value whose
+    type is a type parameter captured with such a bound (`b.t` of a
+    `B<*>`).
   - Type checks and casts, such as `USELESS_IS_CHECK`,
     `IMPOSSIBLE_IS_CHECK_WARNING`, `USELESS_CAST` and
     `CAST_NEVER_SUCCEEDS`, are judged as `kotlinc` judges them, by the

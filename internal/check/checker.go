@@ -883,6 +883,10 @@ type checking struct {
 	// checked: a call that is one is inferred with the outer call, which
 	// EagerLambdaAnalysis takes into account (see lambdaInputs).
 	elaArg syntax.Expr
+	// lambdaTail is the last statement of the lambda whose body is being
+	// checked, its result, which kotlinc resolves, as an argument,
+	// without the expected type: see callExpr.
+	lambdaTail syntax.Expr
 	// delegCall is the last constructor call of a supertype, this(...),
 	// super(...) or an enum entry's, resolved: K2's delegated constructor
 	// call, not a function call, which EagerLambdaAnalysis leaves alone.

@@ -149,6 +149,11 @@ func (l *lowerer) body(n psi.NodeRef) *syntax.Block {
 		// then branch of if (c) ; else x, which keeps the semicolon.
 		return record(l, &syntax.Block{P: l.pos(n)}, n)
 	}
+	if l.recovering && emptyBody(c) {
+		// if (c) with nothing after it: FIR's branch is an error
+		// expression, of no type.
+		return record(l, &syntax.Block{P: l.pos(c), Stmts: []syntax.Stmt{&syntax.ExprStmt{X: syntax.Invalid(l.pos(c))}}}, n)
+	}
 	return l.bodyOf(c)
 }
 
@@ -266,9 +271,12 @@ func (l *lowerer) stmt(n psi.NodeRef) syntax.Stmt {
 		}
 		if !has(n, psi.KindEQ) {
 			// As kotlinc, an error that leaves the declaration checked,
-			// with a value of no type.
-			l.errorLater(l.pos(n), "initializer required for destructuring declaration")
-			d.Init = syntax.Invalid(l.end(n))
+			// with a value of no type; not reported again where its
+			// entries have syntax errors.
+			if !l.recovering || !hasError(n) {
+				l.errorLater(l.pos(n), "initializer required for destructuring declaration")
+			}
+			d.Init, d.NoInit = syntax.Invalid(l.end(n)), true
 		} else {
 			d.Init = l.expr(exprAfter(n, psi.KindEQ))
 		}

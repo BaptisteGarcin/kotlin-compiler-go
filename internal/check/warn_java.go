@@ -44,7 +44,10 @@ func (c *Checker) warnOfExpr(e syntax.Expr) types.WarnNull {
 	switch e := e.(type) {
 	case *syntax.Call:
 		if e.Sym != nil && !e.Invoke && e.Value == nil {
-			return warnOfRet(e.Sym)
+			if w := warnOfRet(e.Sym); w != types.WarnNone || e.Sym.Ret.K != types.TypeParam {
+				return w
+			}
+			return c.warnOfArgRet(e)
 		}
 	case *syntax.Member:
 		switch {
@@ -94,6 +97,9 @@ func (c *Checker) warnMutOfExpr(e syntax.Expr) types.WarnMut {
 		case e.Field != nil:
 			return e.Field.WarnMut
 		case e.Getter != nil:
+			if e.Getter.WarnRetMut == types.WarnMutNone && !e.Safe && e.X != nil {
+				return c.warnMutOfStarRet(e.X, e.Getter)
+			}
 			return e.Getter.WarnRetMut
 		case e.Prop != nil:
 			return e.Prop.WarnMut
@@ -109,6 +115,57 @@ func (c *Checker) warnMutOfExpr(e syntax.Expr) types.WarnMut {
 		}
 	}
 	return types.WarnMutNone
+}
+
+// noteSAMWarnMuts gives the parameters of the lambdas that call x
+// converts to Java functional interfaces the mutability, for warnings,
+// that the annotations on the type arguments of f's parameter give them
+// (types.VarSym.WarnArgMuts): arg of J.foo { arg -> } for a
+// foo(Consumer<@Unmodifiable List<String>>) is read-only.
+func (c *Checker) noteSAMWarnMuts(x *syntax.Call, f *types.FunSym) {
+	for k, a := range x.Args {
+		l, ok := unchecked(a).(*syntax.Lambda)
+		if !ok || l.SAM == nil || l.T.K != types.Class {
+			continue
+		}
+		p := callParam(x, f, k)
+		if p == nil || p.WarnArgMuts == nil {
+			continue
+		}
+		for i, lp := range l.Params {
+			if i >= len(l.SAM.Params) || lp.Sym == nil || lp.Type != nil {
+				continue
+			}
+			st := l.SAM.Params[i].Type
+			if st.K != types.TypeParam || st.Param().Owner != any(l.T.C) || st.Param().Index >= len(p.WarnArgMuts) {
+				continue
+			}
+			if w := p.WarnArgMuts[st.Param().Index]; w != types.WarnMutNone && lp.Sym.Type.P {
+				lp.Sym.WarnMut = w
+			}
+		}
+	}
+}
+
+// warnMutOfStarRet returns the mutability, for warnings, of the result
+// of Java method f, of its class's type parameter's type, called on recv,
+// whose type's argument for it is *: that of the parameter's bound
+// (types.TypeParamSym.WarnBoundMut).
+func (c *Checker) warnMutOfStarRet(recv syntax.Expr, f *types.FunSym) types.WarnMut {
+	if f.Ret.K != types.TypeParam {
+		return types.WarnMutNone
+	}
+	tp := f.Ret.Param()
+	cls, ok := tp.Owner.(*types.ClassSym)
+	rt := unchecked(recv).Type()
+	if !ok || tp.WarnBoundMut == types.WarnMutNone || rt.K != types.Class {
+		return types.WarnMutNone
+	}
+	sup, found := c.asSuper(rt.NonNull(), cls)
+	if !found || sup.A == nil || tp.Index >= sup.A.Len() || sup.A.List[tp.Index].V != types.Star {
+		return types.WarnMutNone
+	}
+	return tp.WarnBoundMut
 }
 
 // readOnlyAs returns t, a Java collection type, as the read-only
@@ -223,6 +280,43 @@ func (c *Checker) receiverMutabilityWarning(x syntax.Expr, f *types.FunSym) {
 	c.warnf(syntax.StartPos(x), "RECEIVER_MUTABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS",
 		"Java type mismatch: inferred receiver type is '%s', but a member from '%s' is called on it.", readOnlyAs(xt),
 		kotlinClassName(xt.C))
+}
+
+// warnOfArgRet returns the nullability, for warnings, of the result of
+// call x of a Java method whose result type is its class's type
+// parameter T, by the type argument for T of the call's explicit
+// receiver's type, as Java annotations kotlinc only warns by make it
+// (see receiverArg): nullable for Box<@Nullable String>, and for
+// ? super String, a raw type and, in null-marked code, ? extends
+// @Nullable Object, where T's bound is nullable for warnings
+// (types.TypeParamSym.WarnBound). Not for *, which null-marked code
+// bounds by its own default.
+func (c *Checker) warnOfArgRet(x *syntax.Call) types.WarnNull {
+	tp := x.Sym.Ret.Param()
+	if _, ok := tp.Owner.(*types.ClassSym); !ok || x.Sym.Ret.N && !x.Sym.Ret.P {
+		return types.WarnNone
+	}
+	arg, platform, ok := c.receiverArg(x, tp)
+	if !ok {
+		if m, isMember := x.Fun.(*syntax.Member); isMember && !m.Safe && m.X != nil && m.Static == nil && rawReceiver(unchecked(m.X).Type()) && tp.WarnBound == types.WarnNullable {
+			return types.WarnNullable
+		}
+		return types.WarnNone
+	}
+	nullable := !platform && arg.T.N && !arg.T.P
+	switch {
+	case arg.V == types.Inv && nullable, arg.V == types.Out && nullable && x.Sym.WarnRetArg:
+		return types.WarnNullable
+	case arg.V == types.In && tp.WarnBound == types.WarnNullable:
+		return types.WarnNullable
+	}
+	return types.WarnNone
+}
+
+// rawReceiver reports whether t, a receiver's type, is a raw type, or
+// the substitution of one.
+func rawReceiver(t types.Type) bool {
+	return isRaw(t.NonNull()) || t.K == types.Class && t.A != nil && t.A.Len() > 0 && t.A.List[0].Raw
 }
 
 // warnOfVar returns the nullability, for warnings, of variable v: a Java
@@ -509,6 +603,7 @@ func (c *Checker) callNullWarnings(x *syntax.Call) {
 		return
 	}
 	c.noteLambdaWarns(x, f)
+	c.noteSAMWarnMuts(x, f)
 	c.contextWarnings(x, f)
 	c.concurrentMapWarnings(x, f)
 	if m, ok := x.Fun.(*syntax.Member); ok && !m.Safe && m.X != nil && m.Static == nil && takesNonNullReceiver(f) {

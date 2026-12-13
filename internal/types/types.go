@@ -350,11 +350,17 @@ type VarSym struct {
 	// its type is as the type argument is, not null for a
 	// Callback<String>.
 	WarnArg bool
-	// WarnElems is set on a Java method's parameter whose type has
-	// type arguments or elements that, for warnings, code null-marked by
-	// such annotations makes not null: the type for warnings,
-	// Array<String>? of a String @Nullable [] there.
+	// WarnElems is set on a Java method's parameter, or a Java field,
+	// whose type has type arguments or elements that, for warnings, code
+	// null-marked by such annotations makes not null: the type for
+	// warnings, Array<String>? of a String @Nullable [] there.
 	WarnElems *Type
+	// WarnArgMuts are, for a Java method's parameter, the mutability
+	// that Java mutability annotations kotlinc only warns by give its
+	// type's arguments, by index, nil if none: a Consumer<@Unmodifiable
+	// List<String>>'s, which the parameter of a lambda converted to it
+	// has.
+	WarnArgMuts []WarnMut
 	// Merged is set on a Java method's parameter that is a platform type
 	// because its annotation and that of a method it overrides differ: it
 	// inherits no nullability from them.
@@ -783,6 +789,16 @@ type FunSym struct {
 	// kotlinc only warns by give its platform result type (see
 	// WarnNull).
 	WarnRet WarnNull
+	// WarnRetType is, for a Java method, its result type for warnings,
+	// if code null-marked by annotations kotlinc only warns by makes its
+	// type arguments not null, as Box<String> of a Box<String> there
+	// (see VarSym.WarnElems): what a call on its value, a Java member
+	// taking its type parameter, takes for warnings.
+	WarnRetType *Type
+	// WarnRetArg is set on a Java method whose result type is a use of
+	// its class's type parameter in null-marked code (see
+	// VarSym.WarnArg): for warnings, it is as the type argument is.
+	WarnRetArg bool
 	// WarnRetMut is, for a Java method, the mutability that annotations
 	// kotlinc only warns by give its collection result type (see
 	// WarnMut).

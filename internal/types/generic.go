@@ -234,6 +234,11 @@ type TypeParamSym struct {
 	// WarnNullable where it is annotated nullable, whose uses are as its
 	// argument is.
 	WarnBound WarnNull
+	// WarnBoundMut is what the Java mutability annotations kotlinc only
+	// warns by make the bound of a Java class's type parameter, a Java
+	// collection: the mutability, for warnings, of a value of a type
+	// that captures *, b.t of a B<*> whose T is @Unmodifiable List<String>.
+	WarnBoundMut WarnMut
 	// OnlyInput is set on a parameter annotated @kotlin.internal.OnlyInputTypes,
 	// as T of contains(element: T): what a call infers for it must be the
 	// type of one of its inputs.

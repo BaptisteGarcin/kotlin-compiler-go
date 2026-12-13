@@ -90,7 +90,11 @@ Medians of 6 runs, Go 1.27.2, 4-core Intel Xeon (linux/amd64), on
   or no arrow, an empty index (`a[i, , j]`), an annotation whose
   use-site target has no colon (`@file A`), a parameter without a
   type and a binary operator with a missing operand (`a +`, `13+~/12`),
-  each with `kotlinc`'s error. It
+  a local destructuring declaration with a broken entry (`val ( = p)`,
+  whose name-based entries read unresolved properties of an error),
+  a type alias with a dotted name (`typealias java.util.Date`), an `if`
+  missing its `)` or its body, and an argument missing its comma
+  (`f(1 2)`), each with `kotlinc`'s error. It
   leaves out only
   the statements, or declarations, it still can't lower, and records
   them in `syntax.File.Lost`, which scopes the warnings reported (see

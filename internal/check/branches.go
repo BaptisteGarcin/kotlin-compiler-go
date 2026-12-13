@@ -21,6 +21,17 @@ func bareEmpty(b *syntax.Block) bool {
 	return len(b.Stmts) == 0 && b.End == (syntax.Pos{})
 }
 
+// missingBranch reports whether b is the branch of an if that the
+// lowering of a syntax error keeps for one that is missing, if (c) at the
+// end of a block, of no type: K2 doesn't report the if.
+func missingBranch(b *syntax.Block) bool {
+	if len(b.Stmts) != 1 {
+		return false
+	}
+	s, ok := b.Stmts[0].(*syntax.ExprStmt)
+	return ok && syntax.IsInvalid(s.X)
+}
+
 func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Type {
 	sink := c.takeBranchSink()
 	outer := c.takeCLOuter()
@@ -82,7 +93,7 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 		if valueUsed && !c.tailIfs[x] {
 			c.markElseless(x)
 		}
-		if valueUsed && !c.tailIfs[x] {
+		if valueUsed && !c.tailIfs[x] && !missingBranch(x.Then) {
 			c.errorf(x.P, "INVALID_IF_AS_EXPRESSION", "'if' must have both main and 'else' branches if used as an expression")
 			return types.InvalidType
 		}

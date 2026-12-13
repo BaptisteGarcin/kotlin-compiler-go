@@ -52,6 +52,33 @@ fun local() {
 			"7:UNSUPPORTED_ARRAY_LITERAL_OUTSIDE_OF_ANNOTATION_ERROR", "7:UNSUPPORTED_FEATURE",
 			"8:UNSUPPORTED_ARRAY_LITERAL_OUTSIDE_OF_ANNOTATION_ERROR", "8:UNSUPPORTED_FEATURE",
 		}},
+		// After the error, a literal outside annotations is typed as
+		// arrayOf of its elements where kotlinc resolves it without the
+		// expected type, an argument or a lambda's result, [] as an
+		// Array<Any>; with it otherwise, as a primitive array if its
+		// elements fit.
+		{"array literals typed outside annotations", `
+annotation class Foo(val arr: Array<String>)
+fun takeInts(a: IntArray) {}
+fun <R> myRun(f: () -> R): R = f()
+fun test() {
+    Foo(["42"])
+    Foo([])
+    takeInts([42])
+    takeInts(myRun { [42] })
+    val a: IntArray = [42]
+    val b: IntArray = [1.0]
+    takeInts(myRun { val x: IntArray = [42]; x })
+}
+`, []string{
+			"10:UNSUPPORTED_ARRAY_LITERAL_OUTSIDE_OF_ANNOTATION_ERROR", "10:UNSUPPORTED_FEATURE",
+			"11:INITIALIZER_TYPE_MISMATCH", "11:UNSUPPORTED_ARRAY_LITERAL_OUTSIDE_OF_ANNOTATION_ERROR", "11:UNSUPPORTED_FEATURE",
+			"12:UNSUPPORTED_ARRAY_LITERAL_OUTSIDE_OF_ANNOTATION_ERROR", "12:UNSUPPORTED_FEATURE",
+			"6:UNSUPPORTED_ARRAY_LITERAL_OUTSIDE_OF_ANNOTATION_ERROR", "6:UNSUPPORTED_FEATURE",
+			"7:ARGUMENT_TYPE_MISMATCH", "7:UNSUPPORTED_ARRAY_LITERAL_OUTSIDE_OF_ANNOTATION_ERROR", "7:UNSUPPORTED_FEATURE",
+			"8:ARGUMENT_TYPE_MISMATCH", "8:UNSUPPORTED_ARRAY_LITERAL_OUTSIDE_OF_ANNOTATION_ERROR", "8:UNSUPPORTED_FEATURE",
+			"9:ARGUMENT_TYPE_MISMATCH", "9:UNSUPPORTED_ARRAY_LITERAL_OUTSIDE_OF_ANNOTATION_ERROR", "9:UNSUPPORTED_FEATURE",
+		}},
 		{"targets that don't resolve", `
 @Target(AnnotationTarget.EXPRESSION)
 @Retention(AnnotationRetention.SOURCE)

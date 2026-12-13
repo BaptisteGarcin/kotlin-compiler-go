@@ -185,6 +185,15 @@ fun f(s: String, n: String?): Boolean {
 		{"useless elvis", `
 fun f(s: String, n: String?) = (s ?: "") + (n ?: "")
 `, []string{"2:USELESS_ELVIS"}},
+		// As kotlinc, a value of a class whose type argument an
+		// unresolved name leaves an error is still not null; not a
+		// reference to an unresolved member.
+		{"useless elvis on error type arguments", `
+class P<A>(val a: A)
+fun f() = P(unresolved)!!
+fun g() = [unresolved] ?: 1
+fun h() = ::unresolved ?: 1
+`, []string{"3:UNNECESSARY_NOT_NULL_ASSERTION", "3:error", "3:error", "4:USELESS_ELVIS", "4:error", "4:error", "4:error", "5:error"}},
 		{"override by inline", `
 interface I {
     fun foo()
