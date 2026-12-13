@@ -19,13 +19,18 @@ import (
 // its parameters take inlined lambdas: those of a function type, not
 // noinline, that its body only invokes.
 func (c *Checker) inlineFun(d *syntax.FunDecl, owner *types.ClassSym) {
-	if virtualMember(d.Modifiers, owner) {
+	virtual := virtualMember(d.Modifiers, owner)
+	if virtual {
+		// An error, which a @Suppress may silence: kotlinc then copies
+		// the body into the calls that resolve to it, as a final
+		// member's, though the method can be overridden.
 		c.errorf(d.P, "DECLARATION_CANT_BE_INLINED", "'inline' modifier is not allowed on virtual members: only private or final members can be inlined")
+		d.VirtualInline = d.Body != nil || d.ExprBody != nil
 	} else if d.Override {
 		// A call through the overridden function isn't inlined.
 		c.warnf(d.P, "OVERRIDE_BY_INLINE", "override by an inline function")
 	}
-	if owner != nil && !copiedMember(d.Modifiers, owner) {
+	if owner != nil && !d.VirtualInline && !copiedMember(d.Modifiers, owner) {
 		return // an ordinary method
 	}
 	d.Inlinable = make([]bool, len(d.Params))

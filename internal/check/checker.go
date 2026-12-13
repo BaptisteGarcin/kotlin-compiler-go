@@ -722,9 +722,10 @@ type composeState struct {
 	composableRefs map[*syntax.Lambda]int
 	// samObjs are the objects of lambdas converted to fun interfaces
 	// whose methods are composable where they aren't arguments of
-	// functions that aren't generic, not yet put in their places in the
+	// functions that aren't generic, or the conversions of references
+	// passed for them to generic ones, not yet put in their places in the
 	// tree (see composableSAMLambda and placeSAMObjects).
-	samObjs map[*syntax.Lambda]*syntax.ObjectExpr
+	samObjs map[*syntax.Lambda]syntax.Expr
 	// samTrials are the copies of such lambdas that samTrial checks, as
 	// lambdas, to infer their interfaces' type arguments.
 	samTrials map[*syntax.Lambda]bool

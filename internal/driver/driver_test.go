@@ -3116,12 +3116,9 @@ func TestCompose(t *testing.T) {
 		"implemented type": "abstract class C : @Composable () -> Unit",
 		// Lambdas converted to fun interfaces whose methods are
 		// composable, as objects of the interface, that declare a
-		// parameter's type a supertype of the method's, which kotlinc's
-		// plugin overrides with a bridge.
-		"supertype SAM param": "fun interface P { @Composable fun p(x: Pair<Int, Int>): Int }\nval p: P = { x: Any -> x.hashCode() }",
-		// References converted to them, which kotlinc's plugin compiles
-		// to objects that adapt the functions.
-		"SAM reference": "fun interface P { @Composable fun p(x: Int): String }\n@Composable fun Q(x: Int) = \"\"\nfun take(p: P) {}\nfun g() = take(::Q)",
+		// parameter's type neither the method's nor a supertype of it,
+		// which kotlinc reports a mismatch of.
+		"unrelated SAM param": "fun interface P { @Composable fun p(x: Pair<Int, Int>): Int }\nval p: P = { x: String -> x.length }",
 		// And those whose type arguments, inferred from them, other
 		// arguments give otherwise, which kotlinc infers a common
 		// supertype of, that its plugin fails to compile.
@@ -3187,6 +3184,11 @@ func TestCompose(t *testing.T) {
 		"SAM lambda's super":    {samP + "val a: P = { k -> super.toString() }", true, "'super' is not available", "SUPER_NOT_AVAILABLE"},
 		"SAM lambda's toString": {samP + "val b: P = { k -> toString() }", true, "unresolved reference: toString", "UNRESOLVED_REFERENCE"},
 		"SAM lambda's method":   {samP + "val c: P = { k -> p(k) }", true, "unresolved reference: p", "UNRESOLVED_REFERENCE"},
+		// A reference to a composable converts to such an interface only
+		// as an argument: elsewhere it is a KComposableFunctionN, as
+		// kotlinc's.
+		"SAM reference value":    {samP + "@androidx.compose.runtime.Composable fun Q(x: Int) = \"\"\nval l: P = ::Q", true, "KComposableFunction1<Int, String> but P", "INITIALIZER_TYPE_MISMATCH"},
+		"returned SAM reference": {samP + "@androidx.compose.runtime.Composable fun Q(x: Int) = \"\"\nfun r(): P = ::Q", true, "KComposableFunction1<Int, String> but P", "RETURN_TYPE_MISMATCH"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "a.kt")

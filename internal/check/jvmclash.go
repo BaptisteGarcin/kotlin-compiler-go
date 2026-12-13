@@ -460,6 +460,8 @@ func (c *Checker) inheritedMembers(cls *types.ClassSym) []jvmMember {
 		if s.External {
 			if c.u.ext.javaSource(s) {
 				java = append(java, c.javaMembers(cls, s)...)
+			} else if s.FromKotlin {
+				out = append(out, libInlineMembers(s)...)
 			}
 			return true
 		}
@@ -635,7 +637,7 @@ func (c *Checker) classClashes(d *syntax.ClassDecl) {
 			if g.sig == m.sig && !g.static && c.blockHides(this, m, g) {
 				continue
 			}
-			if g.sig == m.sig && (g.static || !c.sameMember(this, m, g) && !c.overridesViaJava(cls, m, g) && !c.joinedByJava(cls, m, g)) {
+			if g.sig == m.sig && (g.static || inlineMember(g) || !c.sameMember(this, m, g) && !c.overridesViaJava(cls, m, g) && !c.joinedByJava(cls, m, g)) {
 				c.errorf(m.pos, "ACCIDENTAL_OVERRIDE", "accidental override: the following declarations have the same JVM signature (%s)", m.sig)
 				if cls.Interface && withBody(m) && withBody(g) && defaultImpls == "" {
 					defaultImpls = m.sig
@@ -678,6 +680,58 @@ func (c *Checker) classClashes(d *syntax.ClassDecl) {
 			}
 		}
 	}
+}
+
+// libInlineMembers returns the inline functions and inline property
+// getters of s, a Kotlin class of the class path, that its subclasses
+// inherit: an override of one is an accidental override (see
+// inlineMember). Its other members aren't read here.
+func libInlineMembers(s *types.ClassSym) []jvmMember {
+	var out []jvmMember
+	for _, fs := range s.Methods {
+		for _, f := range fs {
+			if f.Declared == nil || f.Private || f.Static || f.Ext || f.Owner != s {
+				continue
+			}
+			if d := jvmDesc(f); d != "" {
+				out = append(out, jvmMember{sig: types.InstanceJVM(f) + d, fun: f})
+			}
+		}
+	}
+	for _, p := range s.Props {
+		if g := p.Getter; g != nil && g.Declared != nil && !g.Private && p.Owner == s {
+			if d := jvmDesc(g); d != "" {
+				out = append(out, jvmMember{sig: g.JVM() + d, prop: p})
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b jvmMember) int { return strings.Compare(a.sig, b.sig) })
+	return out
+}
+
+// inlineMember reports whether inherited member m is an inline function
+// or an inline property's accessor, the program's or the class path's.
+// kotlinc's JVM backend takes one for a method that can't be overridden,
+// which only a suppressed DECLARATION_CANT_BE_INLINED leaves open, so
+// an override's method of its signature is an accidental override.
+func inlineMember(m *jvmMember) bool {
+	switch {
+	case m.fun != nil:
+		if d, ok := m.fun.Decl.(*syntax.FunDecl); ok {
+			return d.Inline
+		}
+		return m.fun.Declared != nil
+	case m.prop != nil:
+		if d, ok := m.prop.Decl.(*syntax.PropDecl); ok {
+			return d.Inline || !m.setter && d.InlineGetter || m.setter && d.InlineSetter
+		}
+		a := m.prop.Getter
+		if m.setter {
+			a = m.prop.Setter
+		}
+		return a != nil && a.Declared != nil
+	}
+	return false
 }
 
 // withBody reports whether interface member m, not static, has a body,

@@ -1338,6 +1338,9 @@ type memberOf struct {
 }
 
 func (c *Checker) overridden1(cls *types.ClassSym, f *types.FunSym) []*types.FunSym {
+	if d, ok := f.Decl.(*syntax.FunDecl); ok && d.SAMOverride != nil {
+		return []*types.FunSym{d.SAMOverride} // see composableSAM
+	}
 	this := cls.This()
 	var out []*types.FunSym
 	// Kotlin sees only Any's members of Object: an interface's clone()
@@ -2496,6 +2499,8 @@ func (c *Checker) implementation(cls *types.ClassSym, this types.Type, g *types.
 			}
 			if !h.Abstract && c.sameParams(this, h, g) && (!s.Interface || s.IsSubclassOf(g.Owner)) {
 				found = h
+			} else if d, ok := h.Decl.(*syntax.FunDecl); ok && d.SAMOverride == g {
+				found = h // see composableSAM
 			}
 		}
 		if found == nil && !g.Ext && isJavaClass(g.Owner) && len(g.Params) > 0 {

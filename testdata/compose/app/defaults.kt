@@ -74,6 +74,8 @@ fun Decorations(n: Int) {
     Destructured(n)
     Named("named").Show(n)
     Inferred(n)
+    Referenced(n)
+    Widened(n)
 }
 
 // Fun interfaces whose composable methods return a value, or are
@@ -255,4 +257,57 @@ fun Inferred(n: Int) {
     Text(ps.map { it.produce() }.sum().toString())
     Text(producing { Producer { "nested $n" } }.produce().produce())
     Text(Producer<Long> { 5 }.produce().toString())
+}
+
+// References converted to them: kotlinc's plugin wraps the remembered
+// composable reference in an object implementing the interface.
+@Composable
+fun SamRefLabel(n: Int): String {
+    Runs.hit("ref label")
+    return "ref $n"
+}
+
+@Composable
+fun SamRefShow(s: String, n: Int) {
+    Text("ref show $s $n")
+}
+
+@Composable
+fun <T> SamRefConsume(value: T): String = "ref consumed $value"
+
+@Composable
+fun SamRefProduce(): Int = 6
+
+class SamRefHolder(val name: String) {
+    @Composable
+    fun label(n: Int): String = "holder $name $n"
+}
+
+@Composable
+fun Referenced(n: Int) {
+    Labeled(::SamRefLabel, n)
+    val h = SamRefHolder("h$n")
+    Labeled(h::label, n)
+    Labeled(SamRefHolder("fresh")::label, n)
+    Shown(::SamRefShow, n)
+    Consumed(n, ::SamRefConsume)
+    Text(Produced(::SamRefProduce).toString())
+}
+
+// Lambdas converted to them that declare a parameter's type a supertype
+// of the method's: kotlinc's plugin overrides the method with one that
+// takes the declared types, and a bridge.
+val topWidened: Labeler = { k: Number -> "top widened ${k.toLong()}" }
+
+@Composable
+fun Widened(n: Int) {
+    Labeled({ k: Any -> Runs.hit("widened"); "widened $k" }, n)
+    Labeled({ k: Number? -> "number ${k?.toDouble()}" }, n)
+    Shown({ k: Any -> Text("$this widened $k") }, n)
+    CellLabeled({ cell: Any, at: Pair<Int, Int>? -> "any $cell ${at?.first}" }, n)
+    CellLabeled({ (row, col): Cell, at: Any? -> "mixed $row $col $at" }, n)
+    val local: Labeler = { k: Comparable<Int> -> "local ${k.compareTo(1)}" }
+    Labeled(local, n)
+    Labeled(topWidened, n)
+    Consumed(n) { v: Any -> "generic $v" }
 }

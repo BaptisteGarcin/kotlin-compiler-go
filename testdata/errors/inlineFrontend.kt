@@ -27,7 +27,7 @@ open class Open : Base() {
 fun loops(f: Final, o: Open) {
     for (i in 0..3) {
         f.each { if (i == 1) continue }
-        o.each { break } // ERROR 'break' crosses a function boundary
+        o.each { break } // inlined, as kotlinc's frontend takes it, though it reports the member
     }
 }
 

@@ -51,6 +51,7 @@ func init() {
 		"UPPER_BOUND_CANNOT_BE_ARRAY":                       `^upper bound of a type parameter cannot be an array`,
 		"CREATING_AN_INSTANCE_OF_ABSTRACT_CLASS":            `^cannot create an instance of an abstract class`,
 		"DATA_CLASS_VARARG_PARAMETER":                       `^primary constructor vararg parameters are forbidden for data classes`,
+		"DECLARATION_CANT_BE_INLINED":                       `^'inline' modifier is not allowed on virtual members`,
 		"DEPRECATION_ERROR":                                 `' is deprecated with level ERROR`,
 		"EQUALITY_NOT_APPLICABLE":                           `^operator '(==|!=|===|!==)' cannot be applied to `,
 		"INCOMPATIBLE_ENUM_COMPARISON_ERROR":                `^comparison of incompatible enums `,

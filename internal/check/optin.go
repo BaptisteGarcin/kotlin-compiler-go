@@ -1956,6 +1956,12 @@ func (w *optWalker) call(n *syntax.Call) {
 	if n == nil {
 		return
 	}
+	if f := n.Sym; f != nil && f.Abstract && (f.Declared != nil || isInlineDecl(f)) {
+		// An abstract inline member, whose DECLARATION_CANT_BE_INLINED a
+		// @Suppress silenced: there is no body to copy, and kotlinc's JVM
+		// back end fails on the call.
+		w.c.unsupported(n.P, "abstract inline call", "calls of abstract inline functions are not supported: kotlinc's JVM back end fails to inline them")
+	}
 	for _, a := range n.TypeArgs {
 		if a != nil {
 			w.typeRef(a.Type)
@@ -2704,3 +2710,9 @@ func notHidden(d depr) depr {
 
 // newerThanAPI reports whether version v is later than the API version.
 func (c *Checker) newerThanAPI(v string) bool { return classfile.LaterThan(v, c.u.ext.apiVersion()) }
+
+// isInlineDecl reports whether f is an inline function of the program.
+func isInlineDecl(f *types.FunSym) bool {
+	d, ok := f.Decl.(*syntax.FunDecl)
+	return ok && d.Inline
+}

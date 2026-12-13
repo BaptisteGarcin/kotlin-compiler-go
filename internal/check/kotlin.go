@@ -2258,9 +2258,13 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 		annots = t.defaultImplsAnnots(cls, kc, annots)
 	}
 	hidden := map[string]bool{}
+	defaults := map[string]bool{} // an interface's methods with bodies
 	for _, m := range info.Methods {
 		if m.Access&classfile.AccPublic != 0 && m.Access&classfile.AccSynthetic != 0 {
 			hidden[m.Name+m.Desc] = true
+		}
+		if cls.Interface && m.Access&(classfile.AccAbstract|classfile.AccStatic) == 0 {
+			defaults[m.Name+m.Desc] = true
 		}
 	}
 	invisible := func(key string, flags kmeta.Flags) {
@@ -2310,23 +2314,34 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 				sym.Inline.Load = t.loadInline(cls.Name)
 				sym.Unsupported, sym.Why = false, ""
 			}
-		} else if sym.Inline != nil && !cls.Interface {
+		} else if cls.Interface && f.IsInline() && f.Flags.Visibility() != kmeta.Private && !defaults[f.JVM.Name+f.JVM.Desc] && sym.Builtin == types.NotBuiltin {
+			// An interface's inline member, which only a suppressed
+			// DECLARATION_CANT_BE_INLINED allows, whose body isn't a
+			// default method: kotlinc's JVM back end fails to inline it
+			// from DefaultImpls, where -jvm-default=disable put it.
+			sym.Inline, sym.Unsupported = nil, true
+			sym.Why, sym.Feature = "calling '"+f.Name+"' is not supported: it is an inline member of an interface compiled without JVM default methods, which kotlinc's JVM back end fails to inline", "inline interface member"
+		} else if sym.Inline != nil {
 			// An inline member with reified type parameters, whose
 			// method is synthetic, or an inline-only one, whose method is
 			// private: it is copied, as clikt's Context.findObject<T>()
-			// and Result.success(value).
+			// and Result.success(value). So is an interface's, from its
+			// default method.
 			sym.Inline.Load = t.loadInline(cls.Name)
 			sym.Inline.Class, sym.Inline.Owner = cls.Name, cls.Name
 			sym.Unsupported, sym.Why = false, ""
-		} else if f.IsInline() && !cls.Interface && !sym.Unsupported && sym.Builtin == types.NotBuiltin {
+		} else if f.IsInline() && !sym.Unsupported && sym.Builtin == types.NotBuiltin {
 			// A public inline member is copied too, as kotlinc does, when
 			// its body can be: a lambda passed to it may then suspend the
 			// caller, as in kotlinx-io's UnsafeBufferOperations.readFromHead.
+			// An interface's is copied from its default method, as
+			// kotlinc does where a suppressed DECLARATION_CANT_BE_INLINED
+			// left it open.
 			sym.Inline = inlineInfo(f, false)
 			sym.Inline.Load = t.loadInline(cls.Name)
 			sym.Inline.Class, sym.Inline.Owner = cls.Name, cls.Name
 		}
-		if sym.Why != "" && !sym.Abstract {
+		if sym.Why != "" && !sym.Abstract && sym.Feature != "inline interface member" {
 			continue // not callable on the JVM
 		}
 		sym.Protected = f.Flags.Visibility() == kmeta.Protected
