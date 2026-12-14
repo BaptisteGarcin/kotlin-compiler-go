@@ -246,8 +246,15 @@ func matchingDiagnostic(name string) bool {
 // mergeViews returns the platform view's diagnostics, checked, with the
 // warnings and deprecations of the common fragments' files replaced by
 // the fragment views' (fragmentViews), and the fragment views' errors
-// added. The platform view's other errors in those files stay: code
-// generation compiles that view, which can't do without what they lack.
+// added. The platform view resolves the common fragments' code against
+// the actual declarations, where K2 resolves it against the expect ones
+// only, so its other errors in those files, which the views don't
+// report, are left out where the module has another error: code
+// generation, which compiles that view, can't do without what they lack,
+// so they stay where they would be its only errors. The diagnostics of
+// matching expect and actual declarations, of the JVM back end and of
+// missing dependencies (the platform checkers'), and the errors kc
+// doesn't name, its own, stay.
 func mergeViews(checked, views []*syntax.Error, commonPaths map[string]bool) []*syntax.Error {
 	if len(commonPaths) == 0 {
 		return checked
@@ -257,22 +264,40 @@ func mergeViews(checked, views []*syntax.Error, commonPaths map[string]bool) []*
 		line, col  int
 		warn       bool
 	}
+	keyOf := func(e *syntax.Error) key { return key{e.File, e.Name, e.Pos.Line, e.Pos.Col, e.IsWarning()} }
 	seen := map[key]bool{}
-	var out []*syntax.Error
+	var out, platformOnly []*syntax.Error
 	add := func(e *syntax.Error) {
-		k := key{e.File, e.Name, e.Pos.Line, e.Pos.Col, e.IsWarning()}
+		k := keyOf(e)
 		if !seen[k] {
 			seen[k] = true
 			out = append(out, e)
 		}
 	}
+	inViews := map[key]bool{}
+	for _, e := range views {
+		inViews[keyOf(e)] = true
+	}
 	for _, e := range checked {
-		if !commonPaths[e.File] || !e.IsWarning() && !strings.HasPrefix(e.Name, "DEPRECATION") {
+		switch {
+		case !commonPaths[e.File]:
 			add(e)
+		case e.IsWarning() || strings.HasPrefix(e.Name, "DEPRECATION"):
+			// The views' instead.
+		case e.Name == "" || matchingDiagnostic(e.Name) || strings.HasPrefix(e.Name, "MISSING_DEPENDENCY_") || inViews[keyOf(e)]:
+			add(e)
+		default:
+			platformOnly = append(platformOnly, e)
 		}
 	}
 	for _, e := range views {
 		add(e)
+	}
+	failed := slices.ContainsFunc(out, func(e *syntax.Error) bool { return !e.IsWarning() })
+	if !failed {
+		for _, e := range platformOnly {
+			add(e)
+		}
 	}
 	return out
 }

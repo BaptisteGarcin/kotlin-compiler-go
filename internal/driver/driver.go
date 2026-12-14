@@ -131,6 +131,9 @@ type Options struct {
 	Fragments []check.Fragment
 	// Lenient is kotlinc's -XXlenient-mode: see check.Options.
 	Lenient bool
+	// SeparateKmp is kotlinc's -Xseparate-kmp-compilation: see
+	// check.Options.
+	SeparateKmp bool
 	// ExpectActualClasses is kotlinc's -Xexpect-actual-classes: see
 	// check.Options.
 	ExpectActualClasses bool
@@ -573,7 +576,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	}
 	checkOpts := check.Options{Warnings: !opts.NoWarn,
 		JVMTarget: major, ExtraWarnings: opts.ExtraWarnings, ExperimentalWarnings: opts.ExperimentalWarnings,
-		ExplicitAPI: opts.ExplicitAPI, ExplicitReturnTypes: opts.ExplicitReturnTypes, NotMultiplatform: !opts.MultiPlatform, Fragments: opts.Fragments, Lenient: opts.Lenient, ExpectActualClasses: opts.ExpectActualClasses, MatchExpects: opts.MultiPlatform, ReturnValues: opts.ReturnValues, JvmExposeBoxed: opts.JvmExposeBoxed, KotlinPackage: !opts.AllowKotlinPackage, Features: opts.Features}
+		ExplicitAPI: opts.ExplicitAPI, ExplicitReturnTypes: opts.ExplicitReturnTypes, NotMultiplatform: !opts.MultiPlatform, Fragments: opts.Fragments, Lenient: opts.Lenient, SeparateKmp: opts.SeparateKmp && opts.MultiPlatform, ExpectActualClasses: opts.ExpectActualClasses, MatchExpects: opts.MultiPlatform, ReturnValues: opts.ReturnValues, JvmExposeBoxed: opts.JvmExposeBoxed, KotlinPackage: !opts.AllowKotlinPackage, Features: opts.Features}
 	// The common fragments of a multiplatform module are checked first,
 	// each on its own (fragmentViews): the check of the whole module, as
 	// the platform's fragment sees it, is the one code generation uses.
@@ -1366,7 +1369,7 @@ func checkRecovered(files []*syntax.File, errLists, softLists [][]*syntax.Error,
 	}
 	checked, _ := check.CheckOptions(context.Background(), files, lib, opts.Jobs, nil, check.Options{JVMTarget: major,
 		Warnings: true, Recovered: true, ExtraWarnings: opts.ExtraWarnings, ExperimentalWarnings: opts.ExperimentalWarnings, ReturnValues: opts.ReturnValues, KotlinPackage: !opts.AllowKotlinPackage, Features: opts.Features,
-		NotMultiplatform: !opts.MultiPlatform, Fragments: opts.Fragments, Lenient: opts.Lenient, MatchExpects: opts.MultiPlatform,
+		NotMultiplatform: !opts.MultiPlatform, Fragments: opts.Fragments, Lenient: opts.Lenient, SeparateKmp: opts.SeparateKmp && opts.MultiPlatform, MatchExpects: opts.MultiPlatform,
 		// Expect and actual classes aren't in Beta here unless the
 		// compilation is multiplatform and they are.
 		ExpectActualClasses: opts.ExpectActualClasses || !opts.MultiPlatform})

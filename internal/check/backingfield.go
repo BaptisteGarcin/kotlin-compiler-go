@@ -38,7 +38,7 @@ func (c *Checker) backingFieldDecl(d *syntax.PropDecl, owner *types.ClassSym) {
 	case d.Abstract:
 		c.errorf(bf.P, "EXPLICIT_BACKING_FIELD_IN_ABSTRACT_PROPERTY", "an abstract property cannot have an explicit backing field")
 	case d.Expect:
-		c.errorf(bf.P, "EXPECT_PROPERTY_WITH_EXPLICIT_BACKING_FIELD", "an expect property cannot have an explicit backing field")
+		c.errorf(modPos(d.Written, "expect", bf.P), "EXPECT_PROPERTY_WITH_EXPLICIT_BACKING_FIELD", "an expect property cannot have an explicit backing field")
 	case d.Const:
 		c.errorf(modPos(d.Written, "const", bf.P), "CONST_VAL_WITH_EBF", "a const property cannot have an explicit backing field")
 	case len(d.Contexts) > 0:

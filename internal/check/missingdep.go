@@ -475,9 +475,34 @@ func (c *Checker) missingDependencies() {
 			syntax.Inspect(x, visit)
 		}
 	}
+	// signature checks, under -Xseparate-kmp-compilation, the classes of
+	// a declaration's receiver, parameters and written result whose
+	// supertypes the class path lacks, as K2's
+	// FirMissingDependencyClassFor{Receiver,Parameter,ReturnType}Checker
+	// do in a platform compilation of the separate scheme, where a
+	// fragment's own dependencies may lack them.
+	signature := func(recv *syntax.TypeRef, recvT types.Type, ps []*syntax.Param, ret *syntax.TypeRef, retT types.Type) {
+		if !c.u.separateKmp {
+			return
+		}
+		if recv != nil {
+			superclass(recv.P, classOf(recvT))
+		}
+		for _, p := range ps {
+			if p.Sym != nil {
+				superclass(p.P, classOf(p.Sym.Type))
+			}
+		}
+		if ret != nil {
+			superclass(ret.P, classOf(retT))
+		}
+	}
 	fun := func(f *syntax.FunDecl) {
 		if f == nil {
 			return
+		}
+		if f.Sym != nil && f.AccessorOf == nil {
+			signature(f.Recv, f.Sym.Recv, f.Params, f.Ret, f.Sym.Ret)
 		}
 		for _, tp := range f.TypeParams {
 			typeParamBounds(tp, superclass)
@@ -502,6 +527,13 @@ func (c *Checker) missingDependencies() {
 			}
 			fun(x)
 		case *syntax.PropDecl:
+			if s := x.Sym; s != nil {
+				var recv types.Type
+				if s.Getter != nil {
+					recv = s.Getter.Recv
+				}
+				signature(x.Recv, recv, nil, x.Type, s.Type)
+			}
 			for _, tp := range x.TypeParams {
 				typeParamBounds(tp, superclass)
 			}
@@ -520,6 +552,8 @@ func (c *Checker) missingDependencies() {
 			if x.Body != nil {
 				inspect(x.Body)
 			}
+		case *syntax.SecondaryCtor:
+			signature(nil, types.Type{}, x.Params, nil, types.Type{})
 		case *syntax.ClassDecl:
 			if x.Sym != nil && !x.Anonymous {
 				superclass(x.P, x.Sym)
@@ -530,6 +564,9 @@ func (c *Checker) missingDependencies() {
 			for _, cp := range x.CtorParams {
 				if (x.Data || x.Value || x.Inline) && cp.IsProp && cp.Sym != nil {
 					superclass(cp.P, classOf(cp.Sym.Type))
+				}
+				if cp.Sym != nil {
+					signature(nil, types.Type{}, []*syntax.Param{&cp.Param}, nil, types.Type{})
 				}
 				if cp.Default != nil {
 					inspect(cp.Default)

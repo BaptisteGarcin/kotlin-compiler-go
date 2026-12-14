@@ -12,6 +12,7 @@ import (
 // or missed one, against kotlinc's errors.
 func TestGapErrorNames(t *testing.T) {
 	cl := Options{Features: langfeat.Set(0).With(langfeat.CollectionLiterals, true)}
+	rich := Options{Features: langfeat.Set(0).With(langfeat.RichErrors, true)}
 	for _, tc := range []struct {
 		name, src string
 		opts      Options
@@ -105,6 +106,61 @@ fun r() = object {
     fun s() = D().m().z
 }
 `, Options{}, []string{"5:UNRESOLVED_REFERENCE"}},
+		// The right side of an actual typealias, as K2's
+		// FirActualTypeAliasChecker checks it, whether or not an expect
+		// class matches it.
+		{"actual typealias right sides", `
+class A<T : A<T>>
+class B<T>
+typealias MyNothing = Nothing
+typealias Tmp<K> = MutableList<K>
+typealias MyNullable = String?
+actual typealias C1 = String
+actual typealias C2<A> = List<String>
+actual typealias C4<D, E> = MutableMap<D, E>
+actual typealias C5<F, G> = MutableMap<G, F>
+actual typealias C51 = MutableMap<String, String>
+actual typealias C53<T> = A<A<T>>
+actual typealias C6<H> = MutableList<H>
+actual typealias C7<I> = MutableList<out I>
+actual typealias C8<J> = MutableList<*>
+actual typealias C10<L> = Tmp<L>
+actual typealias E01 = Nothing
+actual typealias E02 = MyNothing
+actual typealias E03 = String?
+actual typealias E04 = MyNullable
+actual typealias E05 = NonError
+actual typealias E06 = Deprecated
+actual typealias E07 = Synchronized
+`, rich, []string{
+			"10:ACTUAL_TYPE_ALIAS_WITH_COMPLEX_SUBSTITUTION",
+			"11:ACTUAL_TYPE_ALIAS_WITH_COMPLEX_SUBSTITUTION",
+			"12:ACTUAL_TYPE_ALIAS_WITH_COMPLEX_SUBSTITUTION",
+			"14:ACTUAL_TYPE_ALIAS_WITH_USE_SITE_VARIANCE",
+			"15:ACTUAL_TYPE_ALIAS_WITH_USE_SITE_VARIANCE",
+			"16:ACTUAL_TYPE_ALIAS_NOT_TO_CLASS",
+			"17:ACTUAL_TYPE_ALIAS_TO_NOTHING",
+			"18:ACTUAL_TYPE_ALIAS_NOT_TO_CLASS",
+			"19:ACTUAL_TYPE_ALIAS_TO_NULLABLE_TYPE",
+			"20:ACTUAL_TYPE_ALIAS_NOT_TO_CLASS",
+			"21:ACTUAL_TYPEALIAS_TO_NON_ERROR",
+			"22:ACTUAL_TYPEALIAS_TO_SPECIAL_ANNOTATION",
+			"22:TYPEALIAS_EXPANDS_TO_COMPILER_REQUIRED_ANNOTATION_ERROR",
+			"8:ACTUAL_TYPE_ALIAS_TO_CLASS_WITH_DECLARATION_SITE_VARIANCE",
+		}},
+		// Not of a compilation that isn't multiplatform, where actual is
+		// an error itself.
+		{"actual typealias not multiplatform", `
+actual typealias E01 = Nothing
+`, Options{NotMultiplatform: true}, []string{"2:NOT_A_MULTIPLATFORM_COMPILATION"}},
+		// K2's FirClassLiteralChecker: NonError has no class literal.
+		{"NonError class literal", `
+typealias NE = NonError
+fun test() {
+    NonError::class
+    NE::class
+}
+`, rich, []string{"4:NON_ERROR_GET_CLASS_CALL", "5:NON_ERROR_GET_CLASS_CALL"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {

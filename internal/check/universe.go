@@ -158,6 +158,8 @@ type config struct {
 	expectAnnotParams map[string][]*syntax.Param
 	// lenient is Options.Lenient.
 	lenient bool
+	// separateKmp is Options.SeparateKmp.
+	separateKmp bool
 	// expectActualClasses is Options.ExpectActualClasses.
 	expectActualClasses bool
 	// matchExpects is Options.MatchExpects.

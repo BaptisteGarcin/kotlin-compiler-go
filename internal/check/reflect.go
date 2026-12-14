@@ -271,6 +271,11 @@ func (c *Checker) classLitType(ref *syntax.TypeRef, callable bool) types.Type {
 		c.errorf(ref.P, "CLASS_LITERAL_LHS_NOT_A_CLASS", "only classes are allowed on the left hand side of a class literal")
 		return types.InvalidType
 	}
+	if t.K == types.Class && t.C != nil && t.C == c.u.nonError {
+		// As K2's FirClassLiteralChecker, of the class a typealias
+		// expands to too.
+		c.errorf(ref.P, "NON_ERROR_GET_CLASS_CALL", "Class literal on 'NonError' is not supported.")
+	}
 	return t
 }
 

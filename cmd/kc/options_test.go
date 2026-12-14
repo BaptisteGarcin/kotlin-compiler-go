@@ -59,6 +59,7 @@ func TestOptionFlags(t *testing.T) {
 		{[]string{"-Xallow-kotlin-package"}, 0, ""},
 		{[]string{"-Xexpect-actual-classes"}, 0, ""},
 		{[]string{"-Xmulti-platform", "-Xexpect-actual-classes"}, 0, ""},
+		{[]string{"-Xmulti-platform", "-Xseparate-kmp-compilation"}, 0, ""},
 		{[]string{"-XXLanguage:+ExpectRefinement"}, 2, "kc: error: -XXLanguage:+ExpectRefinement: kc doesn't support turning the language feature ExpectRefinement on"},
 		{[]string{"-Xjdk-release=17"}, 0, ""},
 		{[]string{"-Xjdk-release=1.8", "-jvm-target", "1.8"}, 0, ""},

@@ -6685,7 +6685,7 @@ tests/multimodule/inaccessibleTypeAliasNoForbidTypeAliasWithMissingDependencyTyp
 tests/multimodule/inaccessibleTypeAliasWithForbidTypeAliasWithMissingDependencyType.kt	rejects invalid	on an expected line	
 tests/multimodule/internal.kt	rejects invalid	on an expected line	
 tests/multimodule/kt14249.kt	accepts valid		
-tests/multimodule/missingSupertypeOfDependencyClassKmpSeparateCompilation.kt	accepts invalid	MISSING_DEPENDENCY_SUPERCLASS	app-common.kt:1: MISSING_DEPENDENCY_SUPERCLASS
+tests/multimodule/missingSupertypeOfDependencyClassKmpSeparateCompilation.kt	rejects invalid	on an expected line	
 tests/multimodule/packagePrivate.kt	rejects invalid	on an expected line	
 tests/multimodule/publishedApiInternal.kt	rejects invalid	on an expected line	
 tests/multimodule/redundantElseInWhen.kt	accepts valid		
@@ -11415,7 +11415,7 @@ testsWithStdLib/properties/backingField/explicitBackingFieldsInInlineWithPublish
 testsWithStdLib/properties/backingField/explicitBackingFieldsInInlineWithVisibilityFromOverriddenFun.kt	rejects invalid	on an expected line	
 testsWithStdLib/properties/backingField/explicitBackingFieldsInInlines.kt	rejects invalid	on an expected line	
 testsWithStdLib/properties/backingField/explicitBackingFieldsWithDelegates.kt	rejects invalid	on an expected line	
-testsWithStdLib/properties/backingField/explicitBackingFieldsWithKMP.kt	rejects invalid	elsewhere	
+testsWithStdLib/properties/backingField/explicitBackingFieldsWithKMP.kt	rejects invalid	on an expected line	
 testsWithStdLib/properties/backingField/explicitFieldAndBodylessAccessor.kt	rejects invalid	on an expected line	
 testsWithStdLib/properties/backingField/explicitFieldControlFlowGraph.kt	rejects invalid	on an expected line	
 testsWithStdLib/properties/backingField/explicitFieldRefersToThePropertyInTheInitializer.kt	rejects invalid	on an expected line	

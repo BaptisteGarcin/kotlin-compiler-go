@@ -256,6 +256,12 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 				args = append(args, "-Xfragment-sources="+strings.Join(srcs, ","))
 			}
 		}
+		if t.has("SEPARATE_KMP_COMPILATION") && (len(frags) > 1 || slices.Contains(args, "-XXLanguage:+MultiPlatformProjects")) {
+			// The test infrastructure's separate compilation scheme, of
+			// the platform's compilation (not a metadata one, which the
+			// tests' .ll.kt variants describe).
+			args = append(args, "-Xseparate-kmp-compilation")
+		}
 		if allowsKotlinPackage(t) {
 			args = append(args, "-Xallow-kotlin-package")
 		}

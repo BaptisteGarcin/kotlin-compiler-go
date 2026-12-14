@@ -348,6 +348,13 @@ type Options struct {
 	// Lenient is kotlinc's -XXlenient-mode: an expect declaration needs
 	// no actual one (NO_ACTUAL_FOR_EXPECT).
 	Lenient bool
+	// SeparateKmp is kotlinc's -Xseparate-kmp-compilation, of a
+	// multiplatform compilation: K2's hierarchicalMultiplatformCompilation,
+	// under which the classes of the types of the declarations'
+	// receivers, parameters and results whose supertypes the class path
+	// lacks are reported (MISSING_DEPENDENCY_SUPERCLASS), as the
+	// fragments' own dependencies may lack them.
+	SeparateKmp bool
 	// ExpectActualClasses is kotlinc's -Xexpect-actual-classes: expect
 	// and actual classes and typealiases are stable, without
 	// EXPECT_ACTUAL_CLASSIFIERS_ARE_IN_BETA_WARNING.

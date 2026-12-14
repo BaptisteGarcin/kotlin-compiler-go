@@ -28,12 +28,6 @@ tests/collectionLiterals/stdlibTypes/withElvis.kt	rejects invalid	withElvis.kt:8
 tests/collectionLiterals/stdlibTypes/withTry.kt	rejects invalid	withTry.kt:40	UNRESOLVED_COLLECTION_LITERAL	collection literal cannot be resolved: no operator 'of' in 'MutableCollection<*>', and 'List' is not its subtype
 tests/collectionLiterals/userTypes/intersectionExpectedTypes.kt	rejects invalid	intersectionExpectedTypes.kt:52	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is A but B? was expected
 tests/collectionLiterals/withPcla/getOrPut.kt	rejects invalid	getOrPut.kt:29	UNRESOLVED_REFERENCE	unresolved reference: add
-tests/contextParameters/explicit/differentNamesInActual.kt	rejects invalid	common.kt:24	NO_CONTEXT_ARGUMENT	no context argument for 'ctx: Ctx' found
-tests/contextParameters/explicit/differentNamesInActual.kt	rejects invalid	common.kt:24	NAMED_PARAMETER_NOT_FOUND	cannot find a parameter with this name: c
-tests/contextParameters/explicit/differentNamesInActual.kt	rejects invalid	common.kt:25	NO_CONTEXT_ARGUMENT	no context argument for '_: Ctx' found
-tests/contextParameters/explicit/differentNamesInActual.kt	rejects invalid	common.kt:25	NAMED_PARAMETER_NOT_FOUND	cannot find a parameter with this name: c
-tests/contextParameters/explicit/differentNamesInActual.kt	rejects invalid	common.kt:26	NAMED_ARGUMENTS_NOT_ALLOWED	named arguments are not allowed for non-Kotlin functions
-tests/contextParameters/specificity/specificityInExpectAndActual.kt	rejects invalid	common.kt:14	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'foo' take ()
 tests/contextSensitiveResolutionUsingExpectedType/importedCompanionBlockExtension.kt	rejects invalid	importedCompanionBlockExtension.kt:7	UNRESOLVED_IMPORT	unresolved import: test.MyColor.EXT_COLOR_FROM_COMPANION
 tests/defaultArguments/inheritedDefaultValueWithIntersectionOverride.kt	rejects invalid	inheritedDefaultValueWithIntersectionOverride.kt:13	-	functional parameters with inherited default values are not yet supported in inline functions
 tests/delegation/covariantOverrides/kt13952.kt	rejects invalid	kt13952.kt:17	RETURN_TYPE_MISMATCH_ON_OVERRIDE	return type of 'foo' is not a subtype of the return type of the overridden member 'foo' defined in 'IB'
@@ -68,4 +62,3 @@ tests/visibility/checkCastToInaccessibleInterface.kt	rejects invalid	test2/sourc
 testsWithStdLib/coroutines/inference/plusAssignWithLambda2.kt	rejects invalid	plusAssignWithLambda2.kt:19	ASSIGN_OPERATOR_AMBIGUITY	assignment operators ambiguity: 'plusAssign' and 'plus' both apply
 testsWithStdLib/coroutines/inference/plusAssignWithLambda2.kt	rejects invalid	plusAssignWithLambda2.kt:19	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
 testsWithStdLib/coroutines/inference/plusAssignWithLambda2.kt	rejects invalid	plusAssignWithLambda2.kt:19	CANNOT_INFER_VALUE_PARAMETER_TYPE	the parameters of an anonymous function need types
-testsWithStdLib/properties/backingField/explicitBackingFieldsWithKMP.kt	rejects invalid	module_a_explicitBackingFieldsWithKMP.kt:5	EXPECT_PROPERTY_WITH_EXPLICIT_BACKING_FIELD	an expect property cannot have an explicit backing field

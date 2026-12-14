@@ -495,3 +495,85 @@ actual typealias E = K
 		}
 	}
 }
+
+// TestCommonErrorsOfPlatformView checks that the platform view's errors
+// in common code, which resolves against the actual declarations there
+// and against the expect ones in K2, are left out where the module has
+// another error, and stay where they would be its only ones, which code
+// generation can't do without.
+func TestCommonErrorsOfPlatformView(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	tmp := t.TempDir()
+	c, p := filepath.Join(tmp, "common.kt"), filepath.Join(tmp, "platform.kt")
+	os.WriteFile(c, []byte("expect fun f(a: Int)\nfun g() = f(a = 1)\n"), 0o644)
+	fs := []check.Fragment{{Name: "common", Paths: []string{c}}, {Name: "jvm", Paths: []string{p}, Refines: []string{"common"}}}
+	for _, tc := range []struct {
+		platform     string
+		want, absent string
+	}{
+		{"actual fun f(b: Int) {}\n", "common.kt:2:17: cannot find a parameter with this name: a", ""},
+		{"actual fun f(b: Int) {}\nval x: Int = \"\"\n", "type mismatch: inferred type is String", "common.kt"},
+	} {
+		os.WriteFile(p, []byte(tc.platform), 0o644)
+		err := Compile([]string{c, p}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}, MultiPlatform: true, Fragments: fs})
+		switch {
+		case err == nil || !strings.Contains(err.Error(), tc.want):
+			t.Errorf("error %v, want %q", err, tc.want)
+		case tc.absent != "" && strings.Contains(err.Error(), tc.absent):
+			t.Errorf("error %v, want none in %s", err, tc.absent)
+		}
+	}
+}
+
+// TestExpectBackingField checks that an expect property's explicit
+// backing field is reported on its expect modifier, as kotlinc reports it.
+func TestExpectBackingField(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	c := filepath.Join(t.TempDir(), "common.kt")
+	os.WriteFile(c, []byte("expect val numbers: List<Int>\n    field = mutableListOf()\n"), 0o644)
+	err := Compile([]string{c}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}, MultiPlatform: true})
+	if want := "common.kt:1:1: an expect property cannot have an explicit backing field"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("error %v, want %q", err, want)
+	}
+}
+
+// TestSeparateKmpMissingSupertype checks that under
+// -Xseparate-kmp-compilation the classes of a declaration's receiver,
+// parameters and result whose supertypes the class path lacks are
+// MISSING_DEPENDENCY_SUPERCLASS, as K2 reports them in the separate
+// scheme's platform compilation, and not without it.
+func TestSeparateKmpMissingSupertype(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	tmp := t.TempDir()
+	write := func(name, src string) string {
+		p := filepath.Join(tmp, name)
+		os.WriteFile(p, []byte(src), 0o644)
+		return p
+	}
+	baseOut, libOut := filepath.Join(tmp, "base"), filepath.Join(tmp, "lib")
+	if err := Compile([]string{write("base.kt", "interface Base\n")}, Options{OutDir: baseOut, Jobs: 1, ClassPath: []string{lib}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Compile([]string{write("lib.kt", "interface Visible\nclass Lib : Visible, Base\n")}, Options{OutDir: libOut, Jobs: 1, ClassPath: []string{lib, baseOut}}); err != nil {
+		t.Fatal(err)
+	}
+	app := write("app.kt", "fun Lib.use(lib: Lib): Lib = lib\n")
+	if err := Compile([]string{app}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib, libOut}, MultiPlatform: true}); err != nil {
+		t.Errorf("without -Xseparate-kmp-compilation: %v", err)
+	}
+	err := Compile([]string{app}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib, libOut}, MultiPlatform: true, SeparateKmp: true})
+	for _, want := range []string{"app.kt:1:5: cannot access 'Base'", "app.kt:1:13: cannot access 'Base'", "app.kt:1:24: cannot access 'Base'"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("error %v, want %q", err, want)
+		}
+	}
+}

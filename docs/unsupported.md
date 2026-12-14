@@ -558,7 +558,15 @@ own tests.
   `-Xexpect-actual-classes` and `-XXlenient-mode`) compiles a module's fragments together for the JVM,
   matches expect declarations with actual ones by kind, name and shape,
   and checks each common fragment's files again on their own, against
-  its expect declarations, as K2 does. An `@OptionalExpectation`
+  its expect declarations, as K2 does. An error that only the whole
+  module's view finds in a common file (where common code resolves
+  against the actual declarations) is reported only if the module has
+  no other error, as code generation can't go on past it. The
+  `ACTUAL_TYPE_ALIAS_*` checks on an actual typealias's right side are
+  K2's. `-Xseparate-kmp-compilation` reports, as K2's platform
+  compilation in that scheme does, `MISSING_DEPENDENCY_SUPERCLASS` on a
+  declaration's receiver, parameter and result types whose supertypes
+  the class path lacks. An `@OptionalExpectation`
   annotation class without an actual one is written, as `kotlinc` writes
   it, in the module's `.kotlin_module` file, from which other modules'
   common code, compiled by either compiler, resolves it. It differs from `kotlinc`'s in

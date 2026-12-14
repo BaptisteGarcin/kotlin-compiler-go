@@ -492,6 +492,9 @@ func (c *Checker) checkAliasBounds() {
 		if a == nil || !a.Resolved || a.Type.K == types.Invalid || d.Type == nil {
 			continue
 		}
+		if d.Actual && !c.u.notMultiplatform {
+			c.actualAlias(d)
+		}
 		if a.Type.K == types.Class && compilerRequiredAnnotations[a.Type.C.Name] {
 			c.errorf(d.Type.P, "TYPEALIAS_EXPANDS_TO_COMPILER_REQUIRED_ANNOTATION_ERROR", "typealias to a compiler-required annotation '%s' is not allowed. Remove the typealias and use the annotation directly", strings.ReplaceAll(a.Type.C.Name, "/", "."))
 		}
