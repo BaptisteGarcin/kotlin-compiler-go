@@ -1036,9 +1036,17 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 				c.refWritten = recvType
 			}
 		}
-		savedNone := c.refNoneFit
-		c.refNoneFit = false
+		savedNone, savedProp := c.refNoneFit, c.refProp
+		c.refNoneFit, c.refProp = false, nil
+		switch x.Body.Stmts[0].(*syntax.ExprStmt).X.(type) {
+		case *syntax.Ident, *syntax.Member:
+			c.refProp = &refPropUse{}
+			if expected && w.ret.K != types.Invalid && !w.ret.HasVars() {
+				c.refProp.want = w.ret
+			}
+		}
 		ps, rt, ok := c.checkLambda1(x, w)
+		c.refProp = savedProp
 		if c.refNoneFit {
 			// None of the functions the reference names gives the result
 			// its expected type wants: K2's NONE_APPLICABLE, not the
@@ -1906,7 +1914,10 @@ func (c *Checker) kpropLambda1(x *syntax.Lambda, f refForm, bound bool) ([]types
 	}
 	get := lambdaOf(f.params, &syntax.ExprStmt{X: f.body()})
 	x.Arrow, x.Params, x.Body, x.Captures, x.This = true, get.Params, get.Body, nil, false
+	savedProp := c.refProp
+	c.refProp = &refPropUse{}
 	ps, rt, ok := c.checkLambda1(x, lambdaWant{params: f.params, known: true, ret: noWant})
+	c.refProp = savedProp
 	if !ok || rt.K == types.Invalid || c.memberExtRef(x) || c.refContexts(x, p) {
 		return ps, rt, false
 	}

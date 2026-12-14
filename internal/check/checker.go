@@ -969,6 +969,11 @@ type checking struct {
 	// refNoneFit is set when no candidate of refBody has a result that
 	// fits refRet: K2's NONE_APPLICABLE of the reference.
 	refNoneFit bool
+	// refProp is set while the body of a property reference's lambda is
+	// checked, which reads the property: of the properties of its name
+	// that differ in their context parameters, it chooses as K2 chooses
+	// a reference's candidate (see refPropAlts).
+	refProp *refPropUse
 	// tailWant is the result expected of the lambda whose body checkTail
 	// checks with the tail system it makes, which still has the outer
 	// call's variables: see tailWantReady.

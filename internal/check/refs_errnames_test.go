@@ -3,14 +3,20 @@ package check
 import (
 	"slices"
 	"testing"
+
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 )
+
+// contextualRefOptions turns on references to declarations with context
+// parameters (CallableReferencesToContextual).
+var contextualRefOptions = Options{Features: langfeat.Set(0).With(langfeat.CallableReferencesToContextual, true)}
 
 // TestCallableReferenceErrorNames checks, as kotlinc 2.5.0 names them,
 // the errors of callable references whose right side no function takes
 // with the left side's receiver: extensions of other receivers, a left
 // side with the wrong number of type arguments, nested SAM interfaces,
-// and companion blocks' members passed for a function type with a
-// receiver.
+// companion blocks' members passed for a function type with a
+// receiver, and references to declarations with context parameters.
 func TestCallableReferenceErrorNames(t *testing.T) {
 	for _, tc := range []struct {
 		name, src string
@@ -74,6 +80,29 @@ fun test() {
     accept<KProperty0<Int>>(C::readonly)
 }
 `, companionOptions, []string{"13:INAPPLICABLE_CANDIDATE", "14:INAPPLICABLE_CANDIDATE", "16:INAPPLICABLE_CANDIDATE", "17:INAPPLICABLE_CANDIDATE"}},
+		{"references to contextual declarations", `
+class Logger
+class Other
+context(logger: Logger) fun info(s: String) { }
+context(a: Logger) val p: Int get() = 1
+context(b: Other) val p: Int get() = 2
+context(a: Logger) val q: () -> Int get() = { 1 }
+val q: context(Logger) () -> Int get() = { 2 }
+fun <T> accept(t: T) { }
+fun noLogger() {
+    ::info
+    ::p
+}
+context(logger: Logger)
+fun withLogger() {
+    val r: (String) -> Unit = ::info
+    accept<context(Logger) (String) -> Unit>(::info)
+    val s = ::p
+    val qs = ::q
+    val q1: () -> (() -> Int) = ::q
+    val q2: () -> (context(Logger) () -> Int) = ::q
+}
+`, contextualRefOptions, []string{"11:NO_CONTEXT_ARGUMENT", "12:NONE_APPLICABLE", "17:INAPPLICABLE_CANDIDATE", "19:OVERLOAD_RESOLUTION_AMBIGUITY"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNamesWith(t, tc.src, tc.opts)

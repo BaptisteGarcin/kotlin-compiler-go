@@ -80,6 +80,10 @@ const (
 	// abstract or sealed, and value object declares a value singleton
 	// (experimental).
 	FullValueClasses
+	// CallableReferencesToContextual: a reference to a function or
+	// property with context parameters, ::f, binds the context arguments
+	// in scope where it is made, as a call would pass them (experimental).
+	CallableReferencesToContextual
 	numFeatures
 )
 
@@ -101,6 +105,7 @@ var names = [numFeatures]string{
 	ForbidParenthesizedLhsInAssignments:                      "ForbidParenthesizedLhsInAssignments",
 	MultiPlatformProjects:                                    "MultiPlatformProjects",
 	FullValueClasses:                                         "FullValueClasses",
+	CallableReferencesToContextual:                           "CallableReferencesToContextual",
 }
 
 // String is kotlinc's name of the feature.
@@ -207,6 +212,12 @@ func (a *Args) MultiPlatformFlag() {
 // CollectionLiteralsFlag takes kotlinc's -Xcollection-literals.
 func (a *Args) CollectionLiteralsFlag() {
 	a.set = a.set.With(CollectionLiterals, true)
+}
+
+// CallableReferencesToContextualFlag takes kotlinc's
+// -Xcallable-references-to-contextual.
+func (a *Args) CallableReferencesToContextualFlag() {
+	a.set = a.set.With(CallableReferencesToContextual, true)
 }
 
 // preRelease are the features that, turned on with -XXLanguage, make

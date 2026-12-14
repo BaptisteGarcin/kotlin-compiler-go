@@ -1363,34 +1363,34 @@ contextParameters/ImplicitReceiverWithTheSameContextAndExtension.kt	pass
 contextParameters/arrayAccessCompositveOperators.kt	pass		
 contextParameters/arrayAccessOperators.kt	pass		
 contextParameters/assignmentOfContextVar.kt	pass		
-contextParameters/callableReferences/contextual/adaptations.kt	skip	LANGUAGE	
-contextParameters/callableReferences/contextual/boundContextArguments.kt	skip	LANGUAGE	
-contextParameters/callableReferences/contextual/companion.kt	skip	LANGUAGE	
-contextParameters/callableReferences/contextual/delegation/boundExtensionReceiver.kt	skip	LANGUAGE	
-contextParameters/callableReferences/contextual/delegation/boundReceiver.kt	skip	LANGUAGE	
-contextParameters/callableReferences/contextual/delegation/localProperty.kt	skip	LANGUAGE	
-contextParameters/callableReferences/contextual/delegation/multipleBoundValues.kt	skip	LANGUAGE	
-contextParameters/callableReferences/contextual/delegation/platformTypeContextArg.kt	skip	LANGUAGE	
-contextParameters/callableReferences/contextual/delegation/singleContextArgUnboundReceiver.kt	skip	LANGUAGE	
-contextParameters/callableReferences/contextual/delegation/smartCastContextArg.kt	skip	LANGUAGE	
-contextParameters/callableReferences/contextual/delegation/thisAsContextArg.kt	skip	LANGUAGE	
-contextParameters/callableReferences/contextual/delegation/unboundReceiver.kt	skip	LANGUAGE	
-contextParameters/callableReferences/contextual/delegation/unboundReceiverVar.kt	skip	LANGUAGE	
-contextParameters/callableReferences/contextual/delegation/varProperty.kt	skip	LANGUAGE	
-contextParameters/callableReferences/contextual/equality.kt	skip	LANGUAGE	
-contextParameters/callableReferences/contextual/fakeOverride.kt	skip	LANGUAGE	
-contextParameters/callableReferences/contextual/funInterfaceEquality.kt	skip	LANGUAGE	
-contextParameters/callableReferences/contextual/generic.kt	skip	LANGUAGE	
-contextParameters/callableReferences/contextual/jvmStaticObjectFunction.kt	skip	LANGUAGE	
-contextParameters/callableReferences/contextual/jvmStaticObjectProperty.kt	skip	LANGUAGE	
-contextParameters/callableReferences/contextual/localFunction.kt	skip	LANGUAGE	
-contextParameters/callableReferences/contextual/nullableContextArg.kt	skip	LANGUAGE	
-contextParameters/callableReferences/contextual/propertyEquality.kt	skip	LANGUAGE	
-contextParameters/callableReferences/contextual/shapes.kt	skip	LANGUAGE	
-contextParameters/callableReferences/contextual/simple.kt	skip	LANGUAGE	
-contextParameters/callableReferences/contextual/suspend.kt	skip	LANGUAGE	
-contextParameters/callableReferences/contextual/throughInline.kt	skip	LANGUAGE	
-contextParameters/callableReferences/contextual/valueClassContextArg.kt	skip	LANGUAGE	
+contextParameters/callableReferences/contextual/adaptations.kt	pass		
+contextParameters/callableReferences/contextual/boundContextArguments.kt	pass		
+contextParameters/callableReferences/contextual/companion.kt	pass		
+contextParameters/callableReferences/contextual/delegation/boundExtensionReceiver.kt	pass		
+contextParameters/callableReferences/contextual/delegation/boundReceiver.kt	pass		
+contextParameters/callableReferences/contextual/delegation/localProperty.kt	pass		
+contextParameters/callableReferences/contextual/delegation/multipleBoundValues.kt	pass		
+contextParameters/callableReferences/contextual/delegation/platformTypeContextArg.kt	pass		
+contextParameters/callableReferences/contextual/delegation/singleContextArgUnboundReceiver.kt	pass		
+contextParameters/callableReferences/contextual/delegation/smartCastContextArg.kt	pass		
+contextParameters/callableReferences/contextual/delegation/thisAsContextArg.kt	pass		
+contextParameters/callableReferences/contextual/delegation/unboundReceiver.kt	pass		
+contextParameters/callableReferences/contextual/delegation/unboundReceiverVar.kt	pass		
+contextParameters/callableReferences/contextual/delegation/varProperty.kt	pass		
+contextParameters/callableReferences/contextual/equality.kt	pass		
+contextParameters/callableReferences/contextual/fakeOverride.kt	pass		
+contextParameters/callableReferences/contextual/funInterfaceEquality.kt	pass		
+contextParameters/callableReferences/contextual/generic.kt	pass		
+contextParameters/callableReferences/contextual/jvmStaticObjectFunction.kt	pass		
+contextParameters/callableReferences/contextual/jvmStaticObjectProperty.kt	pass		
+contextParameters/callableReferences/contextual/localFunction.kt	pass		
+contextParameters/callableReferences/contextual/nullableContextArg.kt	pass		
+contextParameters/callableReferences/contextual/propertyEquality.kt	pass		
+contextParameters/callableReferences/contextual/shapes.kt	pass		
+contextParameters/callableReferences/contextual/simple.kt	pass		
+contextParameters/callableReferences/contextual/suspend.kt	pass		
+contextParameters/callableReferences/contextual/throughInline.kt	pass		
+contextParameters/callableReferences/contextual/valueClassContextArg.kt	pass		
 contextParameters/choosingTheNearestContext.kt	pass		
 contextParameters/classCastException.kt	pass		
 contextParameters/classMemberAndTopLevelExtensionWithContext.kt	pass		
@@ -1405,8 +1405,8 @@ contextParameters/contextPropertyInInterface.kt	pass
 contextParameters/contextResolveDependingOnCallSite.kt	pass		
 contextParameters/contextualAnonymousFunAsAnExpression.kt	pass		
 contextParameters/contextualAnonymousFunction.kt	pass		
-contextParameters/contextualCallableReferenceEquality.kt	skip	LANGUAGE	
-contextParameters/contextualCallableReferenceReturnType.kt	skip	LANGUAGE	
+contextParameters/contextualCallableReferenceEquality.kt	skip	IGNORE_BACKEND: JVM_IR	
+contextParameters/contextualCallableReferenceReturnType.kt	pass		
 contextParameters/contextualFunctionConversion.kt	pass		
 contextParameters/contextualInlineCall.kt	pass		
 contextParameters/contextualLocalFunAndTopLevelFun.kt	pass		

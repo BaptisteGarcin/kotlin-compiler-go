@@ -1,0 +1,27 @@
+a: hello
+info
+a: ababab
+[Logger(a), 3]
+a: default!
+a: 0
+a: 2
+label of a
+label
+5
+5
+a: v=7
+a: w=8
+a sees 7
+a sees 7
+a: X
+a: Y
+entry of a
+set entry e by a
+a: via fun interface
+noted a: unit
+true
+true
+true
+false
+b: in b
+[Logger(b)]

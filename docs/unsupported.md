@@ -409,7 +409,9 @@ own tests.
   resolution by the expected type (`-Xcontext-sensitive-resolution`, or
   `-XXLanguage:+ContextSensitiveResolutionUsingExpectedType`),
   strict equality (`-XXLanguage:+StrictEquals`), full value classes
-  (`-XXLanguage:+FullValueClasses`), collection literals
+  (`-XXLanguage:+FullValueClasses`), references to declarations with
+  context parameters (`-Xcallable-references-to-contextual`, or
+  `-XXLanguage:+CallableReferencesToContextual`), collection literals
   (`-Xcollection-literals`, or `-XXLanguage:+CollectionLiterals` with
   `+CollectionLiteralsBasedAnnotationResolution`) and the error for
   wrapped assignment targets
@@ -1340,6 +1342,12 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   so is a suspend reference whose `invoke` `kotlinc` makes a state machine (one
   that ignores the result, or to an inline suspend function or one
   returning a value class).
+- A reference to a declaration with context parameters
+  (`-Xcallable-references-to-contextual`) passes its context arguments
+  to its superclass's constructor, so `equals` and
+  `boundContextArguments` see them as in `kotlinc`, but it also keeps
+  them in capture fields of its own, which its `invoke`, `get` and `set`
+  read, where `kotlinc`'s read `boundContextArguments`.
 - A reference to a library function that `kc` compiles as built in,
   as `String::toInt`, names the receiver's class (`String`) as its
   owner, where `kotlinc`'s names the library's file facade

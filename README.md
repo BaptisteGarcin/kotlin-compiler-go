@@ -3,9 +3,9 @@
 `kc` is a Kotlin compiler for the JVM, written in Go. On real libraries
 it compiles 10x faster or more than `kotlinc` in a warm Gradle daemon, and
 uses a seventh to a tenth of the memory. The libraries it builds pass their own test
-suites ([Survey of real code](docs/survey.md)). It passes all 7,299
+suites ([Survey of real code](docs/survey.md)). It passes all 7,328
 `kotlinc` box tests that it runs, and agrees with `kotlinc` on all but
-1 of the 10,859 diagnostics tests it runs ([Conformance](docs/conformance.md)).
+1 of the 10,861 diagnostics tests it runs ([Conformance](docs/conformance.md)).
 
 It is a prototype: it compiles most of Kotlin but not all of it, and it
 checks less than `kotlinc` does ([What it doesn't do](#what-it-doesnt-do)).
@@ -189,6 +189,7 @@ Arguments can be files or directories. Flags:
 | `-Xname-based-destructuring` | the name-based destructuring of Kotlin 2.5, as in `kotlinc`: `only-syntax` (the default: `[a, b]` and `(val a, val b)`), `name-mismatch` (also warns of a short form `(a, b)` whose names would change its meaning) or `complete` (the short form `(a, b)` reads the properties `a` and `b`, experimental) |
 | `-Xexplicit-context-arguments` | pass context arguments by name, `f(ctx = c)`, as in `kotlinc` (experimental) |
 | `-Xcontext-sensitive-resolution` | resolve a name by its expected type, as in `kotlinc`: `RED` for `Color.RED` in `val c: Color = RED`, and `is Left` for a nested class of the subject's sealed class (experimental) |
+| `-Xcallable-references-to-contextual` | references to functions and properties with context parameters, `::f`, which bind the context arguments in scope, as in `kotlinc` (experimental) |
 | `-Xcompanion-blocks` | companion blocks, `companion { … }` members that are statics of their class, as in `kotlinc` (experimental) |
 | `-Xcompanion-blocks-and-extensions` | companion blocks and companion extensions, `companion fun C.f()`, as in `kotlinc` (experimental) |
 | `-Xcollection-literals` | collection literals, `[a, b]` calling the expected type's `operator fun of` (of its companion object or companion block) or the standard library's `listOf`, `setOf`, `arrayOf` and the like, as in `kotlinc` (experimental) |

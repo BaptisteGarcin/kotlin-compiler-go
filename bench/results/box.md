@@ -2,11 +2,11 @@
 
 The box tests of JetBrains/kotlin v2.5.0 (`compiler/testData/codegen/box`), each compiled by kc and run: its `box()` must return `"OK"`. `bench/kotlin-tests.sh box` writes this file, and [docs/conformance.md](../../docs/conformance.md) explains it.
 
-Of 7740 test files, 441 are skipped and 7299 run. 7299 pass (100.0%).
+Of 7740 test files, 412 are skipped and 7328 run. 7328 pass (100.0%).
 
 | Result | Tests | Share |
 |:---|---:|---:|
-| pass | 7299 | 100.0% |
+| pass | 7328 | 100.0% |
 | parse/unsupported | 0 | 0.0% |
 | check error | 0 | 0.0% |
 | crash | 0 | 0.0% |
@@ -24,8 +24,8 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | Reason | Tests | Examples |
 |:---|---:|:---|
 | `TARGET_BACKEND: WASM` | 121 | `casts/kt73931.kt`, `casts/wasmCastMessages.kt` |
-| `LANGUAGE` | 82 | `arithmetic/division.kt`, `arithmetic/divisionByZero.kt` |
-| `IGNORE_BACKEND: JVM_IR` | 61 | `annotations/instances/multiplatformInstantiation.kt`, `binaryOp/call.kt` |
+| `IGNORE_BACKEND: JVM_IR` | 62 | `annotations/instances/multiplatformInstantiation.kt`, `binaryOp/call.kt` |
+| `LANGUAGE` | 52 | `arithmetic/division.kt`, `arithmetic/divisionByZero.kt` |
 | `TARGET_BACKEND: JS_IR, JS_IR_ES6` | 37 | `builtins/stringTemplateWithValueOf.kt`, `casts/functions/isFunKSmallJS.kt` |
 | `TARGET_BACKEND: JS_IR` | 35 | `bridges/jsName.kt`, `bridges/jsNative.kt` |
 | `TARGET_BACKEND: NATIVE` | 33 | `annotations/nativeThrows.kt`, `argumentOrder/varargAndDefaultParameters_ForNative.kt` |
@@ -61,12 +61,12 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | functions | 106 | 106 | 0 | 0 | 0 | 0 | 0 |
 | when | 106 | 106 | 0 | 0 | 0 | 0 | 0 |
 | enum | 105 | 105 | 0 | 0 | 0 | 0 | 0 |
+| contextParameters | 103 | 103 | 0 | 0 | 0 | 0 | 0 |
 | primitiveTypes | 100 | 100 | 0 | 0 | 0 | 0 | 0 |
 | arrays | 96 | 96 | 0 | 0 | 0 | 0 | 0 |
 | defaultArguments | 83 | 83 | 0 | 0 | 0 | 0 | 0 |
 | compileKotlinAgainstKotlin | 79 | 79 | 0 | 0 | 0 | 0 | 0 |
 | regressions | 78 | 78 | 0 | 0 | 0 | 0 | 0 |
-| contextParameters | 74 | 74 | 0 | 0 | 0 | 0 | 0 |
 | companionBlocksAndExtensions | 71 | 71 | 0 | 0 | 0 | 0 | 0 |
 | multiDecl | 69 | 69 | 0 | 0 | 0 | 0 | 0 |
 | casts | 68 | 68 | 0 | 0 | 0 | 0 | 0 |

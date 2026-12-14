@@ -2038,7 +2038,7 @@ tests/constructors/noSuperCallInSupertypes.kt	accepts valid
 tests/contentEqualsSuggestionForTypedArrays.kt	accepts valid		
 tests/contextParameters/ambiguityBetweenReceiverAndContext.kt	rejects invalid	on an expected line	
 tests/contextParameters/callableReference.disabled.kt	rejects invalid	on an expected line	
-tests/contextParameters/callableReference.kt	skip	LANGUAGE_FEATURE_TOGGLED	
+tests/contextParameters/callableReference.kt	rejects invalid	on an expected line	
 tests/contextParameters/callableReferenceCompatibility.kt	rejects invalid	on an expected line	
 tests/contextParameters/contextAndExtensionTypesTogether.kt	accepts valid		
 tests/contextParameters/contextFunctionTypeInNestedLambda.kt	accepts valid		
@@ -2204,7 +2204,7 @@ tests/contextParameters/smartcast/withCallInPlaceContract.kt	rejects invalid	on 
 tests/contextParameters/smartcast/withImpliesContract.kt	accepts valid		
 tests/contextParameters/smoke.kt	rejects invalid	on an expected line	
 tests/contextParameters/specificity/baseSpecificity.kt	rejects invalid	on an expected line	
-tests/contextParameters/specificity/callableReference.kt	skip	LANGUAGE	
+tests/contextParameters/specificity/callableReference.kt	rejects invalid	on an expected line	
 tests/contextParameters/specificity/generics.kt	rejects invalid	on an expected line	
 tests/contextParameters/specificity/implicitInvokeCall.kt	rejects invalid	on an expected line	
 tests/contextParameters/specificity/intVsLongWithContext.kt	accepts valid		

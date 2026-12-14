@@ -97,11 +97,12 @@ func kpropSuper(x *syntax.Lambda) string {
 }
 
 // kpropInit calls the constructor of a property reference's superclass,
-// with this pushed: it takes the receiver of x::p, in slot bound, then
-// the class that declares the property, or its file's facade, its name
-// and its getter's JVM name and descriptor, and flags, 1 for a top-level
-// property.
-func (g *gen) kpropInit(c *cf.Code, x *syntax.Lambda, super string, bound int) {
+// with this pushed: it takes the array of the context arguments the
+// reference binds, which ctx pushes if it binds any, the receiver of
+// x::p, in slot bound, then the class that declares the property, or its
+// file's facade, its name and its getter's JVM name and descriptor, and
+// flags, 1 for a top-level property.
+func (g *gen) kpropInit(c *cf.Code, x *syntax.Lambda, super string, bound int, ctx func()) {
 	k := x.KProp
 	var owner, sig string
 	flags := int32(1)
@@ -115,11 +116,16 @@ func (g *gen) kpropInit(c *cf.Code, x *syntax.Lambda, super string, bound int) {
 	default:
 		owner, sig, flags = refOwner(x, k.Prop.Owner), propRefGetter(k.Prop), 0
 	}
-	d := "(Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V"
+	d := "("
+	if ctx != nil {
+		ctx()
+		d += "[Ljava/lang/Object;"
+	}
 	if k.Bound {
 		g.loadBound(c, x, bound)
-		d = "(Ljava/lang/Object;" + d[1:]
+		d += "Ljava/lang/Object;"
 	}
+	d += "Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V"
 	c.LdcClass(owner)
 	c.Sconst(x.Ref.Name)
 	c.Sconst(sig)
@@ -155,21 +161,22 @@ func (g *gen) loadBound(c *cf.Code, x *syntax.Lambda, bound int) {
 // kfunInit calls the constructor of a function reference's superclass,
 // FunctionReferenceImpl, with this pushed: see kfunArgs. The receiver of
 // x::f is in slot bound.
-func (g *gen) kfunInit(c *cf.Code, x *syntax.Lambda, super string, bound int) {
+func (g *gen) kfunInit(c *cf.Code, x *syntax.Lambda, super string, bound int, ctx func()) {
 	var load func()
 	if bound >= 0 {
 		load = func() { g.loadBound(c, x, bound) }
 	}
-	g.kfunArgs(c, x, super, load)
+	g.kfunArgs(c, x, super, ctx, load)
 }
 
 // kfunArgs calls the constructor of FunctionReferenceImpl, or super, its
-// subclass, for reference x: it takes the function's arity, the receiver
-// of x::f, which load pushes, then the class that declares the function,
-// or its file's facade, its name and its method's JVM name and
-// descriptor, and flags, 1 for a top-level function. A constructor's name
-// is <init>.
-func (g *gen) kfunArgs(c *cf.Code, x *syntax.Lambda, super string, load func()) {
+// subclass, for reference x: it takes the function's arity, the array of
+// the context arguments the reference binds, which ctx pushes if it binds
+// any, the receiver of x::f, which load pushes, then the class that
+// declares the function, or its file's facade, its name and its method's
+// JVM name and descriptor, and flags, 1 for a top-level function. A
+// constructor's name is <init>.
+func (g *gen) kfunArgs(c *cf.Code, x *syntax.Lambda, super string, ctx, load func()) {
 	f := x.KFun.Sym
 	if x.KFun.SAM {
 		// ::KRunnable: FunInterfaceConstructorReference takes the
@@ -198,7 +205,6 @@ func (g *gen) kfunArgs(c *cf.Code, x *syntax.Lambda, super string, load func()) 
 			sig = "<init>" + withMarker(ctorJVMDesc(f))
 		}
 	}
-	d := "(ILjava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V"
 	arity := x.T.A.Len() - 1
 	if x.SAM != nil {
 		arity = len(x.SAM.Params) // a fun interface's: see funAdapter
@@ -212,10 +218,17 @@ func (g *gen) kfunArgs(c *cf.Code, x *syntax.Lambda, super string, load func()) 
 		arity += 1 + types.ChangedInts(arity+1)
 	}
 	c.Iconst(int32(arity))
+	d := "(I"
+	if ctx != nil {
+		ctx()
+		d += "[Ljava/lang/Object;"
+	}
 	if load != nil {
 		load()
-		d = "(ILjava/lang/Object;" + d[2:]
+		d += "Ljava/lang/Object;"
 	}
+	d += "Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;I)V"
+
 	if prim {
 		c.FieldInsn(cf.GETSTATIC, owner, "TYPE", "Ljava/lang/Class;") // int.class, as kotlinc's kotlin.Int
 	} else {
@@ -225,6 +238,65 @@ func (g *gen) kfunArgs(c *cf.Code, x *syntax.Lambda, super string, load func()) 
 	c.Sconst(sig)
 	c.Iconst(flags | x.KFunFlags)
 	c.Invoke(cf.INVOKESPECIAL, super, "<init>", d)
+}
+
+// refContextArgs returns the context arguments that reference x binds
+// where it is made (CallableReferencesToContextual): those of the call its
+// lambda makes, or of the getter of the property it reads. They are
+// implicit values, this or receivers and context parameters around, which
+// the lambda captures.
+func refContextArgs(x *syntax.Lambda) []syntax.Expr {
+	if x.Ref == nil || x.Body == nil || len(x.Body.Stmts) == 0 {
+		return nil
+	}
+	call := x.KFun
+	if call == nil {
+		if s, ok := x.Body.Stmts[0].(*syntax.ExprStmt); ok {
+			switch e := s.X.(type) {
+			case *syntax.Call:
+				call = e
+			case *syntax.Ident:
+				call = e.Call
+			case *syntax.Member:
+				call = e.Call
+			}
+		}
+	}
+	if call == nil || call.Sym == nil || call.Invoke || len(call.Sym.Contexts) == 0 {
+		return nil
+	}
+	return call.Ctx
+}
+
+// refContextArray pushes the array of the context arguments ctx that a
+// reference binds, as kotlinc's FunctionReferenceImpl and
+// PropertyReference take them, boxed: capture pushes a captured local's
+// value, and this the enclosing object, which the code that runs reads
+// from where it holds them.
+func (g *gen) refContextArray(c *cf.Code, ctx []syntax.Expr, capture func(*types.VarSym), this func()) {
+	code := g.code
+	g.code = c
+	defer func() { g.code = code }()
+	c.Iconst(int32(len(ctx)))
+	c.ANewArray("java/lang/Object")
+	for i, e := range ctx {
+		c.Op(cf.DUP)
+		c.Iconst(int32(i))
+		switch th, _ := e.(*syntax.This); {
+		case th != nil && th.Obj != nil:
+			g.objectRef(th.Obj)
+		case th != nil && th.Recv != nil:
+			capture(th.Recv)
+			if t := th.Recv.Type; t.IsPrimitive() || types.Unboxed(t) {
+				g.boxReceiver(t)
+			}
+		case th != nil:
+			this()
+		default:
+			panic("kc: a reference's context argument that isn't an implicit value")
+		}
+		c.Op(cf.AASTORE)
+	}
 }
 
 // builtinRefOwner returns the class and the signature that reference x

@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -149,10 +150,15 @@ func (c *Checker) propContexts(d *syntax.PropDecl, sym *types.VarSym) {
 	if d.Inline || d.InlineGetter || d.InlineSetter {
 		c.noinlineContexts(d.Contexts)
 	}
-	for _, a := range []*syntax.FunDecl{d.Getter, d.Setter} {
+	for i, a := range []*syntax.FunDecl{d.Getter, d.Setter} {
 		if a != nil && a.Sym != nil {
 			a.Contexts = d.Contexts
 			a.Sym.Contexts = sym.Contexts
+			// An object's @JvmStatic accessor is only a static method,
+			// which the calls of it with context arguments call.
+			if o := sym.Owner; o != nil && o.Object && o.CompanionOf == nil && (i == 0 && sym.StaticGetter || i == 1 && sym.StaticSetter) {
+				a.Sym.Static = true
+			}
 		}
 	}
 }
@@ -432,9 +438,14 @@ func (c *Checker) setContexts(x *syntax.Call, cl *callee, sys *system, sub types
 }
 
 // refContexts reports the declaration with context parameters that the
-// body of callable reference x, at p, uses, which Kotlin rejects, and
-// true if there is one.
+// body of callable reference x, at p, uses, which Kotlin rejects without
+// CallableReferencesToContextual, and true if there is one. With it, the
+// reference binds the context arguments its body's call found where it is
+// made, which its lambda captures (see codegen's refContextArgs).
 func (c *Checker) refContexts(x *syntax.Lambda, p syntax.Pos) bool {
+	if c.u.features.On(langfeat.CallableReferencesToContextual) {
+		return false
+	}
 	var name string
 	switch b := x.Body.Stmts[0].(*syntax.ExprStmt).X.(type) {
 	case *syntax.Call:
@@ -779,10 +790,81 @@ func (c *Checker) propAlt(p *types.VarSym) *types.VarSym {
 	if len(apply) == 0 {
 		return p
 	}
+	if fit := c.refPropFit(apply); len(fit) > 0 && len(fit) < len(apply) {
+		apply, gs = fit, nil
+		for _, q := range fit {
+			gs = append(gs, accessor(q, false))
+		}
+	}
 	if i := c.mostSpecificAccessor(gs); i >= 0 {
 		return apply[i]
 	}
 	return apply[0]
+}
+
+// refPropUse is what the reference whose body is being checked expects of
+// the property it reads (see Checker.refProp): want is the result of its
+// expected function type, if known.
+type refPropUse struct {
+	want types.Type
+}
+
+// refPropFit returns those of the properties qs, which apply here, whose
+// type the result of the expected function type of the reference being
+// checked takes, or qs without one.
+func (c *Checker) refPropFit(qs []*types.VarSym) []*types.VarSym {
+	if c.refProp == nil || c.refProp.want.K == types.Invalid || len(qs) < 2 {
+		return qs
+	}
+	var fit []*types.VarSym
+	for _, q := range qs {
+		if q.Type.HasParams() || c.subtype(q.Type, c.refProp.want) {
+			fit = append(fit, q)
+		}
+	}
+	return fit
+}
+
+// refPropAlts reports the use x, in a property reference's body, of
+// property p, which others of its name differ from in their context
+// parameters, as K2 resolves a reference's candidates: those whose
+// context arguments aren't found here are left out, then those whose
+// type the expected function type doesn't return. If none of several is
+// left, the reference has none applicable; if more than one, they are
+// ambiguous unless one is the most specific. It reports whether there is
+// an error, and done, false where the use is checked as any other's.
+func (c *Checker) refPropAlts(x syntax.Expr, p *types.VarSym) (ambiguous, done bool) {
+	var all, apply []*types.VarSym
+	for q := range altProps(p) {
+		all = append(all, q)
+		if c.propApplies(q) {
+			apply = append(apply, q)
+		}
+	}
+	if len(all) < 2 {
+		return false, false
+	}
+	if len(apply) == 0 {
+		c.errorf(x.Pos(), "NONE_APPLICABLE", "none of the %d candidates for ::%s is applicable: the context arguments they need aren't found", len(all), p.Name)
+		return true, true
+	}
+	fit := c.refPropFit(apply)
+	switch {
+	case len(fit) == 0:
+		c.errorf(x.Pos(), "NONE_APPLICABLE", "none of the %d candidates for ::%s fits the type expected of it", len(apply), p.Name)
+		return true, true
+	case len(fit) == 1:
+		return false, true
+	}
+	var gs []*types.FunSym
+	for _, q := range fit {
+		gs = append(gs, accessor(q, false))
+	}
+	if c.mostSpecificAccessor(gs) < 0 {
+		c.errorf(x.Pos(), "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s", p.Name)
+		return true, true
+	}
+	return false, true
 }
 
 // kpropAlt is propAlt for a class path's property.
@@ -910,6 +992,11 @@ func (c *Checker) altAmbiguity(x syntax.Expr) bool {
 				}
 				ambiguous = len(gs) > 1 && c.mostSpecificAccessor(gs) < 0
 			}
+		}
+	}
+	if prop != nil && prop.Alt != nil && c.refProp != nil {
+		if amb, done := c.refPropAlts(x, prop); done {
+			return amb
 		}
 	}
 	if prop != nil && prop.Alt != nil {

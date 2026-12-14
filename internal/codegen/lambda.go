@@ -648,15 +648,19 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 	ctor := "(" + g.frameDesc(x) + ")V"
 	code := c.NewMethod(access&cf.AccPublic, "<init>", ctor)
 	code.AllocLocal(self)
+	thisSlot := -1
 	if x.This {
 		slot := code.AllocLocal(owner)
+		thisSlot = slot
 		code.Local(cf.ALOAD, 0)
 		code.Local(cf.ALOAD, slot)
 		code.FieldInsn(cf.PUTFIELD, name, "this$0", owner)
 	}
 	bound := -1 // the slot of a bound property reference's receiver
+	slots := map[*types.VarSym]int{}
 	for _, v := range x.Captures {
 		slot := code.AllocLocal(storageDesc(v))
+		slots[v] = slot
 		code.Local(cf.ALOAD, 0)
 		code.Local(loadOpOf(storageDesc(v)), slot)
 		code.FieldInsn(cf.PUTFIELD, name, lambdaField(v), storageDesc(v))
@@ -665,13 +669,24 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 		}
 	}
 	code.Local(cf.ALOAD, 0)
+	// The context arguments a reference binds, which its superclass
+	// keeps, as kotlinc's, for equals and boundContextArguments; the
+	// lambda's code reads them from its captures.
+	var ctx func()
+	if args := refContextArgs(x); len(args) > 0 {
+		ctx = func() {
+			g.refContextArray(code, args, func(v *types.VarSym) {
+				code.Local(loadOpOf(storageDesc(v)), slots[v])
+			}, func() { code.Local(cf.ALOAD, thisSlot) })
+		}
+	}
 	switch {
 	case kprop != nil:
-		g.kpropInit(code, x, super, bound)
+		g.kpropInit(code, x, super, bound, ctx)
 	case adapted:
 		code.Invoke(cf.INVOKESPECIAL, "java/lang/Object", "<init>", "()V")
 	case x.KFun != nil:
-		g.kfunInit(code, x, super, bound)
+		g.kfunInit(code, x, super, bound, ctx)
 	case varArity(x) || serial:
 		code.Iconst(int32(len(in)))
 		code.Invoke(cf.INVOKESPECIAL, super, "<init>", "(I)V")
@@ -865,7 +880,19 @@ func (g *gen) funAdapter(c *cf.Class, x *syntax.Lambda, field func(*types.VarSym
 			g.boxReceiver(v.Type)
 		}
 	}
-	g.kfunArgs(g.code, x, super, load)
+	var ctx func()
+	if args := refContextArgs(x); len(args) > 0 {
+		ctx = func() {
+			g.refContextArray(g.code, args, func(v *types.VarSym) {
+				g.code.Local(cf.ALOAD, 0)
+				g.code.FieldInsn(cf.GETFIELD, c.Name, field(v), storageDesc(v))
+			}, func() {
+				g.code.Local(cf.ALOAD, 0)
+				g.code.FieldInsn(cf.GETFIELD, c.Name, "this$0", "L"+g.thisClass().Name+";")
+			})
+		}
+	}
+	g.kfunArgs(g.code, x, super, ctx, load)
 	g.code.Checkcast("kotlin/Function")
 	g.code.Op(cf.ARETURN)
 	g.check()

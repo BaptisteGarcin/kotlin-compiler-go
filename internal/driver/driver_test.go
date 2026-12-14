@@ -395,6 +395,9 @@ func flagOptions(opts *Options, flags []string) {
 		if f == "-Xcollection-literals" {
 			lang.CollectionLiteralsFlag()
 		}
+		if f == "-Xcallable-references-to-contextual" {
+			lang.CallableReferencesToContextualFlag()
+		}
 	}
 	for _, f := range flags {
 		if v, ok := strings.CutPrefix(f, "-XXLanguage:"); ok {

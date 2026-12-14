@@ -369,7 +369,7 @@ if (gradle.parent == null) {
       // compiles the module (see KC_STRICT).
       freeArgs.filter {
         it.startsWith("-XXLanguage:") || it.startsWith("-Xname-based-destructuring=") || it == "-Xexplicit-context-arguments" || it == "-Xcontext-sensitive-resolution" ||
-          it == "-Xcollection-literals"
+          it == "-Xcollection-literals" || it == "-Xcallable-references-to-contextual"
       }.forEach { args += it }
       // The API version the module may use of the libraries, its apiVersion (a KotlinVersion,
       // whose getVersion is "2.2"), or an -api-version of its free arguments, which come later.
