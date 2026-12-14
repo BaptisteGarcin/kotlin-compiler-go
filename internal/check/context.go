@@ -1300,3 +1300,188 @@ func (c *Checker) contextsWithField(d *syntax.PropDecl) {
 	}
 	c.errorf(p, "CONTEXT_PARAMETERS_WITH_BACKING_FIELD", "property with context parameters cannot be initialized because it has no backing field")
 }
+
+// refCtxCands returns the functions and property getters reference r may
+// name, members and extensions of a receiver of type recvType (or of its
+// bound receiver), or those in scope, and whether any of them has context
+// parameters: the candidates K2 resolves a reference among.
+func (c *Checker) refCtxCands(r *syntax.CallableRef, recvType types.Type, static *types.ClassSym, bound bool) (cands []*types.FunSym, ctx bool) {
+	add := func(f *types.FunSym) {
+		if f != nil && !f.Hidden && !slices.Contains(cands, f) {
+			cands = append(cands, f)
+			ctx = ctx || len(f.Contexts) > 0
+		}
+	}
+	props := func(p *types.VarSym) {
+		if p == nil {
+			return
+		}
+		for q := range altProps(p) {
+			if len(q.Contexts) > 0 || q.Alt != nil {
+				add(accessor(q, false))
+			} else {
+				cands = append(cands, accessor(q, false))
+			}
+		}
+	}
+	for _, f := range c.refFuns(r, recvType, static, bound) {
+		add(f)
+	}
+	switch {
+	case recvType.K != types.Invalid || bound:
+		rt := recvType
+		if bound {
+			rt = r.Bound.Type
+		}
+		if cls := c.classOf(rt.NonNull()); cls != nil {
+			props(c.memberProp(cls, r.Name))
+		}
+		for _, gs := range [][]*types.FunSym{c.userExtProps[r.Name], c.pkg.ExtProps[r.Name]} {
+			for _, g := range gs {
+				if g.Recv.K != types.Invalid && c.recvFits(rt, g.Recv) {
+					add(g)
+				}
+			}
+		}
+	case static == nil && r.X == nil && r.Type == nil:
+		if sym, _ := c.scope.find(r.Name); sym != nil {
+			props(sym)
+		} else if c.ownCls() != nil && c.memberProp(c.cls, r.Name) != nil {
+			props(c.memberProp(c.cls, r.Name))
+		} else {
+			props(c.topVar(r.Name))
+		}
+	}
+	return cands, ctx
+}
+
+// contextualRef reports reference x to r, whose candidates (see
+// refCtxCands) have context parameters, as K2 resolves it before its
+// expected type w: those whose context arguments aren't found here are
+// left out, so that with none left the reference is NO_CONTEXT_ARGUMENT
+// of its one candidate, or NONE_APPLICABLE of several. A reference never
+// has context parameters, kotlinc binding them where it is made, so where
+// w has some it doesn't fit: the mismatch of its one candidate left, or
+// NONE_APPLICABLE of several. It reports whether it reported an error,
+// and one, where one of several candidates is left, whose mismatch with w
+// then isn't NONE_APPLICABLE.
+func (c *Checker) contextualRef(x *syntax.Lambda, r *syntax.CallableRef, w lambdaWant, recvType types.Type, static *types.ClassSym, bound bool) (reported, one bool) {
+	cands, ctx := c.refCtxCands(r, recvType, static, bound)
+	if !ctx {
+		return false, false
+	}
+	var found []*types.FunSym
+	for _, f := range cands {
+		if c.contextsFound(f) {
+			found = append(found, f)
+		}
+	}
+	if len(found) == 0 && recvType.K == types.Invalid && !bound {
+		if fs, _ := c.scope.findFuns(r.Name); len(fs) > 0 {
+			// Local functions none of which applies give way to those of
+			// the scopes around them, as K2's tower resolves them: ::foo
+			// of a context(s: String) fun foo() in a function is the
+			// file's foo outside a String context.
+			return false, false
+		}
+	}
+	pos := r.NameP
+	switch {
+	case len(found) == 0 && len(cands) == 1:
+		f := cands[0]
+		for _, cp := range f.Contexts {
+			if !c.contextsFound(&types.FunSym{Name: f.Name, Contexts: []*types.VarSym{cp}, Resolved: true}) {
+				c.errorf(pos, "NO_CONTEXT_ARGUMENT", "no context argument for '%s: %s' found", contextName(cp), cp.Type)
+				break
+			}
+		}
+		return true, false
+	case len(found) == 0:
+		c.errorf(pos, "NONE_APPLICABLE", "none of the %d candidates for %s is applicable: the context arguments they need aren't found", len(cands), refString(r))
+		return true, false
+	case w.known && w.ctx > 0 && len(found) == 1:
+		name := c.lambdaMismatch(x)
+		if name == "ARGUMENT_TYPE_MISMATCH" {
+			name = "INAPPLICABLE_CANDIDATE"
+		}
+		c.errorf(pos, name, "type mismatch: %s takes its context arguments where it is made, so its type has no context parameters, which the expected function type has", refString(r))
+		return true, false
+	case w.known && w.ctx > 0:
+		c.errorf(pos, "NONE_APPLICABLE", "none of the %d candidates for %s fits the type expected of it: a reference has no context parameters", len(found), refString(r))
+		return true, false
+	}
+	return false, len(found) == 1 && len(cands) > 1
+}
+
+// contextInvokeErr reports call x of a value of context function type ft
+// whose arguments K2 doesn't take, as K2 reports it, and whether it did.
+// The arguments are all of ft's parameters, contexts first, or those
+// after its contexts, which come from the context. Of a type with a
+// receiver, an implicit receiver can't stand for the first context
+// argument: f(1, true) of an f: context(String, Int) Boolean.() -> Unit
+// in with("") { } is UNSUPPORTED_CONTEXTUAL_DECLARATION_CALL. Of one
+// without, other arguments are those of all its parameters, which are
+// missing or too many (f(1) of an f: context(String, Int) () -> Unit).
+// Where the context arguments aren't found, the arguments are those of
+// its other parameters.
+func (c *Checker) contextInvokeErr(x *syntax.Call, ft types.Type) bool {
+	k := ft.Contexts()
+	if k == 0 || x.Recv || x.Names != nil || slices.ContainsFunc(x.Args, isSpread) {
+		return false
+	}
+	if m, ok := x.Fun.(*syntax.Member); ok && m.Written {
+		return false
+	}
+	total, n := ft.A.Len()-1, len(x.Args)
+	param := func(i int) types.Type { return ft.A.Get(i).T }
+	check := func(from int) {
+		for i := range x.Args {
+			want := noWant
+			if j := from + i; j < total && !param(j).HasParams() {
+				if _, lambda := x.Args[i].(*syntax.Lambda); !lambda {
+					want = param(j)
+				}
+			}
+			t := c.argValue(&x.Args[i], want, nil)
+			if want != noWant && t.K != types.Invalid && !c.subtype(t, want) {
+				c.errorf(x.Args[i].Pos(), "ARGUMENT_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", t, want)
+			}
+		}
+	}
+	at := calleePos(x)
+	switch {
+	case n == total:
+		return false
+	case ft.IsExtFunc() && n == total-1 && n != total-k:
+		first := param(0)
+		for i := len(c.recvs) - 1; i >= 0; i-- {
+			if c.subtype(c.scope.narrowed(c.recvs[i].sym), first) {
+				c.errorf(at, "UNSUPPORTED_CONTEXTUAL_DECLARATION_CALL", "unsupported contextual declaration call: an implicit receiver can't be the first context argument of a value of type %s", ft)
+				c.args(x, nil)
+				return true
+			}
+		}
+		return false
+	case n == total-k:
+		var missing []types.Type
+		for i := range k {
+			want := param(i)
+			if _, _, ok, _ := c.contextValue(x.P, func(t types.Type) bool { return c.subtype(t, want) }); !ok {
+				missing = append(missing, want)
+			}
+		}
+		if len(missing) == 0 || n == 0 {
+			return false
+		}
+		for _, t := range missing {
+			c.errorf(at, "NO_CONTEXT_ARGUMENT", "no context argument for '%s' found", t)
+		}
+		check(k)
+		return true
+	case !ft.IsExtFunc() && n < total && n > 0:
+		c.errorf(at, "NO_VALUE_FOR_PARAMETER", "no value passed for parameter %d of a value of type %s", n+1, ft)
+		check(0)
+		return true
+	}
+	return false
+}

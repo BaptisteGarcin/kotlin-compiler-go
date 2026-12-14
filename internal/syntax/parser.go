@@ -3529,6 +3529,14 @@ func (p *parser) parseColonColon(x Expr, ref *TypeRef) Expr {
 // callableRef returns a callable reference, as a lambda for the checker to
 // fill in.
 func (p *parser) callableRef(pos Pos, ref *CallableRef) *Lambda {
+	if p.at(LT) && p.typeArgsAhead() {
+		p.failAt(p.tok().Pos, "type arguments are not allowed")
+	}
+	if p.at(LPAREN) {
+		// ::foo(x): kotlinc's parser takes the arguments for part of the
+		// reference, reserved syntax, and FIR checks them all the same.
+		p.failAt(p.tok().Pos, "this syntax is reserved for future use; to call a reference, enclose it in parentheses: (foo::bar)(args)")
+	}
 	return CallableRefLambda(pos, ref)
 }
 

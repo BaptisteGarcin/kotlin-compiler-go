@@ -205,6 +205,7 @@ func (c *Checker) declareClass(d *syntax.ClassDecl, name string, outer *types.Cl
 	}
 	d.Sym = sym
 	c.classes = append(c.classes, d)
+	objCompanions := 0 // of an object, which has none
 	for _, m := range d.Members {
 		if ad, ok := m.(*syntax.TypeAliasDecl); ok {
 			if sym.Nested[ad.Name] != nil || sym.Aliases[ad.Name] != nil {
@@ -234,6 +235,10 @@ func (c *Checker) declareClass(d *syntax.ClassDecl, name string, outer *types.Cl
 			switch {
 			case d.Object:
 				c.errorf(md.P, "WRONG_MODIFIER_CONTAINING_DECLARATION", "a companion object is not allowed in an object")
+				if objCompanions++; objCompanions > 1 {
+					// As K2, which counts them all the same.
+					c.errorf(md.P, "MANY_COMPANION_OBJECTS", "only one companion object is allowed in a class")
+				}
 			case sym.Companion != nil:
 				c.errorf(md.P, "MANY_COMPANION_OBJECTS", "only one companion object is allowed in a class")
 			default:

@@ -777,6 +777,10 @@ func (s *system) subArgs(sup, b types.Type) {
 		v := ba.V
 		if v == types.Inv && i < len(b.C.TypeParams) {
 			v = b.C.TypeParams[i].Var
+		} else if i < len(b.C.TypeParams) && b.C.TypeParams[i].Var != types.Inv && b.C.TypeParams[i].Var != v {
+			// A conflicting projection, out of an in parameter, which K2
+			// reads as a star: G of InInner<G>() for an InInner<out C>.
+			continue
 		}
 		ta := sup.A.List[i]
 		switch v {

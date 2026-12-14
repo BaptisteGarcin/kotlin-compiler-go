@@ -814,6 +814,11 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 		}
 		if rt.K == types.Invalid && len(c.errs) == nerr {
 			c.errorRecvCall(x, fn)
+		} else if rt.K == types.Invalid && !anyMemberNames[fn.Name] && uninferredCallRecv(fn.X, c.errs[nerr:]) {
+			// As K2, whose receiver of a type it couldn't infer has the
+			// variable's bound's members, Any?'s: foo().fooA() of fun
+			// <T> foo(): T, but not foo().toString().
+			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
 		}
 		// A call on a receiver as written whose type is an error has no
 		// candidate, as a collection literal's listOf without the
@@ -1644,4 +1649,18 @@ func (c *Checker) safeRecvCall(x *syntax.Call, want types.Type) types.Type {
 	}
 	x.Stmts = []syntax.Stmt{tmp, &syntax.ExprStmt{X: checked(ifs, t)}}
 	return t
+}
+
+// anyMemberNames are the names of Any's member functions.
+var anyMemberNames = map[string]bool{"toString": true, "hashCode": true, "equals": true}
+
+// uninferredCallRecv reports whether receiver x is a call of no arguments
+// whose errors, errs, are only that its type parameters couldn't be
+// inferred: foo() of fun <T> foo(): T.
+func uninferredCallRecv(x syntax.Expr, errs []*syntax.Error) bool {
+	call, ok := x.(*syntax.Call)
+	if !ok || len(call.Args) > 0 || len(call.TypeArgs) > 0 || len(errs) == 0 {
+		return false
+	}
+	return !slices.ContainsFunc(errs, func(e *syntax.Error) bool { return e.Name != "CANNOT_INFER_PARAMETER_TYPE" })
 }

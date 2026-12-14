@@ -33,7 +33,7 @@ context(logger: Logger)
 fun withLogger() {
     val r: (String) -> Unit = ::info
     val l = ::label
-    accept<context(Logger) (String) -> Unit>(::info) // ERROR no function 'info' takes 2 arguments
+    accept<context(Logger) (String) -> Unit>(::info) // ERROR its type has no context parameters
     val s = ::p
     val qs = ::q // ERROR overload resolution ambiguity
     val q1: () -> (() -> Int) = ::q

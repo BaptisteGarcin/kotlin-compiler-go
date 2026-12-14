@@ -1,6 +1,7 @@
 package check
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -30,6 +31,7 @@ func expectActual(checkers []*Checker) {
 				c.notMultiplatform(d)
 			}
 		}
+		sameModuleExpects(checkers)
 	}
 	for _, c := range checkers {
 		for _, d := range c.file.Expects {
@@ -502,4 +504,100 @@ func unhideActuals(checkers []*Checker) {
 			}
 		}
 	}
+}
+
+// sameModuleExpects reports, in a compilation that isn't multiplatform,
+// each top-level expect declaration and the actual one of the same
+// package that corresponds to it, at their names, as K2 does: a class,
+// an interface or an object of its name, a property of its name, or a
+// function of its name and parameter types, as written.
+func sameModuleExpects(checkers []*Checker) {
+	type decl struct {
+		c *Checker
+		p syntax.Pos
+	}
+	key := func(c *Checker, d syntax.Decl) (string, syntax.Pos, bool) {
+		pkg := c.file.Package + "/"
+		switch d := d.(type) {
+		case *syntax.ClassDecl:
+			return pkg + "class " + d.Name, d.NameP, d.NameP.Line > 0
+		case *syntax.PropDecl:
+			if d.Recv != nil {
+				return "", syntax.Pos{}, false
+			}
+			return pkg + "val " + d.Name, d.NameP, d.NameP.Line > 0
+		case *syntax.FunDecl:
+			if d.Recv != nil || len(d.TypeParams) > 0 {
+				return "", syntax.Pos{}, false
+			}
+			k := pkg + "fun " + d.Name + "("
+			for _, p := range d.Params {
+				if p.Type == nil {
+					return "", syntax.Pos{}, false
+				}
+				k += writtenType(p.Type) + ","
+			}
+			return k + ")", d.NameP, d.NameP.Line > 0
+		}
+		return "", syntax.Pos{}, false
+	}
+	expects, actuals := map[string][]decl{}, map[string][]decl{}
+	for _, c := range checkers {
+		for _, d := range c.file.Expects {
+			if k, p, ok := key(c, d); ok {
+				expects[k] = append(expects[k], decl{c, p})
+			}
+		}
+		for _, d := range c.file.Decls {
+			if !actual(d) {
+				continue
+			}
+			if k, p, ok := key(c, d); ok {
+				actuals[k] = append(actuals[k], decl{c, p})
+			}
+		}
+	}
+	for k, es := range expects {
+		as := actuals[k]
+		if len(as) == 0 {
+			continue
+		}
+		name := k[strings.LastIndex(k, " ")+1:]
+		if i := strings.Index(name, "("); i >= 0 {
+			name = name[:i]
+		}
+		for _, d := range append(es, as...) {
+			d.c.errorf(d.p, "EXPECT_AND_ACTUAL_IN_THE_SAME_MODULE", "%s: 'expect' and corresponding 'actual' are declared in the same module", name)
+		}
+	}
+}
+
+// writtenType spells t as written, for matching declarations by their
+// parameters' types.
+func writtenType(t *syntax.TypeRef) string {
+	if t == nil {
+		return "*"
+	}
+	s := t.Name
+	if t.Recv != nil {
+		s += writtenType(t.Recv) + "."
+	}
+	if t.Ret != nil {
+		s += "("
+		for _, p := range t.Params {
+			s += writtenType(p) + ","
+		}
+		s += ")->" + writtenType(t.Ret)
+	}
+	if len(t.Args) > 0 {
+		s += "<"
+		for _, a := range t.Args {
+			s += fmt.Sprint(a.Variance) + writtenType(a.Type) + ","
+		}
+		s += ">"
+	}
+	if t.Nullable {
+		s += "?"
+	}
+	return s
 }

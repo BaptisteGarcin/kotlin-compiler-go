@@ -241,6 +241,7 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 		wantRet = w.ret
 	}
 	if x.Anon && !c.anonWant(x, &w) {
+		c.ownAnonBody(x)
 		return types.InvalidType
 	}
 	if c.varTailAnons[x] {
@@ -751,8 +752,9 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 			c.errorf(x.P, "CANNOT_INFER_VALUE_PARAMETER_TYPE", "cannot infer type for value parameter 'it'. Specify it explicitly.")
 		}
 	case w.known && len(params) > 1:
+		// As in K2, the lambda has no implicit parameter: it in its body
+		// is unresolved.
 		c.errorf(x.P, c.lambdaMismatch(x), "expected %s, but 0 were declared", paramsString(params))
-		x.It = &types.VarSym{Name: "it", Type: types.InvalidType, Kind: types.Param}
 		ok, shape = false, true
 	}
 	if w.known && !x.Anon && ok && len(c.errs) == errs0 && isPlaceholder(w.ret) && c.initExpr != syntax.Expr(x) {
@@ -2057,6 +2059,10 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 			// and the invoke of variables: one with no invoke is
 			// unresolved. a.p() is FUNCTION_EXPECTED.
 			c.errorf(id.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s (of type %s, which cannot be invoked as a function)", id.Name, ft)
+		} else if p, ok := invokeReceiver(x.Fun); ok {
+			// K2 resolves the call of an expression that is not a name
+			// or a constant to its invoke, unresolved.
+			c.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference 'invoke' on receiver of type '%s'", ft)
 		} else {
 			c.errorf(x.Fun.Pos(), "FUNCTION_EXPECTED", "expression of type %s cannot be invoked as a function", ft)
 		}
@@ -2093,6 +2099,10 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 	}
 	if x.Recv && c.wrongFunRecv(x, rt, x.Fun.Pos()) {
 		return types.InvalidType
+	}
+	if c.contextInvokeErr(x, rt.Flex()) {
+		// As K2, which resolves the call to invoke all the same.
+		return rt.A.Get(rt.A.Len() - 1).T
 	}
 	if m, ok := x.Fun.(*syntax.Member); ok && m.Written && !x.Recv {
 		// A property of an explicit receiver, a.foo() for a foo: B.() ->
@@ -5512,6 +5522,27 @@ func (c *Checker) checkedValue(x syntax.Expr, name string, check func() types.Ty
 	return check()
 }
 
+// ownAnonBody checks the body of anonymous function x that doesn't fit
+// the function type expected of it, reported, with the types it
+// declares, as K2 does: length in fun () = length for a String.() -> Int
+// is unresolved.
+func (c *Checker) ownAnonBody(x *syntax.Lambda) {
+	if x.AnonRecv == nil && len(x.AnonCtx) == 0 {
+		// A receiver or context parameters the function lacks.
+	} else {
+		return
+	}
+	for _, p := range x.Params {
+		if p.Type == nil {
+			return
+		}
+	}
+	var w lambdaWant
+	if c.anonWant(x, &w) {
+		c.checkLambda(x, w)
+	}
+}
+
 // anonWant gives an anonymous function's types to what is expected of it:
 // its receiver's and parameters', which it declares, where the context
 // doesn't give them, and its result type, declared or Unit for a block
@@ -5748,6 +5779,13 @@ func (c *Checker) anonModifiers(mods []syntax.Mod) {
 		case "suspend":
 			c.errorf(m.P, "ANONYMOUS_SUSPEND_FUNCTION", "anonymous suspend functions are prohibited")
 		default:
+			if m.Name == "expect" {
+				// An anonymous function always has a body.
+				c.errorf(m.P, "EXPECTED_DECLARATION_WITH_BODY", "'expect' declaration cannot have a body")
+			}
+			if (m.Name == "expect" || m.Name == "actual") && c.u.notMultiplatform {
+				c.errorf(m.P, "NOT_A_MULTIPLATFORM_COMPILATION", "'expect' and 'actual' declarations can be used only in multiplatform projects (-Xmulti-platform)")
+			}
 			c.errorf(m.P, "WRONG_MODIFIER_TARGET", "modifier '%s' is not applicable to 'anonymous function'", m.Name)
 		}
 	}
@@ -5976,4 +6014,30 @@ func nestedRecv(params []types.Type, k types.Kind) bool {
 	r := params[0].Param()
 	is := func(u types.Type) bool { return u.K == k && u.Param() == r }
 	return slices.ContainsFunc(params[1:], func(t types.Type) bool { return !is(t) && t.Has(is) })
+}
+
+// invokeReceiver reports whether K2 reports the call of fun, of a type
+// with no invoke, as an unresolved invoke on it, at the position it
+// returns: String::class(x), f()(x), a[i](x), this(x), s!!(x), "$s"(x).
+// A property, a.p(x), and a constant, "s"(x), are FUNCTION_EXPECTED.
+func invokeReceiver(fun syntax.Expr) (syntax.Pos, bool) {
+	switch f := fun.(type) {
+	case *syntax.ClassLit:
+		if f.Ref != nil {
+			return f.Ref.P, true
+		}
+		if f.X != nil {
+			return syntax.StartPos(f.X), true
+		}
+		return f.P, true
+	case *syntax.Call, *syntax.Index, *syntax.This, *syntax.NotNull:
+		return syntax.StartPos(fun), true
+	case *syntax.StringLit:
+		for _, p := range f.Parts {
+			if p.X != nil {
+				return f.P, true
+			}
+		}
+	}
+	return syntax.Pos{}, false
 }

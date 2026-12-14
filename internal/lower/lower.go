@@ -240,7 +240,7 @@ func lowerFile(s *psi.Snapshot, recovering, signatures bool) (*syntax.File, *Pro
 		// Every error element is under a declaration that reports it;
 		// this keeps a file with one from ever lowering cleanly.
 		for _, id := range l.errorIDs {
-			if e := s.Node(id); !l.recoverable(e) && !(recovering && nonLocalDestructuring(e)) {
+			if e := s.Node(id); !l.recoverable(e) && !(recovering && (nonLocalDestructuring(e) || refError(e) || objectExprName(e))) {
 				l.attempt(func() { l.failSyntax(e) })
 				l.lose(e)
 				break
@@ -391,11 +391,34 @@ func (l *lowerer) syntaxError(n psi.NodeRef) {
 	i := sort.Search(len(l.errorIDs), func(i int) bool { return l.errorIDs[i] >= lo })
 	for ; i < len(l.errorIDs) && l.errorIDs[i] < hi; i++ {
 		e := l.s.Node(l.errorIDs[i])
-		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || emptyParens(e) || unnamedReturnLabel(e) || missingOperand(e) || whenEntryError(e) || missingTargetColon(e) || emptyIndex(e) || emptySelector(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || destructuringClose(e) || brokenDestructuring(e) || aliasNameTail(e) || emptyBody(e) || missingIfRParen(e) || missingComma(e) || namelessTypeParam(e) || typeParamListTail(e) || accessorExpected(e) || argTypeSpec(e) || missingType(e) || annotatedNothing(e) || missingInitError(e) || missingDelegationCallee(e) || superTypeError(e) || namelessRef(e) || namelessFun(e.Parent()) && (!prev(e).Valid() || prev(e).NumericKind() == psi.KindMODIFIER_LIST) && !first(e).Valid()) {
+		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || emptyParens(e) || unnamedReturnLabel(e) || missingOperand(e) || whenEntryError(e) || missingTargetColon(e) || emptyIndex(e) || emptySelector(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || destructuringClose(e) || brokenDestructuring(e) || aliasNameTail(e) || emptyBody(e) || missingIfRParen(e) || missingComma(e) || namelessTypeParam(e) || typeParamListTail(e) || accessorExpected(e) || argTypeSpec(e) || missingType(e) || annotatedNothing(e) || missingInitError(e) || missingDelegationCallee(e) || superTypeError(e) || refError(e) || objectExprName(e) || namelessRef(e) || namelessFun(e.Parent()) && (!prev(e).Valid() || prev(e).NumericKind() == psi.KindMODIFIER_LIST) && !first(e).Valid()) {
 			continue
 		}
 		l.failSyntax(e)
 	}
+}
+
+// refError reports whether the psi error element e is the type arguments
+// or the arguments of a callable reference, Foo::bar<Int> or ::foo(x),
+// which the lowering leaves out, recovering, as FIR keeps the reference.
+func refError(e psi.NodeRef) bool {
+	if e.Parent().NumericKind() != psi.KindCALLABLE_REFERENCE_EXPRESSION {
+		return false
+	}
+	p := prev(e)
+	for p.NumericKind() == psi.KindERROR_ELEMENT {
+		p = prev(p)
+	}
+	return p.NumericKind() == psi.KindREFERENCE_EXPRESSION
+}
+
+// objectExprName reports whether the psi error element e is the name of
+// an object expression, 0 + object C {}, which the lowering leaves out,
+// recovering, as FIR keeps the object.
+func objectExprName(e psi.NodeRef) bool {
+	p := e.Parent()
+	return p.NumericKind() == psi.KindOBJECT_DECLARATION && p.Parent().NumericKind() == psi.KindOBJECT_LITERAL &&
+		first(e).NumericKind() == psi.KindIDENTIFIER
 }
 
 // superTypeError reports whether the psi error element e is in the type

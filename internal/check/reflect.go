@@ -667,6 +667,10 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		}
 	}
 	unbound := recvType.K != types.Invalid
+	reported, oneCtx := c.contextualRef(x, r, w, recvType, static, recv != nil)
+	if reported {
+		return nil, types.InvalidType, false
+	}
 
 	// The forms the reference can take, tried in order: a property, then
 	// a function (a Java class's static method last).
@@ -1007,6 +1011,11 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		sink = c.tailSink
 		defer func() { c.tailBlock, c.tailSink = refTail, sink }()
 	}
+	// propErrs are the errors of the property form, if it was tried and
+	// failed: of a property that can't be invoked, they are the
+	// reference's, not those of the call the function form makes.
+	var propErrs []*syntax.Error
+	propFailed := false
 	for i, f := range forms {
 		w.suspend = suspend || f.suspend
 		w.composable = composable || f.composable && !expected && c.u.compose
@@ -1046,6 +1055,9 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			}
 		}
 		ps, rt, ok := c.checkLambda1(x, w)
+		if c.refProp != nil && len(c.errs) > n {
+			propErrs, propFailed = slices.Clone(c.errs[n:]), true
+		}
 		c.refProp = savedProp
 		if c.refNoneFit {
 			// None of the functions the reference names gives the result
@@ -1081,9 +1093,30 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 				c.errorf(r.NameP, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s doesn't take the expected type's parameters", refString(r))
 				return nil, types.InvalidType, false
 			} else {
+				if propFailed && i > 0 && c.notInvocable(n, p) {
+					// The name is a property's, whose value can't be
+					// called: its form's errors are the reference's,
+					// val f: () -> String = ::p of an Int's p.
+					c.errs = append(c.errs[:n], propErrs...)
+				}
 				c.inapplicableRef(n, p, r.Bound)
 				if k := len(c.refFuns(r, recvType, static, recv != nil)); k > 1 {
 					c.noneApplicableRef(n, p, r, k)
+				}
+				if oneCtx {
+					// One of several candidates is left by their context
+					// arguments, as K2 resolves the reference: its
+					// mismatch with the expected type.
+					name := c.lambdaMismatch(x)
+					if name == "ARGUMENT_TYPE_MISMATCH" {
+						name = "INAPPLICABLE_CANDIDATE"
+					}
+					for _, e := range c.errs[n:] {
+						if e.Name == "NONE_APPLICABLE" && e.Pos == p {
+							e.Name = name
+							e.Msg = fmt.Sprintf("type mismatch: the candidate of %s whose context arguments are found doesn't fit the type expected of it", refString(r))
+						}
+					}
 				}
 			}
 			return ps, rt, ok
@@ -2585,6 +2618,24 @@ func (c *Checker) mayFitRefWant(f *types.FunSym, w *lambdaWant) bool {
 	}
 	if r := w.ret; r.K != types.Invalid && r.K != types.Unit && !r.HasVars() && !r.HasParams() && f.Ret.K != types.Invalid && !f.Ret.HasParams() {
 		return c.subtype(f.Ret, r)
+	}
+	return true
+}
+
+// notInvocable reports whether the errors after the first n, of the call
+// the function form of a reference at p makes, say only that the value
+// of the name can't be invoked.
+func (c *Checker) notInvocable(n int, p syntax.Pos) bool {
+	if len(c.errs) == n {
+		return false
+	}
+	for _, e := range c.errs[n:] {
+		switch {
+		case e.Name == "UNRESOLVED_REFERENCE" && strings.Contains(e.Msg, "which cannot be invoked as a function"):
+		case e.Name == "FUNCTION_EXPECTED" && strings.Contains(e.Msg, "cannot be invoked as a function"):
+		default:
+			return false
+		}
 	}
 	return true
 }

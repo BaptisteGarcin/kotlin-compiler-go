@@ -502,8 +502,36 @@ func (c *Checker) indexCompound(p syntax.Pos, ix *syntax.Index, assignOp string,
 		return append(stmts, &syntax.ExprStmt{X: call}), elem, true
 	}
 	set := &syntax.Assign{P: p, Op: syntax.ASSIGN, Target: elem(), Value: value(checked(read, et))}
+	n := len(c.errs)
 	c.assign(set)
+	if assignOp != "" {
+		c.unresolvedCompoundSet(p, assignOp, set.Value, n)
+	}
 	return append(stmts, set), elem, true
+}
+
+// setCallErrors are the errors of a set call that doesn't take its
+// arguments.
+var setCallErrors = map[string]bool{
+	"ARGUMENT_TYPE_MISMATCH": true, "NO_VALUE_FOR_PARAMETER": true, "TOO_MANY_ARGUMENTS": true,
+	"NONE_APPLICABLE": true, "INAPPLICABLE_CANDIDATE": true, "TYPE_MISMATCH": true, "ASSIGNMENT_TYPE_MISMATCH": true,
+}
+
+// unresolvedCompoundSet reports x[i] op= v, whose x.set(i, x.get(i) op v)
+// reported the errors after n, as K2 does: if op applies, value of a
+// type, and only set doesn't take its result, the assignment operator
+// is unresolved.
+func (c *Checker) unresolvedCompoundSet(p syntax.Pos, assignOp string, value syntax.Expr, n int) {
+	if len(c.errs) == n || value.Type().K == types.Invalid {
+		return
+	}
+	for _, e := range c.errs[n:] {
+		if !setCallErrors[e.Name] {
+			return
+		}
+	}
+	c.errs = c.errs[:n]
+	c.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference: %s", assignOp)
 }
 
 // opFits reports whether a receiver of type t has an operator function
@@ -778,11 +806,18 @@ func (c *Checker) compoundOp(s *syntax.Assign, tt, want types.Type, mutable bool
 		return false
 	}
 	op := arithOf(s.Op)
+	var b *syntax.Binary
+	n := len(c.errs)
 	s.Stmts, _ = c.reassign(s.P, s.Target, tt, func(read syntax.Expr) syntax.Expr {
-		b := &syntax.Binary{Op: op, X: read, Y: s.Value}
+		b = &syntax.Binary{Op: op, X: read, Y: s.Value}
 		b.P = s.P
 		return b
 	})
+	if _, ok := s.Target.(*syntax.Index); ok && b != nil {
+		// a[i] op= v of an array: a.set(i, a[i] op v), as for other
+		// receivers (see indexCompound).
+		c.unresolvedCompoundSet(s.P, opNames[s.Op], b, n)
+	}
 	return false
 }
 

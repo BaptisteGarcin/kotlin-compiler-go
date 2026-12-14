@@ -406,6 +406,9 @@ func (c *Checker) localMembers(d *syntax.ClassDecl, what string) bool {
 			c.errorf(m.P, "NESTED_CLASS_NOT_ALLOWED", "'Interface' is prohibited here")
 		case !m.Inner:
 			c.errorf(m.P, "NESTED_CLASS_NOT_ALLOWED", "'Class' is prohibited here")
+			// As K2, which sees an annotation class in a local class as
+			// local too.
+			c.localAnnotationClass(m)
 		default:
 			ok = c.localMembers(m, what) && ok
 			continue

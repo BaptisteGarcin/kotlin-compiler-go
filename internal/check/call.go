@@ -1231,6 +1231,30 @@ func (c *Checker) typeArgBounds(x *syntax.Call, cd *candidate, targs []types.Typ
 			p = m.P
 		}
 		c.errorf(p, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: its type arguments aren't within their bounds")
+		c.uninferredArgs(x)
+	}
+}
+
+// uninferredArgs reports the type parameters of x's arguments that are
+// generic calls of no arguments and no type arguments, Out() or
+// listOf(): only x's candidate, which doesn't apply, would infer them,
+// and K2 doesn't complete its system.
+func (c *Checker) uninferredArgs(x *syntax.Call) {
+	for _, a := range x.Args {
+		y, ok := a.(*syntax.Call)
+		if !ok || len(y.Args) > 0 || len(y.TypeArgs) > 0 || y.Invoke || y.Literal || y.CL || y.Dropped != nil {
+			continue
+		}
+		var ps []*types.TypeParamSym
+		switch {
+		case y.Ctor != nil:
+			ps = y.Ctor.TypeParams
+		case y.Sym != nil:
+			ps = y.Sym.TypeParams
+		}
+		for _, p := range ps {
+			c.errorf(calleePos(y), "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", p.Name)
+		}
 	}
 }
 
@@ -4279,8 +4303,9 @@ func (c *Checker) constrain(cd *candidate, x *syntax.Call, ts []types.Type, part
 // argument's mismatch (see failedArgs). Not an argument whose type has
 // variables, a generic call's, whose constraints K2 adds once its own
 // variables are fixed: generic(select(a, b)) for an Inv<A> a and Inv<B> b.
-// Nor a Java type, whose captured raw types kc approximates. Nor in a
-// delegate's operator call, whose failure is the delegate's.
+// Nor a Java type with projections or raw types, whose captures kc
+// approximates. Nor in a delegate's operator call, whose failure is the
+// delegate's.
 func (c *Checker) argSub(cd *candidate, i int, t, p types.Type) {
 	if cd.isolate && cd.sys.ok && cd.pre == nil && !p.HasVars() && !t.HasVars() && !t.P && len(cd.f.Contexts) > 0 {
 		// One of a parameter with no variables neither, as K2 adds no
@@ -4294,7 +4319,7 @@ func (c *Checker) argSub(cd *candidate, i int, t, p types.Type) {
 		}
 		return
 	}
-	if !cd.isolate || !cd.sys.ok || cd.pre != nil || !p.HasVars() || t.HasVars() || t.P {
+	if !cd.isolate || !cd.sys.ok || cd.pre != nil || !p.HasVars() || t.HasVars() || t.P && projectedArgs(t) {
 		cd.sys.sub(t, p)
 		return
 	}
@@ -4306,6 +4331,20 @@ func (c *Checker) argSub(cd *candidate, i int, t, p types.Type) {
 		}
 		cd.failedArgs[i] = true
 	}
+}
+
+// projectedArgs reports whether type t has a projection or a raw type among
+// its type arguments at any depth, which kc's captures of a Java type
+// approximate.
+func projectedArgs(t types.Type) bool {
+	t = t.Flex()
+	if t.K != types.Class {
+		return false
+	}
+	if t.A == nil {
+		return t.C != nil && len(t.C.TypeParams) > 0
+	}
+	return slices.ContainsFunc(t.A.List, func(a types.Arg) bool { return a.V != types.Inv || projectedArgs(a.T) })
 }
 
 // inProjected reports whether type t has an in projection among its own

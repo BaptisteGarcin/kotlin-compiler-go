@@ -45,6 +45,12 @@ func (c *Checker) inheritDefaults() {
 		c.inheritModule(d)
 		for _, m := range d.Members {
 			fd, ok := m.(*syntax.FunDecl)
+			if ok && !fd.Override && fd.Sym != nil && len(c.overridden(d.Sym, fd.Sym)) > 0 {
+				// One that hides its supertypes' functions without
+				// override (VIRTUAL_MEMBER_HIDDEN) inherits their default
+				// values all the same, as in K2.
+				c.multipleDefaults(fd)
+			}
 			if !ok || !fd.Override {
 				continue
 			}

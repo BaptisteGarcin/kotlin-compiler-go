@@ -57,6 +57,9 @@ func (l *lowerer) expr(n psi.NodeRef) syntax.Expr {
 	if n.NumericKind() == psi.KindPROPERTY && l.recovering {
 		return l.propExpr(n)
 	}
+	if n.NumericKind() == psi.KindTYPEALIAS && l.recovering {
+		return l.localTypeAlias(n) // an expression of no type
+	}
 	if l.recovering && missingOperand(n) {
 		return l.missingOperandExpr(n)
 	}
@@ -75,6 +78,18 @@ func (l *lowerer) propExpr(n psi.NodeRef) syntax.Expr {
 	v := l.localVar(n)
 	p := l.pos(n)
 	lam := &syntax.Lambda{Body: &syntax.Block{P: p, Stmts: []syntax.Stmt{v}}}
+	lam.P = p
+	return &syntax.As{P: p, X: lam, Ref: &syntax.TypeRef{P: p, Known: &types.InvalidType}}
+}
+
+// assignExpr lowers an assignment where an expression is expected,
+// val x = f() = 2, which TreeErrors reports: as propExpr, it is kept as
+// FIR keeps it, an assignment in a lambda, the expression of no type, so
+// that both its sides are checked.
+func (l *lowerer) assignExpr(n psi.NodeRef) syntax.Expr {
+	st := l.stmt(n)
+	p := l.pos(n)
+	lam := &syntax.Lambda{Body: &syntax.Block{P: p, Stmts: []syntax.Stmt{st}}}
 	lam.P = p
 	return &syntax.As{P: p, X: lam, Ref: &syntax.TypeRef{P: p, Known: &types.InvalidType}}
 }
@@ -491,6 +506,9 @@ func (l *lowerer) binary(n psi.NodeRef) syntax.Expr {
 		return b
 	}
 	k, ok := binaryOps[op.NumericKind()]
+	if _, assign := assignOps[op.NumericKind()]; !ok && assign && l.recovering {
+		return l.assignExpr(n)
+	}
 	if !ok {
 		l.fail(op, "unexpected '%s'", op.Text())
 	}
@@ -507,11 +525,20 @@ func withMissingOperands(n psi.NodeRef) []psi.NodeRef {
 	op := child(n, psi.KindOPERATION_REFERENCE)
 	ops := []psi.NodeRef{prev(op), next(op)}
 	for _, o := range ops {
-		if !isExpr(o) && !missingOperand(o) {
+		if !isExpr(o) && !missingOperand(o) && !declOperand(o) {
 			return nil
 		}
 	}
 	return ops
+}
+
+// declOperand reports whether n is a property or a typealias where an
+// operand or an initializer is expected, c(0) + var E: Any, which
+// TreeErrors reports and expr keeps, recovering, so that the code around
+// it is checked, as in FIR.
+func declOperand(n psi.NodeRef) bool {
+	k := n.NumericKind()
+	return k == psi.KindPROPERTY || k == psi.KindTYPEALIAS
 }
 
 // missingOperandExpr returns the expression of no type that stands for
