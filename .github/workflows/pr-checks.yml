@@ -80,9 +80,12 @@ jobs:
   # The tests are bound by CPU, mostly the JVMs of kotlinc and of the
   # programs under test, so they are split among runners. The driver
   # package takes most of the time; its last shard skips the tests of the
-  # others, so that a new test runs there. Each shard runs with both
-  # frontends: psi parses a lossless psi tree and lowers it to kc's AST
-  # (internal/lower).
+  # others, so that a new test runs there. The driver shards are balanced
+  # by their tests' times in CI: TestRun takes about 100s, the two library
+  # tests about 175s, and the others about 210s, run one after another, so
+  # the slowest of those, TestCoroutineShapes and TestSignatures (about
+  # 60s), run with TestRun. Each shard runs with both frontends: psi parses
+  # a lossless psi tree and lowers it to kc's AST (internal/lower).
   test:
     name: Test (${{ matrix.shard.name }}, ${{ matrix.frontend }} frontend)
     runs-on: ubuntu-latest
@@ -94,13 +97,13 @@ jobs:
         shard:
           - name: driver programs
             packages: ./internal/driver
-            args: -run '^TestRun$'
+            args: -run '^(TestRun|TestCoroutineShapes|TestSignatures)$'
           - name: driver libraries
             packages: ./internal/driver
             args: -run '^(TestLibrary|TestKotlincLibrary)$'
           - name: driver others
             packages: ./internal/driver
-            args: -skip '^(TestRun|TestLibrary|TestKotlincLibrary)$'
+            args: -skip '^(TestRun|TestCoroutineShapes|TestSignatures|TestLibrary|TestKotlincLibrary)$'
           - name: other packages
             packages: $(go list ./... | grep -v '/internal/driver$')
             args: ''

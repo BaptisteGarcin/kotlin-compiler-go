@@ -63,10 +63,15 @@ java_home=${JAVA_HOME:-$(dirname "$(dirname "$(readlink -f "$(command -v javac)"
 # The Kotlin version of the Analysis API jar and of its libraries (jvm/aa-api).
 kotlin_version=$(sed -n 's/^VERSION=//p' "$here/../aa-api/build.sh")
 
-# The KSP fork, the Analysis API jar and their dependencies.
+# The KSP fork, the Analysis API jar and their dependencies, built again
+# when the scripts that build them change. The stamp is their contents'
+# checksum, not their times: a checkout is newer than a CI cache of
+# jvm/ksp/build restored under the same scripts' hash.
 kspwork=$here/../ksp/build
-if [ ! -s "$kspwork/ksp-aa-kc.jar" ] || [ -n "$(find "$here/../ksp/build.sh" "$here/../aa-api/build.sh" -newer "$kspwork/ksp-aa-kc.jar")" ]; then
+kspstamp=$(cat "$here/../ksp/build.sh" "$here/../aa-api/build.sh" | cksum)
+if [ ! -s "$kspwork/ksp-aa-kc.jar" ] || [ "$(cat "$kspwork/ksp-aa-kc.stamp" 2>/dev/null)" != "$kspstamp" ]; then
 	"$here/../ksp/build.sh" "$kspwork" >/dev/null
+	echo "$kspstamp" > "$kspwork/ksp-aa-kc.stamp"
 fi
 lib=$kspwork/aa/m2
 m2=$kspwork/m2

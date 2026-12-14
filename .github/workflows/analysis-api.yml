@@ -5,9 +5,9 @@ name: Analysis API checks
 # Dagger, Room and Hilt projects, its output compared with the recorded
 # output and with stock KSP's, and detekt on kc (jvm/detekt, docs/detekt.md):
 # detekt's fork at the commit jvm/detekt/build.sh pins, over the fork's
-# fixture; and kc's Maven artifacts (jvm/publish) depended on by their
-# coordinates from a Gradle build on linux-x86_64, and built and depended
-# on the same way on Windows. The Go half's tests run in PR checks.
+# fixture; and kc's Maven artifacts (jvm/publish) built and depended on by
+# their coordinates from a Gradle build, on linux-x86_64 and on Windows.
+# The Go half's tests run in PR checks.
 
 on:
   pull_request:
@@ -95,12 +95,22 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache-dependency-path: go.mod
+          cache: false
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
 
+      # libkc's Go build cache, as main's latest run left it: setup-go's
+      # cache, keyed on go.mod alone, holds no c-shared build of kc, so
+      # libkc would be built from scratch. Only main saves it.
+      - name: Restore libkc's Go build cache
+        id: gocache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/go-build
+          key: kc-libkc-go-${{ hashFiles('go.mod', '**/*.go') }}
+          restore-keys: kc-libkc-go-
       - name: Cache the Analysis API jar and the KSP fork
         uses: actions/cache@v6
         with:
@@ -116,10 +126,37 @@ jobs:
       - name: detekt on kc over the fork's fixture
         run: jvm/detekt/build.sh test
 
-      # The Maven artifacts, published to mavenLocal: a Gradle build that
-      # depends on them by their coordinates runs KcStandalone over its
-      # fixture, in a JVM of its own and in the Gradle daemon, without
-      # -Dkc.lib or LD_PRELOAD (jvm/publish/smoke).
+      - name: Save libkc's Go build cache
+        if: github.ref == 'refs/heads/main' && steps.gocache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/go-build
+          key: ${{ steps.gocache.outputs.cache-primary-key }}
+
+  # The Maven artifacts, published to mavenLocal: a Gradle build that
+  # depends on them by their coordinates runs KcStandalone over its
+  # fixture, in a JVM of its own and in the Gradle daemon, without
+  # -Dkc.lib or LD_PRELOAD (jvm/publish/smoke). A job of its own, beside
+  # detekt's, which it used to follow.
+  maven-linux:
+    name: Maven artifacts on Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.mod
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Cache the Analysis API jar and the KSP fork
+        uses: actions/cache@v6
+        with:
+          path: jvm/ksp/build
+          key: kc-ksp-${{ hashFiles('jvm/aa-api/build.sh', 'jvm/ksp/build.sh') }}
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.14.3'
