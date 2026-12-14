@@ -1514,6 +1514,7 @@ func (l *lowerer) try(n psi.NodeRef) syntax.Expr {
 				l.errorLater(l.pos(k), "'var' on catch parameter is not allowed")
 			}
 			if m := child(p, psi.KindMODIFIER_LIST); m.Valid() {
+				var seen []string
 				for _, a := range kids(m) {
 					switch a.NumericKind() {
 					case psi.KindANNOTATION_ENTRY:
@@ -1525,8 +1526,14 @@ func (l *lowerer) try(n psi.NodeRef) syntax.Expr {
 							l.unexpected(a)
 						}
 						// A catch parameter takes no modifiers, as kotlinc's
-						// WRONG_MODIFIER_TARGET; the try is kept.
-						l.errorLater(l.pos(a), "modifier '%s' is not applicable to 'value parameter'", a.Text())
+						// WRONG_MODIFIER_TARGET, but for one incompatible
+						// with one before it; the try is kept.
+						if o := syntax.IncompatibleModifier(a.Text(), seen); o != "" {
+							l.errorLater(l.pos(a), "modifier '%s' is incompatible with '%s'", a.Text(), o)
+						} else {
+							l.errorLater(l.pos(a), "modifier '%s' is not applicable to 'local variable'", a.Text())
+						}
+						seen = append(seen, a.Text())
 					}
 				}
 			}

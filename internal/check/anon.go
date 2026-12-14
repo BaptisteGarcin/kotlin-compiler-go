@@ -39,6 +39,9 @@ type anonCtx struct {
 	localCalls *[]localCall
 	staticCls  *types.ClassSym // the class whose static scope the code is in, outside a class
 	outer      *types.VarSym   // the enclosing class's this, if in a class
+	// initOf is the enclosing class, if the class is declared in its
+	// constructor's code: its init blocks and property initializers.
+	initOf *types.ClassSym
 	// loopsOutside is set for a class declared in a loop, which break
 	// and continue in its code can't leave.
 	loopsOutside bool
@@ -250,6 +253,9 @@ func (c *Checker) anonClass(d *syntax.ClassDecl, what, whats string, name func()
 		outer = &types.VarSym{Name: "this$0", Kind: types.Local, Type: c.cls.This()}
 		ctx.outer = outer
 		frame.Outer = outer
+		if c.init {
+			ctx.initOf = c.cls
+		}
 		name := c.cls.DisplayName()
 		r := implicitRecv{sym: outer, label: name[strings.LastIndexByte(name, '.')+1:], depth: depth, outer: true, class: true}
 		n := 0

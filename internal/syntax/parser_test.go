@@ -251,8 +251,8 @@ func TestReservedAnnotationName(t *testing.T) {
 	if len(errs) > 0 {
 		t.Fatalf("unexpected error: %v", errs[0])
 	}
-	if len(f.Errors) != 1 || f.Errors[0].Pos.String() != "1:2" || !strings.Contains(f.Errors[0].Msg, "reserved") {
-		t.Fatalf("got %v, want one reserved-name error at 1:2", f.Errors)
+	if len(f.Errors) != 1 || f.Errors[0].Pos.String() != "1:2" || !strings.Contains(f.Errors[0].Msg, "only in back-ticks") {
+		t.Fatalf("got %v, want one underscore-usage error at 1:2", f.Errors)
 	}
 }
 

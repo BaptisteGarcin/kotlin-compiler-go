@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -262,7 +263,11 @@ func (c *Checker) memberModifiers(m syntax.Modifiers, owner *types.ClassSym, p s
 	case owner == nil && (m.Open || m.Abstract || m.Override):
 		c.errorf(p, "WRONG_MODIFIER_TARGET", "modifiers open, abstract and override are only allowed on members of classes")
 	case owner != nil && m.Abstract && !owner.Abstract:
-		c.errorf(p, "ABSTRACT_PROPERTY_IN_NON_ABSTRACT_CLASS", "abstract %s in non-abstract class '%s'", what, owner.DisplayName())
+		name := "ABSTRACT_PROPERTY_IN_NON_ABSTRACT_CLASS"
+		if strings.HasPrefix(what, "function ") {
+			name = "ABSTRACT_FUNCTION_IN_NON_ABSTRACT_CLASS"
+		}
+		c.errorf(p, name, "abstract %s in non-abstract class '%s'", what, owner.DisplayName())
 	}
 }
 
@@ -414,13 +419,13 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 				as = append(as, g.Find("", "JvmStatic"))
 			}
 		}
-		msg := "only members in named objects and companion objects can be annotated with '@JvmStatic'"
-		if owner != nil && owner.Object && !owner.Anonymous {
-			msg = "override member cannot be '@JvmStatic' in an object"
+		name, msg := "JVM_STATIC_NOT_IN_OBJECT_OR_COMPANION", "only members in named objects and companion objects can be annotated with '@JvmStatic'"
+		if owner != nil && owner.Object && !owner.Anonymous && d.Override {
+			name, msg = "OVERRIDE_CANNOT_BE_STATIC", "override member cannot be '@JvmStatic' in an object"
 		}
 		for _, a := range as {
 			if a != nil {
-				c.errorf(a.P, "JVM_STATIC_NOT_IN_OBJECT_OR_COMPANION", "%s", msg)
+				c.errorf(a.P, name, "%s", msg)
 				break
 			}
 		}
@@ -428,7 +433,9 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 		sym.StaticGetter = d.Find("get", "JvmStatic") != nil
 		sym.StaticSetter = d.Mutable && d.Find("set", "JvmStatic") != nil
 	}
-	if d.Const && (d.Getter != nil || d.AccessorP.Line != 0) {
+	if d.Const && d.Field != nil && d.Field.DelegateOf == d && d.AccessorP.Line == 0 && d.Field.Init != nil {
+		c.errorf(d.Field.Init.Pos(), "CONST_VAL_WITH_DELEGATE", "const 'val' should not have a delegate")
+	} else if d.Const && (d.Getter != nil || d.AccessorP.Line != 0) {
 		p := d.AccessorP
 		if p.Line == 0 {
 			p = d.Getter.P
@@ -663,8 +670,11 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 		}
 	case d.Init == nil && (d.Getter == nil || d.Getter.ExprBody == nil):
 		name := "PROPERTY_WITH_NO_TYPE_NO_INITIALIZER"
-		if sym.Abstract {
+		switch {
+		case sym.Abstract:
 			name = "ABSTRACT_PROPERTY_WITHOUT_TYPE"
+		case d.Lateinit:
+			name = "LATEINIT_PROPERTY_WITHOUT_TYPE"
 		}
 		c.errorf(d.P, name, "this property must have a type, be initialized, or have a getter with an expression body")
 		sym.Type, sym.Resolved = types.InvalidType, true

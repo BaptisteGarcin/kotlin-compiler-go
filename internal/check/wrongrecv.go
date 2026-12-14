@@ -153,6 +153,17 @@ func (c *Checker) wrongReceiver(p syntax.Pos, name string, bare bool) bool {
 // class: r[1] of a T is MatchGroupCollection.get's wrong receiver, and
 // of that get's type, MatchGroup?.
 func (c *Checker) wrongReceiverOf(p syntax.Pos, name string, rt types.Type) bool {
+	return c.wrongReceiverOn(p, name, rt, nil)
+}
+
+// wrongReceiverOn is wrongReceiverOf for a call on receiver x, if
+// known: a read of a property of a type parameter that x's receiver
+// projects, c.x of a C<*>, is a value of K2's captured type, which can't
+// rule the default imports' extensions out by class either.
+func (c *Checker) wrongReceiverOn(p syntax.Pos, name string, rt types.Type, x syntax.Expr) bool {
+	if x != nil && capturedRead(x) {
+		return c.wrongReceiver1(p, name, false, c.wrongRecvParamFuns)
+	}
 	if nn := rt.NonNull(); nn.K != types.TypeParam || c.stub(nn) != nil {
 		return c.wrongReceiver(p, name, false)
 	}
@@ -163,6 +174,11 @@ func (c *Checker) wrongReceiverOf(p syntax.Pos, name string, rt types.Type) bool
 // imports whose receivers don't use their type parameters.
 func (c *Checker) wrongRecvParamFuns(name string) []*types.FunSym {
 	out := c.wrongRecvFuns(name)
+	if name == "plus" && !slices.ContainsFunc(out, func(f *types.FunSym) bool { return f.Recv == types.StringType.Nullable() }) {
+		// The built-in String?.plus(Any?), which kotlinc's built-ins
+		// declare where the class path doesn't.
+		out = append(out, nullableStringPlus)
+	}
 	if !c.u.ext.kotlin {
 		return out
 	}
@@ -458,3 +474,46 @@ func (c *Checker) contradictoryRecv(x *syntax.Call, f *types.FunSym, rt types.Ty
 	c.errorf(p, "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "unresolved reference: %s, which needs a receiver of type %s", f.Name, f.Recv)
 	return true
 }
+
+// capturedRead reports whether x reads a member property whose declared
+// type is a type parameter of its class that the receiver's type
+// projects, a star or an out projection: c.x of a C<*>, whose type is
+// K2's captured type, which kc approximates by its bound.
+func capturedRead(x syntax.Expr) bool {
+	for {
+		ch, ok := x.(*syntax.Checked)
+		if !ok {
+			break
+		}
+		x = ch.X
+	}
+	m, ok := x.(*syntax.Member)
+	if !ok {
+		return false
+	}
+	var owner *types.ClassSym
+	var dt types.Type
+	switch {
+	case m.Prop != nil && m.Prop.Kind == types.Prop:
+		owner, dt = m.Prop.Owner, m.Prop.Type
+	case m.Getter != nil && !m.Getter.Ext:
+		owner, dt = m.Getter.Owner, m.Getter.Ret // a property of the class path
+	default:
+		return false
+	}
+	if owner == nil || dt.K != types.TypeParam {
+		return false
+	}
+	i := slices.Index(owner.TypeParams, dt.Param())
+	rt := m.X.Type().NonNull()
+	if i < 0 || rt.K != types.Class || rt.C != owner || rt.A == nil || i >= rt.A.Len() {
+		return false
+	}
+	v := rt.A.Get(i).V
+	return v == types.Star || v == types.Out
+}
+
+// nullableStringPlus is the built-in extension String?.plus(Any?), as a
+// candidate of a call whose receiver it doesn't take.
+var nullableStringPlus = &types.FunSym{Name: "plus", Ext: true, Recv: types.StringType.Nullable(), Builtin: types.StrPlus,
+	Params: []*types.VarSym{{Name: "other", Type: types.AnyType.Nullable(), Kind: types.Param}}, Ret: types.StringType}

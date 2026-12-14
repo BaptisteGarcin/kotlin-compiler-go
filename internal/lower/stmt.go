@@ -379,8 +379,15 @@ func (l *lowerer) stmt(n psi.NodeRef) syntax.Stmt {
 		if !l.recovering {
 			l.fail(n, "unexpected typealias")
 		}
-		// As kotlinc, a local typealias is reported and declares nothing.
-		l.errorLater(l.pos(n), "unsupported [local type aliases]")
+		// As kotlinc, without LocalTypeAliases, which kc doesn't support,
+		// a local typealias is reported and declares nothing. With it,
+		// as kotlinc's tests assume, one in an inline function is still
+		// unsupported.
+		if inInlineFun(n) {
+			l.errorLater(l.pos(n), "unsupported [local type aliases in inline functions]")
+		} else {
+			l.errorLater(l.pos(n), "%s", `the feature "local type aliases" is experimental and should be enabled explicitly. This can be done by supplying the compiler argument '-Xlocal-type-aliases', but note that no stability guarantees are provided`)
+		}
 		if t := child(n, psi.KindTYPE_REFERENCE); t.Valid() && l.typeParamOfOuter(n, t) {
 			l.errorLater(l.pos(t), "typealias should expand to a class, an interface or an object, not a type parameter")
 		}
@@ -651,6 +658,17 @@ func changesFlow(n psi.NodeRef) bool {
 	for _, c := range kids(n) {
 		if changesFlow(c) {
 			return true
+		}
+	}
+	return false
+}
+
+// inInlineFun reports whether n is in the body of an inline function,
+// the innermost function around it.
+func inInlineFun(n psi.NodeRef) bool {
+	for p := n.Parent(); p.Valid(); p = p.Parent() {
+		if p.NumericKind() == psi.KindFUN {
+			return p.ChildKind(psi.KindMODIFIER_LIST).ChildKind(psi.KindINLINE_KEYWORD).Valid()
 		}
 	}
 	return false

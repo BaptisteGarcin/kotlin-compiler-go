@@ -1355,6 +1355,28 @@ func (c *Checker) assignsDeferred(v *types.VarSym) bool {
 	return v.Kind == types.Prop && c.state.init && v.Owner == c.state.cls
 }
 
+// valReassigned reports the assignment of val x.Prop, which can't be
+// assigned here. In the init blocks and property initializers of an
+// object expression or a local class declared in the constructor's code
+// of the val's class, which kotlinc treats as a lambda that runs there,
+// it reports it as the assignment of a captured member: one that must be
+// inlined, of an object, which runs once, or one that may be repeated, of
+// a local class.
+func (c *Checker) valReassigned(x *syntax.Member) {
+	v := x.Prop
+	if _, ok := x.X.(*syntax.This); ok && v.Kind == types.Prop && v.Deferred && c.init && c.cls != nil {
+		if ctx := c.anon[c.cls]; ctx != nil && ctx.initOf != nil && ctx.initOf == v.Owner {
+			if c.cls.Anonymous {
+				c.errorf(x.P, "NON_INLINE_MEMBER_VAL_INITIALIZATION", "initialization of captured member values must be inlined")
+			} else {
+				c.errorf(x.P, "CAPTURED_MEMBER_VAL_INITIALIZATION", "initialization of captured member values is prohibited because of possible reassignments")
+			}
+			return
+		}
+	}
+	c.errorf(x.P, "VAL_REASSIGNMENT", "val cannot be reassigned")
+}
+
 // castThisAssign checks the assignment of a val of the class, in its
 // constructor's code, to target, of p, while this is smart cast to a
 // subclass that sees p with another type: this as Derived in Base<T>,
@@ -1567,7 +1589,7 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 			}
 		}
 		if !x.Prop.Mutable && !(ownThis(x.X) && c.assignsDeferred(x.Prop)) {
-			c.errorf(x.P, "VAL_REASSIGNMENT", "val cannot be reassigned")
+			c.valReassigned(x)
 			return t, false
 		}
 		if c.propVisible(x.Prop) && !c.setterVisible(x.Prop) ||
@@ -1800,17 +1822,34 @@ func (c *Checker) forCalls(s *syntax.For) types.Type {
 		c.errorf(p, "ITERATOR_MISSING", "for-loop range must have an 'iterator()' method")
 		return types.InvalidType
 	}
+	n := len(c.errs)
 	iter, it := c.opCall(p, checked(s.Range, t), "iterator", nil, noWant)
 	if it.K == types.Invalid {
 		return it
 	}
+	if slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool { return e.Name == "CANNOT_INFER_PARAMETER_TYPE" }) {
+		// As K2, an iterator() whose type arguments aren't inferred
+		// isn't the loop's: it has none.
+		c.errorf(p, "ITERATOR_MISSING", "for-loop range must have an 'iterator()' method")
+		return types.InvalidType
+	}
 	iv := c.temp(p, "iterator", iter, it)
 	if !c.hasFun(it, "hasNext", none) || !c.hasFun(it, "next", none) {
-		name := "HAS_NEXT_MISSING"
-		if c.hasFun(it, "hasNext", none) {
-			name = "NEXT_MISSING"
+		// As K2, each of the two that the iterator lacks: missing, or,
+		// where a member of its non-null type or an extension of the
+		// name doesn't take it, none applicable.
+		for _, f := range [...]struct{ name, missing, none string }{
+			{"hasNext", "HAS_NEXT_MISSING", "HAS_NEXT_FUNCTION_NONE_APPLICABLE"},
+			{"next", "NEXT_MISSING", "NEXT_NONE_APPLICABLE"},
+		} {
+			switch {
+			case c.hasFun(it, f.name, none):
+			case types.MayBeNull(it) && c.hasFun(it.NonNull(), f.name, none) || len(c.wrongRecvFuns(f.name)) > 0:
+				c.errorf(p, f.none, "none of the '%s()' functions of the for-loop range's iterator is applicable", f.name)
+			default:
+				c.errorf(p, f.missing, "the iterator of the for-loop range has no '%s()' method", f.name)
+			}
 		}
-		c.errorf(p, name, "the iterator of the for-loop range has no 'hasNext()' or 'next()' method")
 		return types.InvalidType
 	}
 	hasNext, ht := c.opCall(p, tempRef(iv, p), "hasNext", nil, noWant)
@@ -1903,7 +1942,10 @@ func (c *Checker) thisJavaTarget(x syntax.Expr) syntax.Expr {
 	m := &syntax.Member{X: this, Name: id.Name}
 	m.P = id.P
 	probe := *m
-	if _, found := c.javaProperty(&probe, c.cls.This()); found && probe.Setter != nil {
+	if _, found := c.javaProperty(&probe, c.cls.This()); found && (probe.Setter != nil || probe.Getter != nil && !probe.Getter.Ext) {
+		// A property of a supertype on the class path, its setter
+		// visible or not: x = v is this.x = v, whose errors K2 reports
+		// (INVISIBLE_SETTER, VAL_REASSIGNMENT).
 		return m
 	}
 	t := c.cls.This()

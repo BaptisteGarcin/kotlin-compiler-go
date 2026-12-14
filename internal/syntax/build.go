@@ -617,3 +617,23 @@ func ExternalAccessor(pd *PropDecl, name string, pos Pos, m Modifiers, r Reporte
 	}
 	return a
 }
+
+// IncompatibleModifier returns the modifier of seen, written before mod,
+// that mod is incompatible with, as kotlinc's INCOMPATIBLE_MODIFIERS on a
+// declaration none of them applies to; or "". These are the pairs
+// kotlinc's checker reports whatever the target: in and out, two
+// visibilities, const and a modality or override, final and abstract,
+// open or sealed.
+func IncompatibleModifier(mod string, seen []string) string {
+	vis := map[string]bool{"public": true, "private": true, "protected": true, "internal": true}
+	pairs := map[[2]string]bool{
+		{"in", "out"}: true, {"const", "abstract"}: true, {"const", "open"}: true, {"const", "override"}: true,
+		{"final", "abstract"}: true, {"final", "open"}: true, {"final", "sealed"}: true,
+	}
+	for _, o := range seen {
+		if vis[mod] && vis[o] && mod != o || pairs[[2]string{mod, o}] || pairs[[2]string{o, mod}] {
+			return o
+		}
+	}
+	return ""
+}

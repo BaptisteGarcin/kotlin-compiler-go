@@ -1018,6 +1018,11 @@ type checking struct {
 	// arguments may be left out, and bareSubject the type checked.
 	bareRef     *syntax.TypeRef
 	bareSubject types.Type
+	// boundsRef is the bound of a function's or property's type
+	// parameter whose arguments are being checked, which K2, as those of
+	// a cast's or an is check's type (bareRef), reports out of their
+	// bounds as UPPER_BOUND_VIOLATED_IN_TYPE_OPERATOR_OR_PARAMETER_BOUNDS_ERROR.
+	boundsRef *syntax.TypeRef
 	// outerSubst binds the outer class's type parameters of an inner class
 	// whose constructor call is being checked: see innerConstruct.
 	outerSubst types.Subst

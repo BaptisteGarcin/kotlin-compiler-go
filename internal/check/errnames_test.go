@@ -1051,7 +1051,7 @@ class T : S() { fun t() = S() }
 val e = E()
 val r = ::E
 val s = S()
-`, []string{"2:ENUM_CLASS_CONSTRUCTOR_CALL", "4:CREATING_AN_INSTANCE_OF_ABSTRACT_CLASS", "6:CREATING_AN_INSTANCE_OF_ABSTRACT_CLASS",
+`, []string{"2:ENUM_CLASS_CONSTRUCTOR_CALL", "4:SEALED_CLASS_CONSTRUCTOR_CALL", "6:SEALED_CLASS_CONSTRUCTOR_CALL",
 			"7:INVISIBLE_REFERENCE", "7:ENUM_CLASS_CONSTRUCTOR_CALL", "8:INVISIBLE_REFERENCE", "9:INVISIBLE_REFERENCE"}},
 		{"an extension's receiver fixes its type variables first", `
 fun bar(): String? = null

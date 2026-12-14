@@ -50,7 +50,7 @@ fun starVariance(xs: Array<out *>) { // ERROR modifier 'out' is not applicable t
 }
 
 fun <T> localAlias() {
-    typealias X = T // ERROR unsupported [local type aliases]
+    typealias X = T // ERROR the feature "local type aliases" is experimental
 }
 
 fun nullable(): Int? = null

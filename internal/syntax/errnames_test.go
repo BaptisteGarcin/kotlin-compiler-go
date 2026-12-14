@@ -25,7 +25,7 @@ func TestErrorName(t *testing.T) {
 		{"local extension properties are not allowed", "LOCAL_EXTENSION_PROPERTY"},
 		{"modifier 'out' is not applicable to 'star projection'", "WRONG_MODIFIER_TARGET"},
 		{"modifier 'lateinit' is not applicable to 'local variable'", "WRONG_MODIFIER_TARGET"},
-		{"unsupported [local type aliases]", "UNSUPPORTED"},
+		{"unsupported [default value of parameter in function type]", "UNSUPPORTED"},
 		{"context parameters on value parameters are unsupported", "UNSUPPORTED"},
 		{"context parameters are unsupported in this position", "UNSUPPORTED"},
 		{LeadingWhitespaceMsg, "LEADING_WHITESPACE_REQUIRED"},

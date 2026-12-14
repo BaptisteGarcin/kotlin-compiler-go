@@ -21,6 +21,10 @@ func expectActual(checkers []*Checker) {
 		for _, c := range checkers {
 			for _, d := range c.file.Expects {
 				c.notMultiplatform(d)
+				if cd, ok := d.(*syntax.ClassDecl); ok && !slices.Contains(c.file.Decls, d) {
+					// Not declared, which reports these where it is.
+					c.expectMembers(cd)
+				}
 			}
 			for _, d := range c.file.Decls {
 				c.notMultiplatform(d)
@@ -148,13 +152,13 @@ func finalExpectClass(d *syntax.ClassDecl) bool {
 	return true
 }
 
-// expectMembers reports the expect modifier on the members of a class
-// that isn't expect.
+// expectMembers reports the expect modifier written on the members of a
+// class, an expect class's too, whose members are expect without it.
 func (c *Checker) expectMembers(d *syntax.ClassDecl) {
-	if d.Expect {
-		return
-	}
 	for _, m := range d.Members {
+		if mods := declModifiers(m); mods == nil || mods.ExpectP.Line == 0 {
+			continue
+		}
 		switch m := m.(type) {
 		case *syntax.FunDecl:
 			if m.Expect {

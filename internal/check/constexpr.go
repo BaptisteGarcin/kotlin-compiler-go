@@ -60,6 +60,11 @@ func (c *Checker) constInit(d *syntax.PropDecl) {
 		if u, ok := d.Init.(*syntax.Unary); ok && (u.Op == syntax.INC || u.Op == syntax.DEC) {
 			// 1++, which isn't a variable: as K2, not a constant either.
 			c.errorf(d.Init.Pos(), "CONST_VAL_WITH_NON_CONST_INITIALIZER", "const 'val' initializer must be a constant value")
+		} else if callInit(d.Init) {
+			// A call with errors, "".foo() or 60 * x of an unresolved x,
+			// is no constant to K2, which ignores only an unresolved
+			// property read.
+			c.errorf(syntax.StartPos(d.Init), "CONST_VAL_WITH_NON_CONST_INITIALIZER", "const 'val' initializer must be a constant value")
 		}
 		return
 	}
@@ -103,6 +108,23 @@ func (c *Checker) constInit(d *syntax.PropDecl) {
 		// At the initializer's start, as kotlinc: """...""".trimIndent()'s first line.
 		c.errorf(syntax.StartPos(d.Init), "CONST_VAL_WITH_NON_CONST_INITIALIZER", "const 'val' initializer must be a constant value")
 	}
+}
+
+// callInit reports whether x is a function call, an operator's too, which
+// a const val's initializer with errors is reported as.
+func callInit(x syntax.Expr) bool {
+	switch x := x.(type) {
+	case *syntax.Call:
+		return true
+	case *syntax.Unary:
+		return x.Op == syntax.MINUS || x.Op == syntax.PLUS || x.Op == syntax.NOT
+	case *syntax.Binary:
+		switch x.Op {
+		case syntax.PLUS, syntax.MINUS, syntax.STAR, syntax.SLASH, syntax.PERCENT, syntax.RANGE, syntax.RANGE_LT:
+			return true
+		}
+	}
+	return false
 }
 
 // controlFlow reports whether x, not a constant as nonConst found it, is

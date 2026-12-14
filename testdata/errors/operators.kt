@@ -85,7 +85,7 @@ class Scope {
 }
 
 fun loops() {
-    for (x in NullableIt()) { // ERROR the iterator of the for-loop range has no 'hasNext()' or 'next()' method
+    for (x in NullableIt()) { // ERROR none of the 'hasNext()' functions of the for-loop range's iterator is applicable
     }
     for (x in Ambiguous()) { // ERROR ambiguous call
     }

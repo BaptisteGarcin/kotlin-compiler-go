@@ -529,9 +529,14 @@ func redeclarations(decls []namedDecl, reported map[any]bool, member bool) {
 					}
 				}
 			}
-			if !a.prop {
-				continue
-			}
+		}
+	}
+	// Then a property and the declarations of its name: a classifier
+	// reported with another classifier stays so.
+	for i := range decls {
+		a := &decls[i]
+		if !a.prop {
+			continue
 		}
 		for _, j := range byName[a.name] {
 			b := &decls[j]
@@ -542,7 +547,7 @@ func redeclarations(decls []namedDecl, reported map[any]bool, member bool) {
 				continue
 			}
 			for _, o := range []*namedDecl{a, b} {
-				if !reported[o.decl] {
+				if !reported[o.decl] && (o.prop || !o.c.hasErrorAt(o.pos, "redeclaration")) {
 					reported[o.decl] = true
 					o.c.errorf(o.pos, "REDECLARATION", "redeclaration: %s", o.name)
 				}

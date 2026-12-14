@@ -877,8 +877,14 @@ func (p *parser) parseFile() *File {
 				for _, a := range m.Annotations {
 					p.errorLater(a.P, "annotations are not applicable to a package directive")
 				}
+				var seen []string
 				for _, w := range m.Written {
-					p.errorLater(w.P, "modifier '%s' is not applicable to 'package directive'", w.Name)
+					if o := IncompatibleModifier(w.Name, seen); o != "" {
+						p.errorLater(w.P, "modifier '%s' is incompatible with '%s'", w.Name, o)
+					} else {
+						p.errorLater(w.P, "modifier '%s' is not applicable to 'package directive'", w.Name)
+					}
+					seen = append(seen, w.Name)
 				}
 			}
 			p.next()
@@ -2505,7 +2511,7 @@ func (p *parser) annotation() Annotation {
 		// as it does _ in a type.
 		a.Placeholder = true
 	} else if strings.Trim(last.Text, "_") == "" && !last.Quoted {
-		p.errorLater(last.Pos, "names _, __, ___, ... are reserved in Kotlin")
+		p.errorLater(last.Pos, "names _, __, ___, ..., can be used only in back-ticks (`_`, `__`, `___`, ...)")
 	}
 	if p.at(LT) {
 		a.TypeArgs = p.parseTypeArgs()

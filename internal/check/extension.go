@@ -193,6 +193,10 @@ func (c *Checker) resolveExtProp(d *syntax.PropDecl) {
 	sym := d.Sym
 	c.funModifiers(d.Modifiers, d.P, "property")
 	switch {
+	case d.Init != nil && d.AccessorP.Line != 0:
+		// As K2, with an accessor written, the initializer is that of a
+		// property without a backing field.
+		c.errorf(d.Init.Pos(), "PROPERTY_INITIALIZER_NO_BACKING_FIELD", "initializer is not allowed here because this property has no backing field")
 	case d.Init != nil:
 		c.errorf(d.Init.Pos(), "EXTENSION_PROPERTY_WITH_BACKING_FIELD", "extension property cannot be initialized because it has no backing field")
 	case d.Getter == nil, d.Mutable && d.Setter == nil:

@@ -853,6 +853,30 @@ func (c *Checker) hasNamedFun(t types.Type, name string) bool {
 	return len(c.extCallees(name, t)) > 0
 }
 
+// nonInfixMember reports whether the member functions name of t that
+// take n arguments are some and none is infix, nor an extension of the
+// name for t.
+func (c *Checker) nonInfixMember(t types.Type, name string, n int) bool {
+	if builtinFun(t, name, n) {
+		return !types.BitwiseOps[name]
+	}
+	cls := c.classOf(t)
+	if cls == nil {
+		return false
+	}
+	cls.Ensure()
+	some := false
+	for _, f := range c.javaMethods(cls, name) {
+		if len(f.Params) == n {
+			if f.Infix {
+				return false
+			}
+			some = true
+		}
+	}
+	return some && !slices.ContainsFunc(c.extCallees(name, t), func(e callee) bool { return e.f.Infix })
+}
+
 // lowPriorityVar reports whether property v of the program is annotated
 // @LowPriorityInOverloadResolution, which a property or object of the
 // same name in another scope wins over.

@@ -516,11 +516,7 @@ own tests.
   2.5 allows the feature only in its own tests: it rejects
   `-XXLanguage:+StrictEquals` on the command line, which `kc` accepts.
   StrictEqualsForStructuralClasses, which bounds data and value classes'
-  `equals` without the annotation, isn't supported. The checks differ
-  from `kotlinc`'s in this shape (all its conformance tests agree):
-  - A member a bound's smart cast hides where an extension of the
-    original type exists reports `UNRESOLVED_REFERENCE` where `kotlinc`
-    reports `UNRESOLVED_REFERENCE_WRONG_RECEIVER`.
+  `equals` without the annotation, isn't supported.
 
   Full value classes (`-XXLanguage:+FullValueClasses`) are checked and
   compiled as `kotlinc` 2.5 does: a `value class` without `@JvmInline`
@@ -1004,8 +1000,10 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 **Checking**
 
 - A call on a value of a type parameter's type that its bounds have no
-  member or extension of is the wrong receiver of the extensions of the
-  name, the default imports' among them, and of the one candidate's
+  member or extension of, or on a property of such a type read through
+  a star or `out` projection (`c.x` of a `C<*>`, K2's captured type), is
+  the wrong receiver of the extensions of the name, the default imports'
+  and the built-in `String?.plus` among them, and of the one candidate's
   type, as in K2: `r[1]` of a `T` is `MatchGroupCollection.get`'s,
   a `MatchGroup?`. In a builder's lambda whose system a call failed,
   `Unresolved().apply { }` also reports `apply`'s `T` uninferred, and

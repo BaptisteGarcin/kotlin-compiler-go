@@ -47,8 +47,14 @@ func (l *lowerer) file(root psi.NodeRef) *syntax.File {
 						for _, a := range m.Annotations {
 							l.errorLater(a.P, "annotations are not applicable to a package directive")
 						}
+						var seen []string
 						for _, w := range m.Written {
-							l.errorLater(w.P, "modifier '%s' is not applicable to 'package directive'", w.Name)
+							if o := syntax.IncompatibleModifier(w.Name, seen); o != "" {
+								l.errorLater(w.P, "modifier '%s' is incompatible with '%s'", w.Name, o)
+							} else {
+								l.errorLater(w.P, "modifier '%s' is not applicable to 'package directive'", w.Name)
+							}
+							seen = append(seen, w.Name)
 						}
 					}
 					f.Package = l.dotted(c)

@@ -519,7 +519,11 @@ func (c *Checker) innerType(ref *syntax.TypeRef) types.Type {
 			if c.typeParamInScope(p) && !(qualified && i < outerOwn) {
 				continue
 			}
-			if strings.Contains(ref.Name, ".") { // G.I for G<T>.I
+			if ref == c.bareRef && bareRef(ref) && inLocal(cls) {
+				// x is G.I of a local G<T>, a bare type K2 doesn't infer.
+				star := types.GenericType(cls, slices.Repeat([]types.Arg{{V: types.Star}}, len(cls.TypeParams)))
+				c.errorf(ref.P, "NO_TYPE_ARGUMENTS_ON_RHS", "%s expected for %s; use %s if you don't want to pass type arguments", countArgs(len(cls.TypeParams)), types.ClassType(cls), star)
+			} else if strings.Contains(ref.Name, ".") { // G.I for G<T>.I
 				c.errorf(ref.P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for class %s", countArgs(cls.OuterParams), cls.Outer.DisplayName())
 			} else if c.aliasCaptures(capturedParams(cls.TypeParams[own+extra:], c.typeParamInScope)) {
 			} else {

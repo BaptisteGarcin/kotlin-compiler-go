@@ -16,5 +16,5 @@ fun use() = ImplWithOverride().foo() + FromConcrete()
 
 // Not internalFoo, which it can't override, but internalProp.
 class TriesToOverride : Base() { // ERROR inherits invisible abstract member 'internalProp' of Base
-    override fun internalFoo(): String = "" // ERROR 'internalFoo' overrides nothing
+    override fun internalFoo(): String = "" // ERROR 'internalFoo' has no access to 'internalFoo', so it cannot override it
 }

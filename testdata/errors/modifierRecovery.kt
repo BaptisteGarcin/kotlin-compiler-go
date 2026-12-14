@@ -25,7 +25,7 @@ class B {
     vararg init {} // ERROR modifier 'vararg' is only allowed on parameters
 
     fun h() {
-        try {} catch (public e: Exception) {} // ERROR modifier 'public' is not applicable to 'value parameter'
+        try {} catch (public e: Exception) {} // ERROR modifier 'public' is not applicable to 'local variable'
         val s: String = 3 // ERROR type mismatch: inferred type is Int but String was expected
     }
 }

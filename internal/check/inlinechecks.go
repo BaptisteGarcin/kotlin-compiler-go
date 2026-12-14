@@ -542,7 +542,11 @@ func (c *Checker) inlineProp(d *syntax.PropDecl, owner *types.ClassSym) {
 		return
 	}
 	c.virtualInlineProp(d, owner)
-	if d.Init != nil || d.Field != nil {
+	if d.Init != nil || d.Field != nil || d.Lateinit {
+		if d.Inline && owner != nil {
+			// As kotlinc, which checks the modifier's target first.
+			c.errorf(modPos(d.Written, "inline", d.P), "WRONG_MODIFIER_TARGET", "modifier 'inline' is not applicable to 'member property with backing field'")
+		}
 		c.errorf(d.P, "INLINE_PROPERTY_WITH_BACKING_FIELD", "inline property cannot have a backing field")
 	}
 }

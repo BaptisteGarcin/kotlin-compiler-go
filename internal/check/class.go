@@ -5,6 +5,7 @@ import (
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -1658,6 +1659,8 @@ func (c *Checker) checkInheritance(d *syntax.ClassDecl) {
 				if o.Final {
 					c.errorf(fd.P, "OVERRIDING_FINAL_MEMBER", "'%s' in '%s' is final and cannot be overridden", f.Name, o.Owner.DisplayName())
 				}
+			} else if invisibleSuperMember(cls, f.Name+"/"+strconv.Itoa(len(f.Params))) {
+				c.errorf(fd.P, "CANNOT_OVERRIDE_INVISIBLE_MEMBER", "'%s' has no access to '%s', so it cannot override it", f.Name, f.Name)
 			} else if !c.errorSupers[d] && (c.u.ext.class("java/lang/Object") != nil || !anyMember[f.Name]) {
 				c.errorf(fd.P, "NOTHING_TO_OVERRIDE", "'%s' overrides nothing", f.Name)
 			}
@@ -1798,6 +1801,12 @@ func (c *Checker) checkInheritance(d *syntax.ClassDecl) {
 			continue
 		}
 		switch {
+		case len(over) == 0 && op.override && (d.Enum || d.EnumEntry) && (p.Name == "name" || p.Name == "ordinal"):
+			// Enum's own final properties, which kc doesn't declare as
+			// members.
+			c.errorf(op.pos, "OVERRIDING_FINAL_MEMBER", "'%s' in 'Enum' is final and cannot be overridden", p.Name)
+		case len(over) == 0 && op.override && invisibleSuperMember(cls, "prop "+p.Name):
+			c.errorf(op.pos, "CANNOT_OVERRIDE_INVISIBLE_MEMBER", "'%s' has no access to '%s', so it cannot override it", p.Name, p.Name)
 		case len(over) == 0 && op.override && !c.errorSupers[d]:
 			c.errorf(op.pos, "NOTHING_TO_OVERRIDE", "'%s' overrides nothing", p.Name)
 		case len(over) > 0 && !op.override:
@@ -2110,7 +2119,11 @@ func (c *Checker) checkImplemented(d *syntax.ClassDecl, reported map[string]bool
 			if s != nil && !s.Interface {
 				kind = "ABSTRACT_CLASS_MEMBER_NOT_IMPLEMENTED"
 			}
-			if cls.Anonymous {
+			if d.EnumEntry {
+				// The body of an enum entry, as K2's
+				// FirNotImplementedOverrideChecker reports it.
+				report(d.P, "ABSTRACT_MEMBER_NOT_IMPLEMENTED_BY_ENUM_ENTRY", "enum entry '%s' does not implement abstract member '%s'", cls.DisplayName(), name)
+			} else if cls.Anonymous {
 				report(d.P, kind, "object is not abstract and does not implement abstract member '%s'", name)
 			} else {
 				report(d.P, kind, "class '%s' is not abstract and does not implement abstract member '%s'", cls.DisplayName(), name)
@@ -3122,7 +3135,8 @@ func (c *Checker) superCall(x *syntax.Call, fn *syntax.Member, s *syntax.Super, 
 	t := c.resolve(x, c.memberCallees(c.superImpls(st.C, ms), st), want, sink)
 	if x.Sym != nil && x.Sym.Abstract {
 		c.errorf(fn.P, "ABSTRACT_SUPER_CALL", "abstract member cannot be accessed directly")
-	} else if x.Sym != nil && usesDefaults(x) {
+	}
+	if x.Sym != nil && usesDefaults(x) {
 		// The super call would need the supertype's foo$default, which
 		// dispatches virtually.
 		c.errorf(fn.P, "SUPER_CALL_WITH_DEFAULT_PARAMETERS", "super calls with default arguments are not allowed, specify all arguments of 'super.%s' explicitly", fn.Name)
@@ -3671,6 +3685,20 @@ func (c *Checker) composeOverrideMismatch(p *types.VarSym, pos syntax.Pos) {
 func enclosedBy(k, outer *types.ClassSym) bool {
 	for ; k != nil; k = k.Outer {
 		if k == outer {
+			return true
+		}
+	}
+	return false
+}
+
+// invisibleSuperMember reports whether a superclass of cls has an
+// internal member of another module, which cls can't see, by key (see
+// types.ClassSym.InvisibleMembers): a member of cls of its name and shape
+// is K2's CANNOT_OVERRIDE_INVISIBLE_MEMBER, not NOTHING_TO_OVERRIDE.
+func invisibleSuperMember(cls *types.ClassSym, key string) bool {
+	for sc := cls.Super; sc != nil; sc = sc.Super {
+		sc.Ensure()
+		if _, ok := sc.InvisibleMembers[key]; ok {
 			return true
 		}
 	}

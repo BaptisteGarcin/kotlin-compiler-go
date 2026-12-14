@@ -19,7 +19,7 @@ func (c *Checker) declareAlias(d *syntax.TypeAliasDecl, outer *types.ClassSym) *
 			c.errorf(p.P, "BOUND_ON_TYPE_ALIAS_PARAMETER_NOT_ALLOWED", "bounds are not allowed on type alias parameters")
 		}
 		if p.Reified {
-			c.errorf(p.P, "REIFIED_TYPE_PARAMETER_NO_INLINE", "only type parameters of inline functions can be reified")
+			c.errorf(p.P, "REIFIED_TYPE_PARAMETER_ON_ALIAS_ERROR", "applying reified modifier to a type parameter of a type alias makes no sense")
 		}
 	}
 	a.TypeParams = c.declareTypeParams(d.TypeParams, a, false)

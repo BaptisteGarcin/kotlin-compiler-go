@@ -1464,6 +1464,10 @@ func (c *Checker) resolveImports() {
 				memberStars = append(memberStars, imp)
 			} else if a := c.importedAlias(imp.Path); user == nil && a != nil {
 				c.aliasStars = append(c.aliasStars, aliasStar{alias: a, imp: imp})
+			} else if entry := c.importedEntry(imp.Path); user == nil && entry != "" {
+				// An enum entry, an object to K2, whose members aren't
+				// imported.
+				c.errorf(imp.P, "CANNOT_ALL_UNDER_IMPORT_FROM_SINGLETON", "cannot import on demand from object '%s'", entry)
 			} else if user == nil && !c.u.ext.optionalPackage(imp.Path) && !c.u.isPackage(imp.Path) && !ext.hasPackageTree(name) {
 				// A package with only packages in it, as java, is one all
 				// the same: import java.* imports nothing, as in K2.
@@ -1809,6 +1813,19 @@ func (c *Checker) operatorRenamed(imp *syntax.Import, simple string, fs []*types
 
 // importOwner resolves the qualified name of a class in an import, a.b.C
 // or a.b.C.Nested, or returns nil.
+// importedEntry returns the name of the enum entry that path names, as
+// a.E.E2, or "".
+func (c *Checker) importedEntry(path string) string {
+	i := strings.LastIndexByte(path, '.')
+	if i < 0 {
+		return ""
+	}
+	if owner := c.importOwner(path[:i]); owner != nil && slices.Contains(owner.Entries, path[i+1:]) {
+		return path[i+1:]
+	}
+	return ""
+}
+
 func (c *Checker) importOwner(name string) *types.ClassSym {
 	if name == "" {
 		return nil
@@ -4641,8 +4658,15 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		}
 		if cls.Abstract {
 			kind, name := "an abstract class", "CREATING_AN_INSTANCE_OF_ABSTRACT_CLASS"
-			if cls.Interface {
+			switch {
+			case cls.Interface:
 				kind, name = "an interface", "INTERFACE_AS_FUNCTION"
+			case cls.Sealed:
+				// In the class's code or its subclasses', which see its
+				// constructors.
+				c.errorf(p, "SEALED_CLASS_CONSTRUCTOR_CALL", "sealed types cannot be instantiated")
+				c.args(x, nil)
+				return types.InvalidType
 			}
 			c.errorf(p, name, "cannot create an instance of %s: %s", kind, cls.DisplayName())
 			c.args(x, nil)
@@ -5060,7 +5084,7 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 				c.args(x, nil)
 				return types.InvalidType
 			}
-			if c.intersectionWrongRecv(fn.P, fn.Name, rt, false) || c.wrongReceiverOf(fn.P, fn.Name, rt) {
+			if c.intersectionWrongRecv(fn.P, fn.Name, rt, false) || c.wrongReceiverOn(fn.P, fn.Name, rt, fn.X) {
 				c.pclaWrongReceiver(x, fn.X, fn.P, fn.Name)
 				c.args(x, nil)
 				return c.wrongRecvRet

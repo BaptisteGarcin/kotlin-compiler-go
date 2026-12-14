@@ -783,7 +783,17 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 		return c.call1(x, want, sink)
 	}
 	if !ok {
-		unsafeOperatorName(x, fn.Name, c.errs[nerr:])
+		named := nerr
+		if x.Infix && len(c.errs) == nerr+1 && c.errs[nerr].Name == "UNSAFE_CALL" && types.MayBeNull(rt) && c.nonInfixMember(rt.NonNull(), fn.Name, len(x.Args)) {
+			// As K2, which resolves y plus 1 of an Int? y on Int, the
+			// function isn't infix either; the call is unsafe, an unsafe
+			// infix call of an operator it resolves on the non-null type.
+			c.errorf(fn.P, "INFIX_MODIFIER_REQUIRED", "'infix' modifier is required on '%s'", fn.Name)
+			if !resolvedUnsafeOp[fn.Name] {
+				named = len(c.errs) // a plain UNSAFE_CALL
+			}
+		}
+		unsafeOperatorName(x, fn.Name, c.errs[named:])
 		if rt.K == types.Invalid {
 			// Whatever the receiver's own errors, as an ambiguity's
 			// (callReceiver leaves the call to errorRecvExt).

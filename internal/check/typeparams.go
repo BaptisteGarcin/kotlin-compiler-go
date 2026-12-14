@@ -49,7 +49,8 @@ func (c *Checker) declareTypeParams(decls []*syntax.TypeParam, owner any, allowV
 			}
 		}
 		if d.Reified {
-			if _, fn := owner.(*types.FunSym); !fn {
+			_, fn := owner.(*types.FunSym)
+			if _, alias := owner.(*types.AliasSym); !fn && !alias { // an alias's: see declareAlias
 				c.errorf(d.P, "REIFIED_TYPE_PARAMETER_NO_INLINE", "only type parameters of inline functions can be reified")
 			}
 		}
@@ -175,7 +176,12 @@ func (c *Checker) resolveBounds(decls []*syntax.TypeParam) {
 					}
 					continue
 				}
+				switch d.Sym.Owner.(type) {
+				case *types.FunSym, *types.VarSym:
+					c.boundsRef = ref // not a class's or an object expression's
+				}
 				c.checkBounds(b.NonNull(), ref)
+				c.boundsRef = nil
 			}
 		}
 	}

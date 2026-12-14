@@ -296,7 +296,7 @@ func (c *Checker) callReceiver(fn *syntax.Member, call *syntax.Call, want types.
 			// kotlinc reports the unsafe call of a function it resolves
 			// on the non-null receiver, and an unresolved one otherwise:
 			// x.inc() of an Any? x, -s of a String? s.
-			if !c.wrongReceiverOf(fn.P, fn.Name, t) {
+			if !c.wrongReceiverOn(fn.P, fn.Name, t, fn.X) {
 				c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
 			}
 			return t, nil, false
