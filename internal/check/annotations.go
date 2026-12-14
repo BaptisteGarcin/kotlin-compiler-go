@@ -250,6 +250,9 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 					c.errorf(e.Pos, e.Name, "%s", e.Msg)
 				}
 				c.errorf(err.Pos, cmp.Or(err.Name, "SYNTAX"), "%s", err.Msg)
+				if err.Name == "ANONYMOUS_FUNCTION_WITH_NAME" {
+					c.namedAnonArgs(a, elems)
+				}
 				ok = false
 				continue
 			}
@@ -1127,6 +1130,28 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 		}
 	}
 	return syntax.AnnotationElem{X: x}, len(c.errs) == before
+}
+
+// namedAnonArgs checks the anonymous functions with names among elems,
+// an argument of annotation a that kotlinc leaves out of the annotation
+// (ANONYMOUS_FUNCTION_WITH_NAME), but whose bodies it still checks, as
+// @Deprecated(fun box() = foo), whose foo is FUNCTION_CALL_EXPECTED.
+func (c *Checker) namedAnonArgs(a *syntax.Annotation, elems []syntax.Expr) {
+	var ls []syntax.Expr
+	for _, e := range elems {
+		if l, ok := e.(*syntax.Lambda); ok && l.AnonNamed {
+			c.annotArgs++
+			c.value(l, noWant)
+			c.annotArgs--
+			ls = append(ls, l)
+		}
+	}
+	if len(ls) > 0 {
+		if prev, ok := c.u.namedAnonArgs.Load(a); ok {
+			ls = append(prev.([]syntax.Expr), ls...)
+		}
+		c.u.namedAnonArgs.Store(a, ls)
+	}
 }
 
 // isFunLiteral reports whether x is a lambda or an anonymous function,

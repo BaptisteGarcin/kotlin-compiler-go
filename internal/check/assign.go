@@ -425,9 +425,11 @@ func (c *Checker) classAssignment(d *syntax.ClassDecl) {
 	if !d.Interface {
 		for _, m := range d.Members {
 			// Not a lateinit kotlinc rejects: a val, one with a value,
-			// or of a nullable or primitive type.
-			if pd, ok := m.(*syntax.PropDecl); ok && pd.Sym != nil && pd.Sym.Lateinit && pd.Recv == nil && pd.Field == nil &&
-				pd.Mutable && pd.Init == nil && pd.Getter == nil && !pd.Sym.Type.N && !pd.Sym.Type.IsPrimitive() &&
+			// or of a nullable or primitive type. A member extension,
+			// which it rejects too, it still judges: the accessors kc
+			// gives one without a body don't count.
+			if pd, ok := m.(*syntax.PropDecl); ok && pd.Sym != nil && (pd.Sym.Lateinit || pd.Lateinit && pd.Recv != nil) && pd.Field == nil &&
+				pd.Mutable && pd.Init == nil && (pd.Getter == nil || pd.Recv != nil && !hasBody(pd.Getter)) && !pd.Sym.Type.N && !pd.Sym.Type.IsPrimitive() &&
 				pd.Sym.Type.K != types.Invalid && pd.Sym.Type.K != types.TypeParam && !pd.Expect && !transient(pd) {
 				if a.lateinit == nil {
 					a.lateinit, a.lateRead, a.lateOther = map[*types.VarSym]bool{}, map[*types.VarSym]bool{}, map[*types.VarSym]bool{}
@@ -743,6 +745,17 @@ func (a *assignment) tracked(v *types.VarSym) bool {
 	return ok
 }
 
+// lateSetterOf returns the lateinit member extension property whose
+// setter, which kc gives it, is f, or nil.
+func (a *assignment) lateSetterOf(f *types.FunSym) *types.VarSym {
+	for v := range a.lateinit {
+		if pd, ok := v.Decl.(*syntax.PropDecl); ok && pd.Recv != nil && pd.Setter != nil && pd.Setter == f.Decl {
+			return v
+		}
+	}
+	return nil
+}
+
 // read checks a read of v.
 func (a *assignment) read(v *types.VarSym, p syntax.Pos, s *daState) {
 	if v != nil && a.lateinit[v] {
@@ -994,6 +1007,12 @@ func (a *assignment) assignStmt(st *syntax.Assign, s *daState) {
 		if ownThis(t.X) {
 			if !a.c.castThisAssigns[t] {
 				v = t.Prop
+				if v == nil && t.Setter != nil {
+					// A member extension property of the class, x = v
+					// of var Any.x, which kotlinc's lateinit check
+					// counts too.
+					v = a.lateSetterOf(t.Setter)
+				}
 			}
 		} else {
 			a.expr(t.X, s)

@@ -101,7 +101,7 @@ func overrideOwner(owner any) bool {
 // class; a final generic class does where one of its arguments may vary:
 // a star, an argument that has subtypes where the parameter or the
 // projection is out, or one below a bound of the parameter where it is
-// in, and either where it's invariant.
+// in, and either where it's invariant. An expect class does too.
 func (c *Checker) hasSubtypesK1(t types.Type) bool {
 	if t.N || t.P {
 		return true
@@ -117,6 +117,9 @@ func (c *Checker) hasSubtypesK1(t types.Type) bool {
 	cls.Ensure()
 	if !cls.Final || cls.Interface || cls.Abstract || cls.Entries != nil || cls.Func || cls.Array && len(cls.TypeParams) > 0 || cls.Sealed {
 		return true
+	}
+	if expectClass(cls) {
+		return true // its actual class may be open, as K2's platform view sees
 	}
 	if t.A == nil {
 		return false

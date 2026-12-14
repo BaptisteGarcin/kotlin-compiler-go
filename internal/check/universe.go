@@ -55,6 +55,11 @@ type Universe struct {
 	// class files don't keep but whose expressions the opt-in pass
 	// checks as code, as their deprecations.
 	sourceValues sync.Map
+	// namedAnonArgs maps each of the program's annotations with an
+	// argument that is an anonymous function with a name, which kotlinc
+	// leaves out of the annotation, to those functions: the opt-in and
+	// deprecation pass walks their bodies, as kotlinc checks them.
+	namedAnonArgs sync.Map
 	// nonError is kotlin.NonError of rich errors: see nonErrorClass.
 	nonError     *types.ClassSym
 	nonErrorOnce sync.Once

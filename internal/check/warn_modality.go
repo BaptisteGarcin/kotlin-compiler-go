@@ -80,6 +80,9 @@ func (c *Checker) modalityWarning(written []syntax.Mod, implicit ...string) {
 		if !modalityKeywords[m.Name] {
 			continue
 		}
+		if c.hasNamedErrorAt(m.P) {
+			return // a misplaced modifier, final in an interface, is only its error
+		}
 		for _, k := range implicit {
 			if m.Name == k {
 				c.warnf(m.P, "REDUNDANT_MODALITY_MODIFIER", "redundant modality modifier")
@@ -87,4 +90,15 @@ func (c *Checker) modalityWarning(written []syntax.Mod, implicit ...string) {
 		}
 		return
 	}
+}
+
+// hasNamedErrorAt reports whether the file has an error with a name at p,
+// such as a modifier's WRONG_MODIFIER_CONTAINING_DECLARATION.
+func (c *Checker) hasNamedErrorAt(p syntax.Pos) bool {
+	for _, e := range c.errs {
+		if e.Pos == p && e.Name != "" {
+			return true
+		}
+	}
+	return false
 }

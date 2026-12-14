@@ -1248,6 +1248,11 @@ func (w *optWalker) annotationArgs(a *syntax.Annotation, depth int) {
 			}
 		}
 	}
+	if ls, ok := w.o.u.namedAnonArgs.Load(a); ok {
+		for _, l := range ls.([]syntax.Expr) {
+			w.node(l)
+		}
+	}
 }
 
 var kotlinVersion = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))?$`)

@@ -2744,10 +2744,11 @@ func parseAnnotatedArg(f *File, typed bool, arg *AnnotationArg) (elems []Expr, a
 	}
 	for _, e := range p.later {
 		// fun f() = 1, which kotlinc's grammar accepts and its raw FIR
-		// builder reports, leaving the argument out. The checker
-		// reports the others with the argument.
+		// builder reports, leaving the argument out (its elements are
+		// returned all the same, whose bodies kotlinc still checks).
+		// The checker reports the others with the argument.
 		if e.Name == "ANONYMOUS_FUNCTION_WITH_NAME" {
-			return nil, false, nil, e, nil
+			return elems, false, nil, e, nil
 		}
 	}
 	return elems, array, p.annotated, nil, nil

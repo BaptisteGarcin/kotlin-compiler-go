@@ -107,3 +107,31 @@ func reflectionAllowed(cls, name string) bool {
 	}
 	return false
 }
+
+// kclassReflectMembers are the members of KClass that need kotlin-reflect
+// (see reflectionAllowed), for contractReflectionWarnings, which judges
+// code kc doesn't resolve.
+var kclassReflectMembers = map[string]bool{
+	"isOpen": true, "isFinal": true, "isAbstract": true, "isSealed": true, "isData": true,
+	"isInner": true, "isCompanion": true, "isFun": true, "isValue": true, "visibility": true,
+	"constructors": true, "members": true, "nestedClasses": true, "objectInstance": true,
+	"typeParameters": true, "supertypes": true, "sealedSubclasses": true, "annotations": true,
+}
+
+// contractReflectionWarnings reports, in x, a statement of a contract
+// that isn't an effect, which kc doesn't resolve, the members of a class
+// literal that need kotlin-reflect, X::class.isOpen, as kotlinc resolves
+// and warns of them (NO_REFLECTION_IN_CLASS_PATH).
+func (c *Checker) contractReflectionWarnings(x syntax.Expr) {
+	if x == nil || !c.u.noReflection {
+		return
+	}
+	syntax.Inspect(x, func(n any) bool {
+		if m, ok := n.(*syntax.Member); ok && !m.Safe && kclassReflectMembers[m.Name] {
+			if _, ok := unchecked(m.X).(*syntax.ClassLit); ok {
+				c.warnf(m.P, "NO_REFLECTION_IN_CLASS_PATH", "Call uses reflection API which is not found in compilation classpath. Make sure you have kotlin-reflect.jar in the classpath.")
+			}
+		}
+		return true
+	})
+}

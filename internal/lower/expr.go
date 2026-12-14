@@ -54,6 +54,9 @@ func (l *lowerer) expr(n psi.NodeRef) syntax.Expr {
 	if k := n.NumericKind(); k == psi.KindCLASS || k == psi.KindOBJECT_DECLARATION {
 		return l.declExpr(n) // whose wrapper is no psi node's
 	}
+	if n.NumericKind() == psi.KindPROPERTY && l.recovering {
+		return l.propExpr(n)
+	}
 	if l.recovering && missingOperand(n) {
 		return l.missingOperandExpr(n)
 	}
@@ -62,6 +65,18 @@ func (l *lowerer) expr(n psi.NodeRef) syntax.Expr {
 		l.prov[x] = n.ID()
 	}
 	return x
+}
+
+// propExpr lowers a local property where an expression is expected,
+// (val x) = y, which TreeErrors reports: as declExpr, it is kept as FIR
+// keeps it, a local variable in a lambda, the expression of no type, so
+// that the code around it is checked.
+func (l *lowerer) propExpr(n psi.NodeRef) syntax.Expr {
+	v := l.localVar(n)
+	p := l.pos(n)
+	lam := &syntax.Lambda{Body: &syntax.Block{P: p, Stmts: []syntax.Stmt{v}}}
+	lam.P = p
+	return &syntax.As{P: p, X: lam, Ref: &syntax.TypeRef{P: p, Known: &types.InvalidType}}
 }
 
 // declExpr lowers a class or object declaration where an expression is
@@ -91,7 +106,11 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 			// (): as FIR, an expression of no type.
 			return syntax.Invalid(l.pos(e))
 		}
-		x := l.expr(exprChild(n))
+		e := exprChild(n)
+		if pd := child(n, psi.KindPROPERTY); !e.Valid() && pd.Valid() && l.recovering {
+			e = pd // (val x) = y: see propExpr
+		}
+		x := l.expr(e)
 		syntax.Parenthesized(x)
 		return x
 	case psi.KindBINARY_EXPRESSION:

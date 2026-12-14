@@ -64,7 +64,7 @@ func (c *Checker) localWarnings() {
 			c.redundantTemplate(s)
 		}
 		if !c.u.features.On(langfeat.ForbidParenthesizedLhsInAssignments) {
-			if at, x, ok := c.wrappedTarget(n); ok && !c.errorOnLine(syntax.StartPos(x).Line) {
+			if at, x, ok := c.wrappedTarget(n); ok && (!c.errorOnLine(syntax.StartPos(x).Line) || declTarget(x)) {
 				c.warnf(at, "WRAPPED_LHS_IN_ASSIGNMENT_WARNING", "Wrapping the left-hand side of assignments in parentheses, labels or annotations is not allowed. This will become an error in a future release. See: https://youtrack.jetbrains.com/issue/KT-70507")
 			}
 		}
@@ -369,6 +369,23 @@ func (c *Checker) errorOnLine(line int) bool {
 		}
 	}
 	return false
+}
+
+// declTarget reports whether x, an assignment's target, is a local
+// variable's declaration that recovery keeps as an expression, (val a) =
+// b (see lower's propExpr): kotlinc warns of its wrapping with its
+// errors.
+func declTarget(x syntax.Expr) bool {
+	as, ok := unchecked(x).(*syntax.As)
+	if !ok || as.Ref == nil || as.Ref.Known == nil {
+		return false
+	}
+	l, ok := as.X.(*syntax.Lambda)
+	if !ok || l.Body == nil || len(l.Body.Stmts) != 1 {
+		return false
+	}
+	_, ok = l.Body.Stmts[0].(*syntax.VarStmt)
+	return ok
 }
 
 // unchecked returns e without the Checked nodes around it.

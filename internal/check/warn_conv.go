@@ -1,6 +1,7 @@
 package check
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
@@ -79,10 +80,46 @@ func (c *Checker) conversionWarning(x *syntax.Call) {
 	if m.Safe {
 		t = t.NonNull()
 	}
-	if t.N || t.P || literalTypeAmbiguous(m.X) || !target(t) {
+	if t.N || t.P || literalTypeAmbiguous(m.X) || !target(t) || c.unsafeNumber(m.X) {
 		return
 	}
 	c.warnf(calleePos(x), "REDUNDANT_CALL_OF_CONVERSION_METHOD", "redundant call of conversion method")
+}
+
+// unsafeNumber reports whether e is a variable declared with a typealias
+// marked @kotlinx.cinterop.UnsafeNumber, whose type is a number of another
+// size on other platforms: kotlinc doesn't judge its conversions.
+func (c *Checker) unsafeNumber(e syntax.Expr) bool {
+	id, ok := e.(*syntax.Ident)
+	if !ok || id.Sym == nil {
+		return false
+	}
+	var ref *syntax.TypeRef
+	switch d := id.Sym.Decl.(type) {
+	case *syntax.Param:
+		ref = d.Type
+	case *syntax.CtorParam:
+		ref = d.Type
+	case *syntax.PropDecl:
+		ref = d.Type
+	}
+	if ref == nil || ref.Name == "" {
+		return false
+	}
+	a := c.lookupAlias(ref.Name)
+	if a == nil {
+		return false
+	}
+	const unsafe = "kotlinx/cinterop/UnsafeNumber"
+	if d, ok := a.Decl.(*syntax.TypeAliasDecl); ok {
+		for _, an := range d.Annotations {
+			if an.Class != nil && an.Class.Name == unsafe || an.Source != nil && an.Source.Name == unsafe {
+				return true
+			}
+		}
+		return false
+	}
+	return slices.Contains(a.Annotations, "L"+unsafe+";")
 }
 
 // literalTypeAmbiguous reports whether e is an integer literal without a

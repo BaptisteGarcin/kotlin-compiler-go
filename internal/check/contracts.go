@@ -1080,6 +1080,7 @@ type contractRead struct {
 func (c *Checker) contractInferenceErrors() {
 	for _, r := range c.contractReads {
 		c.implicitTypeReads(r.x, r.o)
+		c.contractReflectionWarnings(r.x)
 	}
 	c.contractReads = nil
 }

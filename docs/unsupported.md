@@ -1292,6 +1292,28 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `String?` for Java's `String` (KT-50850), but only where neither
   class nor the member is generic: otherwise it has the Kotlin
   member's, which `kc` rejects the `String?` for.
+- A call whose type variables a Java method's flexible result links to
+  a self-bounded one, `funA(JavaHelper.createInterfaceA(), defaultB())`
+  where `defaultB`'s `E2 : Enum<E2>`, reports them uninferred
+  (`CANNOT_INFER_PARAMETER_TYPE`), where K2 approximates the captured
+  type and reports the contradiction as `TYPE_MISMATCH` (KT-73434,
+  `incorporation/insideOtherConstraintsWithFlexibleTypes.kt`).
+- A few diagnostics `kc` reports as the `kotlinc` command line does,
+  where Kotlin's diagnostics tests expect otherwise:
+  - `EXTENDING_AN_ANNOTATION_CLASS_ERROR` on each class that inherits
+    an annotation class through a Java interface, `interface J extends
+    kotlin.annotation.Target` (`annotations/inheritFromAnnotationClass2.kt`).
+  - `ABSTRACT_MEMBER_NOT_IMPLEMENTED` on a class that implements
+    `KFunction1`, as the real standard library's `KCallable` has
+    members that the tests' minimal one doesn't
+    (`postponedArgumentsAnalysis/basic.kt`).
+  - `OVERRIDE_DEPRECATION` on an override of `Object.finalize`, which
+    the real JDK deprecates and the tests' mock JDK doesn't
+    (`TraitOverrideObjectMethods.kt`).
+  - `UNREACHABLE_CODE` once, at the first of its ranges, as the
+    command line shows it: the tests also mark its second range, the
+    arguments after one that always jumps, which can be on a later
+    line (`deadCode/commentsInDeadCode.kt`).
 
 **Classes and members**
 
