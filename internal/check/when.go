@@ -32,6 +32,21 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 	sink := c.takeBranchSink()
 	outer := c.takeCLOuter()
 	defer c.sinkLambdas(sink != nil && c.branchArg)()
+	// As an if's: a branch's generic call that can't be of want's class
+	// is inferred from the join of the branches, completed without want
+	// (see contradictingBranch).
+	branchWant := func(b *syntax.Block) types.Type { return want }
+	clWant := want
+	if valueUsed && sink == nil && slices.ContainsFunc(x.Branches, func(b *syntax.WhenBranch) bool { return c.contradictingBranch(b.Body, want) }) {
+		orig := want
+		branchWant = func(b *syntax.Block) types.Type {
+			if c.contradictingBranch(b, orig) {
+				return types.InvalidType
+			}
+			return orig
+		}
+		want = types.InvalidType
+	}
 	var pending []pendingBranch
 	softFail := false
 	// As after an if, the vars the branches assign have the join of their
@@ -397,7 +412,7 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 			}
 			whenTrue = append(whenTrue, t...)
 		}
-		if want.K == types.Invalid && sink == nil && c.clDeep(br.Body) {
+		if clWant.K == types.Invalid && sink == nil && c.clDeep(br.Body) {
 			// A collection literal, or an if or a when of them, takes
 			// its class from the other branches, as in ifExpr: it is
 			// checked after them.
@@ -418,7 +433,7 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 		exits = append(exits, c.watchExit(vars))
 		npending := len(pending)
 		done := c.csrBranch(br.Body, valueUsed, bts...)
-		bt := c.ifBranch(br.Body, lambdaBranchWant(br.Body, funcBranch, want, valueUsed), valueUsed, sink == nil, &pending)
+		bt := c.ifBranch(br.Body, lambdaBranchWant(br.Body, funcBranch, branchWant(br.Body), valueUsed), valueUsed, sink == nil, &pending)
 		done()
 		funcBranch = firstFuncBranch(funcBranch, bt)
 		bts = append(bts, bt)
@@ -465,7 +480,7 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 		c.scope.narrows = d.narrows
 		exits[d.exit] = c.watchExit(vars)
 		c.clBranchFor(body, ts)
-		bt := c.ifBranch(body, lambdaBranchWant(body, funcBranch, want, valueUsed), valueUsed, true, &pending)
+		bt := c.ifBranch(body, lambdaBranchWant(body, funcBranch, branchWant(body), valueUsed), valueUsed, true, &pending)
 		c.clOuter = nil
 		c.pop()
 		bts[d.at] = bt

@@ -1748,9 +1748,12 @@ type This struct {
 // and with a label, super@Outer, an outer class's.
 type Super struct {
 	exprBase
-	Iface *TypeRef        // I in super<I>, or nil
-	Label string          // Outer in super@Outer, or ""
-	Cls   *types.ClassSym // the supertype the member is looked up in
+	Iface *TypeRef // I in super<I>, or nil
+	Label string   // Outer in super@Outer, or ""
+	// BadIface is set on super<> whose type recovery from a syntax
+	// error couldn't read, a supertype with no members to K2.
+	BadIface bool
+	Cls      *types.ClassSym // the supertype the member is looked up in
 	// Outer is set by the checker on a super of an outer class: this@Outer,
 	// on which the outer class's accessor of the supertype's member is
 	// called.

@@ -441,6 +441,36 @@ func TestMissingDelegationCallee(t *testing.T) {
 	}
 }
 
+// TestEmptySuperType checks that super<>.foo(), a syntax error, is kept
+// with a super whose type recovery couldn't read, whose member the
+// checker reports unresolved as kotlinc does (thisAndSuper/Super.kt).
+func TestEmptySuperType(t *testing.T) {
+	src := "interface T { fun foo() {} }\nclass A : T {\n    fun t() {\n        super<>.foo()\n    }\n}\n"
+	f, _, errs := FileRecovering(psi.Parse("A.kt", src))
+	if len(errs) == 0 {
+		t.Fatal("no syntax error")
+	}
+	if f.Lost != nil && len(f.Lost.Dropped) > 0 {
+		t.Fatalf("dropped %v, want the call kept", f.Lost.Dropped)
+	}
+	fd := f.Decls[1].(*syntax.ClassDecl).Members[0].(*syntax.FunDecl)
+	es, ok := fd.Body.Stmts[0].(*syntax.ExprStmt)
+	if !ok {
+		t.Fatalf("statement %T", fd.Body.Stmts[0])
+	}
+	call, ok := es.X.(*syntax.Call)
+	if !ok {
+		t.Fatalf("expression %T, want a call", es.X)
+	}
+	m, ok := call.Fun.(*syntax.Member)
+	if !ok {
+		t.Fatalf("callee %T", call.Fun)
+	}
+	if s, ok := m.X.(*syntax.Super); !ok || !s.BadIface || s.Iface != nil {
+		t.Errorf("receiver %+v, want a super with BadIface", m.X)
+	}
+}
+
 // TestAnonymousFunctionTypeParams checks that an anonymous function's type
 // parameters, an error, are kept by name, which the checker keeps in scope
 // of its body as kotlinc does.

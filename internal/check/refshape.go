@@ -421,6 +421,9 @@ func (c *Checker) refsFit(cd *candidate, x *syntax.Call) bool {
 		}
 		ts := c.refShapes(l)
 		if len(ts) == 0 {
+			if c.genericRefMisses(trial, l, cd.params[i]) {
+				return false
+			}
 			continue
 		}
 		var fit *system
@@ -434,6 +437,76 @@ func (c *Checker) refsFit(cd *candidate, x *syntax.Call) bool {
 			return false
 		}
 		trial = fit
+	}
+	return true
+}
+
+// genericRefMisses reports whether reference l, ::f of top-level or local
+// functions without receivers that are all generic and return one of
+// their own type parameters bounded by a class, can't return what
+// parameter type p, a function type or a fun interface, wants: a class
+// unrelated to each bound. K2 infers the type parameter as below both,
+// an empty intersection of two classes, which makes the candidate
+// inapplicable: ab(::materializeNumber) of fun <T : Number>
+// materializeNumber(): T is the ab whose fun interface returns an Int,
+// not the one whose returns a String, also as a collection literal's
+// element (collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt).
+func (c *Checker) genericRefMisses(s *system, l *syntax.Lambda, p types.Type) bool {
+	r := l.Ref
+	if r == nil || r.X != nil || r.Type != nil || r.Bound != nil {
+		return false
+	}
+	if c.lookupClass(r.Name) != nil || c.cls != nil && c.hasCallable(c.cls, r.Name) || c.topVar(r.Name) != nil {
+		return false
+	}
+	if _, _, ok := c.scope.lookup(r.Name); ok {
+		return false
+	}
+	fs, _ := c.scope.findFuns(r.Name)
+	if len(fs) == 0 {
+		fs = c.topFuns(r.Name)
+	}
+	if len(fs) == 0 {
+		return false
+	}
+	if s != nil {
+		p = s.apply(p)
+	}
+	pt := p.Flex().NonNull()
+	if !pt.IsFunc() {
+		m, f := c.samTarget(pt)
+		if m == nil || m.Ext || f.K == types.Invalid {
+			return false
+		}
+		pt = f
+	}
+	ps, want, ok := funcParts(pt)
+	if !ok || want.HasVars() || want.HasParams() {
+		return false
+	}
+	w := want.Flex().NonNull()
+	if wc := c.jvmClass(w); wc == nil || wc.Interface {
+		return false
+	}
+	for _, f := range fs {
+		peekFun(f)
+		ret := f.Ret.Flex()
+		if f.Ext || len(f.Contexts) > 0 || len(f.Params) != len(ps) || ret.K != types.TypeParam || !slices.Contains(f.TypeParams, ret.Param()) {
+			return false
+		}
+		missed := false
+		for _, b := range ret.Param().Bounds {
+			b = b.Flex().NonNull()
+			if b.HasParams() {
+				continue
+			}
+			if bc := c.jvmClass(b); bc != nil && !bc.Interface && !c.subtype(b, w) && !c.subtype(w, b) {
+				missed = true
+			}
+		}
+		if !missed {
+			return false
+		}
 	}
 	return true
 }

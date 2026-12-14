@@ -1,5 +1,4 @@
 path	file:line	name	kc
-foreignAnnotationsTests/java8Tests/jsr305/overrideWithTypeUseInClasspathWithArray.kt	main.kt:3	UNSAFE_CALL	missed
 foreignAnnotationsTests/java8Tests/misc/annotatedPrimitiveArray.kt	main.kt:1	UNSAFE_CALL	UNRESOLVED_REFERENCE_WRONG_RECEIVER
 foreignAnnotationsTests/java8Tests/misc/returnType.kt	main.kt:22	CANNOT_INFER_PARAMETER_TYPE	ARGUMENT_TYPE_MISMATCH
 foreignAnnotationsTests/java8Tests/misc/returnType.kt	main.kt:27	CANNOT_INFER_PARAMETER_TYPE	ARGUMENT_TYPE_MISMATCH
@@ -491,7 +490,6 @@ tests/testsWithJava17/jvmRecord/explicitSuperConstructorCall.kt	explicitSuperCon
 tests/testsWithJava17/jvmRecord/explicitSuperConstructorCall.kt	explicitSuperConstructorCall.kt:8	TOO_MANY_ARGUMENTS	PRIMARY_CONSTRUCTOR_DELEGATION_CALL_EXPECTED,UNRESOLVED_REFERENCE
 tests/testsWithJava21/hiddenInDeclaringMethods.kt	hiddenInDeclaringMethods.kt:20	ARGUMENT_TYPE_MISMATCH	NONE_APPLICABLE
 tests/testsWithJava21/hiddenInDeclaringMethods.kt	hiddenInDeclaringMethods.kt:21	ARGUMENT_TYPE_MISMATCH	NONE_APPLICABLE
-tests/thisAndSuper/Super.kt	Super.kt:24	UNRESOLVED_REFERENCE	SYNTAX
 tests/throwableSubclass.kt	throwableSubclass.kt:3	INNER_CLASS_OF_GENERIC_THROWABLE_SUBCLASS	GENERIC_THROWABLE_SUBCLASS
 tests/topLevelDestructuring.kt	topLevelDestructuring.kt:2	UNRESOLVED_REFERENCE	SYNTAX
 tests/topLevelDestructuring2.kt	topLevelDestructuring2.kt:3	UNRESOLVED_REFERENCE	SYNTAX

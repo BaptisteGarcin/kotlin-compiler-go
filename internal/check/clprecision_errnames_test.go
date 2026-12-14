@@ -33,6 +33,72 @@ fun test() {
     x += ["string"]
 }
 `, cl, []string{"11:ASSIGN_OPERATOR_AMBIGUITY", "12:ARGUMENT_TYPE_MISMATCH"}},
+		// A generic reference whose type parameter's bound no fun
+		// interface's result but one's meets chooses that one's class
+		// (multipleOverloads/callableReferenceInCLSamConverted.kt).
+		{"a generic reference in literals of overloads", `
+class A {
+    fun interface Sam { fun foo(): String }
+    companion object { operator fun of(vararg sams: Sam): A = A() }
+}
+class B {
+    fun interface Sam { fun foo(): Int }
+    companion object { operator fun of(vararg sams: Sam): B = B() }
+}
+fun ab(a: A) = 1
+fun ab(b: B) = "A"
+fun <T : Number> materializeNumber(): T = null!!
+fun <T> materialize(): T = null!!
+fun t() {
+    val a3: String = ab([::materializeNumber])
+    val a4: Int = ab([::materialize])
+}
+`, cl, []string{"16:CANNOT_INFER_PARAMETER_TYPE", "16:CANNOT_INFER_PARAMETER_TYPE", "16:OVERLOAD_RESOLUTION_AMBIGUITY"}},
+		{"a literal that ends a try block", `
+fun t() {
+    val a: MutableCollection<*> = try {
+        [1, 2, 3]
+    } catch (e: Throwable) {
+        mutableSetOf("!")
+    }
+    val b: MutableCollection<*> = if (true) [1, 2, 3] else mutableSetOf("!")
+}
+`, cl, []string{"8:UNRESOLVED_COLLECTION_LITERAL"}},
+		{"branches of a generic call and a literal for another class", `
+fun cond() = true
+fun t() {
+    val a: Set<*> = when {
+        cond() -> mutableListOf()
+        else -> [42]
+    }
+    val b: Set<*> = if (cond()) mutableListOf() else [42]
+    val c: Set<*> = when {
+        cond() -> setOf()
+        else -> [42]
+    }
+    val d: List<Int> = if (cond()) listOf() else emptySet()
+}
+`, cl, []string{"10:CANNOT_INFER_PARAMETER_TYPE", "13:INITIALIZER_TYPE_MISMATCH", "4:INITIALIZER_TYPE_MISMATCH", "8:INITIALIZER_TYPE_MISMATCH"}},
+		{"an elvis of generic calls of different classes", `
+fun <T> id(t: T): T = t
+fun <T> nid(t: T): T? = t
+fun <T> nullableSet(): Set<T>? = null
+fun t() {
+    val a = id(nullableSet()) ?: nid(["!"])
+    val b = id(nullableSet()) ?: listOf("!")
+    val c = nullableSet() ?: nid(listOf("!"))
+}
+`, cl, nil},
+		{"a literal below variables bounded by two instances of one class", `
+fun <K1 : K2, K2, K3 : K2> throughDeclared(k: K1, vararg lam: (K3) -> Unit) { }
+fun <T> mset(): MutableSet<T> = mutableSetOf()
+fun test() {
+    throughDeclared([], { it: MutableSet<Int> -> }, { it: MutableSet<String> -> })
+    throughDeclared([], { it: Set<Int> -> }, { it: Set<String> -> })
+    throughDeclared(mset(), { it: Set<Int> -> }, { it: Set<String> -> })
+    throughDeclared([], { it: List<Int> -> }, { it: Set<String> -> })
+}
+`, cl, []string{"8:AMBIGUOUS_COLLECTION_LITERAL"}},
 		{"a val with plus only", `
 class C(val d: MutableIterable<Int>) {
     fun test() {

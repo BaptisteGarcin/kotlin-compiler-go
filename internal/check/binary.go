@@ -391,7 +391,7 @@ func (c *Checker) elvisExpr(x *syntax.Binary, want types.Type) types.Type {
 		}
 		if yt, ok := c.elvisRightFirst(x.Y); ok {
 			c.errs = c.errs[:n]
-			xt = c.safeUnit(x.X, c.value(x.X, starsBounded(yt).Nullable()))
+			xt = c.elvisLeft(x.X, starsBounded(yt))
 		}
 	}
 	nn, nonNull := len(c.scope.narrows), c.notNullOf(x.X) // the right side's casts may not run
@@ -488,6 +488,38 @@ func (c *Checker) elvisExpr(x *syntax.Binary, want types.Type) types.Type {
 		t = rawLower(t)
 	}
 	return t
+}
+
+// elvisLeft checks l, the left side of an elvis whose call can't infer
+// its variables, again for the right side's type, yt, as K2 fixes K of
+// its elvis(x: K?, y: K) to the two sides' common supertype: with yt's
+// nullable expected, or else the first of its supertypes' under which
+// the call infers them. T of nullableSet() in
+// id(nullableSet()) ?: nid(listOf("!")) is String, of a
+// Collection<String> (stdlibTypes/withElvis.kt).
+func (c *Checker) elvisLeft(l syntax.Expr, yt types.Type) types.Type {
+	if w := yt.NonNull(); w.K == types.Class && w.C != nil {
+		for _, s := range c.supertypes(types.ClassType(w.C)) {
+			if s.C.Name == "kotlin/Any" {
+				break
+			}
+			sup, ok := c.asSuper(w, s.C)
+			if !ok {
+				continue
+			}
+			n, nw := len(c.errs), len(c.warns)
+			t := c.safeUnit(l, c.value(l, sup.Nullable()))
+			if len(c.errs) == n {
+				return t
+			}
+			c.errs = c.errs[:n]
+			for _, w := range c.warns[nw:] {
+				delete(c.warned, warnKey{w.Pos, w.Name, w.Msg})
+			}
+			c.warns = c.warns[:nw]
+		}
+	}
+	return c.safeUnit(l, c.value(l, yt.Nullable()))
 }
 
 // binaryRange checks a range, a..b, a..<b, a until b, a downTo b or

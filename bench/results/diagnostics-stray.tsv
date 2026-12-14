@@ -2,23 +2,9 @@ tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:6	EXTEN
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:9	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:12	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
 tests/annotations/inheritFromAnnotationClass2.kt	rejects invalid	test.kt:13	EXTENDING_AN_ANNOTATION_CLASS_ERROR	inheriting an annotation class is prohibited
-tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:54	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'ab' take (<error>)
-tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:54	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:54	CANNOT_INFER_PARAMETER_TYPE	not enough information to infer type arguments of ::materializeNumber: specify the expected function type
-tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:59	OVERLOAD_RESOLUTION_AMBIGUITY	ambiguous call: 2 candidates for 'bc' take (<error>)
-tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:59	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/multipleOverloads/callableReferenceInCLSamConverted.kt	rejects invalid	callableReferenceInCLSamConverted.kt:59	CANNOT_INFER_PARAMETER_TYPE	not enough information to infer type arguments of ::materializeNumber: specify the expected function type
-tests/collectionLiterals/stdlibTypes/trickyCases/indirectUpperBound.kt	rejects invalid	indirectUpperBound.kt:23	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/trickyCases/upperAndLower.kt	rejects invalid	upperAndLower.kt:76	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/withElvis.kt	rejects invalid	withElvis.kt:80	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/withElvis.kt	rejects invalid	withElvis.kt:80	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-tests/collectionLiterals/stdlibTypes/withTry.kt	rejects invalid	withTry.kt:40	UNRESOLVED_COLLECTION_LITERAL	collection literal cannot be resolved: no operator 'of' in 'MutableCollection<*>', and 'List' is not its subtype
 tests/inference/coercionToUnit/coercionToUnitWithNothingType.kt	rejects invalid	test.kt:35	UNSUPPORTED	unsupported [dynamic type]
 tests/inference/completion/postponedArgumentsAnalysis/basic.kt	rejects invalid	basic.kt:45	ABSTRACT_MEMBER_NOT_IMPLEMENTED	class 'A3' is not abstract and does not implement abstract members: 'isExternal', 'isInfix', 'isInline', 'isOperator', 'isSuspend', 'call', 'callBy', 'companionExtensionClass', 'container', 'isAbstract', 'isFinal', 'isOpen', 'parameters', 'returnType', 'typeParameters', 'visibility', 'annotations'
 tests/inference/incorporation/insideOtherConstraintsWithFlexibleTypes.kt	rejects invalid	main.kt:19	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'E1'. Specify it explicitly.
 tests/inference/pcla/issues/kt59426.kt	rejects invalid	kt59426.kt:12	ARGUMENT_TYPE_MISMATCH	type mismatch: inferred type is Buildee<DifferentType> but Buildee<TargetType> was expected
 tests/suppress/complexSuppress.kt	rejects invalid	complexSuppress.kt:6	UNRESOLVED_REFERENCE	unresolved reference: undefined
 tests/suppress/complexSuppress.kt	rejects invalid	complexSuppress.kt:13	UNRESOLVED_REFERENCE	unresolved reference: undefined
-testsWithStdLib/coroutines/inference/plusAssignWithLambda2.kt	rejects invalid	plusAssignWithLambda2.kt:19	ASSIGN_OPERATOR_AMBIGUITY	assignment operators ambiguity: 'plusAssign' and 'plus' both apply
-testsWithStdLib/coroutines/inference/plusAssignWithLambda2.kt	rejects invalid	plusAssignWithLambda2.kt:19	CANNOT_INFER_PARAMETER_TYPE	cannot infer type for type parameter 'T'. Specify it explicitly.
-testsWithStdLib/coroutines/inference/plusAssignWithLambda2.kt	rejects invalid	plusAssignWithLambda2.kt:19	CANNOT_INFER_VALUE_PARAMETER_TYPE	the parameters of an anonymous function need types

@@ -723,6 +723,42 @@ func (s *system) sub(a, b types.Type) {
 	}
 }
 
+// sameClassJoin returns the common supertype of the components of val,
+// an intersection of instances of one class, the value of variable tv's
+// proper lower bounds where tv has lower bounds with variables too: as
+// K2 approximates it, MutableSet<Int> & MutableSet<String>, another
+// variable's upper bounds, is a MutableSet<out Comparable<*> &
+// Serializable> below which a MutableSet<T> infers T
+// (trickyCases/indirectUpperBound.kt).
+func (s *system) sameClassJoin(val types.Type, tv *tvar) (types.Type, bool) {
+	if !val.IsIntersection() || val.P || !slices.ContainsFunc(tv.lower, func(l types.Type) bool { return s.apply(l).HasVars() }) {
+		return val, false
+	}
+	bs := val.Param().Bounds
+	if len(bs) < 2 {
+		return val, false
+	}
+	var cls *types.ClassSym
+	for _, b := range bs {
+		b = b.NonNull()
+		if b.K != types.Class || b.C == nil || cls != nil && b.C != cls {
+			return val, false
+		}
+		cls = b.C
+	}
+	j := bs[0].NonNull()
+	for _, b := range bs[1:] {
+		j = s.c.lub(j, b.NonNull())
+	}
+	if j.K != types.Class || j.C != cls {
+		return val, false
+	}
+	if val.N {
+		j = j.Nullable()
+	}
+	return j, true
+}
+
 // subArgs constrains the arguments of sup, an instance of b's class, by
 // the variance of b's arguments.
 func (s *system) subArgs(sup, b types.Type) {
@@ -1436,6 +1472,9 @@ func (s *system) fix(tv *tvar) {
 		val = lowers[0]
 		for _, l := range lowers[1:] {
 			val = c.lub(val, l)
+		}
+		if j, ok := s.sameClassJoin(val, tv); ok {
+			val = j
 		}
 		for _, l := range tv.lower {
 			// A lower bound with variables in it, of a supertype's class,

@@ -212,7 +212,13 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 		s := &syntax.Super{Label: l.label(n)}
 		s.P = l.pos(n)
 		if t := child(n, psi.KindTYPE_REFERENCE); t.Valid() {
-			s.Iface = l.typeRef(t)
+			if l.recovering && hasError(t) {
+				// super<>.foo(): K2 keeps the call, whose member it
+				// can't resolve (thisAndSuper/Super.kt).
+				s.BadIface = true
+			} else {
+				s.Iface = l.typeRef(t)
+			}
 		}
 		return s
 	case psi.KindIF:

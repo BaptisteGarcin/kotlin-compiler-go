@@ -10,6 +10,5 @@ tests/inference/callableReferences/adaptation/varargAdaptationWithTypeVariables.
 tests/inference/expectedTypeAdditionalTest.kt	expectedTypeAdditionalTest.kt:9	USELESS_CAST	missing-check
 tests/multiplatform/actualAnnotationsNotMatchExpect/typealiasToJavaWithAnnotationArgument.kt	Foo.kt:3	ACTUAL_ANNOTATIONS_NOT_MATCH_EXPECT	missing-check
 tests/properties/extensionPropertyMustHaveAccessorsOrBeAbstract2.kt	extensionPropertyMustHaveAccessorsOrBeAbstract2.kt:31	UNNECESSARY_LATEINIT	missing-check
-tests/regressions/kt307.kt	kt307.kt:10	UNCHECKED_CAST	missing-check
 testsWithStdLib/contracts/dsl/holdsIn/differentConditionsOnDeclarationSite.kt	differentConditionsOnDeclarationSite.kt:43	NO_REFLECTION_IN_CLASS_PATH	missing-check
 testsWithStdLib/incorrectDeprecation.kt	incorrectDeprecation.kt:4	DEPRECATION	missing-check

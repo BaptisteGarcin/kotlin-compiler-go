@@ -1245,7 +1245,12 @@ type ClassSym struct {
 	Internal   bool
 	Super      *ClassSym
 	Interfaces []*ClassSym
-	Supers     []Type // generic supertypes from the class's signature, if it has one
+	// ErrorSupers are the classes an interface of the sources lists as
+	// supertypes, an error (INTERFACE_WITH_SUPERCLASS), which K2 keeps
+	// as supertypes: their members are the interface's (Supertypes walks
+	// them), though they are no superclass of its.
+	ErrorSupers []*ClassSym
+	Supers      []Type // generic supertypes from the class's signature, if it has one
 	// WarnSupers are a Java class's Supers as the Java annotations kotlinc
 	// only warns by make their type arguments, if they make any nullable:
 	// SelfType<AK?> of a class extends SelfType<@Nullable AK> in jSpecify's
@@ -1585,12 +1590,50 @@ func (c *ClassSym) Supertypes(fn func(*ClassSym) bool) {
 			queue = append(queue, s.Super)
 		}
 		queue = append(queue, s.Interfaces...)
+		queue = append(queue, s.ErrorSupers...)
 	}
 	// All visited, and none will change: later calls walk this order.
 	if final {
 		order := slices.Clone(visited)
 		c.order.Store(&order)
 	}
+}
+
+// JVMSupertypes is Supertypes without the ErrorSupers, which the class
+// file doesn't inherit from: those of a class's JVM signatures.
+func (c *ClassSym) JVMSupertypes(fn func(*ClassSym) bool) {
+	if !c.hasErrorSupers() {
+		c.Supertypes(fn)
+		return
+	}
+	seen := map[*ClassSym]bool{}
+	queue := []*ClassSym{c}
+	for len(queue) > 0 {
+		s := queue[0]
+		queue = queue[1:]
+		if seen[s] {
+			continue
+		}
+		seen[s] = true
+		s.Ensure()
+		if !fn(s) {
+			return
+		}
+		if s.Super != nil {
+			queue = append(queue, s.Super)
+		}
+		queue = append(queue, s.Interfaces...)
+	}
+}
+
+// hasErrorSupers reports whether a supertype of c, or c, has ErrorSupers.
+func (c *ClassSym) hasErrorSupers() bool {
+	found := false
+	c.Supertypes(func(s *ClassSym) bool {
+		found = len(s.ErrorSupers) > 0
+		return !found
+	})
+	return found
 }
 
 // IsSubclassOf reports whether c is d or inherits from it.

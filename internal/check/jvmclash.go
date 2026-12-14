@@ -453,7 +453,7 @@ func (c *Checker) joinedByJava(cls *types.ClassSym, m, g *jvmMember) bool {
 // instance methods, of each one's own erasure, as its bridges have them.
 func (c *Checker) inheritedMembers(cls *types.ClassSym) []jvmMember {
 	var out, java []jvmMember
-	cls.Supertypes(func(s *types.ClassSym) bool {
+	cls.JVMSupertypes(func(s *types.ClassSym) bool {
 		if s == cls {
 			return true
 		}

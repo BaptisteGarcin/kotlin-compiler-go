@@ -336,6 +336,9 @@ func topTypeNulls(nulls []classfile.TypeNull, target byte, index int) []string {
 // doesn't have it, as jSpecify's and the Checker Framework's do.
 func (t *classTable) typeAnnotationClass(d string) bool {
 	name := d[1 : len(d)-1]
+	if isType, ok := t.redeclaredAnnotation(name); ok {
+		return isType
+	}
 	if t.cp != nil && t.cp.Has(name) {
 		// Read from its class file rather than loaded, which a class's
 		// loading mustn't do of another (see sigParser).
@@ -344,6 +347,43 @@ func (t *classTable) typeAnnotationClass(d string) bool {
 		}
 	}
 	return strings.HasPrefix(name, "org/jspecify/") || strings.HasPrefix(name, "org/checkerframework/checker/nullness/qual/")
+}
+
+// redeclaredAnnotation reports whether the annotation class of a Java
+// source, internal name name, is a type annotation (TYPE) where a Kotlin
+// source of the program redeclares it (an error): K2's symbol providers
+// look in the Kotlin sources first, so the Kotlin class is the one it
+// reads, by its targets. A @NotNull JSR-305 nickname of a Java method
+// whose Kotlin redeclaration is a type annotation annotates the result
+// array's element, not the array, which is nullable as in the method it
+// overrides (jsr305/overrideWithTypeUseInClasspathWithArray.kt). ok is
+// false if no Kotlin source redeclares it.
+func (t *classTable) redeclaredAnnotation(name string) (isType, ok bool) {
+	if t.cp == nil || !t.cp.IsSource(name) {
+		return false, false
+	}
+	src := t.root().sources.Load()
+	if src == nil {
+		return false, false
+	}
+	c := (*src)(name)
+	if c == nil || c.External || !c.Annotation {
+		return false, false
+	}
+	return c.Targets&types.TargetType != 0, true
+}
+
+// withoutRedeclaredTypeAnnotations returns as without the annotations
+// that redeclaredAnnotation finds are type annotations: of the element
+// of an array type, not of the array.
+func (t *classTable) withoutRedeclaredTypeAnnotations(as []string) []string {
+	return slices.DeleteFunc(slices.Clone(as), func(d string) bool {
+		if len(d) < 2 || d[0] != 'L' {
+			return false
+		}
+		isType, ok := t.redeclaredAnnotation(d[1 : len(d)-1])
+		return ok && isType
+	})
 }
 
 // arrayDepth returns the number of array types around the element of t,

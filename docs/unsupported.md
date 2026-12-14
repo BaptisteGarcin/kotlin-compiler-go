@@ -447,31 +447,8 @@ own tests.
     literal, `if (c) { val q = 1; [q] } else [3]` passed to overloads,
     is a `List` that no candidate takes (`NONE_APPLICABLE`), where
     `kotlinc` reports `OVERLOAD_RESOLUTION_AMBIGUITY`.
-  - A callable reference in a literal whose element is a fun interface,
-    passed to overloads of different `of`s, isn't resolved against each:
-    a generic one, `ab([::materializeNumber])` for `A.Sam` and `B.Sam`,
-    is ambiguous. One for a type variable bounded by a fun interface
-    isn't resolved by that bound.
-  - A literal whose class only the bounds of other variables give, where
-    those are two different instances of one class,
-    `throughDeclared([], { it: MutableSet<Int> -> }, { it:
-    MutableSet<String> -> })` of `<K1 : K2, K2, K3 : K2>`, reports
-    `CANNOT_INFER_PARAMETER_TYPE`, where `kotlinc` takes `MutableSet`
-    from their common supertype (`trickyCases/indirectUpperBound.kt`).
-  - A `when` whose branches are a generic call and a literal, given an
-    expected type the call's class can't be a subtype of,
-    `val _: Set<*> = when { c -> mutableListOf(); else -> [42] }`,
-    reports `CANNOT_INFER_PARAMETER_TYPE` of the call, where `kotlinc`
-    joins the branches first and reports the initializer's mismatch
-    alone (`trickyCases/upperAndLower.kt`).
-  - An elvis of two generic calls whose right one takes a literal,
-    `id(nullableSet()) ?: nid(["!"])`, can't infer their variables,
-    which `kotlinc` infers in one system (`withElvis.kt`).
-  - A literal that ends a `try` block takes its class from its expected
-    type alone, not from the catch blocks, which `kc` checks after it:
-    `try { [1, 2, 3] } catch (e: Throwable) { mutableSetOf("!") }` as a
-    `MutableCollection<*>` is `UNRESOLVED_COLLECTION_LITERAL`, where
-    `kotlinc` takes `MutableSet` (`withTry.kt`).
+  - A callable reference in a literal for a type variable bounded by a
+    fun interface isn't resolved by that bound.
 
   Companion blocks and companion extensions (`-Xcompanion-blocks`,
   `-Xcompanion-blocks-and-extensions`, or `-XXLanguage:+CompanionBlocks`
@@ -1269,13 +1246,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   K2 rejects `n2<String>(null)` for a `<T extends @Nullable Object> void
   n2(T)`, and `val h: HC<String> = HC(null)` for a class `HC<T extends
   @Nullable Object>` whose constructor takes a `T`, which `kc` compiles.
-  An annotation of a Java source is its Java class, also where a Kotlin
-  source of the program redeclares the class (an error): K2 may resolve
-  it to the Kotlin one and read it by that one's targets, so that a
-  `@NotNull` method of a Java class, whose Kotlin redeclaration is a
-  type annotation, annotates its result array's element, and the array
-  is nullable as in the method it overrides
-  (`jsr305/overrideWithTypeUseInClasspathWithArray.kt`).
 - Of Java members, only those of the program's Java sources count
   toward an inherited member that must be overridden because it has
   several implementations; a class-path Java class's do not.

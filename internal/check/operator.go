@@ -494,7 +494,7 @@ func (c *Checker) indexCompound(p syntax.Pos, ix *syntax.Index, assignOp string,
 		probe := &syntax.Call{Args: []syntax.Expr{arg}}
 		if c.hasFun(et.NonNull(), opName, probe) && c.setFits(xt, len(idx), et, opName, probe) {
 			c.errorf(p, "ASSIGN_OPERATOR_AMBIGUITY", "assignment operators ambiguity: '%s' and '%s' both apply", assignOp, opName)
-			c.unresolvedArg(arg)
+			c.ambiguousOpArg(arg)
 			return stmts, elem, true
 		}
 		call, t := c.opCall(p, checked(read, et), assignOp, []syntax.Expr{arg}, noWant)
@@ -648,6 +648,43 @@ func (c *Checker) unresolvedArg(v syntax.Expr) {
 	c.args(&syntax.Call{Args: []syntax.Expr{v}}, nil)
 }
 
+// ambiguousOpArg is unresolvedArg for the value of an ambiguous x op= v:
+// as K2, which completes neither candidate, it reports the errors in the
+// bodies of v's lambdas but not that v's own calls, lambdas' parameters
+// and references can't be inferred without one, as id { t -> A() } and
+// id(::foo) (coroutines/inference/plusAssignWithLambda2.kt).
+func (c *Checker) ambiguousOpArg(v syntax.Expr) {
+	n := len(c.errs)
+	c.unresolvedArg(v)
+	if len(c.errs) == n || v == nil {
+		return
+	}
+	type span struct{ from, to syntax.Pos }
+	var bodies []span
+	syntax.Inspect(v, func(x any) bool {
+		if l, ok := x.(*syntax.Lambda); ok && l.Body != nil && len(l.Body.Stmts) > 0 {
+			bodies = append(bodies, span{syntax.StmtPos(l.Body.Stmts[0]), l.Body.End})
+		}
+		return true
+	})
+	inBody := func(p syntax.Pos) bool {
+		return slices.ContainsFunc(bodies, func(b span) bool { return !p.Before(b.from) && (b.to == syntax.Pos{} || p.Before(b.to)) })
+	}
+	kept := c.errs[:n]
+	for _, e := range c.errs[n:] {
+		switch e.Name {
+		case "CANNOT_INFER_PARAMETER_TYPE", "CANNOT_INFER_VALUE_PARAMETER_TYPE", "CANNOT_INFER_IT_PARAMETER_TYPE", "OVERLOAD_RESOLUTION_AMBIGUITY":
+			if e.Name != "OVERLOAD_RESOLUTION_AMBIGUITY" || strings.Contains(e.Msg, "::") {
+				if !inBody(e.Pos) {
+					continue
+				}
+			}
+		}
+		kept = append(kept, e)
+	}
+	c.errs = kept
+}
+
 func (c *Checker) wantUnit(p syntax.Pos, name string, t types.Type) {
 	if t.K != types.Invalid && t.K != types.Unit {
 		c.errorf(p, "ASSIGNMENT_OPERATOR_SHOULD_RETURN_UNIT", "function '%s' should return Unit", name)
@@ -676,6 +713,13 @@ func (c *Checker) compoundOp(s *syntax.Assign, tt, want types.Type, mutable bool
 		// take a Nothing: only a.plusAssign(todo()) applies.
 		fits = false
 	}
+	if ret, ok := c.anonDeclaredRet(s.Value); fits && ok && !c.anonRetOpFits(rt.NonNull(), opName, probe, ret) && c.anonRetOpFits(rt.NonNull(), assignName, probe, ret) {
+		// x += id(fun(t): A { ... }) for a plus taking a (T) -> Int and a
+		// plusAssign taking an (Int) -> T: the anonymous function's
+		// declared result rules plus out, and K2 calls plusAssign
+		// (coroutines/inference/plusAssignWithLambda2.kt).
+		fits = false
+	}
 	if lit := c.clArg(s.Value); fits && lit != nil && !c.clOpFits(rt.NonNull(), assignName, lit) && !c.clOpFits(rt.NonNull(), opName, lit) {
 		// x += ["string"] for a MutableList<Int>: the literal fits neither
 		// plusAssign nor plus, and K2 reports its elements, as the
@@ -686,7 +730,7 @@ func (c *Checker) compoundOp(s *syntax.Assign, tt, want types.Type, mutable bool
 	case fits:
 		c.errorf(s.P, "ASSIGN_OPERATOR_AMBIGUITY", "assignment operators ambiguity: '%s' and '%s' both apply", assignName, opName)
 		s.Ambiguous = true
-		c.unresolvedArg(s.Value)
+		c.ambiguousOpArg(s.Value)
 		return false
 	case hasAssign:
 		call, t := c.opCall(s.P, recv, assignName, []syntax.Expr{s.Value}, noWant)
@@ -910,6 +954,97 @@ func (c *Checker) hasOperatorNamed(t types.Type, name string) bool {
 		}
 	}
 	return slices.ContainsFunc(c.extCallees(name, t), func(cl callee) bool { return cl.f.Operator })
+}
+
+// anonDeclaredRet returns the declared result type of the anonymous
+// function that x is, or that x passes through calls of identity-shaped
+// generic functions, as id(fun(t): A { ... }) of fun <T> id(x: T) = x,
+// and whether there is one.
+func (c *Checker) anonDeclaredRet(x syntax.Expr) (types.Type, bool) {
+	for range 8 {
+		switch e := x.(type) {
+		case *syntax.Lambda:
+			if !e.Anon || e.AnonRet == nil || e.AnonRecv != nil || len(e.AnonTParams) > 0 {
+				return types.InvalidType, false
+			}
+			n := len(c.errs)
+			t := c.resolveType(e.AnonRet)
+			c.errs = c.errs[:n]
+			return t, t.K != types.Invalid
+		case *syntax.Call:
+			id, ok := e.Fun.(*syntax.Ident)
+			if !ok || e.Invoke || len(e.Args) != 1 || e.Names != nil || len(e.TypeArgs) > 0 {
+				return types.InvalidType, false
+			}
+			fs := c.topFuns(id.Name)
+			if len(fs) == 0 || !slices.ContainsFunc(fs, isIdentityFun) {
+				return types.InvalidType, false
+			}
+			for _, f := range fs {
+				if !isIdentityFun(f) {
+					return types.InvalidType, false
+				}
+			}
+			x = e.Args[0]
+		default:
+			return types.InvalidType, false
+		}
+	}
+	return types.InvalidType, false
+}
+
+// isIdentityFun reports whether f is fun <T> f(x: T): T, which passes its
+// argument's type through.
+func isIdentityFun(f *types.FunSym) bool {
+	if len(f.TypeParams) != 1 || len(f.Params) != 1 || f.Recv.K != types.Invalid || f.Params[0].Vararg {
+		return false
+	}
+	p, r := f.Params[0].Type, ensuredRet(f)
+	return p.K == types.TypeParam && p.Param() == f.TypeParams[0] && r == p
+}
+
+// anonRetOpFits reports whether an anonymous function declared to return
+// ret may be passed to an operator function name, a member or an
+// extension that takes one argument on a receiver of type t: whether its
+// parameter's function type may return ret, or that can't be told, as
+// for a result that mentions the function's own type parameters.
+func (c *Checker) anonRetOpFits(t types.Type, name string, probe *syntax.Call, ret types.Type) bool {
+	t = t.Flex()
+	fits := func(cl callee, s types.Subst) bool {
+		if len(cl.f.Params) != 1 {
+			return false
+		}
+		p := substRet(s, cl.f.Params[0].Type).NonNull()
+		if !p.IsFunc() {
+			return true
+		}
+		r := p.A.Get(p.A.Len() - 1).T
+		for _, tp := range append(slices.Clip(cl.tparams), cl.f.TypeParams...) {
+			if mentionsParam(r, tp) {
+				return true
+			}
+		}
+		return r.K == types.Unit || c.subtype(ret, r)
+	}
+	if !types.MayBeNull(t) {
+		if cls := c.classOf(t); cls != nil {
+			cls.Ensure()
+			if cls.Missing {
+				return true
+			}
+			for _, cl := range c.memberCallees(c.accessible(cls, c.javaMethods(cls, name)), t) {
+				if fits(cl, cl.recv) {
+					return true
+				}
+			}
+		}
+	}
+	for _, cl := range c.extCalleesFor(name, t, probe) {
+		if cl.f.Operator && c.recvTakes(t, cl.f.Recv) && fits(cl, c.extRecvSubst(t, cl)) {
+			return true
+		}
+	}
+	return false
 }
 
 // clOpFits reports whether collection literal lit fits the parameter of

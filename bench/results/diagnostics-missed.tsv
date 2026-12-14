@@ -1,5 +1,4 @@
 path	file:line	name	cause
-foreignAnnotationsTests/java8Tests/jsr305/overrideWithTypeUseInClasspathWithArray.kt	main.kt:3	UNSAFE_CALL	missing-check
 tests/fakeExpression.kt	fakeExpression.kt:2	UNRESOLVED_IMPORT	environment
 tests/renderingOfTypesWithSameName.kt	renderingOfTypesWithSameName.kt:20	ARGUMENT_TYPE_MISMATCH	missing-check
 testsWithStdLib/kt9078.kt	kt9078.kt:7	UNRESOLVED_REFERENCE	environment

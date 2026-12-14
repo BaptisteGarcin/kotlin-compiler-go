@@ -108,6 +108,14 @@ func (c *Checker) tryExpr(x *syntax.Try, want types.Type, valueUsed bool) types.
 		return c.block(b, want, valueUsed)
 	}
 	c.csrArgTail(x, false, false)
+	if lit := c.clBranch(x.Body); lit != nil && pending != nil && len(x.Catches) > 0 && want.K != types.Invalid && !want.HasVars() && !c.clResolvesBy(want) {
+		// A literal that ends the try block, whose expected type has no
+		// operator of and no List below it, takes its class from the
+		// catch blocks, as K2 infers the try as a synthetic call of its
+		// blocks: try { [1, 2, 3] } catch (e: Throwable) { mutableSetOf("!") }
+		// is a MutableSet as a MutableCollection<*> (stdlibTypes/withTry.kt).
+		c.clTryPlan(lit, want, c.catchTypesProbe(x)...)
+	}
 	result := block(x.Body)
 	ts, bodies := []types.Type{result}, []*syntax.Block{x.Body}
 	if len(x.Catches) > 0 {
@@ -206,6 +214,32 @@ func (c *Checker) tryExpr(x *syntax.Try, want types.Type, valueUsed bool) types.
 		return types.UnitType
 	}
 	return result
+}
+
+// catchTypesProbe returns the types of the values of try x's catch
+// blocks, checked ahead of its body, without their diagnostics and data
+// flow: they are checked again in order.
+func (c *Checker) catchTypesProbe(x *syntax.Try) []types.Type {
+	n, nw, flow := len(c.errs), len(c.warns), c.markFlow()
+	defer func() {
+		c.errs = c.errs[:n]
+		for _, w := range c.warns[nw:] {
+			delete(c.warned, warnKey{w.Pos, w.Name, w.Msg})
+		}
+		c.warns = c.warns[:nw]
+		c.resetFlow(flow)
+	}()
+	var ts []types.Type
+	for _, cb := range x.Catches {
+		t := c.resolveType(cb.Type)
+		c.push()
+		if cb.Name != "_" || cb.Quoted {
+			c.scope.declare(&types.VarSym{Name: cb.Name, Type: t.NonNull(), Kind: types.Local, Decl: cb})
+		}
+		ts = append(ts, c.block(cb.Body, noWant, true))
+		c.pop()
+	}
+	return ts
 }
 
 // finallyNarrows returns the smart casts that a finally block, which

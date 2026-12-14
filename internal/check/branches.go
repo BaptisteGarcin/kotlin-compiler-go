@@ -60,12 +60,27 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 	}
 	var exits []*branchExit
 	defer func() { c.merge(vars, exits) }()
+	// A generic call that can't be of want's class is inferred from the
+	// join of the branches, which are completed without want; the other
+	// branches still expect it (see contradictingBranch).
+	branchWant := func(b *syntax.Block) types.Type { return want }
+	clWant := want
+	if valueUsed && sink == nil && x.Else != nil && (c.contradictingBranch(x.Then, want) || c.contradictingBranch(x.Else, want)) {
+		orig := want
+		branchWant = func(b *syntax.Block) types.Type {
+			if c.contradictingBranch(b, orig) {
+				return types.InvalidType
+			}
+			return orig
+		}
+		want = types.InvalidType
+	}
 	var pending []pendingBranch
 	// A collection literal without an expected type takes its class from
 	// the other branch's type, which is checked first, and from those of
 	// the ifs and whens this one is a branch of: so do the literals of an
 	// if or a when that is a branch (see clDeep).
-	clOK := want.K == types.Invalid && sink == nil && x.Else != nil
+	clOK := clWant.K == types.Invalid && sink == nil && x.Else != nil
 	thenDeep, elseDeep := clOK && c.clDeep(x.Then), clOK && c.clDeep(x.Else)
 	// Of two literals, one that nothing infers the elements of, as [[]],
 	// is checked second: if (c) [[]] else [[1]] is a List<List<Int>>.
@@ -81,7 +96,7 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 		if thenDeep {
 			c.clBranchFor(x.Then, outer)
 		}
-		thenT = c.ifBranch(x.Then, want, valueUsed, sink == nil, &pending)
+		thenT = c.ifBranch(x.Then, branchWant(x.Then), valueUsed, sink == nil, &pending)
 		c.clOuter = nil
 		c.pop()
 	}
@@ -111,7 +126,7 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 		}
 		c.clBranchFor(x.Else, ts)
 	}
-	elseT := c.ifBranch(x.Else, lambdaBranchWant(x.Else, thenT, want, valueUsed), valueUsed, sink == nil, &pending)
+	elseT := c.ifBranch(x.Else, lambdaBranchWant(x.Else, thenT, branchWant(x.Else), valueUsed), valueUsed, sink == nil, &pending)
 	c.clOuter = nil
 	done()
 	c.pop()
@@ -121,7 +136,7 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 		thenExit = c.watchExit(vars)
 		exits[0] = thenExit
 		c.clBranchFor(x.Then, append([]types.Type{pendingType(pending, x.Else, elseT)}, outer...))
-		thenT = c.ifBranch(x.Then, want, valueUsed, sink == nil, &pending)
+		thenT = c.ifBranch(x.Then, branchWant(x.Then), valueUsed, sink == nil, &pending)
 		c.clOuter = nil
 		c.pop()
 	}
@@ -696,4 +711,62 @@ func (c *Checker) openLast(pending []pendingBranch) {
 		}
 		return -1
 	})
+}
+
+// contradictingBranch reports whether branch b's value is a call of a
+// generic function whose result's class can't be a subtype of want's,
+// a class type: mutableListOf() for an expected Set<*>. K2's synthetic
+// call of the if or when then has a contradiction: the call's variables
+// are inferred from the join of the branches, the others still expect
+// the type, and only the declaration reports the mismatch. Of
+// val _: Set<*> = when { c -> mutableListOf(); else -> [42] }
+// mutableListOf's T is Int, of a Collection<Int>
+// (trickyCases/upperAndLower.kt).
+func (c *Checker) contradictingBranch(b *syntax.Block, want types.Type) bool {
+	if b == nil || len(b.Stmts) == 0 {
+		return false
+	}
+	es, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt)
+	if !ok {
+		return false
+	}
+	call, ok := es.X.(*syntax.Call)
+	if !ok || call.Literal || len(call.TypeArgs) > 0 {
+		return false
+	}
+	id, ok := call.Fun.(*syntax.Ident)
+	if !ok {
+		return false
+	}
+	w := want.Flex().NonNull()
+	if w.K != types.Class || w.C == nil {
+		return false
+	}
+	if c.lookupClass(id.Name) != nil || c.cls != nil && c.hasCallable(c.cls, id.Name) || c.topVar(id.Name) != nil {
+		return false
+	}
+	if _, _, ok := c.scope.lookup(id.Name); ok {
+		return false
+	}
+	fs, _ := c.scope.findFuns(id.Name)
+	if len(fs) == 0 {
+		fs = c.topFuns(id.Name)
+	}
+	if len(fs) == 0 {
+		fs = c.kotlinFuns(id.Name, false)
+	}
+	if len(fs) == 0 {
+		return false
+	}
+	for _, f := range fs {
+		peekFun(f)
+		r := f.Ret.Flex().NonNull()
+		if f.Ext || len(f.Contexts) > 0 || len(f.TypeParams) == 0 || r.K != types.Class || r.C == nil || !r.HasParams() {
+			return false
+		}
+		if c.subtype(starProjected(r.C), starProjected(w.C)) {
+			return false
+		}
+	}
+	return true
 }

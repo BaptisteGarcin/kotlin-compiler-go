@@ -828,7 +828,11 @@ func (t *classTable) enhanceMethod(f *types.FunSym, m classfile.Member, off int,
 	rscopes := t.withTopDefaults(scopes, topTypeNulls(m.TypeNulls, classfile.TargetReturn, 0))
 	if m.Name != "<init>" {
 		var flexible bool
-		as, flexible = t.withStrict(as, retWarnAnnotations(m, f.Ret), rscopes, "METHOD", f.Ret)
+		warn := retWarnAnnotations(m, f.Ret)
+		if array > 0 {
+			warn = t.withoutRedeclaredTypeAnnotations(warn)
+		}
+		as, flexible = t.withStrict(as, warn, rscopes, "METHOD", f.Ret)
 		// @Nonnull(when = UNKNOWN), and a JSR-305 qualifier of level
 		// strict that stands for it, keep a platform type that inherits
 		// nothing from the methods it overrides (FORCE_FLEXIBILITY).
