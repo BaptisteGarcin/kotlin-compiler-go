@@ -3268,10 +3268,11 @@ func (p *parser) parsePostfix() Expr {
 		case DOT, SAFE_DOT, ERROR_DOT:
 			op := p.next()
 			p.skipNL()
-			if op.Kind == DOT && p.at(LPAREN) {
+			if (op.Kind == DOT || op.Kind == SAFE_DOT) && p.at(LPAREN) {
 				// r.(f)(args) calls an extension function value with
 				// receiver r: it is (f)(r, args), and like kotlinc it
-				// evaluates f before r.
+				// evaluates f before r. r?.(f)(args) does so only if r
+				// isn't null, after r (see Call.Safe).
 				fn := p.parsePrimary()
 				if !p.at(LPAREN) && !p.at(LBRACE) {
 					p.expect(LPAREN)
@@ -3279,6 +3280,9 @@ func (p *parser) parsePostfix() Expr {
 				c := p.parseCall(fn, nil).(*Call)
 				c.Args = append([]Expr{x}, c.Args...)
 				c.Recv = true
+				if op.Kind == SAFE_DOT {
+					c.Safe, c.SafeDot = true, op.Pos
+				}
 				if c.Names != nil {
 					c.Names = append([]string{""}, c.Names...)
 				}

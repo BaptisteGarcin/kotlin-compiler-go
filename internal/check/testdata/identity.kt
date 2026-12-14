@@ -98,3 +98,5 @@ fun gv2(a: GW<Int>, b: GW<Int>) = a !== b // FORBIDDEN_IDENTITY_EQUALS_WARNING
 fun gv3(a: GP<Int>, b: GP<Int>) = a === b // FORBIDDEN_IDENTITY_EQUALS_WARNING
 fun gv4(a: GW<Int>, b: Any) = a === b // FORBIDDEN_IDENTITY_EQUALS_WARNING
 fun gv5(a: GW<Int>?, b: GW<Int>?) = a === b // FORBIDDEN_IDENTITY_EQUALS_WARNING
+// Two platform type parameters bounded by different primitives.
+fun <T : Int, K : Boolean> platformParams(a: T, b: K) = java.util.Objects.requireNonNull(a) === java.util.Objects.requireNonNull(b) // FORBIDDEN_IDENTITY_EQUALS_WARNING

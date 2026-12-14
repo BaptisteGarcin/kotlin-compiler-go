@@ -97,6 +97,13 @@ func Inspect(node any, f func(any) bool) {
 			inspectExpr(a, f)
 		}
 	case *Call:
+		if n.Stmts != nil {
+			// r?.(f)(b), rewritten: its parts are in Stmts.
+			for _, s := range n.Stmts {
+				Inspect(s, f)
+			}
+			return
+		}
 		inspectExpr(n.Fun, f)
 		for _, a := range n.Ctx {
 			inspectExpr(a, f)

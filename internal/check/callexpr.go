@@ -55,6 +55,9 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 	savedRecvCall := c.wrongRecvCall
 	c.wrongRecvCall = x
 	defer func() { c.wrongRecvCall = savedRecvCall }()
+	if x.Safe && x.Recv {
+		return c.safeRecvCall(x, want)
+	}
 	if m, ok := x.Fun.(*syntax.Member); x.Recv || ok && (m.Paren || m.Grouped) {
 		// (a?.b)(v) invokes the value of a?.b: the parentheses end
 		// its chain. So does (a.b)(v), of a property b, not a function.
@@ -121,7 +124,7 @@ func (c *Checker) callIdent(x *syntax.Call, fn *syntax.Ident, want types.Type, s
 		// Or to a method of this class: a constructor parameter
 		// log, with an invoke operator, and fun log() in an init block.
 	}
-	if fs, depth := c.scope.findFunsFor(name, func(fs []*types.FunSym) bool { return c.anyMayTake(fs, x) }); len(fs) > 0 && (c.anyMayTake(fs, x) || !c.invokableProp(name) && !c.anyMayTake(c.topFuns(name), x)) && !c.localGivesWay(fs, name, x) {
+	if fs, depth := c.scope.findFunsFor(name, func(fs []*types.FunSym) bool { return c.anyMayTake(fs, x) }); len(fs) > 0 && (c.anyMayTake(fs, x) || !c.invokableProp(name) && !c.anyMayTake(c.topFuns(name), x)) && !c.localGivesWay(fs, name, x) && !(x.FromRef && c.refPastLocals(fs, name)) {
 		// Local functions that can't take the arguments give way to
 		// top-level ones that can, as each level in Kotlin.
 		plain := slices.DeleteFunc(slices.Clone(fs), func(f *types.FunSym) bool { return f.Ext })
@@ -1597,4 +1600,38 @@ func classThis(p syntax.Pos) *syntax.This {
 	this := &syntax.This{Class: true}
 	this.P = p
 	return this
+}
+
+// safeRecvCall checks r?.(f)(b), which calls f with receiver r only if r
+// isn't null: val t = r; if (t != null) (f)(t, b) else null, as kotlinc
+// evaluates it, r first, then f and b (see syntax.Call.Safe).
+func (c *Checker) safeRecvCall(x *syntax.Call, want types.Type) types.Type {
+	c.push()
+	defer c.pop()
+	if x.Stmts != nil {
+		// Checked again, as in a lambda's second pass: from the start.
+		x.Stmts = nil
+	}
+	build := func(t syntax.Expr) syntax.Expr {
+		n := *x
+		n.Safe, n.Stmts = false, nil
+		n.Args = append([]syntax.Expr{t}, x.Args[1:]...)
+		return &n
+	}
+	tmp, ifs, _ := c.safeIf(x.Args[0].Pos(), x.Args[0], build)
+	inner := build(tempRef(tmp, x.Args[0].Pos()))
+	ifs.Then = &syntax.Block{P: x.P, Stmts: []syntax.Stmt{&syntax.ExprStmt{X: inner}}}
+	null := &syntax.NullLit{}
+	null.P = x.P
+	ifs.Else = &syntax.Block{P: x.P, Stmts: []syntax.Stmt{&syntax.ExprStmt{X: null}}}
+	w := noWant
+	if want.K != types.Invalid {
+		w = want.Nullable()
+	}
+	t := c.value(ifs, w)
+	if t.K != types.Invalid && !t.N {
+		t = t.Nullable()
+	}
+	x.Stmts = []syntax.Stmt{tmp, &syntax.ExprStmt{X: checked(ifs, t)}}
+	return t
 }

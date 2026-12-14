@@ -231,11 +231,23 @@ func (c *Checker) clTailPlan(x *syntax.Call, sink *system) *clPlan {
 	}
 	tv := tw.outer.unfixedVar(r.NonNull())
 	if tv == nil {
-		return nil
+		// A builder's variable, V of getOrPut(42) { [] } in buildMap
+		// { }, resolves by what the builder's constraints give it.
+		return c.clStubPlan(x, r)
 	}
 	plan := &clPlan{x: x, by: r, tv: true}
 	switch classes := c.clAtomClasses(tw.outer, tv); len(classes) {
 	case 0:
+		for _, b := range slices.Concat(tv.lower, tv.upper) {
+			// Equal to a builder's variable, V of getOrPut(42) { [] }
+			// on buildMap's MutableMap<K, V>: by what the builder's
+			// constraints give it, this[0] = mutableSet's MutableSet.
+			if b = tw.outer.apply(b).NonNull(); c.stub(b) != nil {
+				if plan := c.clStubPlan(x, b); plan != nil && (plan.cls != nil || plan.ambiguous) {
+					return plan
+				}
+			}
+		}
 		if tw.sunk && !r.N {
 			// The call the lambda's call is an argument of may give r
 			// its class: R of run in select(run { [] }, setOf<Int>()).
@@ -802,7 +814,10 @@ func (s *system) resolveCLAtomsIf(ok func(a clAtom, rank int) bool) {
 			if ok != nil && !ok(a, r) {
 				continue
 			}
-			if at < 0 || r < rank {
+			// Of equally ready ones, the first in the source, as
+			// kotlinc's postponed atoms are: [] before [s] of
+			// myInWithUB([], id([s])).
+			if at < 0 || r < rank || r == rank && a.x.P.Before(s.clAtoms[at].x.P) {
 				plan, at, rank = p, i, r
 			}
 		}
@@ -1142,9 +1157,16 @@ func (c *Checker) clTryPlan(x *syntax.Call, want types.Type, ts ...types.Type) {
 
 // clFits reports whether collection literal x resolves, without errors
 // but in its lambdas, for parameter type p, which has no variables.
-func (c *Checker) clFits(x *syntax.Call, p types.Type) bool {
-	n, sink := len(c.errs), c.sink
-	defer func() { c.errs, c.sink = c.errs[:n], sink }()
+func (c *Checker) clFits(x *syntax.Call, p types.Type) (fits bool) {
+	n, sink, flow := len(c.errs), c.sink, c.markFlow()
+	defer func() {
+		c.errs, c.sink = c.errs[:n], sink
+		if !fits {
+			// The assignments of the lambdas of a literal that isn't
+			// a p: those of the one that is are its check's.
+			c.resetFlow(flow)
+		}
+	}()
 	r := c.clArgFor(x, p)
 	spans := lambdaSpans(x)
 	for _, e := range c.errs[n:] {

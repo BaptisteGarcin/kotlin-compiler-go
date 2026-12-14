@@ -539,7 +539,7 @@ func (c *Checker) identNarrows(x *syntax.Binary) []narrow {
 			out = append(out, k)
 			continue
 		}
-		k.t = c.narrowedTo(k.t, ot, false)
+		k.t = c.narrowedTo(k.t, ot, true)
 		out = append(out, k)
 	}
 	return out

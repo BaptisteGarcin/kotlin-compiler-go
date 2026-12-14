@@ -384,6 +384,12 @@ func (g *gen) expr(x syntax.Expr) {
 	case *syntax.ClassLit:
 		g.classLit(x)
 	case *syntax.Call:
+		if n := len(x.Stmts); n > 0 {
+			// r?.(f)(b): val t = r; if (t != null) (f)(t, b) else null.
+			g.stmts(x.Stmts[:n-1])
+			g.expr(x.Stmts[n-1].(*syntax.ExprStmt).X)
+			break
+		}
 		g.call(x)
 	case *syntax.Index:
 		g.call(x.Call)

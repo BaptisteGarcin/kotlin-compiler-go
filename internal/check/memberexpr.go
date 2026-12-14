@@ -184,6 +184,23 @@ func (c *Checker) smartStub(x syntax.Expr, vt types.Type) types.Type {
 	if c.stub(decl.Flex()) == nil {
 		return vt
 	}
+	if vt.IsIntersection() {
+		// OTv & IntersectionArgument, as narrowedTo makes it: the
+		// variable is the fixed one here.
+		var rest []types.Type
+		for _, u := range vt.Param().Bounds {
+			if c.stub(u.Flex().NonNull()) == nil {
+				rest = append(rest, u)
+			}
+		}
+		if len(rest) > 0 && len(rest) < len(vt.Param().Bounds) {
+			n := types.MayBeNull(vt)
+			vt = c.intersect(rest)
+			if n {
+				vt = vt.Nullable()
+			}
+		}
+	}
 	fixed := c.fixedStub(decl)
 	if fixed == decl || fixed.K == types.Invalid || vt.K == types.Invalid || vt.HasVars() || c.subtype(vt, fixed) {
 		return vt

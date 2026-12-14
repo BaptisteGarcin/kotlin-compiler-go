@@ -2071,6 +2071,13 @@ type Call struct {
 	// wherever the call is checked.
 	Dropped Expr
 	Recv    bool // r.(f)(b), which is (f)(r, b): Fun is a value of a function type with a receiver
+	// Safe is set on r?.(f)(b), a Recv call only if r isn't null, whose
+	// ?. is at SafeDot. The checker rewrites it into Stmts: val t = r;
+	// if (t != null) (f)(t, b) else null, ending with an ExprStmt of the
+	// value, as kotlinc evaluates f and b only if r isn't null.
+	Safe    bool
+	SafeDot Pos
+	Stmts   []Stmt
 	// Outer is set by the checker on a call of an inner class's
 	// constructor: the instance of the outer class it is in, which the
 	// constructor takes first.

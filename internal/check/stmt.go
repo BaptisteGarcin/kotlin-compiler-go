@@ -1405,6 +1405,16 @@ func (c *Checker) castThisProp(p *types.VarSym) (types.Type, bool) {
 	return r, r.K != types.Invalid
 }
 
+// ownPropType is the declared type of sym, a variable a simple name
+// assigns: of a property of this class's supertypes, as this class sees
+// it, v of a B<String>'s var v: T? a String?.
+func (c *Checker) ownPropType(sym *types.VarSym) types.Type {
+	if sym.Kind != types.Prop || sym.Owner == nil || c.cls == nil || sym.Owner == c.cls {
+		return sym.Type
+	}
+	return c.memberSubst(c.cls.This(), sym.Owner).Apply(sym.Type)
+}
+
 // lvalue resolves an assignment target and returns its declared type.
 func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 	switch x := x.(type) {
@@ -1460,7 +1470,7 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 			return sym.Type, false
 		}
 		c.companionProtectedSetter(sym, x.P)
-		return sym.Type, true
+		return c.ownPropType(sym), true
 	case *syntax.Index:
 		// Compound assignment of an element: a[i] += x, a[i]++.
 		t := c.index(x, "get", x.Args, noWant)

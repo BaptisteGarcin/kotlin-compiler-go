@@ -2475,3 +2475,43 @@ func (c *Checker) unstableTakes(w types.Type, name string) bool {
 func libraryExt(f *types.FunSym) bool {
 	return f != nil && f.Owner == nil && f.Recv.K != types.Invalid && f.Decl == nil
 }
+
+// flowMark is what markFlow records of the assignments nested code and
+// frames make, for resetFlow to drop those a speculative check adds.
+type flowMark struct {
+	nested map[*types.VarSym]int
+	frame  map[varFrame]int
+}
+
+// markFlow records the assignments nestedAssigns and frameAssigns hold.
+func (c *Checker) markFlow() flowMark {
+	m := flowMark{nested: make(map[*types.VarSym]int, len(c.nestedAssigns)), frame: make(map[varFrame]int, len(c.frameAssigns))}
+	for v, as := range c.nestedAssigns {
+		m.nested[v] = len(as)
+	}
+	for f, as := range c.frameAssigns {
+		m.frame[f] = len(as)
+	}
+	return m
+}
+
+// resetFlow drops the assignments recorded since mark m: a probe of a
+// collection literal against a candidate type, whose lambdas assign
+// vars, doesn't make the vars' smart casts after it unstable, as
+// x = null in a lambda of a literal kc tried as a Y and then a Z.
+func (c *Checker) resetFlow(m flowMark) {
+	for v, as := range c.nestedAssigns {
+		if n, ok := m.nested[v]; !ok {
+			delete(c.nestedAssigns, v)
+		} else if len(as) > n {
+			c.nestedAssigns[v] = as[:n:n]
+		}
+	}
+	for f, as := range c.frameAssigns {
+		if n, ok := m.frame[f]; !ok {
+			delete(c.frameAssigns, f)
+		} else if len(as) > n {
+			c.frameAssigns[f] = as[:n:n]
+		}
+	}
+}

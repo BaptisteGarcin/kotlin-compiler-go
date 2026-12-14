@@ -79,3 +79,12 @@ fun overloads(b: OvBar<Long>, x: Column<Long?>, y: Double): String {
     x less y // INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING
     return greater(b, b)
 }
+// A smart cast of a generic class's value to an unrelated class, an
+// impossible is: what a variable is inferred to is empty.
+class InvU<K>
+fun <T> flexibleOf(t: T): T = t
+fun impossibleGeneric(i: InvU<Unit>) {
+    if (i is String) { // error
+        flexibleOf(i) // INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING
+    }
+}

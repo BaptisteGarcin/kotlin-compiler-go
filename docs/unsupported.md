@@ -127,11 +127,10 @@ own tests.
     null-marked code makes not null, which stays a platform type, being
     both the mutable collection and the read-only one: the result of a
     Java method, a Java field, or a `val` initialized with them, where
-    K2's type is `(Mutable)List<T>`. Not of a lambda's parameter of type
+    K2's type is `(Mutable)List<T>`, and of a lambda's parameter of type
     `V` of an extension on `ConcurrentMap<K, V>` called on a
     `ConcurrentHashMap<String, Int>`, which K2 warns of as an `Int`
-    until language version 2.6 (KTLC-416), where `kc` has an `Int!`
-    (`testsWithStdLib/problems/LambdaInConcurrentMap.kt`).
+    until language version 2.6 (KTLC-416).
   - `TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS` and
     `RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS`, of the
     nullability that the Java annotations `kotlinc` only warns by
@@ -283,11 +282,15 @@ own tests.
     or a Java sealed class; not over a type parameter's value.
   - `INCOMPATIBLE_ENUM_COMPARISON` and
     `FORBIDDEN_IDENTITY_EQUALS_WARNING` not where a platform type is
-    involved.
+    involved, but for `FORBIDDEN_IDENTITY_EQUALS_WARNING` between two
+    values of platform type parameters, judged by their bounds.
   - `EQUALITY_NOT_APPLICABLE_WARNING` of smart-cast values, not of
-    enums nor an identity comparison of a value without identity, and
-    of unrelated types that K1 let both have subtypes, as an interface
-    and a class compared with `===`.
+    enums nor an identity comparison of a value without identity, of
+    unrelated types that K1 let both have subtypes, as an interface
+    and a class compared with `===`, and of two values of type
+    parameters whose class bounds are incompatible,
+    `fun <T : Number, K : String> eq(a: T, b: K) = a == b`; not where
+    one of the bounds is an enum class.
   - `INCOMPATIBLE_TYPES_WARNING` only of a `when` whose subject is a
     smart-cast variable.
   - `UPPER_BOUND_VIOLATED_DEPRECATION_WARNING` of a typealias's
@@ -439,9 +442,7 @@ own tests.
   `CollectionLiteralsBasedAnnotationResolution` alone, literals in
   annotation arguments are resolved by their expected type and others are
   `UNSUPPORTED_FEATURE`. Neither marks the classes pre-release. The checks
-  differ from `kotlinc`'s in these shapes, most of which need the whole
-  call tree's constraint system, where `kc` infers nested calls on their
-  own:
+  differ from `kotlinc`'s in these shapes:
   - A branch of such an `if` or `when` with statements before its
     literal, `if (c) { val q = 1; [q] } else [3]` passed to overloads,
     is a `List` that no candidate takes (`NONE_APPLICABLE`), where
@@ -449,21 +450,20 @@ own tests.
   - A callable reference in a literal whose element is a fun interface,
     passed to overloads of different `of`s, isn't resolved against each:
     a generic one, `ab([::materializeNumber])` for `A.Sam` and `B.Sam`,
-    is ambiguous, and one whose closest declaration fits neither but an
-    outer one does isn't found. One for a type variable bounded by a
-    fun interface isn't resolved by that bound.
-  - A literal whose class only the bounds of other variables give,
+    is ambiguous. One for a type variable bounded by a fun interface
+    isn't resolved by that bound.
+  - A literal whose class only the bounds of other variables give, where
+    those are two different instances of one class,
     `throughDeclared([], { it: MutableSet<Int> -> }, { it:
-    MutableSet<String> -> })` of `<K1 : K2, K2, K3 : K2>`, or a nested
-    call's variable that lambdas' parameter types give,
-    `select(select([]), materializeFromLambdaInputs(...))`, reports
+    MutableSet<String> -> })` of `<K1 : K2, K2, K3 : K2>`, reports
     `CANNOT_INFER_PARAMETER_TYPE`, where `kotlinc` takes `MutableSet`
-    (`trickyCases/indirectUpperBound.kt`).
-  - Where `kotlinc`'s order of fixing the variables decides,
-    `myInWithUB([], id([mutableSetOf<Int>()]))` is
-    `AMBIGUOUS_COLLECTION_LITERAL`, where `kotlinc` fixes the other
-    argument first and takes its class
-    (`trickyCases/orderOfFixationMatters.kt`).
+    from their common supertype (`trickyCases/indirectUpperBound.kt`).
+  - A `when` whose branches are a generic call and a literal, given an
+    expected type the call's class can't be a subtype of,
+    `val _: Set<*> = when { c -> mutableListOf(); else -> [42] }`,
+    reports `CANNOT_INFER_PARAMETER_TYPE` of the call, where `kotlinc`
+    joins the branches first and reports the initializer's mismatch
+    alone (`trickyCases/upperAndLower.kt`).
   - An elvis of two generic calls whose right one takes a literal,
     `id(nullableSet()) ?: nid(["!"])`, can't infer their variables,
     which `kotlinc` infers in one system (`withElvis.kt`).
@@ -600,11 +600,6 @@ own tests.
   - An actual property or class `@Deprecated(level = HIDDEN)` hides the
     expect one from common code too; an actual function doesn't
     (`deprecatedAnnotationOnlyOnActual_useInCommon`).
-  - The must-use status a common declaration inherits from an expect
-    class's `@MustUseReturnValues` isn't kept in the platform's view,
-    where the actual class without it replaces the expect one: the
-    platform's call of `B.foo`, which overrides the expect `A`'s, isn't
-    `RETURN_VALUE_NOT_USED` (`crv/expectActual/inheritanceInCommon.kt`).
   - The experimental features `ExpectRefinement` and
     `DirectJavaActualization` can't be turned on.
 
@@ -747,14 +742,10 @@ own tests.
     KT-55281). One that a type argument gives,
     `Controller<S>` as a `Controller<out Any?>`, infers it, as in K2.
   - A collection literal whose expected type is a builder's variable,
-    `getOrPut(k) { [] }`, bounds it by a `List`, where K2 postpones it:
-    after `this[0] = mutableSetOf<String>()`, the `add` of its result
-    is unresolved. One passed with a builder's value that a smart cast
-    in the lambda makes an intersection, `expectThroughTV([42], x)`
-    after `x as B` of `x = get()`, infers the builder's variable from the
-    smart cast, `B`, so that a later `put(A.of())` is a mismatch, and
-    without a `put` infers it, where K2 leaves it uninferred
-    (`collectionLiterals/userTypes/intersectionExpectedTypes.kt`).
+    `getOrPut(k) { [] }`, is postponed as in K2 and takes its class from
+    the builder's other constraints. A smart cast of a builder's value,
+    `x as B` of `x = get()`, makes it the intersection of the builder's
+    variable and `B`, as in K2, without constraining the variable.
   - A fork of the constraint system over a builder's variables waits
     for its lambda's constraints. A call's variable that captures an
     `out` projection of a builder's variable is reported as uninferred,
@@ -1033,9 +1024,16 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   type, a primitive type or `String` (`String & T`, `Int & T`), identity or safe equality of two
   generic class types or a cast of one to the other (`Box<T> & Box<A>`),
   an `is` check or cast of one to a subclass of another instance
-  (`B & A<T>` for a `B : A<Int>`), and incomparable upper bounds of a
-  variable. Other smart casts are to the target type alone: a class type
-  of a generic or Java type, a type parameter to another. A call on an
+  (`B & A<T>` for a `B : A<Int>`) or to a third instance of the class
+  (`L<A> & L<B> & L<C>`), identity equality of a value of a generic
+  type with one of a class type that has another instance as a
+  supertype (`C & MyList<E>` for a `C : MyList<String>`), and
+  incomparable upper bounds of a variable. Other smart casts are to the
+  target type alone: a class type of a generic or Java type, a type
+  parameter to another. A member called on an intersection has the
+  return type of the component it's taken from, where K2 intersects
+  the components' return types: after `b as Box<Int>` of a
+  `Box<String>`, `b.get()` is an `Int`, not `String & Int`. A call on an
   intersection takes the first component with a member of the name
   whose parameters take its arguments (of those without parameters, the
   one with the most specific result, a Kotlin one over a Java method's

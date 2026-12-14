@@ -584,6 +584,52 @@ func TestSeparateKmpMissingSupertype(t *testing.T) {
 // the whole module's view reports, where an expect class is its actual
 // one: a call of an AtomicReference's compareAndSet with values without
 // identity, through an expect class actualized by a typealias.
+// TestCommonOverrideOfMustUseExpect checks that a common override of a
+// member of a @MustUseReturnValues expect interface stays must-use in the
+// platform module, whose actual interface isn't annotated, as K2 computes
+// its status in the common module: b.foo() is RETURN_VALUE_NOT_USED in
+// either, and b.bar(), the actual member, only in common code.
+func TestCommonOverrideOfMustUseExpect(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	tmp := t.TempDir()
+	c, p := filepath.Join(tmp, "common.kt"), filepath.Join(tmp, "platform.kt")
+	os.WriteFile(c, []byte(`@MustUseReturnValues
+expect interface A {
+    fun foo(): String
+    fun bar(): String
+}
+interface B : A {
+    override fun foo(): String
+}
+`), 0o644)
+	os.WriteFile(p, []byte(`actual interface A {
+    actual fun foo(): String
+    actual fun bar(): String
+}
+fun testPlatform(b: B) {
+    b.foo()
+    b.bar()
+}
+`), 0o644)
+	fs := []check.Fragment{{Name: "common", Paths: []string{c}}, {Name: "jvm", Paths: []string{p}, Refines: []string{"common"}}}
+	var warns []*syntax.Error
+	if err := compile([]string{c, p}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}, MultiPlatform: true, Fragments: fs, ReturnValues: check.ReturnValueCheck}, &warns); err != nil {
+		t.Fatalf("compile: %v", err)
+	}
+	var got []string
+	for _, w := range warns {
+		if w.Name == "RETURN_VALUE_NOT_USED" {
+			got = append(got, fmt.Sprintf("%s:%d", filepath.Base(w.File), w.Pos.Line))
+		}
+	}
+	if want := []string{"platform.kt:6"}; !slices.Equal(got, want) {
+		t.Errorf("RETURN_VALUE_NOT_USED at %v, want %v", got, want)
+	}
+}
+
 func TestCommonFileWarnings(t *testing.T) {
 	lib := stdlib()
 	if lib == "" {

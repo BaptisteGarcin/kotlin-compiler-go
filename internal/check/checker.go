@@ -116,6 +116,10 @@ type Checker struct {
 	// names checkNames checks.
 	funcTypes []*syntax.TypeRef
 	inRef     int // in callable references, which see properties' own types, not their fields'
+	// refWant is the expected type of the callable reference checkRef
+	// checks, if it is a function type: a local function that doesn't
+	// fit it gives way to a top-level one that does (see refFuns).
+	refWant *lambdaWant
 	// refCount numbers the locals holding bound references' receivers.
 	refCount int
 	// thisRefs are the locals holding the receivers of references bound

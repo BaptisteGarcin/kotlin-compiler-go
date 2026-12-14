@@ -1886,7 +1886,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			}
 		}
 		if len(maximal) == 0 {
-			if fewer, ok := fewestSAM(match, x.Args, func(cd *candidate) *callee { return &cd.callee }); ok {
+			if fewer, ok := fewestConversions(match, x.Args); ok {
 				for _, cd := range fewer {
 					if c.mostSpecific(cd, fewer, x.Args) {
 						maximal = append(maximal, cd)
@@ -2978,7 +2978,10 @@ func (c *Checker) byLambdaResult(x *syntax.Call, match []*candidate) *candidate 
 		}
 	}
 	if cd := c.byLambdaResultClass(l, li, match, params); cd != nil {
-		return cd
+		// As K2, the candidate keeps its lambda's input types fixed.
+		cp := *cd
+		cp.sys = fixed[slices.Index(match, cd)]
+		return &cp
 	}
 	c.resultChecked = l
 	// As K2, the lambda is checked once, against the first candidate's
@@ -4494,6 +4497,14 @@ func (c *Checker) suspendConverted(a syntax.Expr, pt types.Type) syntax.Expr {
 // (see samValue), and returns the interface's method and function type.
 func (c *Checker) samConstraint(cd *candidate, t, p types.Type, a syntax.Expr) (*types.FunSym, types.Type, bool) {
 	pt := p.NonNull()
+	if _, call := a.(*syntax.Call); call && samInterface(pt) && cd.sys.lambdaTyped(t) {
+		// As K2 (isCallWithGenericReturnTypeAndMatchingLambda), a generic
+		// call whose result is the type of its own lambda, id { 1 }, is
+		// converted as the lambda would be.
+		if m, ft := c.samTarget(pt); m != nil && !m.Composable && !m.Ext {
+			return m, ft, true
+		}
+	}
 	if _, ok := a.(*syntax.Lambda); ok || !samInterface(pt) || types.MayBeNull(t) && !types.AcceptsNull(p) {
 		return nil, types.InvalidType, false
 	}
@@ -5772,6 +5783,21 @@ func (c *Checker) companionInherits(x *syntax.Call, f *types.FunSym) *types.Clas
 func ambiguousGenericContext(cl callee) bool {
 	for k, a := range cl.ctx {
 		if a.ambiguous && cl.f.Contexts[k].Type.HasParams() {
+			return true
+		}
+	}
+	return false
+}
+
+// lambdaTyped reports whether t is an unfixed variable that a lambda not
+// yet checked is passed for.
+func (s *system) lambdaTyped(t types.Type) bool {
+	tv := s.unfixedVar(t)
+	if tv == nil {
+		return false
+	}
+	for _, pl := range s.lambdas {
+		if s.unfixedVar(pl.p) == tv {
 			return true
 		}
 	}

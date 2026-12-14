@@ -666,14 +666,37 @@ func (c *Checker) classClashes(d *syntax.ClassDecl) {
 		c.jvmStaticClashes(comp, inherited, this)
 	}
 	// Members inherited from different supertypes, which the class
-	// doesn't declare one of.
+	// doesn't declare one of. As kotlinc's JVM backend, one that a member
+	// of the class (declared or delegated) overrides with another
+	// signature is that member's bridge there: a bridge and a member
+	// inherited as it is don't clash, as the bridge overrides it, but two
+	// bridges of different members do.
+	bridgedBy := func(g *jvmMember) int {
+		for k := range own {
+			if o := &own[k]; o.sig != g.sig && !o.static && !o.private && !o.field() && c.sameMember(this, o, g) {
+				return k
+			}
+		}
+		return -1
+	}
 	for i := range inherited {
 		g := &inherited[i]
 		if ownSigs[g.sig] || g.static {
 			continue
 		}
+		bg := bridgedBy(g)
 		for j := i + 1; j < len(inherited); j++ {
 			h := &inherited[j]
+			if h.sig != g.sig || h.static {
+				continue
+			}
+			if bh := bridgedBy(h); bg >= 0 || bh >= 0 {
+				if bg >= 0 && bh >= 0 && bg != bh {
+					c.errorf(d.P, "CONFLICTING_INHERITED_JVM_DECLARATIONS", "inherited platform declarations clash: the following declarations have the same JVM signature (%s)", g.sig)
+					return
+				}
+				continue
+			}
 			if h.sig == g.sig && !h.static && !(g.via != nil && g.via == h.via) && !c.javaInherits(cls, g.owner(), h.owner()) && !(g.fun != nil && g.fun == h.fun || g.prop != nil && g.prop == h.prop && g.setter == h.setter) && (!c.sameMember(this, g, h) || c.javaNullabilityClash(g, h)) {
 				c.errorf(d.P, "CONFLICTING_INHERITED_JVM_DECLARATIONS", "inherited platform declarations clash: the following declarations have the same JVM signature (%s)", g.sig)
 				return

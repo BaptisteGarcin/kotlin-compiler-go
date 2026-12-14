@@ -1041,6 +1041,13 @@ func TestWarningsJDKList(t *testing.T) {
 	checkReference(t, "testdata/jdklist.kt", Options{Warnings: true})
 }
 
+// TestWarningsConcurrentMap checks the warnings of extensions on
+// ConcurrentMap called on a ConcurrentHashMap against kotlinc's warnings
+// of testdata/concurrentmap.kt.
+func TestWarningsConcurrentMap(t *testing.T) {
+	checkReference(t, "testdata/concurrentmap.kt", Options{Warnings: true})
+}
+
 // TestStringJDKMembers checks the JDK members of kotlin.String by
 // testdata/stringjdk.kt.
 func TestStringJDKMembers(t *testing.T) {

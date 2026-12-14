@@ -1444,10 +1444,30 @@ func (s *system) fix(tv *tvar) {
 			// and E is then X. A platform type, (Mutable)List<X>!,
 			// takes a List<E> as it is.
 			l = s.apply(l)
+			if l.HasVars() && l.K == types.Class && l.C != nil && !s.c.onlyStubs(l) && val.IsIntersection() && !val.P {
+				// Of an intersection, through its one component of
+				// the class: MutableSet<String> & Set<Int>, of a T
+				// with those upper bounds, and Set<E> give Set<String>.
+				var sups []types.Type
+				for _, comp := range val.Param().Bounds {
+					if sup, ok := c.asSuper(comp.NonNull(), l.C); ok {
+						sups = append(sups, sup)
+					}
+				}
+				if len(sups) == 1 {
+					sup := s.stubArgs(sups[0], l)
+					if types.MayBeNull(val) {
+						sup = sup.Nullable()
+					}
+					val = sup
+				}
+				continue
+			}
 			if !l.HasVars() || l.K != types.Class || l.C == nil || s.c.onlyStubs(l) || val.K != types.Class || val.C == nil || val.C == l.C || val.P {
 				continue
 			}
 			if sup, ok := c.asSuper(val, l.C); ok {
+				sup = s.stubArgs(sup, l)
 				if val.N {
 					sup = sup.Nullable()
 				}
@@ -2532,4 +2552,89 @@ func (s *system) selfDependent(t types.Type, tv *tvar) bool {
 	}
 	self := t.Has(func(u types.Type) bool { return u.K == types.TypeVar && u.Param() == tv.v })
 	return self && t.Has(func(u types.Type) bool { return u.K == types.TypeVar && u.Param() != tv.v && s.byVar[u.Param()] != nil })
+}
+
+// stubArgs returns sup, a proper type of l's class, with the arguments
+// that differ from l's, whose variables K2's common supertype takes as
+// stub types equal to any type, out-projected to their common supertype:
+// Inv<SubInv<Int>> and Inv<Inv<K>> give Inv<out Inv<Int>>, Inv<Number>
+// and Inv<out K> give Inv<out Number>.
+func (s *system) stubArgs(sup, l types.Type) types.Type {
+	if sup.A == nil || l.A == nil || sup.A.Len() != l.A.Len() {
+		return sup
+	}
+	args := slices.Clone(sup.A.List)
+	changed := false
+	for i, a := range l.A.List {
+		va := args[i]
+		if !a.T.HasVars() || a.V == types.Star || va.V == types.Star {
+			continue
+		}
+		if a.V == types.In || va.V == types.In {
+			continue
+		}
+		if a.V == va.V && s.equalModStubs(va.T, a.T) {
+			continue
+		}
+		inner, ok := s.stubCST(va.T, a.T)
+		if !ok {
+			continue
+		}
+		args[i] = types.Arg{V: types.Out, T: inner}
+		changed = true
+	}
+	if !changed {
+		return sup
+	}
+	t := types.GenericType(sup.C, args)
+	t.N, t.P = sup.N, sup.P
+	return t
+}
+
+// equalModStubs reports whether proper type p equals t, whose unfixed
+// variables equal any type.
+func (s *system) equalModStubs(p, t types.Type) bool {
+	if s.unfixedVar(t) != nil && t.K == types.TypeVar {
+		return true
+	}
+	if p.K != t.K || p.N != t.N || p.C != t.C {
+		return false
+	}
+	if p.A == nil || t.A == nil {
+		return p == t
+	}
+	if p.A.Len() != t.A.Len() {
+		return false
+	}
+	for i, a := range t.A.List {
+		b := p.A.List[i]
+		if a.V != b.V || !s.equalModStubs(b.T, a.T) {
+			return false
+		}
+	}
+	return true
+}
+
+// stubCST is the common supertype of proper type p and t, whose unfixed
+// variables are stubs: p if t is a variable, else p's supertype of t's
+// class, with its arguments as stubArgs gives them.
+func (s *system) stubCST(p, t types.Type) (types.Type, bool) {
+	if t.K == types.TypeVar && s.unfixedVar(t) != nil {
+		if t.N {
+			return p.Nullable(), true
+		}
+		return p, true
+	}
+	if t.K != types.Class || t.C == nil || p.K != types.Class {
+		return types.Type{}, false
+	}
+	sup, ok := s.c.asSuper(p.NonNull(), t.C)
+	if !ok {
+		return types.Type{}, false
+	}
+	sup = s.stubArgs(sup, t)
+	if p.N || t.N {
+		sup = sup.Nullable()
+	}
+	return sup, true
 }

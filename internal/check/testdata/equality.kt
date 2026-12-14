@@ -51,3 +51,18 @@ fun f6(a: Any, b: Any?) {
     if (b is Int) when (b) { "x" -> println(); else -> {} } // INCOMPATIBLE_TYPES_WARNING
     if (b is Int) when (b) { 1 -> println(); else -> {} }
 }
+// EQUALITY_NOT_APPLICABLE_WARNING between two type parameters, judged by
+// their class bounds, nullable or not, a case K1 missed.
+open class OP
+class FP
+interface IP
+fun <T : Number, K : String> p1(a: T, b: K) = a == b // FINAL_UPPER_BOUND EQUALITY_NOT_APPLICABLE_WARNING
+fun <T : Number, K : CharSequence> p2(a: T, b: K) = a == b
+fun <T : IP, K : String> p3(a: T, b: K) = a != b // FINAL_UPPER_BOUND EQUALITY_NOT_APPLICABLE_WARNING
+fun <T : Number?, K : String?> p4(a: T, b: K) = a == b // EQUALITY_NOT_APPLICABLE_WARNING
+fun <T : OP, K : FP> p5(a: T, b: K) = a == b // FINAL_UPPER_BOUND
+fun <T : OP, K : FP> p6(a: T, b: K) = a === b // FINAL_UPPER_BOUND EQUALITY_NOT_APPLICABLE_WARNING
+fun <T : CharSequence, K : String> p7(a: T, b: K) = a == b // FINAL_UPPER_BOUND
+fun <T : Comparable<T>, K : String> p8(a: T, b: K) = a == b // FINAL_UPPER_BOUND
+fun <T, K : String> p9(a: T, b: K) = a == b // FINAL_UPPER_BOUND
+fun <T : Number, K : String> p10(a: T?, b: K) = a == b // FINAL_UPPER_BOUND EQUALITY_NOT_APPLICABLE_WARNING

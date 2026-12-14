@@ -28,7 +28,14 @@ import (
 func (c *Checker) javaOverrideWarning(fd *syntax.FunDecl, over []*types.FunSym) {
 	f := fd.Sym
 	for _, g := range over {
-		if !isJavaClass(g.Owner) || len(g.Params) != len(f.Params) {
+		if !isJavaClass(g.Owner) {
+			if c.inferredNotNullOverride(f, g, over) {
+				c.warnf(modPos(fd.Written, "override", fd.P), "WRONG_TYPE_FOR_JAVA_OVERRIDE", "override '%s' has incorrect nullability/mutability in its signature compared to the overridden declaration in '%s'", f.Name, g.Owner.DisplayName())
+				return
+			}
+			continue
+		}
+		if len(g.Params) != len(f.Params) {
 			continue
 		}
 		// Only those it overrides directly: not one that another of
@@ -41,6 +48,22 @@ func (c *Checker) javaOverrideWarning(fd *syntax.FunDecl, over []*types.FunSym) 
 			return
 		}
 	}
+}
+
+// inferredNotNullOverride reports whether f gives a nullable result in
+// place of g's, a Kotlin function it overrides directly whose result type
+// is inferred from an expression body that Java annotations only warn is
+// not null: of open fun g() = J.foo(), a @NonNull foo in warning mode,
+// override fun g(): Foo?.
+func (c *Checker) inferredNotNullOverride(f, g *types.FunSym, over []*types.FunSym) bool {
+	d, ok := g.Decl.(*syntax.FunDecl)
+	if !ok || d.Ret != nil || d.ExprBody == nil || !g.Ret.P || !mayBeNullWritten(f.Ret) {
+		return false
+	}
+	if slices.ContainsFunc(over, func(h *types.FunSym) bool { return h.Owner != g.Owner && h.Owner.IsSubclassOf(g.Owner) }) {
+		return false
+	}
+	return c.warnOfExpr(d.ExprBody) == types.WarnNotNull
 }
 
 // wrongJavaOverride reports whether f's types are not those that the

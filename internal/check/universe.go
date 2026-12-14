@@ -68,6 +68,11 @@ type Universe struct {
 	returnValues ReturnValueMode
 	rvOwners     map[*types.ClassSym]*rvClass
 	rvDone       map[any]bool
+	// rvExpects are the expect functions that actual member functions
+	// stand for, by their symbols: a common function that overrides one
+	// takes the expect one's status, as K2 computes it in the common
+	// module (see setFunReturnValue).
+	rvExpects map[*types.FunSym]expectPair
 	// rvAnnotations are the annotations written before a local class or an
 	// object expression, which its declaration lacks.
 	rvAnnotations map[*syntax.ClassDecl][]syntax.Annotation

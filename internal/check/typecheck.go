@@ -24,13 +24,27 @@ func (c *Checker) isExpr(x *syntax.Is) types.Type {
 	if declared.K != types.Invalid {
 		orig = declared // kotlinc checks the type before smart casts
 	}
-	c.impossibleIs(x.P, orig, st, x.Target, x.Not)
+	c.impossibleIsNow(x.P, orig, st, x.Target, x.Not)
 	if orig.HasVars() || st.HasVars() {
 		// Of a builder's variable: checked again once it is inferred.
 		c.pclaDefer(func(sub types.Subst) { c.impossibleIs(x.P, sub.Apply(orig), sub.Apply(st), x.Target, x.Not) })
 	}
 	c.noteTypeFacts(x, x.X, st)
 	return types.BoolType
+}
+
+// impossibleIsNow is impossibleIs, for a value of type st, orig before
+// smart casts, before builder inference is done: the subtype probes of a
+// builder's variable, x of val x = get(), don't record that X is a B, as
+// x is B says nothing of X (see narrowedTo). It is checked again once X
+// is inferred.
+func (c *Checker) impossibleIsNow(p syntax.Pos, orig, st, t types.Type, not bool) {
+	if c.hasStub(orig) || c.hasStub(st) {
+		saved := c.stubs
+		c.stubs = nil
+		defer func() { c.stubs = saved }()
+	}
+	c.impossibleIs(p, orig, st, t, not)
 }
 
 // whenIsCheck checks the is or !is condition cond of when x, whose
@@ -42,7 +56,7 @@ func (c *Checker) whenIsCheck(x *syntax.When, cond *syntax.WhenCond, st types.Ty
 			orig = v.Type
 		}
 	}
-	c.impossibleIs(cond.P, orig, st, cond.Target, cond.NotIs)
+	c.impossibleIsNow(cond.P, orig, st, cond.Target, cond.NotIs)
 	if orig.HasVars() || st.HasVars() {
 		c.pclaDefer(func(sub types.Subst) { c.impossibleIs(cond.P, sub.Apply(orig), sub.Apply(st), cond.Target, cond.NotIs) })
 	}
@@ -787,6 +801,20 @@ func (c *Checker) isNarrowed(cur, t types.Type) types.Type {
 // is or a cast, not an identity, which kc's overload resolution by a
 // lambda's result would then see differently from K2's.
 func (c *Checker) narrowedTo(cur, t types.Type, subclass bool) types.Type {
+	if c.stub(cur.Flex().NonNull()) != nil && t.K != types.Invalid {
+		// A value of a builder's variable X, x of val x = get(), is an
+		// X & B after x is B or x as B, which says nothing of X: K2
+		// infers X from put(A.of()) alone. So no subtype probe here
+		// records X <: B.
+		saved := c.stubs
+		c.stubs = nil
+		defer func() { c.stubs = saved }()
+		r := c.narrowedTo(cur, t, subclass)
+		if r.K != types.Invalid && r != cur && !r.IsParam() {
+			r = c.intersect([]types.Type{r, cur})
+		}
+		return r
+	}
 	if t.K == types.Nothing && !t.N && cur.K != types.Nothing && cur.K != types.Invalid {
 		// x is Nothing: K2's Nothing with x's members (see nothingOf).
 		return c.nothingOf(cur)
@@ -818,6 +846,17 @@ func (c *Checker) narrowedTo(cur, t types.Type, subclass bool) types.Type {
 		// of another instance, B & A<T> for an a of A<T> after a is B, for
 		// a B : A<Int>.
 		i := c.intersect([]types.Type{b, a})
+		if types.MayBeNull(t) && types.MayBeNull(cur) {
+			i = i.Nullable()
+		}
+		return i
+	}
+	if a, b := cur.Flex().NonNull(), t.NonNull(); a.IsIntersection() && b.K == types.Class && b.A != nil && slices.ContainsFunc(a.Param().Bounds, func(x types.Type) bool {
+		return x.K == types.Class && x.A != nil && (subclass || x.C == b.C) && c.otherInstance(b, x)
+	}) {
+		// And a third: l as L<A, B>, then l as L<A?, B?>, keeps both of
+		// an l of L<A, B?>, the last cast's first.
+		i := c.intersect(append([]types.Type{b}, a.Param().Bounds...))
 		if types.MayBeNull(t) && types.MayBeNull(cur) {
 			i = i.Nullable()
 		}

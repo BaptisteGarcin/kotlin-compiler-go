@@ -445,7 +445,12 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 	r := x.Ref
 	x.KProp, x.KFun = nil, nil
 	c.inRef++
-	defer func() { c.inRef-- }()
+	savedWant := c.refWant
+	c.refWant = nil
+	if w.known && !w.recover {
+		c.refWant = &w
+	}
+	defer func() { c.inRef--; c.refWant = savedWant }()
 	if w.recover {
 		return nil, types.InvalidType, false
 	}
@@ -1524,6 +1529,8 @@ func (c *Checker) refFuns(r *syntax.CallableRef, recvType types.Type, static *ty
 		fs, _ = c.scope.findFuns(r.Name) // local functions first
 		if len(fs) == 0 {
 			fs = append(fs, c.topFuns(r.Name)...)
+		} else if c.refPastLocals(fs, r.Name) {
+			fs = c.topFuns(r.Name)
 		}
 		if c.u.ext.kotlin && len(fs) == 0 {
 			fs = append(fs, c.kotlinFuns(r.Name, false)...)
@@ -2524,4 +2531,49 @@ func (c *Checker) implicitExtProp(name string) bool {
 		}
 	}
 	return false
+}
+
+// refPastLocals reports whether a reference to name, whose closest
+// functions are the local fs, names the top-level ones instead, as K2's
+// tower goes past a level none of whose functions fits the expected
+// type: of a local ms(): String and a top-level ms(): Int, takeI(::ms)
+// for a () -> Int names the second. The call the reference's body makes
+// (FromRef) resolves the same way.
+func (c *Checker) refPastLocals(fs []*types.FunSym, name string) bool {
+	w := c.refWant
+	if w == nil || len(fs) == 0 || slices.ContainsFunc(fs, func(f *types.FunSym) bool { return c.mayFitRefWant(f, w) }) {
+		return false
+	}
+	return slices.ContainsFunc(c.topFuns(name), func(f *types.FunSym) bool { return c.mayFitRefWant(f, w) })
+}
+
+// mayFitRefWant reports whether a reference to f may fit the expected
+// function type w: false only if f, not generic, takes another number of
+// parameters, without defaults or varargs, or one that w's parameter type
+// isn't a subtype of, or gives a result that isn't a subtype of w's, all
+// of them proper types.
+func (c *Checker) mayFitRefWant(f *types.FunSym, w *lambdaWant) bool {
+	peekFun(f)
+	if f.Ext || len(f.TypeParams) > 0 || len(f.Contexts) > 0 || w.ctx > 0 || w.recv || f.Owner != nil && !f.Static {
+		return true
+	}
+	if slices.ContainsFunc(f.Params, func(q *types.VarSym) bool { return q.Vararg || q.Default }) {
+		return true
+	}
+	if len(f.Params) != len(w.params) {
+		return false
+	}
+	for i, q := range f.Params {
+		p := w.params[i]
+		if p.K == types.Invalid || p.HasVars() || p.HasParams() || q.Type.K == types.Invalid || q.Type.HasParams() {
+			continue
+		}
+		if !c.subtype(p, q.Type) {
+			return false
+		}
+	}
+	if r := w.ret; r.K != types.Invalid && r.K != types.Unit && !r.HasVars() && !r.HasParams() && f.Ret.K != types.Invalid && !f.Ret.HasParams() {
+		return c.subtype(f.Ret, r)
+	}
+	return true
 }

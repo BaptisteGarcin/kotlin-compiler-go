@@ -63,6 +63,7 @@ func init() {
 		"INVISIBLE_MEMBER":                                  invisible,
 		"INVISIBLE_REFERENCE":                               invisible,
 		"METHOD_OF_ANY_IMPLEMENTED_IN_INTERFACE":            `^an interface may not implement a method of 'Any'`,
+		"MULTIPLE_VARARG_PARAMETERS":                        `^multiple vararg-parameters are prohibited`,
 		"MUST_BE_INITIALIZED":                               `^property must be initialized`,
 		"MUST_BE_INITIALIZED_OR_BE_ABSTRACT":                `^property must be initialized or be abstract`,
 		"NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION":         `^only 'const val' can be used in constant expressions`,

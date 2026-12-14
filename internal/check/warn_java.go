@@ -309,6 +309,10 @@ func (c *Checker) warnOfArgRet(x *syntax.Call) types.WarnNull {
 		return types.WarnNullable
 	case arg.V == types.In && tp.WarnBound == types.WarnNullable:
 		return types.WarnNullable
+	case arg.V == types.Star && tp.WarnBound == types.WarnNotNull:
+		// The captured star of ConcreteBuilder<*>, whose B's bound is
+		// not null in null-marked code: b.name("x") is (KT-86319).
+		return types.WarnNotNull
 	}
 	return types.WarnNone
 }

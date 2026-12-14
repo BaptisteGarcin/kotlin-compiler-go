@@ -45,7 +45,22 @@ func (c *Checker) noteLambdaWarns(x *syntax.Call, f *types.FunSym) {
 			continue
 		}
 		w := c.warnOfTypeParam(x, f, in.Param(), k)
-		if w != types.WarnNullable {
+		if tps, sup, ok := c.concurrentMapArgs(x, f); ok {
+			// As K2 reads a ConcurrentHashMap<String, Int>'s V as Int,
+			// not Int!, map.forEachValue { v -> } gets a non-null v
+			// (KT-8761).
+			if w != types.WarnNullable {
+				w = types.WarnNone
+			}
+			for i, tp := range tps {
+				if a := sup.A.List[i]; tp == in.Param() && a.V == types.Inv && kotlinNonNull(a.T) {
+					w = types.WarnNotNull
+				}
+			}
+		} else if w != types.WarnNullable {
+			continue
+		}
+		if w == types.WarnNone {
 			continue
 		}
 		var v *types.VarSym
@@ -359,14 +374,12 @@ func (c *Checker) elemsWarning(a syntax.Expr, p *types.VarSym) {
 	}
 }
 
-// concurrentMapWarnings warns of the arguments of call x of extension f
-// on a ConcurrentMap<K, V> of its own type parameters, on a
-// ConcurrentHashMap or ConcurrentSkipListMap of Kotlin types null isn't
-// of, that are null for a parameter of type K or V: K2 sees those classes
-// as purely implementing ConcurrentMap<K!, V!> (KTLC-416), which the call
-// infers K and V from, and warns until language version 2.6 makes it an
-// error.
-func (c *Checker) concurrentMapWarnings(x *syntax.Call, f *types.FunSym) {
+// concurrentMapArgs returns, for call x of f, an extension on
+// ConcurrentMap<K, V> of its own type parameters K and V called on a
+// ConcurrentHashMap or ConcurrentSkipListMap without type arguments,
+// those parameters and the map's type as that class, whose arguments
+// are the map's own K and V.
+func (c *Checker) concurrentMapArgs(x *syntax.Call, f *types.FunSym) (tps [2]*types.TypeParamSym, sup types.Type, ok bool) {
 	if !f.Ext || f.Recv.K != types.Class || f.Recv.N || len(x.TypeArgs) > 0 {
 		return
 	}
@@ -374,15 +387,14 @@ func (c *Checker) concurrentMapWarnings(x *syntax.Call, f *types.FunSym) {
 	if cm == nil || f.Recv.C != cm || f.Recv.A == nil || f.Recv.A.Len() != 2 {
 		return
 	}
-	var tps [2]*types.TypeParamSym
 	for i, a := range f.Recv.A.List {
 		if a.V != types.Inv || !a.T.IsParam() || a.T.N || !ownTypeParam(f, a.T.Param()) {
 			return
 		}
 		tps[i] = a.T.Param()
 	}
-	m, ok := x.Fun.(*syntax.Member)
-	if !ok || m.X == nil || m.Static != nil {
+	m, isMember := x.Fun.(*syntax.Member)
+	if !isMember || m.X == nil || m.Static != nil {
 		return
 	}
 	rt := unchecked(m.X).Type()
@@ -391,16 +403,30 @@ func (c *Checker) concurrentMapWarnings(x *syntax.Call, f *types.FunSym) {
 	}
 	// The map class's own K and V, as the receiver's type gives them,
 	// which are ConcurrentMap's.
-	var sup types.Type
 	for _, name := range []string{"java/util/concurrent/ConcurrentHashMap", "java/util/concurrent/ConcurrentSkipListMap"} {
 		if impl := c.u.ext.class(name); impl != nil {
-			if t, ok := c.asSuper(rt.NonNull(), impl); ok {
+			if t, found := c.asSuper(rt.NonNull(), impl); found {
 				sup = t
 				break
 			}
 		}
 	}
 	if sup.A == nil || sup.A.Len() != 2 {
+		return
+	}
+	return tps, sup, true
+}
+
+// concurrentMapWarnings warns of the arguments of call x of extension f
+// on a ConcurrentMap<K, V> of its own type parameters, on a
+// ConcurrentHashMap or ConcurrentSkipListMap of Kotlin types null isn't
+// of, that are null for a parameter of type K or V: K2 sees those classes
+// as purely implementing ConcurrentMap<K!, V!> (KTLC-416), which the call
+// infers K and V from, and warns until language version 2.6 makes it an
+// error.
+func (c *Checker) concurrentMapWarnings(x *syntax.Call, f *types.FunSym) {
+	tps, sup, ok := c.concurrentMapArgs(x, f)
+	if !ok {
 		return
 	}
 	for k, a := range x.Args {

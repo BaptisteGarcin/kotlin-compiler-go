@@ -529,7 +529,10 @@ func (c *Checker) refFits1(s *system, ft, p types.Type, unit bool) (*system, boo
 			}
 		}
 	}
-	if trial.sub(ft, pt); !trial.ok || !trial.withinBounds() {
+	if trial.sub(ft, pt); !trial.ok || !trial.withinBounds() || !trial.litsFitUppers() {
+		// As for a call's arguments, an integer literal's type must fit
+		// the variable's upper bounds: of myForEach(setOf(42),
+		// ::doSomething), doSomething(Char) doesn't.
 		return nil, false
 	}
 	return trial, true

@@ -196,6 +196,23 @@ func returnValueStatuses(checkers []*Checker) {
 	u := checkers[0].u
 	u.rvOwners = map[*types.ClassSym]*rvClass{}
 	u.rvDone = map[any]bool{}
+	u.rvExpects = map[*types.FunSym]expectPair{}
+	for _, c := range checkers {
+		for _, p := range c.expectPairs {
+			var f *types.FunSym
+			switch {
+			case p.a != nil:
+				if d, ok := p.a.(*syntax.FunDecl); ok {
+					f = d.Sym
+				}
+			case p.sym != nil:
+				f, _ = p.sym.(*types.FunSym)
+			}
+			if f != nil && f.Owner != nil {
+				u.rvExpects[f] = p
+			}
+		}
+	}
 	u.rvAnnotations = map[*syntax.ClassDecl][]syntax.Annotation{}
 	// The local classes and object expressions, which c.classes may
 	// lack, and the local functions, the only declarations kotlinc
@@ -365,6 +382,15 @@ func (c *Checker) setFunReturnValue(d *syntax.FunDecl, cd *syntax.ClassDecl, loc
 			o, has = types.ReturnMustUse, true
 		} else if over := c.overridden(cd.Sym, f); len(over) > 0 {
 			o, has = c.returnValueOf(over[0]), true
+			if p, ok := c.u.rvExpects[over[0]]; ok && c.inCommon {
+				// Common code overrides the expect member, not the
+				// actual one: interface B : A { override fun foo() } of a
+				// @MustUseReturnValues expect A keeps foo must-use in the
+				// platform module too.
+				if es, ok := p.ec.expectReturnValue(p.e, p.eclasses); ok {
+					o = es
+				}
+			}
 		}
 	}
 	f.ReturnValue = c.computeReturnValue(d.Annotations, cd, nil, has, o, local, true)

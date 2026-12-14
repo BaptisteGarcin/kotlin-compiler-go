@@ -138,6 +138,14 @@ func (c *Checker) localWarnings() {
 				c.emptyIntersectionWarningAt(n.Get, syntax.StartPos(n.Delegate))
 			}
 		case *syntax.Call:
+			if n.Safe && n.Stmts != nil {
+				// r?.(f)(b): the receiver is the temporary's value.
+				if vs, ok := n.Stmts[0].(*syntax.VarStmt); ok && vs.Sym != nil {
+					if t := vs.Sym.Type; definitelyNonNull(t) || t.K == types.Nothing && !t.N {
+						c.warnf(n.SafeDot, "UNNECESSARY_SAFE_CALL", "unnecessary safe call on a receiver of non-null type '%s'", nonNullShown(t))
+					}
+				}
+			}
 			c.platformArgWarning(n)
 			c.valueTypeCall(n)
 			if _, ok := c.inferredBounds[n]; !ok {
@@ -475,6 +483,10 @@ func (c *Checker) equalityWarning(x *syntax.Binary) {
 	// A Java class itself is judged as the Kotlin class, as kotlinc
 	// judges it.
 	xt, yt := c.kotlinViewType(x.X.Type()), c.kotlinViewType(x.Y.Type())
+	if xt.Flex().NonNull().K == types.TypeParam && yt.Flex().NonNull().K == types.TypeParam {
+		c.paramsEqualityWarning(x, xt, yt)
+		return
+	}
 	for _, t := range []types.Type{xt, yt} {
 		switch {
 		case t.K == types.Invalid, t.K == types.Unit, t.K == types.Null, t.K == types.Nothing, t.IsParam(), t.HasVars(), types.IsValue(t):
@@ -489,6 +501,38 @@ func (c *Checker) equalityWarning(x *syntax.Binary) {
 		return
 	}
 	if c.equalityCompat(x.Op, xt, yt) == eqWarning {
+		c.warnf(syntax.StartPos(x), "EQUALITY_NOT_APPLICABLE_WARNING", "operator '%s' cannot be applied to '%s' and '%s'", x.Op, xt, yt)
+	}
+}
+
+// paramsEqualityWarning warns of comparing values of two type
+// parameters whose class bounds can't be compared, a case K1 missed:
+// for fun <T : Number, K : String> f(a: T, b: K), a == b and a === b.
+// K2 judges each parameter by its class bound, ignoring nullability,
+// as equalityCompat judges two classes. Enums draw their own warning
+// (see enumComparisonWarning).
+func (c *Checker) paramsEqualityWarning(x *syntax.Binary, xt, yt types.Type) {
+	bound := func(t types.Type) types.Type {
+		bs := t.Flex().NonNull().Param().Bounds
+		for _, b := range bs {
+			if b = b.Flex().NonNull(); b.K != types.Invalid && !b.IsParam() && (len(bs) == 1 || b.K != types.Class || !b.C.Interface) {
+				// Judged by its class: Comparable<T> and String can be
+				// compared.
+				return allStars(b)
+			}
+		}
+		return types.InvalidType
+	}
+	xb, yb := bound(xt), bound(yt)
+	switch {
+	case xb.K == types.Invalid, yb.K == types.Invalid, xb.K == types.Any, yb.K == types.Any, xb == yb, c.enumType(xb), c.enumType(yb):
+		return
+	case c.subtype(xb, yb), c.subtype(yb, xb), c.mayBeSame(xb, yb):
+		return
+	case (x.Op == syntax.EQ_EQ_EQ || x.Op == syntax.NOT_EQ_EQ) && (types.IsPrimitiveKind(xb.K) || types.IsPrimitiveKind(yb.K) || types.IsValue(xb) || types.IsValue(yb)):
+		return // FORBIDDEN_IDENTITY_EQUALS_WARNING instead (see identityWarnings)
+	}
+	if c.equalityCompat(x.Op, xb, yb) != eqOK {
 		c.warnf(syntax.StartPos(x), "EQUALITY_NOT_APPLICABLE_WARNING", "operator '%s' cannot be applied to '%s' and '%s'", x.Op, xt, yt)
 	}
 }

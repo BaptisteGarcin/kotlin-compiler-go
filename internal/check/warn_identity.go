@@ -67,11 +67,11 @@ func (c *Checker) identityWarnings(x *syntax.Binary) {
 	xt, yt := ts[2], ts[3]
 	switch diag {
 	case "DEPRECATED_IDENTITY_EQUALS":
-		c.warnf(x.X.Pos(), diag, "identity equality for arguments of types '%s' and '%s' is deprecated", xt, yt)
+		c.warnf(syntax.StartPos(x.X), diag, "identity equality for arguments of types '%s' and '%s' is deprecated", xt, yt)
 	case "IMPLICIT_BOXING_IN_IDENTITY_EQUALS":
-		c.warnf(x.X.Pos(), diag, "identity equality for arguments of types '%s' and '%s' can be unstable because of implicit boxing", xt, yt)
+		c.warnf(syntax.StartPos(x.X), diag, "identity equality for arguments of types '%s' and '%s' can be unstable because of implicit boxing", xt, yt)
 	case "FORBIDDEN_IDENTITY_EQUALS_WARNING":
-		c.warnf(x.X.Pos(), diag, "identity equality for arguments of types '%s' and '%s' is prohibited", xt, yt)
+		c.warnf(syntax.StartPos(x.X), diag, "identity equality for arguments of types '%s' and '%s' is prohibited", xt, yt)
 	}
 }
 
@@ -87,6 +87,11 @@ func (c *Checker) identityWarnings(x *syntax.Binary) {
 // isn't generic; one that is only warns), and
 // "unknown" where kc can't judge.
 func (c *Checker) identityDiag(l, r types.Type) string {
+	if l.K == types.TypeParam && r.K == types.TypeParam && l.P && r.P {
+		// Two platform type parameters, as of MyHelpers.id(a) ===
+		// MyHelpers.id(b), are judged as the parameters themselves.
+		l, r = l.Flex(), r.Flex()
+	}
 	lp, lok := identityPrimitive(l)
 	rp, rok := identityPrimitive(r)
 	switch {
