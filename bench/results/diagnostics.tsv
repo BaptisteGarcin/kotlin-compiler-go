@@ -1050,7 +1050,7 @@ tests/callResolution/eagerLambdaAnalysis/propertyWithLambdaInExtensionAndGeneric
 tests/callResolution/eagerLambdaAnalysis/propertyWithLambdaInExtensionAndInvoke.kt	rejects invalid	on an expected line	
 tests/callResolution/eagerLambdaAnalysis/propertyWithLambdaInExtensionAndSuspend.kt	rejects invalid	on an expected line	
 tests/callResolution/eagerLambdaAnalysis/propertyWithLambdaInExtensionReceiver.kt	rejects invalid	on an expected line	
-tests/callResolution/eagerLambdaAnalysis/samAndLambda.kt	rejects invalid	elsewhere	
+tests/callResolution/eagerLambdaAnalysis/samAndLambda.kt	accepts valid		
 tests/callResolution/eagerLambdaAnalysis/samKotlinVsDefault.kt	accepts valid		
 tests/callResolution/eagerLambdaAnalysis/samVsDefault.kt	rejects invalid	on an expected line	
 tests/callResolution/eagerLambdaAnalysis/samVsFunctionTypeAndLessPreciseExtension.kt	accepts valid		

@@ -447,6 +447,12 @@ func (l *lowerer) typeAlias(n psi.NodeRef, m syntax.Modifiers) *syntax.TypeAlias
 	if !t.Valid() {
 		l.failAt(l.end(n), "expected '='")
 	}
+	if l.recovering && emptyTypeRef(t) {
+		// typealias A, of an error type, as FIR keeps it: psi reports
+		// the missing type (see missingAliasType).
+		d.Type = &syntax.TypeRef{P: l.pos(t), Known: &types.InvalidType}
+		return d
+	}
 	d.Type = l.typeRef(t)
 	return d
 }

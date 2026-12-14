@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 
 	"github.com/barteo/kotlin-compiler-go/internal/check"
+	"github.com/barteo/kotlin-compiler-go/internal/syntax"
+	"github.com/barteo/kotlin-compiler-go/psi"
 )
 
 // The categories of a diagnostics test's result, besides skip, crash and
@@ -834,15 +836,18 @@ func strayLine(r *result, d diag) string {
 }
 
 // stray returns kc's errors on lines without an expected diagnostic.
-// Not kc's unnamed errors in a test that kotlinc's backend rejects
-// (FIR2IR or LOWERINGS) without an error its frontend reports: those
-// stand for that failure, as the Java cycles kotlinc's backend overflows
-// its stack on, which has no line of its own.
+// Not those that stand for a failure of kotlinc's after its frontend, in
+// a test that is invalid without an error its frontend reports (its
+// RUN_PIPELINE_TILL stops before the backend): kc's unnamed errors, as
+// the Java cycles kotlinc's backend overflows its stack on, which has no
+// line of its own, or a union type in a signature, and the errors of
+// kotlinc's JVM backend (check.IsBackendError), as a platform
+// declaration clash.
 func (dt *diagTest) stray() []diag {
-	backend := (dt.pipeline == "FIR2IR" || dt.pipeline == "LOWERINGS") && len(dt.errors) == 0
+	backend := (dt.rejects || dt.pipeline == "FIR2IR" || dt.pipeline == "LOWERINGS") && len(dt.errors) == 0
 	var ds []diag
 	for _, d := range dt.kc {
-		if backend && d.name == "" {
+		if backend && (d.name == "" || check.IsBackendError(&syntax.Error{Msg: d.msg})) {
 			continue
 		}
 		if !slices.ContainsFunc(dt.marks, func(m mark) bool { return m.file == d.file && m.line == d.line }) && !dt.switchedOff(d) {
@@ -1014,7 +1019,7 @@ func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
 			r.category, r.keys, r.key = catUnsupported, keys, keys[0]
 			return r, dt
 		}
-		dt.kc = dropHelperNames(t, dropOffBackendErrors(t, cr.diags))
+		dt.kc = dropHelperNames(t, dropOffBackendErrors(t, dropSyntaxErrorAnchors(t, cr.diags)))
 		// A backend error the test switches off doesn't make it invalid,
 		// but kotlinc reports it: where the test is invalid without an
 		// error marked, as with two delegated members of one signature
@@ -1112,13 +1117,16 @@ func (c *diagConfig) pipelineUnchecked(t *test) bool {
 // which gets no version overload (KT-87505), calls whose arguments
 // context-sensitive resolution resolves, by their bounds, and a context
 // property chosen over an extension property of a lambda receiver with
-// EagerLambdaAnalysis, a call that context-sensitive resolution resolves
+// EagerLambdaAnalysis, an overload taking a fun interface whose method
+// returns Unit chosen for a lambda that ends in an endless loop, with
+// EagerLambdaAnalysis too, a call that context-sensitive resolution resolves
 // past an extension that a star import brings in (KT-89822), and a
 // @JvmRecord class with a companion block, whose statics are no fields of
 // the record (KT-89457), and a stdlib interface declared again from
 // source with -Xallow-kotlin-package (KT-82772).
 var staleFrontend = map[string]bool{
 	"tests/callResolution/eagerLambdaAnalysis/propertyContextVsExtensionReceiver.kt":                                                  true,
+	"tests/callResolution/eagerLambdaAnalysis/samAndLambda.kt":                                                                        true,
 	"tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/boundsFromShallowDependencies.kt":              true,
 	"tests/contextSensitiveResolutionUsingExpectedType/alignmentWithCollectionLiterals/typeVariableExpectedType.kt":                   true,
 	"tests/contextSensitiveResolutionUsingExpectedType/callArgumentPosition/bound.kt":                                                 true,
@@ -1151,6 +1159,62 @@ var backendMessages = map[string]string{
 	"ACCIDENTAL_OVERRIDE":                                    "accidental override",
 	"DUPLICATE_CLASS_NAMES":                                  "duplicate JVM class name",
 	"PRIVATE_TYPE_USED_IN_NON_PRIVATE_INLINE_FUNCTION_ERROR": "private type '",
+}
+
+// anchoredErrors are the errors kotlinc reports on a declaration or
+// supertype entry, by the kinds of psi node they are reported on.
+var anchoredErrors = map[string][]psi.Kind{
+	"ABSTRACT_MEMBER_NOT_IMPLEMENTED":       {psi.KindCLASS, psi.KindOBJECT_DECLARATION},
+	"ABSTRACT_CLASS_MEMBER_NOT_IMPLEMENTED": {psi.KindCLASS, psi.KindOBJECT_DECLARATION},
+	"NO_RETURN_IN_FUNCTION_WITH_BLOCK_BODY": {psi.KindFUN, psi.KindPROPERTY_ACCESSOR},
+	"FINAL_SUPERTYPE":                       {psi.KindSUPER_TYPE_ENTRY, psi.KindSUPER_TYPE_CALL_ENTRY, psi.KindDELEGATED_SUPER_TYPE_ENTRY},
+	"SUPERTYPE_NOT_INITIALIZED":             {psi.KindSUPER_TYPE_ENTRY, psi.KindSUPER_TYPE_CALL_ENTRY, psi.KindDELEGATED_SUPER_TYPE_ENTRY},
+}
+
+// dropSyntaxErrorAnchors returns kc's errors without those of
+// anchoredErrors whose declaration or supertype entry, the innermost of
+// its kinds around the error's line, ends in a syntax error
+// (psi.HasSyntaxErrors). The test infrastructure doesn't report them
+// (their positioning strategy's isValid), though kotlinc does: in a
+// class whose body ends in a syntax error, a member it doesn't implement.
+func dropSyntaxErrorAnchors(t *test, ds []diag) []diag {
+	trees := map[string]*psi.Snapshot{}
+	tree := func(file string) *psi.Snapshot {
+		s, ok := trees[file]
+		if !ok {
+			for _, f := range t.files() {
+				if f.name == file {
+					s = psi.Parse(f.name, f.text)
+				}
+			}
+			trees[file] = s
+		}
+		return s
+	}
+	return slices.DeleteFunc(slices.Clone(ds), func(d diag) bool {
+		kinds := anchoredErrors[d.name]
+		if kinds == nil {
+			return false
+		}
+		s := tree(d.file)
+		if s == nil || len(s.Diagnostics()) == 0 {
+			return false
+		}
+		var in psi.NodeRef
+		psi.WalkNodes(s.RootNode(), func(n psi.NodeRef) bool {
+			if !slices.Contains(kinds, n.NumericKind()) {
+				return true
+			}
+			r := n.Range()
+			from, _, err1 := s.Position(r.Start)
+			to, _, err2 := s.Position(max(r.End-1, r.Start))
+			if err1 == nil && err2 == nil && from <= d.line && d.line <= to {
+				in = n // preorder: the last one is the innermost
+			}
+			return true
+		})
+		return in.Valid() && psi.HasSyntaxErrors(in)
+	})
 }
 
 // dropOffBackendErrors returns kc's errors without those of the JVM

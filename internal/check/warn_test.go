@@ -61,6 +61,16 @@ func TestWarnings(t *testing.T) {
 		name, src string
 		want      []string
 	}{
+		{"@JvmOverloads on an accessor, which has no default values", `
+class C(@get:JvmOverloads val v: Int) {
+    @get:JvmOverloads val w: Int = 1
+    @set:JvmOverloads var u: Int = 1
+}
+`, []string{"2:OVERLOADS_WITHOUT_DEFAULT_ARGUMENTS", "2:error", "3:OVERLOADS_WITHOUT_DEFAULT_ARGUMENTS", "3:error", "4:OVERLOADS_WITHOUT_DEFAULT_ARGUMENTS", "4:error"}},
+		{"a deprecated function named without a call", `
+@Deprecated("old") fun old() {}
+fun use() = old
+`, []string{"3:DEPRECATION", "3:error"}},
 		{"is Any? of a dynamic subject", `
 fun subject(): dynamic = null
 val n = when (subject()) { is Any? -> "" }

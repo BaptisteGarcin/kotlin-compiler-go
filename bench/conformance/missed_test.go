@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -183,5 +184,70 @@ func TestSwitchedOff(t *testing.T) {
 				t.Errorf("%d: %s: %s is off, want on", i, tt.path, n)
 			}
 		}
+	}
+}
+
+// TestStrayBackendStandIns checks that kc's errors that stand for a
+// failure of kotlinc's after its frontend, in a test invalid without an
+// error mark, aren't stray: unnamed ones and the JVM backend's. Others
+// are, as are all in a test that marks an error.
+func TestStrayBackendStandIns(t *testing.T) {
+	kc := []diag{
+		{file: "a.kt", line: 1, msg: "the JVM back end can't write a union type in the signature of function 'f'"},
+		{file: "a.kt", line: 2, name: "CONFLICTING_JVM_DECLARATIONS", msg: "platform declaration clash: the following declarations have the same JVM signature (f()V)"},
+		{file: "a.kt", line: 3, name: "UNRESOLVED_REFERENCE", msg: "unresolved reference: x"},
+	}
+	lines := func(ds []diag) []int {
+		var out []int
+		for _, d := range ds {
+			out = append(out, d.line)
+		}
+		return out
+	}
+	for _, tc := range []struct {
+		name string
+		dt   diagTest
+		want []int
+	}{
+		{"frontend, no error marks", diagTest{pipeline: "FRONTEND", rejects: true, kc: kc}, []int{3}},
+		{"FIR2IR, no error marks", diagTest{pipeline: "FIR2IR", kc: kc}, []int{3}},
+		{"valid", diagTest{pipeline: "CODEGEN", kc: kc}, []int{1, 2, 3}},
+		{"error marks", diagTest{pipeline: "FRONTEND", rejects: true, kc: kc, errors: []mark{{"a.kt", expected{name: "X", line: 9}}}, marks: []mark{{"a.kt", expected{name: "X", line: 9}}}}, []int{1, 2, 3}},
+	} {
+		if got := lines(tc.dt.stray()); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: stray lines %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestDropSyntaxErrorAnchors checks that kc's errors anchored on a
+// declaration that ends in a syntax error are dropped, as the test
+// infrastructure drops them, and those of one that doesn't are kept.
+func TestDropSyntaxErrorAnchors(t *testing.T) {
+	src := "interface I { fun f() }\n" +
+		"class B : I {\n" + // 2
+		"}\n" +
+		"fun sum(): Int {\n" + // 4
+		"    for (e in 1..2)\n" +
+		"        e +=\n" +
+		"}\n" + // 7: ends in the for's syntax error
+		"fun two(): Int {\n" +
+		"}\n" + // 9
+		"class A : I {\n" + // 10: ends in a syntax error
+		"    fun g() = 1 +\n"
+	tst := &test{modules: []*module{{files: []*srcFile{{name: "a.kt", text: src}}}}}
+	ds := []diag{
+		{file: "a.kt", line: 2, name: "ABSTRACT_MEMBER_NOT_IMPLEMENTED"},
+		{file: "a.kt", line: 10, name: "ABSTRACT_MEMBER_NOT_IMPLEMENTED"},
+		{file: "a.kt", line: 7, name: "NO_RETURN_IN_FUNCTION_WITH_BLOCK_BODY"},
+		{file: "a.kt", line: 9, name: "NO_RETURN_IN_FUNCTION_WITH_BLOCK_BODY"},
+		{file: "a.kt", line: 6, name: "UNRESOLVED_REFERENCE"},
+	}
+	var got []int
+	for _, d := range dropSyntaxErrorAnchors(tst, ds) {
+		got = append(got, d.line)
+	}
+	if want := []int{2, 9, 6}; !slices.Equal(got, want) {
+		t.Errorf("kept lines %v, want %v", got, want)
 	}
 }

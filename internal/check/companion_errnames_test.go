@@ -296,6 +296,23 @@ class A {
     }
 }
 `, []string{"7:COMPANION_BLOCK_MEMBER_EXTENSION", "7:CONTEXT_PARAMETERS_WITH_BACKING_FIELD", "8:EXTENSION_PROPERTY_WITH_BACKING_FIELD"}},
+		// An import names a block extension member, which kotlinc
+		// resolves, though it is an error itself and the import
+		// doesn't make it callable.
+		{"import of a block extension member", `
+package test
+
+import test.MyColor.EXT
+import test.MyColor.MISSING
+
+class MyColor(val name: String) {
+    companion {
+        val MyColor.EXT: MyColor get() = MyColor("ext")
+    }
+}
+
+val c: MyColor = EXT
+`, []string{"13:UNRESOLVED_REFERENCE", "5:UNRESOLVED_IMPORT", "9:COMPANION_BLOCK_MEMBER_EXTENSION"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNamesWith(t, tc.src, companionOptions)

@@ -14,6 +14,7 @@ typealias AliasOfAlias<T> = StringAlias<T>
 fun literals() = listOf(
     SomeAlias::class,
     SomeAlias<Int>::class, // CLASS_LITERAL_LHS_NOT_A_CLASS_WARNING
+    SomeAlias<Unresolved>::class, // CLASS_LITERAL_LHS_NOT_A_CLASS_WARNING error
     StringAlias<Int>::class, // CLASS_LITERAL_LHS_NOT_A_CLASS_WARNING
     IntsAlias<Int>::class, // CLASS_LITERAL_LHS_NOT_A_CLASS_WARNING
     ArrayAlias<Int>::class, // CLASS_LITERAL_LHS_NOT_A_CLASS_WARNING

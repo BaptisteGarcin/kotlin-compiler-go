@@ -173,6 +173,7 @@ func (c *Checker) jvmMemberAnnotations(d syntax.Decl, owner *types.ClassSym) {
 				c.synchronized(&acc.Modifiers, owner, "", d.Inline || acc.Inline || i == 0 && d.InlineGetter || i == 1 && d.InlineSetter, false)
 			}
 		}
+		c.accessorOverloads(&d.Modifiers, owner)
 		c.synchronized(&d.Modifiers, owner, "get", d.Inline || d.InlineGetter, false)
 		c.synchronized(&d.Modifiers, owner, "set", d.Inline || d.InlineSetter, false)
 		c.jvmFieldApplicable(d, owner)
@@ -194,6 +195,9 @@ func (c *Checker) jvmMemberAnnotations(d syntax.Decl, owner *types.ClassSym) {
 				if a := cp.Modifiers.Find(target, "JvmStatic"); a != nil && cp.IsProp {
 					c.errorf(a.P, "JVM_STATIC_NOT_IN_OBJECT_OR_COMPANION", "only members in named objects and companion objects can be annotated with '@JvmStatic'")
 				}
+			}
+			if cp.IsProp {
+				c.accessorOverloads(&cp.Modifiers, owner)
 			}
 			if a := cp.Modifiers.Find("", "JvmField"); a != nil && cp.IsProp && cp.PropSym != nil {
 				switch {
@@ -309,6 +313,22 @@ func (c *Checker) overloads(m *syntax.Modifiers, owner *types.ClassSym, defaults
 		c.errorf(a.P, "OVERLOADS_LOCAL", "'@JvmOverloads' annotation cannot be used on local declarations")
 	default:
 		c.uselessOverloads(a, m, defaults)
+	}
+}
+
+// accessorOverloads warns of the @get:JvmOverloads and @set:JvmOverloads
+// of a property of owner with modifiers m, which add no overloads: an
+// accessor's parameters have no default values. As kotlinc's
+// FirJvmOverloadsChecker, which checks accessors as functions, only where
+// none of its errors comes first.
+func (c *Checker) accessorOverloads(m *syntax.Modifiers, owner *types.ClassSym) {
+	if owner != nil && (owner.Interface || localClass(owner)) || m.Abstract {
+		return
+	}
+	for _, target := range []string{"get", "set"} {
+		if a := m.Find(target, "JvmOverloads"); a != nil {
+			c.uselessOverloads(a, m, false)
+		}
 	}
 }
 

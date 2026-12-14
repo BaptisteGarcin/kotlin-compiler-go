@@ -123,6 +123,26 @@ func (n NodeRef) IsLeaf() bool {
 	return p != nil && p.leaf
 }
 
+// HasSyntaxErrors reports whether n ends in a syntax error, as kotlinc's
+// hasSyntaxErrors judges the element of a diagnostic, which it then
+// doesn't report: n is an error element, or its last child that isn't a
+// token is, at any depth.
+func HasSyntaxErrors(n NodeRef) bool {
+	for n.Valid() {
+		if n.NumericKind() == KindERROR_ELEMENT {
+			return true
+		}
+		var last NodeRef
+		for c := n.FirstChild(); c.Valid(); c = c.NextSibling() {
+			if !c.IsLeaf() {
+				last = c
+			}
+		}
+		n = last
+	}
+	return false
+}
+
 // IsTrivia reports whether n is whitespace or a comment.
 func (n NodeRef) IsTrivia() bool {
 	p := n.get()

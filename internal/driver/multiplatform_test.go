@@ -577,3 +577,48 @@ func TestSeparateKmpMissingSupertype(t *testing.T) {
 		}
 	}
 }
+
+// TestCommonFileWarnings checks the warnings of common files: a modifier
+// that another makes redundant on an expect declaration's member, which
+// the fragment's view reports, and those of K2's platform checkers, which
+// the whole module's view reports, where an expect class is its actual
+// one: a call of an AtomicReference's compareAndSet with values without
+// identity, through an expect class actualized by a typealias.
+func TestCommonFileWarnings(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	tmp := t.TempDir()
+	c, p := filepath.Join(tmp, "common.kt"), filepath.Join(tmp, "platform.kt")
+	os.WriteFile(c, []byte(`expect interface E {
+    open abstract fun x(): Int
+}
+expect class Ref<T>(value: T) {
+    fun compareAndSet(expected: T, new: T): Boolean
+}
+fun use(r: Ref<Int>) = r.compareAndSet(1, 2)
+`), 0o644)
+	os.WriteFile(p, []byte(`actual interface E {
+    actual fun x(): Int
+}
+actual typealias Ref<T> = java.util.concurrent.atomic.AtomicReference<T>
+`), 0o644)
+	fs := []check.Fragment{{Name: "common", Paths: []string{c}}, {Name: "jvm", Paths: []string{p}, Refines: []string{"common"}}}
+	ws, err := CompileWarnings([]string{c, p}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}, MultiPlatform: true, Fragments: fs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, w := range ws {
+		if filepath.Base(w.File) == "common.kt" && w.Name != "EXPECT_ACTUAL_CLASSIFIERS_ARE_IN_BETA_WARNING" {
+			got = append(got, fmt.Sprintf("%d:%s", w.Pos.Line, w.Name))
+		}
+	}
+	slices.Sort(got)
+	got = slices.Compact(got)
+	want := []string{"2:REDUNDANT_MODIFIER", "7:ATOMIC_REF_CALL_ARGUMENT_WITHOUT_CONSISTENT_IDENTITY", "7:ATOMIC_REF_WITHOUT_CONSISTENT_IDENTITY"}
+	if !slices.Equal(got, want) {
+		t.Errorf("warnings %v, want %v", got, want)
+	}
+}

@@ -260,9 +260,15 @@ func (c *Checker) clElementMismatches(x *syntax.Call, want types.Type, n int) bo
 	if x.Sym == nil || len(x.Sym.TypeParams) == 0 {
 		return false
 	}
-	pts := c.clElementTypes(x, want)
+	pts, vararg := c.clElementTypes(x, want)
 	if pts == nil || !slices.ContainsFunc(x.Args, func(a syntax.Expr) bool { return !c.subtype(a.Type(), pts[slices.Index(x.Args, a)]) }) {
 		return false
+	}
+	if vararg.K != types.Invalid {
+		// The call's vararg is of the type want gives it, as K2 infers
+		// the call's variables from it: a MyList<Nothing> expected of
+		// ["1"] is a Nothing array (see varargNothing).
+		x.Vararg = vararg
 	}
 	c.errs = c.errs[:n]
 	for i, a := range x.Args {
@@ -279,11 +285,13 @@ func (c *Checker) clElementMismatches(x *syntax.Call, want types.Type, n int) bo
 
 // clElementTypes returns the parameter types of the elements of
 // literal x, resolved as a call of its operator of, for which want is
-// expected, if they are known.
-func (c *Checker) clElementTypes(x *syntax.Call, want types.Type) []types.Type {
+// expected, if they are known, and the type of the vararg parameter's
+// array, if the call has one.
+func (c *Checker) clElementTypes(x *syntax.Call, want types.Type) (pts []types.Type, vararg types.Type) {
 	f := x.Sym
+	vararg = types.InvalidType
 	if f == nil || len(f.Params) == 0 {
-		return nil
+		return nil, vararg
 	}
 	ensureFun(f)
 	s := newSystem(c)
@@ -292,11 +300,11 @@ func (c *Checker) clElementTypes(x *syntax.Call, want types.Type) []types.Type {
 		sub = s.fresh(f.TypeParams, nil, x.P)
 		s.sub(sub.Apply(f.Ret), want.NonNull())
 		if !s.ok {
-			return nil
+			return nil, vararg
 		}
 		s.complete()
 	}
-	pts := make([]types.Type, len(x.Args))
+	pts = make([]types.Type, len(x.Args))
 	for i, a := range x.Args {
 		j := i
 		if x.ArgMap != nil {
@@ -313,18 +321,23 @@ func (c *Checker) clElementTypes(x *syntax.Call, want types.Type) []types.Type {
 			}
 		}
 		if pt = s.final(pt); pt.K == types.Invalid || pt.HasVars() {
-			return nil
+			return nil, types.InvalidType
 		}
 		pts[i] = pt
 	}
-	return pts
+	for _, q := range f.Params {
+		if t := s.final(sub.Apply(q.Type)); q.Vararg && !t.HasVars() {
+			vararg = t
+		}
+	}
+	return pts, vararg
 }
 
 // clFitsButLambdas reports whether the elements of literal x but its
 // lambdas fit their parameters for want: kotlinc doesn't analyze the
 // lambdas while it resolves the call x is an argument of.
 func (c *Checker) clFitsButLambdas(x *syntax.Call, want types.Type) bool {
-	pts := c.clElementTypes(x, want)
+	pts, _ := c.clElementTypes(x, want)
 	if pts == nil {
 		return false
 	}
@@ -617,7 +630,7 @@ func (c *Checker) clCandidates(x *syntax.Call, cs []*candidate, args []int, prob
 				if probe && !p.HasVars() {
 					// And a lambda's own, as { } for () -> Int, where it
 					// is for a function type.
-					if pts := c.clElementTypes(lit, p); pts != nil {
+					if pts, _ := c.clElementTypes(lit, p); pts != nil {
 						for j, a := range lit.Args {
 							if l, ok := a.(*syntax.Lambda); ok && l.Ref == nil && pts[j].IsFunc() {
 								to := l.P

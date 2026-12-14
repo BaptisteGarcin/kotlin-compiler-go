@@ -30,8 +30,8 @@ func (c *Checker) captRecv(x syntax.Expr) *types.VarSym {
 	return c.narrowSym(x)
 }
 
-// readOf returns the receiver of a, a member call, property read or
-// indexed read, with the member's declared type and owner; a nil receiver
+// readOf returns the receiver of a, a member call, property read,
+// indexed read or inner class constructor call, with the member's declared type and owner; a nil receiver
 // if a is none of those.
 func readOf(a syntax.Expr) (syntax.Expr, types.Type, *types.ClassSym) {
 	if ix, ok := a.(*syntax.Index); ok && ix.Call != nil {
@@ -43,7 +43,20 @@ func readOf(a syntax.Expr) (syntax.Expr, types.Type, *types.ClassSym) {
 	switch a := a.(type) {
 	case *syntax.Call:
 		m, ok := a.Fun.(*syntax.Member)
-		if !ok || m.Safe || a.Sym == nil || a.Sym.Owner == nil {
+		if !ok || m.Safe {
+			return nil, types.Type{}, nil
+		}
+		// outer.Inner(), an inner class's constructor called on an
+		// instance of its outer class, is of the inner class's type as
+		// a member of the outer class, without type parameters of its
+		// own: its outer ones are the outer class's.
+		if k := a.Ctor; k != nil && k.Inner && k.Outer != nil {
+			if len(k.TypeParams) != k.OuterParams {
+				return nil, types.Type{}, nil
+			}
+			return m.X, k.This(), k.Outer
+		}
+		if a.Sym == nil || a.Sym.Owner == nil {
 			return nil, types.Type{}, nil
 		}
 		return m.X, a.Sym.Ret, a.Sym.Owner

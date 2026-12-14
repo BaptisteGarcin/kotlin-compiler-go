@@ -2494,6 +2494,9 @@ func (w *optWalker) ident(n *syntax.Ident) {
 	if n.Sym == nil && !write {
 		w.accessor(n.Name, n.Getter, nil, n.P, false)
 	}
+	if f := w.c.callExpected[n]; f != nil {
+		w.fun1(f, n.P, types.InvalidType)
+	}
 	if n.Member != nil {
 		// A member of an implicit receiver: test in an extension of its
 		// class.

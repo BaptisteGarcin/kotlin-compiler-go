@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/zip"
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -188,6 +189,21 @@ func unsignedClass(cls string) bool {
 	return false
 }
 
+// minimalStdlibClass reports whether the class file cls (an internal
+// name) is in a package of the minimal standard library
+// (minimalStdlibPackages), or in one of the runtime's that the code kc
+// writes uses, kotlin.coroutines.jvm.internal. A class of another
+// package, kotlin.properties.ReadOnlyProperty, would make the package
+// one an import may name.
+func minimalStdlibClass(cls string) bool {
+	i := strings.LastIndexByte(cls, '/')
+	if i < 0 || !strings.HasPrefix(cls, "kotlin/") {
+		return true
+	}
+	pkg := cls[:i]
+	return minimalStdlibPackages[strings.ReplaceAll(pkg, "/", ".")] || strings.Contains(pkg+"/", "/internal/")
+}
+
 // writeMinimalStdlib writes to out a copy of the standard library jar
 // that stands for the minimal standard library kotlinc's test
 // infrastructure compiles a test without WITH_STDLIB against
@@ -196,13 +212,15 @@ func unsignedClass(cls string) bool {
 // source files' top-level declarations: Standard.kt, the array factories,
 // contracts, contextOf, enumEntries, its atomics' updates and its
 // Throwable extensions (minimalStdlibNames). The copy keeps the classes
-// but the unsigned types, which the minimal one doesn't declare, and of
-// the file facades and multi-file parts only those whose public top-level
+// but the unsigned types, which the minimal one doesn't declare, and those
+// of the packages it doesn't have (minimalStdlibClass), and of the file
+// facades and multi-file parts only those whose public top-level
 // functions and properties are all the minimal one's, and the multi-file
-// facades of the parts it keeps. So a test resolves what kotlinc resolves:
-// not listOf, nor the stdlib's extensions that would take the place of an
-// inapplicable member, as Collection.containsAll or Map.get. It returns
-// the facades and parts it kept.
+// facades of the parts it keeps, which its module files list
+// (minimalModule). So a test resolves what kotlinc resolves: not listOf,
+// nor the stdlib's extensions that would take the place of an
+// inapplicable member, as Collection.containsAll or Map.get, nor an
+// import of kotlin.math. It returns the facades and parts it kept.
 func writeMinimalStdlib(jar, out string) ([]string, error) {
 	z, err := zip.OpenReader(jar)
 	if err != nil {
@@ -220,7 +238,10 @@ func writeMinimalStdlib(jar, out string) ([]string, error) {
 	for _, f := range z.File {
 		e := entry{f: f}
 		cls, isClass := strings.CutSuffix(f.Name, ".class")
-		if isClass && unsignedClass(cls) {
+		if isClass && (unsignedClass(cls) || !minimalStdlibClass(cls)) {
+			continue
+		}
+		if dir, ok := strings.CutSuffix(f.Name, "/"); ok && !minimalStdlibClass(dir+"/C") {
 			continue
 		}
 		if isClass {
@@ -265,6 +286,20 @@ func writeMinimalStdlib(jar, out string) ([]string, error) {
 			}
 			continue
 		}
+		if strings.HasPrefix(e.f.Name, "META-INF/") && strings.HasSuffix(e.f.Name, ".kotlin_module") {
+			data, err := minimalModule(e.f, kept)
+			if err == nil {
+				var fw io.Writer
+				if fw, err = zw.Create(e.f.Name); err == nil {
+					_, err = fw.Write(data)
+				}
+			}
+			if err != nil {
+				w.Close()
+				return nil, err
+			}
+			continue
+		}
 		if e.data == nil {
 			if err := zw.Copy(e.f); err != nil {
 				w.Close()
@@ -286,6 +321,47 @@ func writeMinimalStdlib(jar, out string) ([]string, error) {
 		return nil, err
 	}
 	return kept, w.Close()
+}
+
+// minimalModule returns the module file f of the standard library with
+// only the file facades and multi-file parts kept lists, by internal
+// name, and its packages that have one: the packages a module file
+// lists are ones an import may name.
+func minimalModule(f *zip.File, kept []string) ([]byte, error) {
+	r, err := f.Open()
+	if err != nil {
+		return nil, err
+	}
+	data, err := io.ReadAll(r)
+	r.Close()
+	if err != nil {
+		return nil, err
+	}
+	m, err := kmeta.ReadModule(data)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %v", f.Name, err)
+	}
+	simple := func(n string) string { return n[strings.LastIndexByte(n, '/')+1:] }
+	keep := map[string]bool{}
+	for _, k := range kept {
+		keep[k] = true
+	}
+	parts := map[string][]kmeta.ModulePart{}
+	for pkg, ps := range m.Packages {
+		for _, p := range ps {
+			// A part whose JVM package is the package's, as WriteModule
+			// writes them.
+			if !keep[p.Class] || p.Class[:max(strings.LastIndexByte(p.Class, '/'), 0)] != strings.ReplaceAll(pkg, ".", "/") {
+				continue
+			}
+			mp := kmeta.ModulePart{Name: simple(p.Class)}
+			if p.Facade != "" {
+				mp.Facade = simple(p.Facade)
+			}
+			parts[pkg] = append(parts[pkg], mp)
+		}
+	}
+	return kmeta.WriteModule(parts, m.OptionalAnnotations), nil
 }
 
 // minimalFacade reports whether the file facade or multi-file part m

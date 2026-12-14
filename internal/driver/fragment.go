@@ -243,6 +243,16 @@ func matchingDiagnostic(name string) bool {
 	return false
 }
 
+// platformWarnings are the warnings of K2's platform checkers, which run
+// on common code too, with expect classes resolved to their actual ones:
+// in a common file they are the whole module's view's, which sees the
+// actual declarations, as well as the common fragment's.
+var platformWarnings = map[string]bool{
+	"WRONG_TYPE_FOR_JAVA_OVERRIDE":                         true,
+	"ATOMIC_REF_WITHOUT_CONSISTENT_IDENTITY":               true,
+	"ATOMIC_REF_CALL_ARGUMENT_WITHOUT_CONSISTENT_IDENTITY": true,
+}
+
 // mergeViews returns the platform view's diagnostics, checked, with the
 // warnings and deprecations of the common fragments' files replaced by
 // the fragment views' (fragmentViews), and the fragment views' errors
@@ -281,6 +291,8 @@ func mergeViews(checked, views []*syntax.Error, commonPaths map[string]bool) []*
 	for _, e := range checked {
 		switch {
 		case !commonPaths[e.File]:
+			add(e)
+		case e.IsWarning() && platformWarnings[e.Name]:
 			add(e)
 		case e.IsWarning() || strings.HasPrefix(e.Name, "DEPRECATION"):
 			// The views' instead.

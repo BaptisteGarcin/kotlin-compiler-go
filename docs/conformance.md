@@ -275,9 +275,12 @@ Four things differ from the test infrastructure:
   `contextOf`, `enumEntries`), and no unsigned types. The harness gives
   `kc` a stand-in, `minimal-stdlib.jar` in its work directory, which it
   builds from `kotlin-stdlib.jar` at startup: every class but the
-  unsigned types and the file facades (and multifile parts) that declare
-  a public top-level function or property the minimal library doesn't
-  have. A test can still resolve what it expects not to through what the
+  unsigned types, those of packages the minimal library doesn't have
+  (such as `kotlin.math` and `kotlin.properties`, but the runtime's
+  `internal` ones), and the file facades (and multifile parts) that
+  declare a public top-level function or property the minimal library
+  doesn't have, with a module file that lists only the parts it keeps,
+  so an import of another package is unresolved. A test can still resolve what it expects not to through what the
   two differ by. The most common such call, `x.hashCode()` or
   `x.toString()` on a nullable `x` that the markup expects to be an
   `UNSAFE_CALL` (or that it can't be smart cast, a
@@ -360,6 +363,16 @@ Four things differ from the test infrastructure:
   They still reject a test that is invalid without an error marked, as
   `problems/kt34064.kt`'s two delegated members of one signature:
   that error is the one `kotlinc` rejects it for.
+- **Errors on code that ends in a syntax error.** The test
+  infrastructure leaves out a diagnostic whose element ends in a syntax
+  error (its positioning strategy's `isValid`, kotlinc's
+  `hasSyntaxErrors`: the element is an error element, or its last child
+  that isn't a token is, at any depth), which `kotlinc` reports. The
+  harness drops `kc`'s errors of the same, for those it reports on a
+  declaration or supertype entry (`anchoredErrors`): an unimplemented
+  abstract member of a class whose body ends in a syntax error, a missing
+  return of a function whose last statement does, or a final supertype
+  whose entry does (`A<`).
 
 `kotlinc`'s extra and experimental checkers report only with `-Wextra`
 and `-Xuse-fir-experimental-checkers`. The infrastructure runs the extra
@@ -443,7 +456,10 @@ constructor gets no version overload, only `constructor-impl` and its
 `$default`. So does
 `callResolution/eagerLambdaAnalysis/propertyContextVsExtensionReceiver`:
 `kotlinc` 2.5.0 compiles it, choosing a context property over an
-extension property of a lambda's receiver. So do
+extension property of a lambda's receiver, and
+`callResolution/eagerLambdaAnalysis/samAndLambda`, which it compiles
+choosing, for a lambda that ends in an endless loop, the overload that
+takes a fun interface whose method returns `Unit`. So do
 `callArgumentPosition/shadowedByUnrelatedExtensionCompanionBlocksStarImport`
 (KT-89822) and `jvmRecord/companionBlockMembers` (KT-89457), which
 `kotlinc` 2.5.0 compiles, the record class running as `kc`'s. The
@@ -463,18 +479,6 @@ as valid too (`backendCrash`):
 have at least one overridden descriptor"), which is why they stop at
 `FIR2IR`: no error rejects them. `kc` compiles them, and they run as
 Kotlin says.
-
-Some *accepts invalid* tests are out of `kc`'s reach, and stay so:
-
-- **A directive `kc` doesn't model**: `PROGRESSIVE_MODE`
-  (`dataClassInternalConstructorUsageWillBecomeInaccessible`).
-- **A compilation `kotlinc` doesn't do**: under
-  `SEPARATE_KMP_COMPILATION`, the test framework compiles each common
-  module to metadata on its own, without its dependencies' dependencies,
-  and reports `MISSING_DEPENDENCY_SUPERCLASS` there
-  (`missingSupertypeOfDependencyClassKmpSeparateCompilation`). Compiled
-  for the JVM, with `-Xmulti-platform` or without, `kotlinc` accepts the
-  code too.
 
 ## Checking the harness
 
@@ -507,32 +511,34 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 |:---|---:|---:|
 | run (of 11,608) | 10,859 | |
 | rejects invalid | 5,690 | 52.4% |
-| accepts valid | 5,168 | 47.6% |
+| accepts valid | 5,169 | 47.6% |
 | rejects valid | 0 | |
 | parse/unsupported | 0 | |
-| accepts invalid | 1 | |
+| accepts invalid | 0 | |
 | crash | 0 | |
 
-`kc` agrees with `kotlinc` on every diagnostics test it runs except one
-multiplatform test that it accepts: a missing superclass of a dependency's
-class in a common module compiled on its own
-(`missingSupertypeOfDependencyClassKmpSeparateCompilation`, see above).
-It misses 20 expected errors on their lines
-([diagnostics-missed.tsv](../bench/results/diagnostics-missed.tsv)),
-most in tests it rejects. The others are of the test environment, in
-code `kc`'s parser recovery leaves out, or differences
-[unsupported.md](unsupported.md) describes.
+`kc` agrees with `kotlinc` on every diagnostics test it runs: none
+that `kotlinc` rejects compiles, and none that it compiles is
+rejected. It misses 5 expected errors on their lines
+([diagnostics-missed.tsv](../bench/results/diagnostics-missed.tsv)):
+2 of the test environment, and 3 that differences
+[unsupported.md](unsupported.md) describes account for.
 
-It reports 30,074 of the 30,094 expected errors (99.9%) on their
-lines, 29,430 of them (97.8%) under the names `kotlinc` gives them (the
+It reports 30,089 of the 30,094 expected errors (100.0%) on their
+lines, 29,452 of them (97.9%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 5,857 of the 5,896 expected warnings (99.3%), with 5 warnings on
+and 5,874 of the 5,896 expected warnings (99.6%), with 5 warnings on
 lines that expect none (see [unsupported.md](unsupported.md)). It
-reports 70 errors on lines that expect none
-([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)),
-three of them where it rejects a union type in a signature, which
-`kotlinc`'s JVM backend fails on with no error on a line.
+reports 43 errors on lines that expect none
+([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)).
+Those don't count kc's errors that stand for a failure of `kotlinc`'s
+after its frontend, in a test that is invalid without an error its
+frontend reports (its `RUN_PIPELINE_TILL` stops before the backend):
+`kc`'s unnamed errors, such as a union type in a signature or an inline
+function's inherited functional default value (KT-49722), which
+`kotlinc`'s JVM backend fails on with no error on a line, and the JVM
+backend's own errors, such as a platform declaration clash.
 
 Every box test that runs passes. The tests of the
 features still experimental in Kotlin 2.5 that `kc` can't turn on aren't

@@ -79,6 +79,18 @@ func (c *Checker) nestedBlocks(b *syntax.CompanionBlock) {
 	}
 }
 
+// blockExt records name, of an extension member of a companion block of
+// class cls, which isn't declared, for an import of it (see blockExts).
+func (c *Checker) blockExt(cls *types.ClassSym, name string) {
+	if c.u.blockExts == nil {
+		c.u.blockExts = map[*types.ClassSym]map[string]bool{}
+	}
+	if c.u.blockExts[cls] == nil {
+		c.u.blockExts[cls] = map[string]bool{}
+	}
+	c.u.blockExts[cls][name] = true
+}
+
 // resolveBlockMember declares member m of a companion block of class
 // cls.
 func (c *Checker) resolveBlockMember(cls *types.ClassSym, m syntax.Decl) {
@@ -91,6 +103,7 @@ func (c *Checker) resolveBlockMember(cls *types.ClassSym, m syntax.Decl) {
 			// Not declared, as its body isn't checked. At its start, its
 			// context parameters' too.
 			c.errorf(m.Start(m.P), "COMPANION_BLOCK_MEMBER_EXTENSION", "extension members are not allowed in companion blocks")
+			c.blockExt(cls, m.Name)
 			return
 		}
 		c.inBlock = true
@@ -102,6 +115,7 @@ func (c *Checker) resolveBlockMember(cls *types.ClassSym, m syntax.Decl) {
 	case *syntax.PropDecl:
 		if m.Recv != nil {
 			c.errorf(m.Start(m.P), "COMPANION_BLOCK_MEMBER_EXTENSION", "extension members are not allowed in companion blocks")
+			c.blockExt(cls, m.Name)
 			if m.Init != nil {
 				// Not declared, but its initializer is an error anyway.
 				if len(m.Contexts) > 0 {

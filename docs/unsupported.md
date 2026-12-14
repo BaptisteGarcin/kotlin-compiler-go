@@ -16,7 +16,8 @@ own tests.
   silences a warning by its name, or all of them with `"warnings"`.
   It silences an error by its name, warning of it as `kotlinc` does
   (`ERROR_SUPPRESSION`), only where `kc` can still generate the code: an
-  unresolved reference or a missing argument stays an error.
+  unresolved reference, a missing argument or `dynamic` (`UNSUPPORTED`)
+  stays an error.
   These warnings that `kotlinc` 2.5.0 reports with its default
   settings are reported only in part:
   - Those of useless type arguments (KTLC-390), in part: `kc` reports
@@ -438,8 +439,9 @@ own tests.
   `CollectionLiteralsBasedAnnotationResolution` alone, literals in
   annotation arguments are resolved by their expected type and others are
   `UNSUPPORTED_FEATURE`. Neither marks the classes pre-release. The checks
-  differ from `kotlinc`'s in these shapes, which need the whole call
-  tree's constraint system, where `kc` infers nested calls on their own:
+  differ from `kotlinc`'s in these shapes, most of which need the whole
+  call tree's constraint system, where `kc` infers nested calls on their
+  own:
   - A branch of such an `if` or `when` with statements before its
     literal, `if (c) { val q = 1; [q] } else [3]` passed to overloads,
     is a `List` that no candidate takes (`NONE_APPLICABLE`), where
@@ -450,6 +452,26 @@ own tests.
     is ambiguous, and one whose closest declaration fits neither but an
     outer one does isn't found. One for a type variable bounded by a
     fun interface isn't resolved by that bound.
+  - A literal whose class only the bounds of other variables give,
+    `throughDeclared([], { it: MutableSet<Int> -> }, { it:
+    MutableSet<String> -> })` of `<K1 : K2, K2, K3 : K2>`, or a nested
+    call's variable that lambdas' parameter types give,
+    `select(select([]), materializeFromLambdaInputs(...))`, reports
+    `CANNOT_INFER_PARAMETER_TYPE`, where `kotlinc` takes `MutableSet`
+    (`trickyCases/indirectUpperBound.kt`).
+  - Where `kotlinc`'s order of fixing the variables decides,
+    `myInWithUB([], id([mutableSetOf<Int>()]))` is
+    `AMBIGUOUS_COLLECTION_LITERAL`, where `kotlinc` fixes the other
+    argument first and takes its class
+    (`trickyCases/orderOfFixationMatters.kt`).
+  - An elvis of two generic calls whose right one takes a literal,
+    `id(nullableSet()) ?: nid(["!"])`, can't infer their variables,
+    which `kotlinc` infers in one system (`withElvis.kt`).
+  - A literal that ends a `try` block takes its class from its expected
+    type alone, not from the catch blocks, which `kc` checks after it:
+    `try { [1, 2, 3] } catch (e: Throwable) { mutableSetOf("!") }` as a
+    `MutableCollection<*>` is `UNRESOLVED_COLLECTION_LITERAL`, where
+    `kotlinc` takes `MutableSet` (`withTry.kt`).
 
   Companion blocks and companion extensions (`-Xcompanion-blocks`,
   `-Xcompanion-blocks-and-extensions`, or `-XXLanguage:+CompanionBlocks`
@@ -575,13 +597,14 @@ own tests.
   - `ACTUAL_ANNOTATIONS_NOT_MATCH_EXPECT` doesn't compare the arguments
     of an annotation on a Java class that an actual typealias expands
     to (`typealiasToJavaWithAnnotationArgument`).
-  - In a module with a syntax error, an expect class's member that
-    parsing recovered without, such as `expect typealias A` with no
-    type, isn't reported missing from the actual class
-    (`nestedTypeAliases/kmp.kt`).
   - An actual property or class `@Deprecated(level = HIDDEN)` hides the
     expect one from common code too; an actual function doesn't
     (`deprecatedAnnotationOnlyOnActual_useInCommon`).
+  - The must-use status a common declaration inherits from an expect
+    class's `@MustUseReturnValues` isn't kept in the platform's view,
+    where the actual class without it replaces the expect one: the
+    platform's call of `B.foo`, which overrides the expect `A`'s, isn't
+    `RETURN_VALUE_NOT_USED` (`crv/expectActual/inheritanceInCommon.kt`).
   - The experimental features `ExpectRefinement` and
     `DirectJavaActualization` can't be turned on.
 
@@ -760,8 +783,12 @@ Without `kotlin-stdlib` on the class path, only these of it are
 available, built in: `println`, `print`, the array factories
 (`arrayOf`, `emptyArray`, `arrayOfNulls`), `Char(code)`,
 `String(chars)`, the `Char` functions that are `java.lang.Character`
-methods, and `require`, `check`, `error` and `TODO` (which throws an
-`UnsupportedOperationException`). Collection factories and types
+methods, and `require`, `check`, `requireNotNull`, `checkNotNull`,
+`error` and `TODO` (which throws an `UnsupportedOperationException`).
+A library with the standard library's `kotlin.StandardKt` but not its
+`kotlin.PreconditionsKt` (as `kotlinc`'s minimal one for its tests) is
+taken for a standard library without them: there only `TODO` is built
+in. Collection factories and types
 (`listOf`, `mutableListOf`, `MutableList`), `map[key] = value`,
 `toTypedArray()` and `String.trim()` need the standard library. Use the
 Java classes directly for the rest. Also:

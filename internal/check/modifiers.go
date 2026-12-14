@@ -378,6 +378,8 @@ func (m *modChecker) decl(d syntax.Decl, s modScope) {
 			}
 			m.setterVisibility(d)
 			m.getterVisibility(d)
+		} else {
+			m.c.redundantModifiers(d.Written)
 		}
 		m.expr(d.Init, s)
 		if d.Setter != nil {
@@ -397,6 +399,8 @@ func (m *modChecker) decl(d syntax.Decl, s modScope) {
 	case *syntax.SecondaryCtor:
 		if !hasExpectActual(&d.Modifiers) {
 			m.mods(d.Written, tCtor, s.parent, false)
+		} else {
+			m.c.redundantModifiers(d.Written)
 		}
 		m.params(d.Params, s)
 		m.body(d.Body, nil, s, tFunction)
@@ -416,6 +420,8 @@ func (m *modChecker) fun(d *syntax.FunDecl, t tgt, s modScope) {
 	m.dynamicReceiver(d.Recv, d.CompanionRecv, d.Annotations)
 	if !hasExpectActual(&d.Modifiers) {
 		m.mods(d.Written, t, s.parent, false, m.companionExt(&d.Modifiers, d.Recv != nil, s.parent)...)
+	} else {
+		m.c.redundantModifiers(d.Written)
 	}
 	m.params(d.Params, s)
 	m.body(d.Body, d.ExprBody, s, tFunction)
@@ -523,6 +529,8 @@ func (m *modChecker) class(cd *syntax.ClassDecl, s modScope) {
 		if !hasExpectActual(&cd.CtorMods) {
 			m.mods(cd.CtorMods.Written, tCtor, targets, false)
 		}
+	} else if !reported {
+		m.c.redundantModifiers(cd.Written)
 	}
 	in := modScope{
 		parent:   targets,

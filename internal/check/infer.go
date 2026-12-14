@@ -726,6 +726,11 @@ func (s *system) sub(a, b types.Type) {
 // subArgs constrains the arguments of sup, an instance of b's class, by
 // the variance of b's arguments.
 func (s *system) subArgs(sup, b types.Type) {
+	if sup.A == nil && b.A != nil && sup.K == types.Class && sup.C.Raw() {
+		// A raw supertype, a Java class's implements B: its arguments
+		// are its parameters' erasures, as K2 reads a raw type.
+		sup = types.RawArgs(sup)
+	}
 	if b.A == nil || sup.A == nil || sup.A.Len() != b.A.Len() {
 		return
 	}

@@ -784,7 +784,7 @@ func (t *classTable) agreeWithOverridden(f *types.FunSym, m classfile.Member, in
 			if d := t.jsr305Defaults(m2.Annotations); d != nil {
 				own = append([]jsr305Scope{d}, scopes...)
 			}
-			if f.WarnRet != types.WarnNone && t.warnNull(retWarnAnnotations(m2, f.Ret), own, "METHOD", f.Ret.IsParam()) != f.WarnRet {
+			if as := retWarnAnnotations(m2, f.Ret); f.WarnRet != types.WarnNone && t.saysNullability(as, own) && t.warnNull(as, own, "METHOD", f.Ret.IsParam()) != f.WarnRet {
 				f.WarnRet = types.WarnNone
 			}
 			off := n - len(m2.ParamAnnotations)
@@ -792,12 +792,22 @@ func (t *classTable) agreeWithOverridden(f *types.FunSym, m classfile.Member, in
 				if p.WarnNull == types.WarnNone {
 					continue
 				}
-				if t.warnNull(paramWarnAnnotations(m2, j, off, p.Type), own, "PARAMETER", p.Type.IsParam()) != p.WarnNull {
+				if as := paramWarnAnnotations(m2, j, off, p.Type); t.saysNullability(as, own) && t.warnNull(as, own, "PARAMETER", p.Type.IsParam()) != p.WarnNull {
 					p.WarnNull = types.WarnNone
 				}
 			}
 		}
 	}
+}
+
+// saysNullability reports whether an overridden method's result or
+// parameter, of annotations as in scopes, the defaults around it, has
+// nullability for kotlinc's override merge to take: an annotation that
+// says it, or a default. One that has none, written without annotations
+// in a class without defaults, leaves the override's own, as kotlinc
+// takes nothing from it.
+func (t *classTable) saysNullability(as []string, scopes []jsr305Scope) bool {
+	return len(scopes) > 0 || slices.ContainsFunc(as, t.nullabilityDesc)
 }
 
 // warnAnnotations returns the annotations that give a Java declaration's

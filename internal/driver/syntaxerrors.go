@@ -59,7 +59,7 @@ func syntaxErrors(path, src string, s *psi.Snapshot, errs, lerrs []*syntax.Error
 		// error it is most likely a consequence of that one; before it,
 		// kc's parser is stricter than kotlinc's, which reports most such
 		// code in later phases.
-		stop := i == 0 && first != nil && !before(e.Pos, first.Pos)
+		stop := i == 0 && first != nil && (!before(e.Pos, first.Pos) || onlySpaceBetween(src, e.Pos, first.Pos))
 		switch {
 		case e.Feature != "":
 			out = append(out, e)
@@ -86,6 +86,32 @@ func sortErrors(errs []*syntax.Error) []*syntax.Error {
 	return slices.CompactFunc(errs, func(a, b *syntax.Error) bool {
 		return a.Pos.Line == b.Pos.Line && a.Msg == b.Msg
 	})
+}
+
+// onlySpaceBetween reports whether only whitespace is between a and b, a
+// before b, in src: kc's parser stops at the end of the line where an
+// annotation's name is missing, @ and a newline, which kotlinc's finds
+// at the next token, after it.
+func onlySpaceBetween(src string, a, b syntax.Pos) bool {
+	lines := strings.Split(src, "\n")
+	if a.Line < 1 || b.Line > len(lines) || a.Line > b.Line {
+		return false
+	}
+	from := func(l string, col int) string {
+		r := []rune(l)
+		return string(r[min(max(col-1, 0), len(r)):])
+	}
+	to := func(l string, col int) string {
+		r := []rune(l)
+		return string(r[:min(max(col-1, 0), len(r))])
+	}
+	var between string
+	if a.Line == b.Line {
+		between = to(from(lines[a.Line-1], a.Col), b.Col-a.Col+1)
+	} else {
+		between = from(lines[a.Line-1], a.Col) + strings.Join(lines[a.Line:b.Line-1], "") + to(lines[b.Line-1], b.Col)
+	}
+	return strings.TrimSpace(between) == ""
 }
 
 // before reports whether a is before b.

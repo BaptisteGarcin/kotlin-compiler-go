@@ -101,9 +101,10 @@ func (l *lowerer) stmts(n psi.NodeRef) (out []syntax.Stmt, lostJump bool) {
 // can build, around error expressions, and resolves them. Of text.map
 // Any?::toString, the map of text.map. Only those that don't depend on
 // what is around them: not a selector, a callee, a jump, or what is in
-// a lambda or a declaration, whose names are its own. Their syntax
-// errors are reported already, and what lowering them reports again is
-// dropped.
+// a lambda or a declaration, whose names are its own. An annotation's
+// arguments are kept, as FIR resolves those of an annotated expression.
+// Their syntax errors are reported already, and what lowering them
+// reports again is dropped.
 func (l *lowerer) salvage(n psi.NodeRef) []syntax.Stmt {
 	var out []syntax.Stmt
 	var walk func(n psi.NodeRef)
@@ -113,7 +114,7 @@ func (l *lowerer) salvage(n psi.NodeRef) []syntax.Stmt {
 			case psi.KindLAMBDA_EXPRESSION, psi.KindFUNCTION_LITERAL, psi.KindFUN, psi.KindCLASS, psi.KindOBJECT_LITERAL,
 				psi.KindOBJECT_DECLARATION, psi.KindPROPERTY, psi.KindTYPE_REFERENCE, psi.KindTYPEALIAS, psi.KindRETURN,
 				psi.KindTHROW, psi.KindBREAK, psi.KindCONTINUE, psi.KindOPERATION_REFERENCE, psi.KindLABEL_QUALIFIER,
-				psi.KindTYPE_ARGUMENT_LIST, psi.KindMODIFIER_LIST, psi.KindANNOTATION_ENTRY, psi.KindDESTRUCTURING_DECLARATION,
+				psi.KindTYPE_ARGUMENT_LIST, psi.KindMODIFIER_LIST, psi.KindDESTRUCTURING_DECLARATION,
 				psi.KindTHIS_EXPRESSION, psi.KindSUPER_EXPRESSION, psi.KindFOR, psi.KindWHILE, psi.KindDO_WHILE,
 				psi.KindBODY, psi.KindBLOCK, psi.KindTHEN, psi.KindELSE, psi.KindWHEN_ENTRY, psi.KindCATCH, psi.KindFINALLY:
 				// Code that runs only if something else does.
@@ -634,13 +635,17 @@ func conditional(n psi.NodeRef) bool {
 
 // changesFlow reports whether n is or has what changes what the code
 // after it knows: x!!, x as T, or an assignment, which salvage leaves
-// out, as code that may not run, or a jump.
+// out, as code that may not run, or a jump. An operator is one only as
+// an operation: not the = of a named argument, or one in an error
+// element.
 func changesFlow(n psi.NodeRef) bool {
 	switch n.NumericKind() {
 	case psi.KindLAMBDA_EXPRESSION, psi.KindOBJECT_LITERAL:
 		return false
 	case psi.KindEXCLEXCL, psi.KindAS_KEYWORD, psi.KindAS_SAFE, psi.KindEQ, psi.KindPLUSEQ, psi.KindMINUSEQ, psi.KindMULTEQ,
-		psi.KindDIVEQ, psi.KindPERCEQ, psi.KindPLUSPLUS, psi.KindMINUSMINUS, psi.KindRETURN, psi.KindTHROW, psi.KindBREAK, psi.KindCONTINUE:
+		psi.KindDIVEQ, psi.KindPERCEQ, psi.KindPLUSPLUS, psi.KindMINUSMINUS:
+		return n.Parent().NumericKind() == psi.KindOPERATION_REFERENCE
+	case psi.KindRETURN, psi.KindTHROW, psi.KindBREAK, psi.KindCONTINUE:
 		return true
 	}
 	for _, c := range kids(n) {

@@ -444,6 +444,33 @@ func aliasNameTail(e psi.NodeRef) bool {
 		prev(e).NumericKind() == psi.KindIDENTIFIER && next(e).NumericKind() == psi.KindTYPE_REFERENCE
 }
 
+// missingAliasType reports whether the psi node e is one of the empty
+// error elements of a typealias written without '=' and its type,
+// typealias A, where psi expects both: FIR keeps the alias, of an error
+// type (see typeAlias).
+func missingAliasType(e psi.NodeRef) bool {
+	if e.NumericKind() != psi.KindERROR_ELEMENT || first(e).Valid() {
+		return false
+	}
+	p := e.Parent()
+	if p.NumericKind() == psi.KindTYPE_REFERENCE {
+		e, p = p, p.Parent()
+		if !emptyTypeRef(e) {
+			return false
+		}
+	} else if k := prev(e).NumericKind(); k != psi.KindIDENTIFIER && k != psi.KindTYPE_PARAMETER_LIST || !emptyTypeRef(child(p, psi.KindTYPE_REFERENCE)) {
+		return false
+	}
+	return p.NumericKind() == psi.KindTYPEALIAS && !has(p, psi.KindEQ)
+}
+
+// emptyTypeRef reports whether the psi node t is a TYPE_REFERENCE of
+// nothing but an empty error element.
+func emptyTypeRef(t psi.NodeRef) bool {
+	e := first(t)
+	return t.NumericKind() == psi.KindTYPE_REFERENCE && e.NumericKind() == psi.KindERROR_ELEMENT && !first(e).Valid() && !next(e).Valid()
+}
+
 // emptyBody reports whether the psi node e is the empty error element
 // that is all of an if's branch, if (c) at the end of a block, which the
 // lowering keeps as an expression of no type, as FIR does.
@@ -731,7 +758,8 @@ func missingCtorKeyword(e psi.NodeRef) bool {
 // paramType gives an invalid type and reports, an object declaration
 // without its name, which class names as FIR does and reports, an enum
 // class written without its class keyword (enum Color { RED }), which
-// class keeps as FIR does and reports, or a property type's unclosed type
+// class keeps as FIR does and reports, a typealias without its type
+// while recovering (missingAliasType), or a property type's unclosed type
 // argument list, which prop keeps as far as it parsed, as FIR does, and
 // reports.
 func (l *lowerer) recoverable(e psi.NodeRef) bool {
@@ -746,6 +774,9 @@ func (l *lowerer) recoverable(e psi.NodeRef) bool {
 		return true
 	}
 	if unnamedSubject(p) {
+		return true
+	}
+	if l.recovering && missingAliasType(e) {
 		return true
 	}
 	if namelessCtorParam(p) && prev(e).Valid() {

@@ -96,6 +96,11 @@ type Universe struct {
 	// classFile is the path of the file that declares each class, for
 	// findCycles.
 	classFile map[*types.ClassSym]string
+	// blockExts holds the names of each class's extension members of
+	// companion blocks, which kc doesn't declare
+	// (COMPANION_BLOCK_MEMBER_EXTENSION) but an import may name, as
+	// kotlinc resolves it to them.
+	blockExts map[*types.ClassSym]map[string]bool
 	// aliasStack is the typealiases being resolved, innermost last: an
 	// alias that expands to itself is a cycle of all those after it.
 	aliasStack []*types.AliasSym

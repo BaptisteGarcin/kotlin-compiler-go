@@ -129,6 +129,16 @@ fun test() {
     f([Z::e])
 }
 `, []string{"15:CANNOT_INFER_PARAMETER_TYPE", "15:OVERLOAD_RESOLUTION_AMBIGUITY", "15:OVERLOAD_RESOLUTION_AMBIGUITY"}},
+		// A spread literal is an array, which takes the vararg
+		// parameter's class: arrayOf, whose elements give T.
+		{"a literal spread for a generic vararg", `
+fun <T> takeTs(vararg ts: T) { }
+fun test() {
+    takeTs(*["a", "b"])
+    takeTs(1, *[2, 3])
+    takeTs<String>(*[1])
+}
+`, []string{"6:ARGUMENT_TYPE_MISMATCH"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, cl); strings.Join(got, " ") != strings.Join(tc.want, " ") {

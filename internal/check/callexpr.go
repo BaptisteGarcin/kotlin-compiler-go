@@ -248,7 +248,7 @@ func (c *Checker) callIdent(x *syntax.Call, fn *syntax.Ident, want types.Type, s
 		// String(s.toByteArray()), so the arguments are checked first.
 		return c.arrayCall(x, f, want, sink)
 	}
-	if b, ok := assertions[name]; ok && len(c.funImports[name]) == 0 {
+	if b, ok := assertions[name]; ok && len(c.funImports[name]) == 0 && c.assertionBuiltin(name) {
 		return c.assertCall(x, b, name, want)
 	}
 	if name == "kc$coerce" && c.state.plugin {

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
+	"github.com/barteo/kotlin-compiler-go/internal/types"
 	"github.com/barteo/kotlin-compiler-go/psi"
 )
 
@@ -160,6 +161,40 @@ func TestRedundantPrefixes(t *testing.T) {
 	}
 	if f, _, errs := File(psi.Parse("a.kt", "val x = $\"a\"\n")); len(errs) > 0 || f.RedundantPrefixes != nil {
 		t.Errorf("a file without syntax errors: errors %v, prefixes %v", errs, f.RedundantPrefixes)
+	}
+}
+
+// TestAliasWithoutType checks that recovery keeps a typealias written
+// without '=' and its type, as FIR does, of an error type, and with it
+// the class it is a member of.
+func TestAliasWithoutType(t *testing.T) {
+	src := "interface I {\n    typealias A\n}\ntypealias B<T>\n"
+	s := psi.Parse("a.kt", src)
+	if len(s.Diagnostics()) == 0 {
+		t.Fatal("no syntax errors")
+	}
+	f, _, errs := FileRecovering(s)
+	if len(errs) > 0 {
+		t.Errorf("declarations left out: %v", errs)
+	}
+	var aliases []string
+	var walk func(ds []syntax.Decl)
+	walk = func(ds []syntax.Decl) {
+		for _, d := range ds {
+			switch d := d.(type) {
+			case *syntax.ClassDecl:
+				walk(d.Members)
+			case *syntax.TypeAliasDecl:
+				aliases = append(aliases, d.Name)
+				if d.Type == nil || d.Type.Known == nil || d.Type.Known.K != types.Invalid {
+					t.Errorf("typealias %s: type %v, want an error type", d.Name, d.Type)
+				}
+			}
+		}
+	}
+	walk(f.Decls)
+	if want := []string{"A", "B"}; !slices.Equal(aliases, want) {
+		t.Errorf("typealiases %v, want %v", aliases, want)
 	}
 }
 

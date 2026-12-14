@@ -242,6 +242,14 @@ func (c *Checker) classLitType(ref *syntax.TypeRef, callable bool) types.Type {
 	}
 	t := c.resolveType(ref)
 	c.refLHS, c.classLitLHS, c.classLitRef = old, oldLit, oldRef
+	if t.K == types.Invalid && !callable && args != nil {
+		// A typealias whose expansion doesn't use its parameters is
+		// warned of whether or not its arguments resolve, as in K2:
+		// OutClassInObjectWithT<T>::class, where T is unresolved.
+		if a := c.lookupAlias(ref.Name); a != nil && a.Resolved && a.Type.K != types.Invalid && len(ref.Args) == len(a.TypeParams) && !a.Type.N && !a.Type.IsArray() {
+			c.uselessAliasArgs(ref, a.Type)
+		}
+	}
 	if t.K == types.Invalid || callable {
 		return t
 	}

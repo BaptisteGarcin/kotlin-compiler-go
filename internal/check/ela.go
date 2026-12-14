@@ -202,6 +202,13 @@ func (c *Checker) elaLambdaStep(x *syntax.Call, i int, l *syntax.Lambda, res *el
 		suspend: susp, composable: isComposableFunc(ft0), sam: !match[0].params[i].NonNull().IsFunc(), ret: noWant})
 	errs := slices.Clone(c.errs[n:])
 	c.errs = c.errs[:n]
+	if bt.K == types.Nothing && !bt.N && endsInLoop(l) {
+		// A lambda that ends in a loop, { while (true) {} }, returns
+		// Unit to K2, though its end isn't reached: only a candidate
+		// whose function type returns Unit takes it (UnitSam over a Sam
+		// that returns a value).
+		bt = types.UnitType
+	}
 	el := elaLambda{l: l, i: i, bt: bt, errs: errs, inline: inl, suspend: susp, lits: lits}
 	if bt.K == types.Invalid && resultPostponed(l) == nil {
 		// Its body can't be checked: nothing to choose by, and it isn't
@@ -717,4 +724,17 @@ func (c *Checker) elaCtorOrFuns(x *syntax.Call, cls *types.ClassSym, fs []*types
 		chosen = append(chosen, cands[k])
 	}
 	return c.resolve(x, methodCallees(chosen, nil), want, sink), true
+}
+
+// endsInLoop reports whether the last statement of lambda l's body is a
+// loop statement.
+func endsInLoop(l *syntax.Lambda) bool {
+	if l.Body == nil || len(l.Body.Stmts) == 0 {
+		return false
+	}
+	switch l.Body.Stmts[len(l.Body.Stmts)-1].(type) {
+	case *syntax.While, *syntax.For:
+		return true
+	}
+	return false
 }

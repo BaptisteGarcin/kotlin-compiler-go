@@ -2,6 +2,7 @@ package check
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
@@ -252,6 +253,30 @@ inline fun <R> calledFirst(fn: () -> R): R {
 }
 `)
 	if want := []string{"4:WRONG_INVOCATION_KIND"}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+// TestVarargNothingOfMismatchedLiteral checks that a literal whose
+// elements don't fit the Nothing its expected type gives its operator
+// of's variable is still a Nothing array, as K2 infers it from the
+// expected type: ILLEGAL_TYPE_ARGUMENT_FOR_VARARG_PARAMETER_WARNING, as
+// for an empty one.
+func TestVarargNothingOfMismatchedLiteral(t *testing.T) {
+	got := checkWarningsWith(t, `
+class MyList<T> {
+    companion object {
+        operator fun <T> of(vararg vals: T): MyList<T> = MyList<T>()
+    }
+}
+fun test() {
+    val a: MyList<Nothing> = []
+    val b: MyList<Nothing> = ["1", "2"]
+    val c: MyList<String> = ["1", "2"]
+}
+`, Options{Warnings: true, Features: langfeat.Set(0).With(langfeat.CollectionLiterals, true)})
+	got = slices.DeleteFunc(got, func(s string) bool { return strings.HasSuffix(s, ":error") })
+	if want := []string{"8:ILLEGAL_TYPE_ARGUMENT_FOR_VARARG_PARAMETER_WARNING", "9:ILLEGAL_TYPE_ARGUMENT_FOR_VARARG_PARAMETER_WARNING"}; !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }

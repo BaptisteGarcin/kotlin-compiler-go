@@ -1343,6 +1343,23 @@ func (c *Checker) overridden(cls *types.ClassSym, f *types.FunSym) []*types.FunS
 	return out
 }
 
+// delegatedOver reports whether o, one of the members over that a
+// function of class cls overrides, of a class that isn't a direct
+// supertype of cls, is overridden by another of them that delegation
+// implements, in a subclass of o's class: K2 checks the function's
+// return type against that one, not o. class C : IA by AImpl, IB
+// implements IA's foo(): Number, so an override in a subclass of C may
+// return a Double, though IB's foo returns an Int.
+func delegatedOver(cls *types.ClassSym, over []*types.FunSym, o *types.FunSym) bool {
+	if directSupertype(cls, o.Owner) {
+		return false
+	}
+	return slices.ContainsFunc(over, func(d *types.FunSym) bool {
+		_, ok := d.Decl.(*syntax.Delegated)
+		return ok && d != o && d.Owner != o.Owner && d.Owner.IsSubclassOf(o.Owner)
+	})
+}
+
 // memberOf is a member, as a member of a class: see overridden.
 type memberOf struct {
 	cls *types.ClassSym
@@ -1720,7 +1737,7 @@ func (c *Checker) checkInheritance(d *syntax.ClassDecl) {
 				continue
 			}
 			ret := c.overrideSubst(this, f, o).Apply(o.Ret)
-			if f.Ret.K != types.Invalid && ret.K != types.Invalid && !c.overrideRetFits(f.Ret, ret) {
+			if f.Ret.K != types.Invalid && ret.K != types.Invalid && !c.overrideRetFits(f.Ret, ret) && !delegatedOver(cls, over, o) {
 				c.errorf(fd.P, "RETURN_TYPE_MISMATCH_ON_OVERRIDE", "return type of '%s' is not a subtype of the return type of the overridden member '%s' defined in '%s'", f.Name, f.Name, o.Owner.DisplayName())
 			}
 			for i, p := range f.Params {

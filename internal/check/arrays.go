@@ -173,6 +173,9 @@ func (c *Checker) reified(x *syntax.Call, t types.Type, sink *system) {
 	}
 	switch e := types.ArrayElem(t); {
 	case e.K == types.TypeParam && !e.Param().Reified && c.reifiedDeprecated(x.P, "T", e):
+	case x.Literal && !c.clAnnotationResolution():
+		// An annotation argument's legacy array literal isn't a call of
+		// arrayOf in K2: its element type is no reified argument.
 	case c.reifiedIntersection(x.P, "T", e):
 	case e.K == types.TypeParam && !e.Param().Reified:
 		c.errorf(x.P, "TYPE_PARAMETER_AS_REIFIED", "cannot use '%s' as reified type parameter: use a class instead", e.Param().Name)

@@ -348,10 +348,23 @@ func (c *Checker) throw(x *syntax.Jump) {
 
 // assertions are the standard library's preconditions and errors. They
 // are inline-only functions, so kc knows their bodies. They work without
-// the standard library too.
+// the standard library too (see assertionBuiltin).
 var assertions = map[string]types.Builtin{
 	"require": types.Require, "check": types.Check, "error": types.ErrorCall, "TODO": types.Todo,
 	"requireNotNull": types.RequireNotNull, "checkNotNull": types.CheckNotNull,
+}
+
+// assertionBuiltin reports whether the assertion name is kc's built-in
+// one: without the standard library, or with one whose file facade
+// declares it. A library with the standard library's Standard.kt but not
+// its Preconditions.kt, as kotlinc's minimal one for its tests, has no
+// require.
+func (c *Checker) assertionBuiltin(name string) bool {
+	facade := "kotlin/PreconditionsKt"
+	if name == "TODO" {
+		facade = "kotlin/StandardKt"
+	}
+	return c.u.ext.class(facade) != nil || c.u.ext.class("kotlin/StandardKt") == nil
 }
 
 // assertCall checks a call of require, check, error, TODO, requireNotNull

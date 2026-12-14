@@ -864,6 +864,29 @@ func javaParam(p *TypeParamSym) bool {
 
 // javaOwned reports whether p is a type parameter of a Java class or of
 // one of its methods.
+// RawArgs returns raw type t with its parameters' erasures as its
+// arguments, as K2 reads a raw type: a Java class's flexible, B<Any!> of
+// B<T> and B<C!> of B<T extends C<?>>, and a Kotlin class's its declared
+// bound, B<Any?> of B<T>, which a Java class's implements B makes raw.
+func RawArgs(t Type) Type {
+	args := make([]Arg, len(t.C.TypeParams))
+	for i, tp := range t.C.TypeParams {
+		b := tp.Bound()
+		switch {
+		case b.IsParam():
+			b = AnyType
+		case b.K == Class && !b.C.Array:
+			b.A = nil
+		}
+		if javaOwned(tp) {
+			b = b.Platform()
+		}
+		args[i] = Arg{T: b}
+	}
+	t.A = MakeArgs(args)
+	return t
+}
+
 func javaOwned(p *TypeParamSym) bool {
 	var c *ClassSym
 	switch o := p.Owner.(type) {

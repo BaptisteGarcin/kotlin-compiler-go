@@ -62,6 +62,9 @@ func (c *Checker) checkMemberImport(mi memberImport) {
 	case hiddenStatic(mi.owner, mi.name) || slices.ContainsFunc(staticFields(mi.owner, mi.name), func(f *types.VarSym) bool { return !f.Protected }):
 		// A Java class's static the code can't see.
 		c.errorf(mi.p, "INVISIBLE_REFERENCE", "cannot access '%s': it is invisible in '%s'", mi.name, mi.owner.DisplayName())
+	case c.u.blockExts[mi.owner][mi.name]:
+		// An extension member of a companion block, which is an error
+		// itself, and which the import doesn't make callable either.
 	default:
 		c.errorf(mi.p, "UNRESOLVED_IMPORT", "unresolved import: %s", mi.path)
 	}

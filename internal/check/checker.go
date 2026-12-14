@@ -633,6 +633,11 @@ type warnNotes struct {
 	// used as values, which K2 types as Unit (see NO_COMPANION_OBJECT)
 	// but no warning judges by that type: System!!.
 	classValues map[syntax.Expr]bool
+	// callExpected are the names of top-level functions used as values,
+	// reported as FUNCTION_CALL_EXPECTED, with the one function of the
+	// name, which K2 resolves them to: its deprecation and opt-in
+	// markers are reported as of a call.
+	callExpected map[*syntax.Ident]*types.FunSym
 	// delegateExpr is the delegate expression being checked, a value
 	// that isn't a receiver (see delegateValueOf).
 	delegateExpr syntax.Expr
