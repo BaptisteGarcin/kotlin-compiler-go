@@ -39,6 +39,9 @@ type parser struct {
 	// ltParen is set on x < (... > ...), a comparison kotlinc's parser
 	// may take for type arguments: see File.AmbiguousLT.
 	ltParen bool
+	// badAnnotationArg is set on an annotation's argument that doesn't
+	// parse: see File.BadAnnotationArg.
+	badAnnotationArg bool
 	// deadLabels are the labels of statements and expressions that nothing
 	// can return to, L@ val x = e or L@ run { }, by the node they label.
 	deadLabels map[any][]string
@@ -125,6 +128,7 @@ func Parse(path, src string) (f *File, errs []*Error) {
 	f.SuppressDSL = p.suppressDSL
 	f.Annotated = p.annotated
 	f.AmbiguousLT = p.ltParen
+	f.BadAnnotationArg = p.badAnnotationArg
 	ResolveReturnLabels(f, p.deadLabels)
 	FinishFile(f, path)
 	f.Lines = strings.Count(src, "\n") + 1
@@ -2600,6 +2604,12 @@ func (p *parser) annotationArgs(i, end int) []AnnotationArg {
 		arg.Toks = AnnotationArgToks(p.toks[start:i])
 		if len(arg.Toks) == 1 && arg.Toks[0].Kind == IDENT {
 			arg.Imported = p.importAliases[arg.Toks[0].Text]
+		}
+		if !p.badAnnotationArg {
+			// Parsed now only to see that it parses: the checker parses
+			// it again, and may not for an annotation it doesn't check.
+			_, _, err := ParseAnnotationArg(p.file, &arg)
+			p.badAnnotationArg = err != nil || len(arg.Toks) == 0
 		}
 		args = append(args, arg)
 		i++ // the comma

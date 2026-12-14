@@ -1223,11 +1223,14 @@ func reportLost(lost func(string, *syntax.Lost), paths, srcs []string, files []*
 // a file it rejects is lowered from psi's tree, which has kotlinc's
 // grammar: as a whole if kotlinc's parser accepts it and kc lowers all of
 // it, as it does type arguments without a call (Unit<Int>, C<Int>.x,
-// which kc's parser doesn't take), else recovered.
+// which kc's parser doesn't take), else recovered. So is a file whose
+// annotation has an argument that doesn't parse (File.BadAnnotationArg),
+// whose error kotlinc's parser reports, as psi's does, also for an
+// annotation the checker doesn't read, as @Suppress(1 +).
 func parse(frontend, path, src string) (f *syntax.File, errs, soft []*syntax.Error) {
 	if frontend != "psi" {
 		f, perrs := syntax.Parse(path, src)
-		if len(perrs) == 0 && !f.AmbiguousLT {
+		if len(perrs) == 0 && !f.AmbiguousLT && !f.BadAnnotationArg {
 			return f, nil, nil
 		}
 		s := psi.Parse(path, src)
@@ -1346,6 +1349,8 @@ func lowerRecovering(s *psi.Snapshot) (f *syntax.File, errs []*syntax.Error) {
 // errors of softLists, kc's parser's where kotlinc's parser reports
 // none, are reported only on lines the checker reports no error on:
 // there, the checker's is kotlinc's error.
+// The checker's syntax errors, those of annotation arguments it parses,
+// aren't reported on a line with a syntax error: psi's are kotlinc's.
 // ownSyntaxErrors are the checker's errors judged by the syntax of the
 // declaration they are on alone, which code recovery left out of the
 // line can't be the reason for: kotlinc reports them on what it keeps.
@@ -1355,12 +1360,16 @@ var ownSyntaxErrors = map[string]bool{
 
 func checkRecovered(files []*syntax.File, errLists, softLists [][]*syntax.Error, lib *check.Library, opts Options, major uint16, diags []error, warnings *[]*syntax.Error) error {
 	syntaxLines := map[string]syntax.ErrorLines{}
+	errLines := map[string]map[int]bool{} // the lines with syntax errors
 	for i, es := range errLists {
 		ps := make([]syntax.Pos, len(es))
+		lines := map[int]bool{}
 		for j, e := range es {
 			ps[j] = e.Pos
+			lines[e.Pos.Line] = true
 		}
 		syntaxLines[files[i].Path] = syntax.NewErrorLines(files[i], ps)
+		errLines[files[i].Path] = lines
 	}
 	// A multiplatform module's expect declarations are matched with the
 	// actual ones that recovery kept, as in the module's check.
@@ -1377,6 +1386,9 @@ func checkRecovered(files []*syntax.File, errLists, softLists [][]*syntax.Error,
 	for _, e := range checked {
 		if e.IsWarning() {
 			*warnings = append(*warnings, e)
+			continue
+		}
+		if e.Name == "SYNTAX" && errLines[e.File][e.Pos.Line] {
 			continue
 		}
 		if !syntaxLines[e.File].Hides(e.Pos) || ownSyntaxErrors[e.Name] {

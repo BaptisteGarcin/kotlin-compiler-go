@@ -25,6 +25,12 @@ type File struct {
 	// type parser ends at the >, as x < (if (y > 1) 1 else 2), making a
 	// syntax error of it: the driver asks psi, which has its grammar.
 	AmbiguousLT bool
+	// BadAnnotationArg is set when an argument of one of the file's
+	// annotations doesn't parse, as @Suppress(1 +), or is missing, as
+	// @A(x = ): the driver asks psi, which reports the error with kotlinc's
+	// grammar, also for an annotation whose arguments the checker doesn't
+	// read, such as @Suppress.
+	BadAnnotationArg bool
 	// Dangling are the annotations of modifier lists at the top level that
 	// no declaration follows, which kotlinc resolves and checks, as the
 	// checker does, but annotate nothing. The file then has a syntax
