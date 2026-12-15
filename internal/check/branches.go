@@ -32,6 +32,12 @@ func missingBranch(b *syntax.Block) bool {
 	return ok && syntax.IsInvalid(s.X)
 }
 
+// unitReturned reports whether x is the value of a function or a return
+// for a Unit result (see Checker.returned).
+func (c *Checker) unitReturned(x syntax.Expr, want types.Type) bool {
+	return want.K == types.Unit && !want.N && c.returned != nil && c.returned == x
+}
+
 func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Type {
 	sink := c.takeBranchSink()
 	outer := c.takeCLOuter()
@@ -85,6 +91,7 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 	// Of two literals, one that nothing infers the elements of, as [[]],
 	// is checked second: if (c) [[]] else [[1]] is a List<List<Int>>.
 	deferThen := thenDeep && (!elseDeep || c.clVacant(x.Then) && !c.clVacant(x.Else))
+	elselessValue := x.Else == nil && valueUsed && !c.tailIfs[x] && !missingBranch(x.Then) && !c.unitReturned(x, want)
 	thenT := types.NothingType
 	var thenExit *branchExit
 	if deferThen {
@@ -96,7 +103,14 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 		if thenDeep {
 			c.clBranchFor(x.Then, outer)
 		}
-		thenT = c.ifBranch(x.Then, branchWant(x.Then), valueUsed, sink == nil, &pending)
+		thenWant := branchWant(x.Then)
+		if elselessValue {
+			// K2 types an if without else used as a value by its branch,
+			// which then mismatches an expected type as a whole:
+			// val u: Unit = if (c) 42 is INITIALIZER_TYPE_MISMATCH too.
+			thenWant = types.InvalidType
+		}
+		thenT = c.ifBranch(x.Then, thenWant, valueUsed, sink == nil, &pending)
 		c.clOuter = nil
 		c.pop()
 	}
@@ -110,6 +124,12 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 		}
 		if valueUsed && !c.tailIfs[x] && !missingBranch(x.Then) {
 			c.errorf(x.P, "INVALID_IF_AS_EXPRESSION", "'if' must have both main and 'else' branches if used as an expression")
+			if elselessValue {
+				if t := c.completeBranches(pending, thenT, noWant, true, false); t.K != types.Invalid && t.K != types.Nothing {
+					return t
+				}
+				return types.InvalidType
+			}
 			return types.InvalidType
 		}
 		c.completeBranches(pending, types.NothingType, noWant, false, false)
@@ -136,7 +156,14 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 		thenExit = c.watchExit(vars)
 		exits[0] = thenExit
 		c.clBranchFor(x.Then, append([]types.Type{pendingType(pending, x.Else, elseT)}, outer...))
-		thenT = c.ifBranch(x.Then, branchWant(x.Then), valueUsed, sink == nil, &pending)
+		thenWant := branchWant(x.Then)
+		if elselessValue {
+			// K2 types an if without else used as a value by its branch,
+			// which then mismatches an expected type as a whole:
+			// val u: Unit = if (c) 42 is INITIALIZER_TYPE_MISMATCH too.
+			thenWant = types.InvalidType
+		}
+		thenT = c.ifBranch(x.Then, thenWant, valueUsed, sink == nil, &pending)
 		c.clOuter = nil
 		c.pop()
 	}

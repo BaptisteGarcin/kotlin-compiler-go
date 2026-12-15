@@ -469,8 +469,8 @@ func (c *Checker) elvisExpr(x *syntax.Binary, want types.Type) types.Type {
 		// x?.f() ?: g() for Unit f and g is a Unit, as either call is.
 		t = types.UnitType
 	}
-	if c.u.rec != nil {
-		c.u.rec.Elvis(x, c.subtype(xt.NonNull(), yt))
+	if c.recorder() != nil {
+		c.recorder().Elvis(x, c.subtype(xt.NonNull(), yt))
 	}
 	if yt.K == types.Nothing || yt.K == types.Invalid && c.elselessJumps(x.Y) {
 		// x ?: return: the code after it sees x not null.

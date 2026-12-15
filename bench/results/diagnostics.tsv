@@ -4147,7 +4147,7 @@ tests/generics/capturedParameters/uncheckedCast.kt	rejects invalid	on an expecte
 tests/generics/commonSupertypeContravariant.kt	accepts valid		
 tests/generics/commonSupertypeContravariant2.kt	accepts valid		
 tests/generics/conflictingStarAndTypeParameterBounds.kt	rejects invalid	on an expected line	
-tests/generics/constructorOnGenericQualifier.kt	skip	LANGUAGE	
+tests/generics/constructorOnGenericQualifier.kt	rejects invalid	on an expected line	
 tests/generics/constructorOnGenericQualifierForbidden.kt	rejects invalid	on an expected line	
 tests/generics/cyclicBounds/diagnosticMessages.kt	rejects invalid	on an expected line	
 tests/generics/cyclicBounds/dontCheckOuterTypeParameterRefs.kt	rejects invalid	on an expected line	

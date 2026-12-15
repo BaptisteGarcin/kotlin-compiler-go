@@ -84,6 +84,10 @@ const (
 	// property with context parameters, ::f, binds the context arguments
 	// in scope where it is made, as a call would pass them (experimental).
 	CallableReferencesToContextual
+	// ProhibitGenericQualifiersOnConstructorCalls: Outer<Int>.Nested(),
+	// a nested class's constructor called through a qualifier with type
+	// arguments, is an error (on since 2.5).
+	ProhibitGenericQualifiersOnConstructorCalls
 	numFeatures
 )
 
@@ -106,6 +110,7 @@ var names = [numFeatures]string{
 	MultiPlatformProjects:                                    "MultiPlatformProjects",
 	FullValueClasses:                                         "FullValueClasses",
 	CallableReferencesToContextual:                           "CallableReferencesToContextual",
+	ProhibitGenericQualifiersOnConstructorCalls:              "ProhibitGenericQualifiersOnConstructorCalls",
 }
 
 // String is kotlinc's name of the feature.

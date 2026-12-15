@@ -216,7 +216,7 @@ func (c *Checker) partlyDead(s syntax.Stmt) {
 				// An elvis that never completes: kotlinc's command line
 				// reports only the code after it, the Analysis API's
 				// directDiagnostics the elvis too.
-				if r, ok := c.u.rec.(DeadCodeRecorder); ok {
+				if r, ok := c.recorder().(DeadCodeRecorder); ok {
 					r.DeadCode(s)
 				}
 			}
@@ -838,7 +838,7 @@ func (c *Checker) markBlockDead(b *syntax.Block) {
 // an expression or a declaration, or nil where kotlinc reports what isn't
 // written, as a lambda's implicit return, at its closing brace.
 func (c *Checker) unreachable(n any, p syntax.Pos) {
-	if r, ok := c.u.rec.(DeadCodeRecorder); ok && n != nil {
+	if r, ok := c.recorder().(DeadCodeRecorder); ok && n != nil {
 		r.DeadCode(n)
 	}
 	if p.Line > 0 && c.u.extraWarnings {

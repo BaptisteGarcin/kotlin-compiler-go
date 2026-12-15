@@ -538,7 +538,16 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 			c.errorf(d.SetterVisP, "PRIVATE_SETTER_FOR_ABSTRACT_PROPERTY", "private setters are not allowed for abstract properties")
 		}
 	case iface && d.Init != nil:
+		// As K2's checkPropertyInitializer, which reports the field of
+		// an accessor with a body too, and its accessors' checker the
+		// private setter.
+		if hasField && (d.Getter != nil && hasBody(d.Getter) || d.Setter != nil && hasBody(d.Setter)) {
+			c.errorf(d.P, "BACKING_FIELD_IN_INTERFACE", "property in an interface cannot have a backing field")
+		}
 		c.errorf(d.Init.Pos(), "PROPERTY_INITIALIZER_IN_INTERFACE", "property initializers are not allowed in interfaces")
+		if d.SetterVis == syntax.Private && d.Mutable && !sym.Final && d.SetterVisP.Line != 0 && d.Visibility != syntax.Private {
+			c.errorf(d.SetterVisP, "PRIVATE_SETTER_FOR_OPEN_PROPERTY", "private setters are not allowed for open properties")
+		}
 	case d.Field != nil && iface:
 		c.errorf(d.P, "DELEGATED_PROPERTY_IN_INTERFACE", "delegated properties are not allowed in interfaces")
 	case d.Field != nil && d.Abstract:

@@ -221,7 +221,22 @@ func (c *Checker) checkSecondaries(d *syntax.ClassDecl) {
 			c.errorf(sc.P, "PRIMARY_CONSTRUCTOR_DELEGATION_CALL_EXPECTED", "primary constructor call expected")
 			if x != nil {
 				c.state = state{scope: params(), tparams: cls.TypeParams}
-				c.args(x, nil)
+				if cands := superCtorCands(cls); cls.Super != nil && len(cands) > 0 {
+					// K2 still resolves super(...) against the
+					// superclass's constructors: super(x) of a @JvmRecord
+					// class is Record()'s TOO_MANY_ARGUMENTS.
+					c.state.staticCls = cls
+					c.lookupCls = cls
+					x.Ctor = cls.Super
+					want := noWant
+					if sup, ok := c.asSuper(cls.This(), cls.Super); ok {
+						want = sup
+					}
+					c.resolve(x, cands, want, nil)
+					c.lookupCls = nil
+				} else {
+					c.args(x, nil)
+				}
 			}
 			sc.Delegation = nil
 		case d.Enum && !sc.ToThis:

@@ -3726,7 +3726,7 @@ func (p *parser) parsePrimary() Expr {
 			// As kotlinc, which reports it after parsing.
 			p.errorLater(t.Pos, "%s", msg)
 		}
-		c := &CharLit{Val: r}
+		c := &CharLit{Val: r, Invalid: msg != ""}
 		c.P = t.Pos
 		return c
 	case UNSIGNED:

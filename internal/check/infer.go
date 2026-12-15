@@ -2681,3 +2681,31 @@ func (s *system) stubCST(p, t types.Type) (types.Type, bool) {
 	}
 	return sup, true
 }
+
+// uninformed reports whether the system has a variable that nothing but
+// its declared bounds constrain, and nothing that is resolved once the
+// system is complete could: T of emptyList() passed to an overloaded call
+// before a candidate is chosen.
+func (s *system) uninformed() bool {
+	if len(s.lambdas) > 0 || len(s.csrAtoms) > 0 || len(s.clAtoms) > 0 {
+		return false
+	}
+	return slices.ContainsFunc(s.vars, func(tv *tvar) bool {
+		return !tv.fixed && len(tv.lower) == 0 && len(tv.lits) == 0 && !tv.star && !tv.synth && !tv.selectUp && !tv.throwUp &&
+			!slices.ContainsFunc(tv.upper, func(u types.Type) bool { return !slices.Contains(tv.declUp, u) })
+	})
+}
+
+// finishUninformedPartials completes on their own the systems of
+// partials, the generic calls passed to an overloaded call that failed,
+// if one of them is uninformed, and reports whether it did: their
+// variables are not inferred, and the type of the argument is an error.
+func (c *Checker) finishUninformedPartials(partials []*system) bool {
+	if !slices.ContainsFunc(partials, (*system).uninformed) {
+		return false
+	}
+	for _, s := range partials {
+		s.finish()
+	}
+	return true
+}

@@ -77,7 +77,7 @@ func (c *Checker) checkMemberImport(mi memberImport) {
 // function, or a property compiled from Kotlin, by its *types.KProp. Of
 // overloads, it tells the first.
 func (c *Checker) recordMemberImport(mi memberImport) {
-	r, ok := c.u.rec.(ImportRecorder)
+	r, ok := c.recorder().(ImportRecorder)
 	if !ok || mi.imp == nil || mi.star {
 		return
 	}

@@ -292,7 +292,7 @@ func (c *Checker) callReceiver(fn *syntax.Member, call *syntax.Call, want types.
 			// of a String? s, for an Int.foo().
 			return t, nil, false
 		}
-		if nn := t.NonNull(); !c.namedOnNonNull(t, fn.Name) || call != nil && (nn.IsPrimitive() || nn == types.StringType) && !c.builtinNamed(nn, fn.Name) {
+		if nn := t.NonNull(); !c.namedOnNonNull(t, fn.Name) && !(call != nil && c.innerOf(nn, fn.Name)) || call != nil && (nn.IsPrimitive() || nn == types.StringType) && !c.builtinNamed(nn, fn.Name) {
 			// kotlinc reports the unsafe call of a function it resolves
 			// on the non-null receiver, and an unresolved one otherwise:
 			// x.inc() of an Any? x, -s of a String? s.
@@ -458,7 +458,13 @@ func (c *Checker) inaccessibleOuterProp(x *syntax.Ident) (types.Type, bool) {
 		if p == nil {
 			continue
 		}
-		c.errorf(x.P, "INACCESSIBLE_OUTER_CLASS_RECEIVER", "outer class '%s' of non-inner class cannot be used as receiver", o.DisplayName())
+		if ip := c.privateOfThis(x.Name); ip != nil {
+			// x in a nested class Nested : A() of A's private x: K2
+			// finds it on this first, where it is invisible.
+			c.errorf(x.P, "INVISIBLE_REFERENCE", "cannot access '%s': it is private in '%s'", x.Name, ip.Owner.DisplayName())
+		} else {
+			c.errorf(x.P, "INACCESSIBLE_OUTER_CLASS_RECEIVER", "outer class '%s' of non-inner class cannot be used as receiver", o.DisplayName())
+		}
 		// The property it resolves to, which isn't const in an
 		// annotation's argument either (see annotationElem).
 		x.Sym = p
@@ -468,6 +474,15 @@ func (c *Checker) inaccessibleOuterProp(x *syntax.Ident) (types.Type, bool) {
 		return p.Type, true
 	}
 	return types.InvalidType, false
+}
+
+// privateOfThis returns the private property named name of a superclass
+// of the class whose code this is, which its instances don't have.
+func (c *Checker) privateOfThis(name string) *types.VarSym {
+	if c.cls == nil {
+		return nil
+	}
+	return c.inheritedPrivate(c.cls, name)
 }
 
 // nullableImplicit returns the type of the innermost implicit receiver
@@ -641,7 +656,7 @@ func (c *Checker) member(x *syntax.Member) types.Type {
 				return types.InvalidType // @A p1.p2
 			}
 			c.errorf(x.P, "EXPRESSION_EXPECTED_PACKAGE_FOUND", "expression expected, but a package name found")
-			return types.InvalidType
+			return c.qualifierAsValue(x)
 		}
 	}
 	if t, ok := c.typedMember(x); ok {
@@ -656,12 +671,16 @@ func (c *Checker) member(x *syntax.Member) types.Type {
 			if cls := c.classRef(x); cls != nil && !cls.Object {
 				// A.B, of a class B without a companion, as K2 has it.
 				e.Name, e.Msg = "NO_COMPANION_OBJECT", "class '"+cls.DisplayName()+"' cannot be used as a value"
+				if c.dotRecv == nil || c.dotRecv.X != syntax.Expr(x) {
+					return c.qualifierAsValue(x)
+				}
 			}
 		} else if e.Name == "UNRESOLVED_REFERENCE" && e.Pos == rootPos(x) && strings.HasPrefix(e.Msg, "unresolved reference: ") {
 			if cls := c.classRef(x); cls != nil && objectOf(cls) == nil && (c.dotRecv == nil || c.dotRecv.X != syntax.Expr(x)) {
 				// a.b.C, of a class path class C without a companion,
 				// whose package a.b isn't a value.
 				e.Pos, e.Name, e.Msg = x.P, "NO_COMPANION_OBJECT", "class '"+cls.DisplayName()+"' cannot be used as a value"
+				return c.qualifierAsValue(x)
 			}
 		}
 	}
@@ -977,22 +996,19 @@ func (c *Checker) memberOn(x *syntax.Member, xt types.Type) types.Type {
 			}
 			if c.assignTarget != x && c.nameBasedRead != x && c.hasFun(rt, x.Name, &syntax.Call{P: x.P, Fun: x}) {
 				// K2 resolves x.f as the call x.f() of a function f, but
-				// for the read of a name-based destructuring's entry.
+				// for the read of a name-based destructuring's entry,
+				// whose errors it reports: K.e of a fun <T> e().
+				if x.Written {
+					c.callWithoutArgs(x)
+					return types.InvalidType
+				}
 				c.errorf(x.P, "FUNCTION_CALL_EXPECTED", "function invocation '%s()' expected", x.Name)
 				return types.InvalidType
 			}
 			if c.assignTarget != x && x.Written && c.hasNamedFun(rt, x.Name) {
 				// And of one that takes arguments, with the errors of
 				// the call without them: f.bar of a bar(i: Int).
-				c.errorf(x.P, "FUNCTION_CALL_EXPECTED", "function invocation '%s()' expected", x.Name)
-				call := &syntax.Call{Fun: &syntax.Member{X: x.X, Name: x.Name, Safe: x.Safe}}
-				call.P = x.P
-				call.Fun.(*syntax.Member).P = x.P
-				t := c.expr(call, noWant)
-				if t.K == types.Invalid {
-					c.noArgsCall = x
-				}
-				return t
+				return c.callWithoutArgs(x)
 			}
 			if k := c.classRef(x.X); k != nil && !k.Object && c.companionWrongRecv(x.P, x.Name, false) {
 				return types.InvalidType // D.p on D's companion, for a companion extension of C
@@ -1018,6 +1034,22 @@ func (c *Checker) memberOn(x *syntax.Member, xt types.Type) types.Type {
 		x.SelNonNull = !types.MayBeNull(t)
 		x.SafeT = t
 		t = t.Nullable()
+	}
+	return t
+}
+
+// callWithoutArgs reports FUNCTION_CALL_EXPECTED of x, a function's name
+// read as a property, and checks x as the call without arguments that K2
+// resolves it to, reporting that call's errors: f.bar of a bar(i: Int),
+// Collections.emptyList, whose T is not inferred.
+func (c *Checker) callWithoutArgs(x *syntax.Member) types.Type {
+	c.errorf(x.P, "FUNCTION_CALL_EXPECTED", "function invocation '%s()' expected", x.Name)
+	call := &syntax.Call{Fun: &syntax.Member{X: x.X, Name: x.Name, Safe: x.Safe}, TypeArgs: c.file.PropTypeArgLists[x]}
+	call.P = x.P
+	call.Fun.(*syntax.Member).P = x.P
+	t := c.expr(call, noWant)
+	if t.K == types.Invalid {
+		c.noArgsCall = x
 	}
 	return t
 }
@@ -1117,4 +1149,16 @@ func (c *Checker) invokable(t types.Type) bool {
 		return len(c.extCallees("invoke", t)) > 0
 	}
 	return len(c.javaMethods(t.C, "invoke")) > 0 || len(c.extCallees("invoke", t)) > 0
+}
+
+// qualifierAsValue is the type of x, a package or a class without a
+// companion object used as a value, which K2 types as Unit: f(a.B) for
+// a KClass<*> is a mismatch of its argument. No warning judges it by
+// that type (see classValues).
+func (c *Checker) qualifierAsValue(x syntax.Expr) types.Type {
+	if c.classValues == nil {
+		c.classValues = map[syntax.Expr]bool{}
+	}
+	c.classValues[x] = true
+	return types.UnitType
 }

@@ -25,6 +25,12 @@ func (c *Checker) delegations() {
 		from := map[string]*syntax.SuperType{}
 		n := 0
 		for _, st := range d.Supers {
+			if t, ok := c.delegatedTwice[st]; ok && st.Delegate != nil {
+				// I by a, I by b: K2 has the members of both, which the
+				// class must override (MANY_IMPL_MEMBER_NOT_IMPLEMENTED).
+				c.twiceDelegated(d, t.C, from)
+				continue
+			}
 			if st.Delegate == nil || st.T.K != types.Class || !st.T.C.Interface {
 				continue
 			}
@@ -71,6 +77,30 @@ func (c *Checker) delegations() {
 			}
 			c.delegatedProps(d, st, from)
 			c.delegatedExtProps(d, st, from)
+		}
+	}
+}
+
+// twiceDelegated reports the functions of interface it, which a
+// supertype appearing twice delegates to again, that a delegation before
+// it supplies (see from in delegations).
+func (c *Checker) twiceDelegated(d *syntax.ClassDecl, it *types.ClassSym, from map[string]*syntax.SuperType) {
+	this := d.Sym.This()
+	var ms []*types.FunSym
+	it.Supertypes(func(s *types.ClassSym) bool {
+		if s.Interface {
+			for _, g := range delegable(s) {
+				if !slicesContainsSame(c, this, ms, g) {
+					ms = append(ms, g)
+				}
+			}
+		}
+		return true
+	})
+	for _, g := range ms {
+		key := g.Name + "/" + strconv.Itoa(len(g.TypeParams)) + paramKey(g)
+		if from[key] != nil && !c.ownMethod(d, this, g) {
+			c.errorf(d.P, "MANY_IMPL_MEMBER_NOT_IMPLEMENTED", "class '%s' must override '%s' because it inherits multiple implementations for it", d.Sym.DisplayName(), g.Name)
 		}
 	}
 }
@@ -983,6 +1013,9 @@ func (c *Checker) checkDelegates(d *syntax.ClassDecl) {
 		c.inAnon(d.Sym)
 		c.lookupCls = d.Sym
 		want := st.T
+		if t, ok := c.delegatedTwice[st]; ok {
+			want = t
+		}
 		if want.K != types.Class || !want.C.Interface {
 			want = noWant
 		}

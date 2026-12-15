@@ -466,9 +466,34 @@ func CheckDelegated(pd *PropDecl, r Reporter) {
 	for _, a := range []*FunDecl{pd.Getter, pd.Setter} {
 		if a != nil {
 			r.Later(a.P, "delegated property cannot have accessors with non-default implementations")
+			unresolvedField(a, r)
 		}
 	}
 	pd.Getter, pd.Setter = nil, nil
+}
+
+// unresolvedField reports the reads of field in accessor a of a
+// delegated property, which has no backing field: kotlinc resolves the
+// body all the same, and field is unresolved (UNRESOLVED_REFERENCE).
+func unresolvedField(a *FunDecl, r Reporter) {
+	for _, p := range a.Params {
+		if p.Name == "field" {
+			return
+		}
+	}
+	for _, b := range []any{a.Body, a.ExprBody} {
+		Inspect(b, func(n any) bool {
+			switch n := n.(type) {
+			case *Lambda, *LocalFun, *LocalClass, *ObjectExpr:
+				return false // which may declare their own
+			case *Ident:
+				if n.Name == "field" {
+					r.Later(n.P, "unresolved reference: field")
+				}
+			}
+			return true
+		})
+	}
 }
 
 // AccessorMods records in property pd the modifiers m of its accessor

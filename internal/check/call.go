@@ -686,7 +686,7 @@ func (c *Checker) args(x *syntax.Call, cl *callee) []types.Type {
 	plain := cl != nil && c.plainArgs(x)
 	was := c.argLambdaNarrows(x)
 	if len(was) > 0 {
-		defer c.endUnstable(was)
+		defer c.endUnstable(x, was)
 	}
 	var assigned []*types.VarSym
 	defer func() { c.unmarkArgAssigned(assigned) }()
@@ -1059,6 +1059,31 @@ func hasLambda(args []syntax.Expr) bool {
 		}
 	}
 	return false
+}
+
+// underscoresPast reports the type arguments written _ from the n-th on,
+// which no type parameter of the call's candidate infers: those of an
+// unresolved call, or past the parameters of one given too many. K2
+// leaves them without a type, an error it has no name for (OTHER_ERROR).
+func (c *Checker) underscoresPast(args []*syntax.TypeArg, n int) {
+	for _, a := range args[min(n, len(args)):] {
+		if a.Underscore && !a.Padded {
+			c.errorf(a.P, "OTHER_ERROR", "unknown error")
+		}
+	}
+}
+
+// unresolvedTypeArgs reports the type arguments of an unresolved call
+// that K2 checks all the same: projections, ggetT<*>()
+// (PROJECTION_ON_NON_CLASS_TYPE_ARGUMENT), and underscores (see
+// underscoresPast).
+func (c *Checker) unresolvedTypeArgs(args []*syntax.TypeArg) {
+	for _, a := range args {
+		if a.Variance != types.Inv {
+			c.errorf(a.P, "PROJECTION_ON_NON_CLASS_TYPE_ARGUMENT", "projections are not allowed on type arguments of functions and properties")
+		}
+	}
+	c.underscoresPast(args, 0)
 }
 
 // typeArgs resolves a call's explicit type arguments. Those written _,
@@ -1571,6 +1596,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		if len(ok) == 0 {
 			cl := byArity[0]
 			c.errorf(x.TypeArgs[0].P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for '%s%s'", countArgs(len(cl.tparams)), name, types.TypeParamsString(cl.tparams))
+			c.underscoresPast(x.TypeArgs, len(cl.tparams))
 			c.args(x, nil)
 			if c.u.partial && sameRetClass(byArity) {
 				// The candidates' type, with error type arguments, as
@@ -1686,7 +1712,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	var lambdas, atoms, clArgs, clBranches []int
 	was := c.argLambdaNarrows(x)
 	if len(was) > 0 {
-		defer c.endUnstable(was)
+		defer c.endUnstable(x, was)
 	}
 	savedArg := c.elaArg
 	defer func() { c.elaArg = savedArg }()
@@ -1998,6 +2024,16 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			}
 			c.clOuterFailed(x, cs, clArgs)
 			uninferred := c.clBranchFallback(x, clBranches)
+			if c.finishUninformedPartials(partials) {
+				// As K2, which doesn't report a call none or several of
+				// whose candidates fit when an argument's type is an
+				// error, that of a generic call nothing infers:
+				// foo(emptyList()) of foo(Int) and foo(String).
+				if len(match) > 0 {
+					c.ambiguousLambdas(x)
+				}
+				return types.InvalidType
+			}
 			if len(match) == 0 {
 				c.errorf(x.P, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes (%s)", len(cs), name, strings.Join(names, ", "))
 			} else if c.modifierInapplicable(x, len(match), func(i int) *types.FunSym { return match[i].f }) {
@@ -3893,10 +3929,20 @@ func (c *Checker) unmarkArgAssigned(assigned []*types.VarSym) {
 
 // endUnstable ends, past a call, which has run its lambdas, the unstable
 // smart casts of the vars of was its arguments' lambdas assign: x of
-// f(g { x = null }, 1); x.length is a String?.
-func (c *Checker) endUnstable(was map[*types.VarSym]types.Type) {
+// f(g { x = null }, 1); x.length is a String?. Not those a lambda
+// argument that may run at any time assigns, whose smart casts stay
+// unstable (see checkLambda1): z of run3({ z = null }, {}); z.plus(1).
+func (c *Checker) endUnstable(x *syntax.Call, was map[*types.VarSym]types.Type) {
+	escaping := map[*types.VarSym]bool{}
+	for _, a := range x.Args {
+		if l, ok := a.(*syntax.Lambda); ok && !l.InPlace && (!l.Inline || l.Crossinline) {
+			for _, v := range c.watchedVars(l.Body) {
+				escaping[v] = true
+			}
+		}
+	}
 	for v := range was {
-		if c.scope.narrowedUnstable(v).K != types.Invalid {
+		if c.scope.narrowedUnstable(v).K != types.Invalid && !escaping[v] {
 			c.scope.narrows = append(c.scope.narrows, narrow{sym: v, t: v.Type})
 		}
 	}

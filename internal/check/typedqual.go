@@ -3,6 +3,7 @@ package check
 import (
 	"strings"
 
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -79,7 +80,22 @@ func (c *Checker) typedCall(x *syntax.Call) (types.Type, bool) {
 		return types.Type{}, false
 	}
 	if cls := c.classRef(fn); cls != nil {
-		c.errorf(fn.P, "NESTED_CLASS_ACCESSED_VIA_INSTANCE_REFERENCE", "nested %s accessed via an instance reference", cls.DisplayName())
+		// Generic<Int>.Nested(): since 2.5 an error of the type
+		// arguments. An inner class's, Generic<Int>.Inner(), is the
+		// call's missing receiver.
+		if ensured(cls).Inner {
+			return types.Type{}, false
+		}
+		p, ok := c.file.QualifierTypeArgs[fn.X]
+		if !ok {
+			p = fn.P
+		}
+		if c.u.features.On(langfeat.ProhibitGenericQualifiersOnConstructorCalls) {
+			c.errorf(p, "GENERIC_QUALIFIER_ON_CONSTRUCTOR_CALL_ERROR", "a qualifier with type arguments can't call the constructor of nested %s", cls.DisplayName())
+		} else {
+			// Of the written call, whichever way it is checked.
+			c.warnf(p, "GENERIC_QUALIFIER_ON_CONSTRUCTOR_CALL_WARNING", "a qualifier with type arguments to call the constructor of nested %s is deprecated", cls.DisplayName())
+		}
 		return types.Type{}, false
 	}
 	c.typedReceiver(fn.X)

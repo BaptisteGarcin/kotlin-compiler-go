@@ -150,6 +150,13 @@ func (c *Checker) hasInner(cls *types.ClassSym, name string) bool {
 	return n != nil && a == nil
 }
 
+// innerOf reports whether the class of t has an inner class name, whose
+// constructor a call on a t? is then unsafe: a.B(1) for an A? a.
+func (c *Checker) innerOf(t types.Type, name string) bool {
+	cls := c.classOf(t)
+	return cls != nil && c.hasInner(cls, name)
+}
+
 // nullableRecvExt reports whether an extension named name takes a
 // receiver of the nullable type of object cls.
 func (c *Checker) nullableRecvExt(cls *types.ClassSym, name string) bool {

@@ -639,7 +639,9 @@ own tests.
   an error of the declared type. So is a smart cast made in those later
   arguments, `y` of `bar(Z.of({ y = null }), y!!, y)`, even of a lambda
   run in place: K2 analyzes it with the outer call. After the call, the
-  var has its declared type. A lambda that is itself an argument is
+  var has its declared type, unless a lambda argument that may run later
+  assigns it, whose cast stays unstable (`z` of `run3({ z = null }, {});
+  z.plus(1)`). A lambda that is itself an argument is
   analyzed after the call's other arguments, as in K2, so what it
   assigns leaves the smart casts of the arguments after it as they are
   (`foo(x.length, { x = "" }, x.length)`), but not those of the lambdas

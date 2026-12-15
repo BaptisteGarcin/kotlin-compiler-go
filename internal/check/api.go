@@ -509,7 +509,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 			c.localWarnings()
 		}
 		if !opts.Signatures && opts.DeadCode && !(opts.Warnings && c.u.extraWarnings) {
-			if _, ok := c.u.rec.(DeadCodeRecorder); ok {
+			if _, ok := c.recorder().(DeadCodeRecorder); ok {
 				c.deadCode()
 			}
 		}

@@ -33,6 +33,9 @@ type loopCtx struct {
 
 // Checker checks one file. Only one goroutine uses a Checker at a time.
 type Checker struct {
+	// quiet counts the quietly calls under way, in which the checker
+	// records nothing (see recorder).
+	quiet int
 	// frontSuspends are the suspend calls in lambdas that kotlinc's
 	// frontend takes for inlined and kc's backend doesn't inline (see
 	// inlineJumps.frontOnly), which the code around them can suspend:
@@ -273,6 +276,10 @@ type classShape struct {
 	// delegate to (DELEGATION_NOT_TO_INTERFACE), which aren't supertypes
 	// but in which findCycles finds cycles as kotlinc does.
 	delegatedClasses map[*syntax.SuperType]types.Type
+	// delegatedTwice are the interfaces that supertypes appearing twice
+	// (SUPERTYPE_APPEARS_TWICE) delegate to, against which K2 still
+	// checks the delegates: TYPE_MISMATCH of I by a, I by b.
+	delegatedTwice map[*syntax.SuperType]types.Type
 	// cyclicKeep are, for a class of cyclic, its supertypes that don't
 	// lead back to it, which it keeps, as in FIR: only the supertypes in
 	// the cycle are left out.
@@ -555,6 +562,13 @@ type lambdaNotes struct {
 	// tailIfs are ifs without else that end a branch of the if a lambda
 	// ends with: statements, not values (see markTailIfs).
 	tailIfs map[*syntax.If]bool
+	// returned is the value a function or a return is checked for
+	// (returnValue): an if or when without else there, for a Unit
+	// result, coerces its branches to Unit, as K2's return does.
+	returned syntax.Expr
+	// refNoFunc is the callable reference being checked where a value of
+	// a final type is expected, which no function is (see refTarget).
+	refNoFunc *syntax.Lambda
 	// recvParamLambdas are the lambdas that may take an expected receiver
 	// as their first parameter, as K2's postponed arguments: the values of
 	// branches of an if or when, initializers of a declared type, and
@@ -1051,9 +1065,11 @@ type state struct {
 	plugin      bool
 	scope       *scope
 	cls         *types.ClassSym
-	this        *types.VarSym // what smart casts of this narrow; nil outside classes
-	fn          *types.FunSym // nil in property initializers and init blocks
-	plainAssign bool          // lvalue checks the target of a plain assignment, x = v
+	this        *types.VarSym   // what smart casts of this narrow; nil outside classes
+	fn          *types.FunSym   // nil in property initializers and init blocks
+	clOfCall    *syntax.Call    // the call of a collection literal's of being resolved, which takes no extension
+	clOfComp    *types.ClassSym // the companion clOfCall calls of on
+	plainAssign bool            // lvalue checks the target of a plain assignment, x = v
 	retType     types.Type
 	retAllowed  bool
 	exprRets    *[]exprRet // see exprBodyReturn
@@ -1259,3 +1275,12 @@ type workerPanic struct {
 }
 
 func (p *workerPanic) String() string { return fmt.Sprintf("%v\n\nworker stack:\n%s", p.v, p.stack) }
+
+// recorder returns the universe's recorder, or nil while the checker
+// checks code quietly, whose facts it doesn't keep.
+func (c *Checker) recorder() Recorder {
+	if c.quiet > 0 {
+		return nil
+	}
+	return c.u.rec
+}

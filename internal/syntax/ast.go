@@ -1783,6 +1783,10 @@ type FloatLit struct {
 type CharLit struct {
 	exprBase
 	Val rune // a UTF-16 code unit
+	// Invalid is set on a literal that is a syntax error, an empty one or
+	// one of two characters: kotlinc's is an error expression, which fits
+	// any type.
+	Invalid bool
 }
 
 // Implies is a contract's returns(value) implies (p != null) or (p is T)

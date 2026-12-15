@@ -558,6 +558,9 @@ func (t *classTable) load(cls *types.ClassSym) {
 		// Protected members are for subclasses, which can be Kotlin classes.
 		pkgPrivate := samePkg && packagePrivate(m.Access)
 		hidden := m.Access&(classfile.AccPublic|classfile.AccProtected) == 0 && !pkgPrivate
+		if hidden && m.Name == "<init>" && m.Access&classfile.AccPrivate != 0 {
+			cls.PrivateCtors = true
+		}
 		if hidden && !source {
 			continue
 		}
@@ -742,6 +745,12 @@ func (t *classTable) load(cls *types.ClassSym) {
 						Constant: fieldConstant(fd), PackagePrivate: packagePrivate(fd.Access)})
 				}
 			}
+			continue
+		}
+		if d, hidden := t.memberDeprecation(&fd); source && (hidden || d != nil && d.Level == "HIDDEN") {
+			// A static field of the program's Java sources deprecated
+			// with level HIDDEN, which isn't a candidate: J.field is
+			// unresolved, as its static methods are.
 			continue
 		}
 		ft, ok := t.fieldType(fd.Desc)
@@ -2263,6 +2272,11 @@ func calleeFuns(cs []callee) []*types.FunSym {
 // T.use(block). If no level's can, the first level's are returned, for
 // their errors.
 func (c *Checker) extCalleesFor(name string, rt types.Type, x *syntax.Call) []callee {
+	if cl := c.clOfCall; cl != nil && (x == nil || x == cl) && name == "of" && rt.K == types.Class && c.clOfComp == rt.C {
+		// A collection literal's of is its companion's member: K2 looks
+		// no further (an extension imported as of isn't one).
+		return nil
+	}
 	var unfit []callee
 	fits := func(fs []*types.FunSym) []callee {
 		var out []callee
@@ -4345,6 +4359,21 @@ func (c *Checker) companionInvokes(comp *types.ClassSym, x *syntax.Call) bool {
 	return false
 }
 
+// companionMapsOnly reports whether an invoke operator member of
+// companion comp takes as many arguments as call x has, with their names,
+// and none of constructors ctors does: K2's invoke is then the more
+// applicable candidate, whose errors it reports, C(null) of a C() and a
+// Companion.invoke(x: Any).
+func (c *Checker) companionMapsOnly(comp *types.ClassSym, ctors []*types.FunSym, x *syntax.Call) bool {
+	if len(ctors) == 0 || len(x.TypeArgs) > 0 {
+		return false
+	}
+	maps := func(f *types.FunSym) bool { _, ok := mapArgs(f, x); return ok }
+	return !slices.ContainsFunc(ctors, maps) && slices.ContainsFunc(c.javaMethods(comp, "invoke"), func(f *types.FunSym) bool {
+		return f.Operator && len(f.TypeParams) == 0 && maps(f)
+	})
+}
+
 // ctorBeatsFuns reports whether a constructor of cls that may take call x
 // is more specific than each of the functions fs that may, as in Kotlin,
 // where a class and functions of its name at one level of scope are
@@ -4593,6 +4622,10 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 			if !qualified && c.cls == nil && c.staticCls != nil && !c.inStaticMember && c.staticCls.IsSubclassOf(cls.Outer) {
 				// Inner() in the outer class's header, before its instance.
 				c.errorf(p, "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "cannot access '<this>' before the instance has been initialized")
+			} else if id, ok := x.Fun.(*syntax.Ident); ok && x.FromRef {
+				// ::Inner without an outer instance in scope: K2's
+				// reference finds no constructor it can bind.
+				c.errorf(x.RefNameP, "UNRESOLVED_REFERENCE", "unresolved reference: %s", id.Name)
 			} else if !qualified && c.outerInaccessible(cls.Outer) {
 				c.errorf(p, "INACCESSIBLE_OUTER_CLASS_RECEIVER", "outer class '%s' of non-inner class cannot be used as receiver", cls.Outer.DisplayName())
 			} else if rt := c.innermostRecv(); !qualified && c.aliasCtors[x] != nil && rt.K != types.Invalid {
@@ -4642,7 +4675,7 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 			c.args(x, nil)
 			return types.InvalidType
 		}
-		if comp := cls.Companion; comp != nil && !hidden && !c.hiddenObject(comp) && c.companionInvokes(comp, x) && !c.ctorsTakeArgs(ctors, x) {
+		if comp := cls.Companion; comp != nil && !hidden && !c.hiddenObject(comp) && (c.companionInvokes(comp, x) || c.companionMapsOnly(comp, ctors, x)) && !c.ctorsTakeArgs(ctors, x) {
 			c.recordInvokeAlias(x, alias)
 			// The companion's invoke operator, as kotlinc calls it when
 			// no constructor it sees takes the arguments: A(x) is
@@ -4782,6 +4815,12 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 	}
 	if len(cands) == 0 && pkgPrivate {
 		c.errorf(p, "INVISIBLE_REFERENCE", "cannot access 'constructor': it is package-private in '%s'", cls.DisplayName())
+		c.args(x, nil)
+		return types.InvalidType
+	}
+	if len(cands) == 0 && len(prot) == 0 && !cls.Interface && !cls.Abstract && cls.PrivateCtors {
+		// Only private constructors, System(): K2 resolves to them.
+		c.errorf(p, "INVISIBLE_REFERENCE", "cannot access 'constructor': it is private in '%s'", cls.DisplayName())
 		c.args(x, nil)
 		return types.InvalidType
 	}
@@ -5327,6 +5366,11 @@ func (c *Checker) staticField(x *syntax.Member, cls *types.ClassSym) types.Type 
 		if hiddenStatic(cls, x.Name) && !c.file.SuppressInvisible {
 			c.errorf(x.P, "INVISIBLE_REFERENCE", "cannot access '%s': it is invisible in '%s'", x.Name, cls.DisplayName())
 			return types.InvalidType
+		}
+		if c.assignTarget != x && x.Written && len(javaStatics(cls, x.Name)) > 0 {
+			// Collections.emptyList: K2 resolves it as the call
+			// Collections.emptyList(), whose errors it reports.
+			return c.callWithoutArgs(x)
 		}
 		if !c.companionWrongRecv(x.P, x.Name, false) {
 			c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)

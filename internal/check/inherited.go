@@ -602,6 +602,12 @@ func (c *Checker) checkDataOverrides(d *syntax.ClassDecl) {
 			continue
 		}
 		for _, f := range cls.Methods[name] {
+			if f.Owner == cls && f.Decl != nil && name == "copy" && generatedCopy(d, f) && len(c.overridden(cls, f)) > 0 {
+				// A copy declared with the parameters of the one the
+				// class generates, which K2 generates all the same
+				// (CONFLICTING_OVERLOADS): that one overrides too.
+				copies = true
+			}
 			if f.Decl != nil || f.Owner != cls {
 				continue // declared by the class
 			}
@@ -624,6 +630,20 @@ func (c *Checker) checkDataOverrides(d *syntax.ClassDecl) {
 	if copies {
 		c.errorf(d.P, "DATA_CLASS_OVERRIDE_DEFAULT_VALUES", "the copy function of data class '%s' overrides a function of a supertype, whose default values it can't declare", cls.DisplayName())
 	}
+}
+
+// generatedCopy reports whether copy function f of data class d has the
+// parameters of the copy the class generates: its properties'.
+func generatedCopy(d *syntax.ClassDecl, f *types.FunSym) bool {
+	if len(f.Params) != len(d.CtorParams) {
+		return false
+	}
+	for i, cp := range d.CtorParams {
+		if !cp.IsProp || cp.Sym == nil || f.Params[i].Vararg || f.Params[i].Type.String() != cp.Sym.Type.String() {
+			return false
+		}
+	}
+	return true
 }
 
 // dataProp returns the parameter of data class d's primary constructor

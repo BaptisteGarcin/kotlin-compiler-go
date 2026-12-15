@@ -47,6 +47,16 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 		}
 		want = types.InvalidType
 	}
+	// A when without a subject or an else used as a value is never
+	// exhaustive: K2 types it by its branches, which then mismatch an
+	// expected type as a whole, val u: Unit = when { c -> 42 } (see
+	// NO_ELSE_IN_WHEN below).
+	elselessValue := valueUsed && !x.Soft && sink == nil && x.Subject == nil && !c.unitReturned(x, want) &&
+		!slices.ContainsFunc(x.Branches, func(b *syntax.WhenBranch) bool { return b.Else })
+	if elselessValue {
+		branchWant = func(*syntax.Block) types.Type { return types.InvalidType }
+		want = types.InvalidType
+	}
 	var pending []pendingBranch
 	softFail := false
 	// As after an if, the vars the branches assign have the join of their
@@ -543,8 +553,8 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 		c.completeBranches(pending, result, want, true, anyJump)
 		pending = nil
 	}
-	if c.u.rec != nil {
-		c.u.rec.When(x, covered, valueUsed)
+	if c.recorder() != nil {
+		c.recorder().When(x, covered, valueUsed)
 	}
 	if c.coveredWhens == nil {
 		c.coveredWhens = map[*syntax.When]bool{}
@@ -556,6 +566,14 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 		// sealed class must be exhaustive too.
 		if valueUsed || x.Subject != nil && enumerable(st) {
 			c.errorf(x.P, "NO_ELSE_IN_WHEN", "'when' expression must be exhaustive, add necessary 'else' branch")
+			if len(x.Branches) == 0 {
+				return types.UnitType // as kotlinc types it, which mismatches
+			}
+			if elselessValue && valueUsed {
+				if t := c.completeBranches(pending, result, noWant, true, anyJump); t.K != types.Invalid && t.K != types.Nothing {
+					return t
+				}
+			}
 			return types.InvalidType
 		}
 		c.completeBranches(pending, types.NothingType, noWant, false, false)

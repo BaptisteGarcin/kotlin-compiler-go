@@ -224,7 +224,7 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 		if msg != "" {
 			l.errorLater(l.pos(n), "%s", msg)
 		}
-		c := &syntax.CharLit{Val: r}
+		c := &syntax.CharLit{Val: r, Invalid: msg != ""}
 		c.P = l.pos(n)
 		return c
 	case psi.KindBOOLEAN_CONSTANT:

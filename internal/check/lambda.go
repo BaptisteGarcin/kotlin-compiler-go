@@ -188,6 +188,15 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 	if wantsKProp(x, want) {
 		return c.kpropRef(x, want)
 	}
+	if w := want.Flex().NonNull(); x.Ref != nil && c.annotArgs == 0 && !c.annotDefault && (w.K >= types.Bool && w.K <= types.String || w.K == types.Class && w.C.Final && !w.C.Func && !w.HasVars()) {
+		// A primitive, a String or a final class's value is no
+		// function: ::f can't be one, of a generic f too, which then
+		// isn't inferred (see refTarget). Not in an annotation, whose
+		// element's reference K2 infers first.
+		saved := c.refNoFunc
+		c.refNoFunc = x
+		defer func() { c.refNoFunc = saved }()
+	}
 	proper := !want.HasVars() || c.onlyStubs(want)
 	delete(c.composableRefs, x) // as an earlier check, against another type, found
 	if _, _, ok := funcParts(want); ok && x.Ref != nil && proper && !isComposableFunc(want) {
@@ -704,7 +713,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 					}
 					ok = false
 				}
-			case w.known && i < len(params):
+			case w.known && i < len(params) && !isPlaceholder(params[i]):
 				t = params[i]
 				if t == cyclicParamType && !w.recover && ok && len(c.errs) == errs0 {
 					c.errorf(p.P, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer a type for this parameter. Please specify it explicitly.")
@@ -729,7 +738,11 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 				// lambda, which K2 completes as it returns it. Not where
 				// the expected type is still unknown otherwise, which K2
 				// may yet infer from elsewhere.
-				if w.known || pclaResult {
+				if w.known && i < len(params) && isPlaceholder(params[i]) {
+					// A placeholder, of (unresolved) -> Float, as the
+					// implicit it's: its members are unresolved.
+					t = params[i]
+				} else if w.known || pclaResult {
 					t = errorNotNull
 				}
 			}
@@ -2010,6 +2023,17 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 		// a + b is a.plus(b) for a function plus, not a property's
 		// value invoked.
 		c.errorf(x.P, "NOT_FUNCTION_AS_OPERATOR", "property '%s' cannot be used as operator", m.Name)
+		if (m.Name == "inc" || m.Name == "dec") && len(x.Args) == 0 && !ft.IsFunc() {
+			// a++ of a val A.inc: I with an I.invoke(): E is still that
+			// invoke's E, which K2 assigns back: RESULT_TYPE_MISMATCH.
+			n := len(c.errs)
+			probe := &syntax.Call{Fun: checked(m, ft)}
+			probe.P = x.P
+			if t, ok := c.invokeOp(probe, ft, noWant, sink); ok && len(c.errs) == n {
+				return t
+			}
+			c.errs = c.errs[:n]
+		}
 		c.args(x, nil)
 		return types.InvalidType
 	}
@@ -2079,8 +2103,18 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 			return c.call(x, want, sink)
 		}
 		c.unsafeInvoke(x.Fun, ft)
-		c.args(x, nil)
-		return types.InvalidType
+		if !ft.NonNull().IsFunc() {
+			c.args(x, nil)
+			return types.InvalidType
+		}
+		// As K2, which still resolves the function type's invoke, with
+		// the errors of its type arguments and arguments.
+		if len(x.TypeArgs) > 0 {
+			c.errorf(x.TypeArgs[0].P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "no type arguments expected for 'invoke'")
+			c.typeArgs(x)
+			x.TypeArgs = nil
+		}
+		ft = ft.NonNull()
 	}
 	if x.Infix {
 		// A function type's invoke isn't infix: 11 ext 11 for an ext:

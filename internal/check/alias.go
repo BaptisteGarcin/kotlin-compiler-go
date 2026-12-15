@@ -359,6 +359,11 @@ func (c *Checker) aliasConstruct(x *syntax.Call, a *types.AliasSym, cls *types.C
 		if c.inferAliasArgs == nil {
 			c.inferAliasArgs = map[*syntax.Call]bool{}
 		}
+		if !c.inferAliasArgs[x] && slices.ContainsFunc(a.Type.A.List, func(a types.Arg) bool { return a.V != types.Inv }) {
+			// DO(1) of typealias DO<T> = D<out T>, as with its type
+			// arguments written.
+			c.errorf(p, "CONSTRUCTOR_OR_SUPERTYPE_ON_TYPEALIAS_WITH_TYPE_PROJECTION_ERROR", "type alias with projections in its expansion can't be used as a constructor or a supertype: %s", a.Type)
+		}
 		c.inferAliasArgs[x] = true
 		x.TypeArgs = nil
 		for range a.TypeParams {

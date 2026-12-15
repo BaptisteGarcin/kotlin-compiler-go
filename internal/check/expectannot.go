@@ -739,11 +739,12 @@ func elemKey(el syntax.AnnotationElem) (string, bool) {
 func (c *Checker) quietly(f func()) {
 	nerrs, nwarns, nobjs := len(c.errs), len(c.warns), len(c.argObjects)
 	warned := maps.Clone(c.warned)
-	rec := c.u.rec
-	c.u.rec = nil
+	// Not by clearing the universe's recorder, which the other files'
+	// checkers read at the same time.
+	c.quiet++
 	defer func() {
 		c.errs, c.warns, c.warned, c.argObjects = c.errs[:nerrs], c.warns[:nwarns], warned, c.argObjects[:nobjs]
-		c.u.rec = rec
+		c.quiet--
 	}()
 	f()
 }

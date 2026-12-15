@@ -74,7 +74,7 @@ func (c *Checker) stmts(b *syntax.Block, want types.Type, valueUsed bool) types.
 			}
 			c.tailBlock = nil
 		}
-		if rec := c.u.rec; rec != nil {
+		if rec := c.recorder(); rec != nil {
 			if nothing {
 				rec.Unreachable(s)
 			}
@@ -739,8 +739,8 @@ func (c *Checker) exprStmt(x syntax.Expr) types.Type {
 	}
 	switch x.(type) {
 	case *syntax.If, *syntax.When, *syntax.Try:
-		if c.u.rec != nil && t.K != types.Invalid {
-			c.u.rec.StmtType(x, t)
+		if c.recorder() != nil && t.K != types.Invalid {
+			c.recorder().StmtType(x, t)
 		}
 	}
 	if t.K == types.Range {
@@ -1226,6 +1226,9 @@ func (c *Checker) destructure(s *syntax.Destructure) {
 		if call != nil && i > 0 {
 			c.componentMissing(s, vs, component, n)
 		}
+		if call != nil && i > 0 && call.Sym == nil {
+			c.componentNoOperator(s, component, n)
+		}
 		if call == nil || i == 0 || call.Sym == nil {
 			continue
 		}
@@ -1320,6 +1323,24 @@ func (c *Checker) componentOperator(s *syntax.Destructure, vs *syntax.VarStmt, c
 		c.errorf(vs.P, "NOT_FUNCTION_AS_OPERATOR", "property '%s' cannot be used as operator", component)
 	} else if !call.Sym.Operator {
 		c.errorf(s.P, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on '%s'", call.Sym.Name)
+	}
+}
+
+// componentNoOperator reports, as K2 does, the one member componentN of
+// the value s destructures that its call, whose errors start at the
+// n-th, can't call for want of arguments, if it isn't an operator
+// either: fun component1(i: Int) is OPERATOR_MODIFIER_REQUIRED as well
+// as NO_VALUE_FOR_PARAMETER.
+func (c *Checker) componentNoOperator(s *syntax.Destructure, component string, n int) {
+	if len(s.Stmts) == 0 || s.Stmts[0].Sym == nil || !slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool { return e.Name == "NO_VALUE_FOR_PARAMETER" }) {
+		return
+	}
+	cls := c.classOf(s.Stmts[0].Sym.Type.NonNull())
+	if cls == nil {
+		return
+	}
+	if fs := c.javaMethods(cls, component); len(fs) == 1 && !fs[0].Operator {
+		c.errorf(s.P, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on '%s'", component)
 	}
 }
 
@@ -1452,13 +1473,16 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 			case c.packageName(x.Name):
 				c.errorf(x.P, "EXPRESSION_EXPECTED_PACKAGE_FOUND", "expression expected, but a package name found")
 				c.errorf(x.P, "VARIABLE_EXPECTED", "variable expected")
+				return c.qualifierTarget(nil), false
 			case cls != nil && (objectOf(cls) != nil || c.plainAssign):
 				// An object, AAA++, or a class assigned: neither is a
 				// variable. A class's operator, C += v, is unresolved.
-				if objectOf(cls) == nil {
+				obj := objectOf(cls)
+				if obj == nil {
 					c.errorf(x.P, "NO_COMPANION_OBJECT", "class '%s' cannot be used as a value", x.Name)
 				}
 				c.errorf(x.P, "VARIABLE_EXPECTED", "variable expected")
+				return c.qualifierTarget(obj), false
 			default:
 				c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 			}
@@ -1502,6 +1526,7 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 		}
 		return t, t.K != types.Invalid
 	case *syntax.Member:
+		n := len(c.errs)
 		if x.Safe && (x.Paren || syntax.InParens(x)) {
 			// (a?.b) = v, (a?.b)++: a parenthesized safe call is a
 			// value, not a variable, as kotlinc says.
@@ -1580,6 +1605,12 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 		if x.Prop == nil {
 			if t.K != types.Invalid {
 				c.errorf(x.P, "VARIABLE_EXPECTED", "variable expected")
+				return c.qualifierTarget(namesObject(x)), false
+			}
+			if len(c.errs) == n+1 && c.errs[n].Pos == x.P && (c.errs[n].Name == "NO_COMPANION_OBJECT" || c.errs[n].Name == "EXPRESSION_EXPECTED_PACKAGE_FOUND") {
+				// p.C = v, a class without a companion or a package.
+				c.errorf(x.P, "VARIABLE_EXPECTED", "variable expected")
+				return c.qualifierTarget(nil), false
 			}
 			return types.InvalidType, false
 		}
@@ -1609,6 +1640,20 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 	}
 	c.errorf(x.Pos(), "VARIABLE_EXPECTED", "variable expected")
 	return types.InvalidType, false
+}
+
+// qualifierTarget is the type K2 checks the value of a plain assignment
+// to a qualifier against, which isn't a variable: obj's, for an object,
+// or Unit, a package's or a class's without a companion, so that null
+// doesn't fit either. Invalid, for any other target.
+func (c *Checker) qualifierTarget(obj *types.ClassSym) types.Type {
+	switch {
+	case !c.plainAssign:
+		return types.InvalidType
+	case obj != nil:
+		return obj.This()
+	}
+	return types.UnitType
 }
 
 // kotlinGetter reports whether g, the getter of a synthetic property, is
@@ -2076,7 +2121,9 @@ func (c *Checker) assign(s *syntax.Assign) {
 			tt = c.expr(s.Target, noWant)
 			break
 		}
+		c.plainAssign = s.Op == syntax.ASSIGN
 		tt, mutable = c.lvalue(s.Target)
+		c.plainAssign = false
 		if s.Op != syntax.ASSIGN {
 			tt = c.projectedAssignOp(s, t, tt)
 		}
@@ -2466,6 +2513,11 @@ func arithOf(k syntax.Kind) syntax.Kind {
 // after it.
 func (c *Checker) incDec(u *syntax.Unary, value bool) types.Type {
 	u.T = types.UnitType
+	if value && !u.Prefix {
+		// The value of x++ is x's old value, the error for a cycle if
+		// x's initializer reads x so.
+		defer c.recursiveRead(u.X, len(c.errs))
+	}
 	if recv, build, ok := safeTarget(u.X); ok {
 		return c.safeIncDec(u, recv, build, value)
 	}
@@ -2554,7 +2606,16 @@ func (c *Checker) incDec(u *syntax.Unary, value bool) types.Type {
 	}
 	c.noteWrittenTarget(u, u.X)
 	c.rewrite(&u.X, c.objectTarget(c.staticTarget(c.thisJavaTarget(c.importTarget(c.recvTarget(u.X))))))
+	n := len(c.errs)
 	t, mutable := c.lvalue(u.X)
+	if th, ok := u.X.(*syntax.This); ok && t.K == types.Invalid && len(c.errs) == n+1 && c.errs[n].Name == "VARIABLE_EXPECTED" {
+		// this++: as K2, which still resolves this.inc(), whose
+		// absence it reports too.
+		if tt := c.value(th, noWant); tt.K != types.Invalid && !builtinIncDec(tt) && !c.hasFun(tt.NonNull(), opNames[u.Op], &syntax.Call{}) {
+			c.errorf(u.P, "UNRESOLVED_REFERENCE", "operator '%s' cannot be applied to %s", u.Op, tt)
+		}
+		return types.InvalidType
+	}
 	if f, _ := contextAccessor(u.X, false); !builtinIncDec(t) || f != nil {
 		// Also a property with context parameters', whose accessors
 		// take them: x = x.inc().

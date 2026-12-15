@@ -320,3 +320,36 @@ func (c *Checker) recursiveVarRef(v *types.VarSym, p syntax.Pos) {
 		c.errorf(p, "TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "type checking has run into a recursive problem; specify the type of '%s'", v.Name)
 	}
 }
+
+// recursiveRead reports an expression whose value is that of x, a
+// reference to a property whose inference x re-entered, as kotlinc
+// reports the expression, whose type is then the error for the cycle, as
+// well as the reference. These are a delegate, by x, and x++. n is the
+// number of the checker's errors before x was checked. A property already
+// inferred, whose type is the error, is not reported again.
+func (c *Checker) recursiveRead(x syntax.Expr, n int) {
+	id, ok := x.(*syntax.Ident)
+	if !ok || id.Sym == nil {
+		return
+	}
+	d, ok := id.Sym.Decl.(*syntax.PropDecl)
+	if !ok || d.Type != nil {
+		return
+	}
+	v := id.Sym
+	if d.Field != nil && d.Field.DelegateOf == d && d.Field.Sym != nil {
+		v = d.Field.Sym // a delegated property's type is its delegate's
+	}
+	if !v.InProgress || v.Resolved {
+		return
+	}
+	// x++ in x's own initializer is reported at x's declaration, not at
+	// x, which x++ also writes.
+	reported := id.Sym.Reentered > 0
+	for _, e := range c.errs[n:] {
+		reported = reported || e.Name == "TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM" && e.Pos == x.Pos()
+	}
+	if reported {
+		c.errorf(x.Pos(), "RECURSION_IN_IMPLICIT_TYPES", "recursion in implicit types")
+	}
+}

@@ -37,6 +37,8 @@ func (c *Checker) safeUnit(x syntax.Expr, t types.Type) types.Type {
 // safe call of a Unit function, x?.f(), is a Unit? there, which kotlinc
 // doesn't coerce to a Unit return type: fun f(): Unit = c?.close().
 func (c *Checker) returnValue(x syntax.Expr, want types.Type) types.Type {
+	defer func(r syntax.Expr) { c.returned = r }(c.returned)
+	c.returned = x
 	t := c.value(x, want)
 	c.unitResultReturn(x, want)
 	if want.K == types.Unit && !want.N {
@@ -475,11 +477,17 @@ func (c *Checker) unresolvedIdent(x *syntax.Ident, want types.Type) types.Type {
 			// T.f(): K2 resolves nothing on a type parameter.
 			c.errorf(x.P, "TYPE_PARAMETER_ON_LHS_OF_DOT", "type parameter '%s' cannot have or inherit a companion object, so it cannot be on the left-hand side of a dot", x.Name)
 			c.errorf(m.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", m.Name)
+		} else if n := countTypeParams(c.tparams, x.Name); n > 1 {
+			// T of a fun <T> in a class C<T>, or of a fun <T, T>: K2's
+			// candidates are each type parameter of the name, none of
+			// which is an expression.
+			c.errorf(x.P, "NONE_APPLICABLE", "none of the %d candidates for '%s' is applicable: type parameter '%s' is not an expression", n, x.Name, x.Name)
 		} else {
 			c.errorf(x.P, "TYPE_PARAMETER_IS_NOT_AN_EXPRESSION", "type parameter '%s' cannot be used as an expression", x.Name)
 		}
 	} else if (c.dotRecv == nil || c.dotRecv.X != syntax.Expr(x)) && c.packageName(x.Name) {
 		c.errorf(x.P, "EXPRESSION_EXPECTED_PACKAGE_FOUND", "expression expected, but a package name found")
+		return c.qualifierAsValue(x)
 	} else if c.invisibleThisProp(x) || c.invisibleStarStatic(x) {
 		return types.InvalidType
 	} else if !c.unseenTop(x.P, x.Name, false) && !c.wrongMemberExt(x.P, x.Name, false) && !(c.staticScope() && c.companionWrongRecv(x.P, x.Name, false)) && !c.wrongReceiverProp(x.P, x.Name, true) {
@@ -540,7 +548,7 @@ func (c *Checker) callExpr(x *syntax.Call, want types.Type, sink *system) types.
 		x.T = want
 		return want
 	}
-	if w := want.Flex().NonNull(); x.Literal && c.annotDefault && c.clAnnotationResolution() && w.IsArray() && (clBadNestedLiteral(x, w) || slices.ContainsFunc(x.Args, isRefElem)) {
+	if w := want.Flex().NonNull(); x.Literal && c.annotDefault && c.clAnnotationResolution() && w.IsArray() && (clBadNestedLiteral(x, w) || slices.ContainsFunc(x.Args, isRefElem) || c.clDefaultElemMismatch(x, w)) {
 		// [[]] as the default value of an Array<String>: resolved by
 		// the expected type, the elements are checked by its
 		// element type, and the inner [] resolves to nothing. So is
@@ -548,7 +556,7 @@ func (c *Checker) callExpr(x *syntax.Call, want types.Type, sink *system) types.
 		et := types.VarargElem(w)
 		for _, a := range x.Args {
 			t := c.value(a, et)
-			if !isArrayLiteral(a) {
+			if !isArrayLiteral(a) && !invalidCharLit(a) {
 				c.assignable(t, et, a.Pos(), "ARGUMENT_TYPE_MISMATCH")
 			}
 		}
@@ -1097,6 +1105,7 @@ func (c *Checker) propTypeArgs(x syntax.Expr, p syntax.Pos, nerrs int) bool {
 	}
 	for _, e := range c.errs[nerrs:] {
 		if e.Name == "UNRESOLVED_REFERENCE" && e.Pos == x.Pos() {
+			c.unresolvedTypeArgs(c.file.PropTypeArgLists[x])
 			return false
 		}
 	}
@@ -1155,6 +1164,84 @@ func (c *Checker) uninitParam(x *syntax.Ident) (types.Type, bool) {
 }
 
 // isRefElem reports whether x is a callable reference.
+// clDefaultElemMismatch reports whether an element of x, the array
+// literal default of an annotation's parameter of type w, an Array,
+// doesn't fit w's element type, as kotlinc checks each one when it
+// resolves the literal by its expected type: a value, checked quietly,
+// or an anonymous function with a block body and no result type, whose
+// result is Unit. Or whether one is a character literal that is a syntax
+// error, which fits, as kotlinc's error expression: an empty one among
+// the Strings of an Array<String>. The elements of a primitive array's literal are its
+// factory's arguments, checked so already.
+func (c *Checker) clDefaultElemMismatch(x *syntax.Call, w types.Type) bool {
+	if w.K == types.Class && w.C.Array && w.C.Elem.IsPrimitive() {
+		return false
+	}
+	et := types.VarargElem(w)
+	if et.K == types.Invalid || et.HasVars() {
+		return false
+	}
+	for _, a := range x.Args {
+		if l, ok := a.(*syntax.Lambda); ok {
+			if f := et.Flex().NonNull(); l.Anon && l.AnonUnit && f.IsFunc() && !f.IsSuspendFunc() {
+				if r := f.A.Get(f.A.Len() - 1).T; r.K != types.Invalid && r.K != types.Unit && !r.HasVars() && !c.subtype(types.UnitType, r) {
+					return true
+				}
+			}
+			continue
+		}
+		simple := true
+		syntax.Inspect(a, func(n any) bool {
+			switch n := n.(type) {
+			case *syntax.Lambda, *syntax.ObjectExpr, *syntax.Jump, *syntax.Assign:
+				simple = false
+			case *syntax.Call:
+				simple = simple && !n.Literal
+			}
+			return simple
+		})
+		if invalidCharLit(a) {
+			return true
+		}
+		if !simple {
+			continue
+		}
+		mismatch := false
+		c.quietly(func() {
+			n := len(c.errs)
+			t := c.value(a, et)
+			if len(c.errs) == n {
+				c.assignable(t, et, a.Pos(), "ARGUMENT_TYPE_MISMATCH")
+				mismatch = len(c.errs) > n
+			}
+		})
+		if mismatch {
+			return true
+		}
+	}
+	return false
+}
+
+// countTypeParams returns the number of type parameters of tps named
+// name.
+func countTypeParams(tps []*types.TypeParamSym, name string) int {
+	n := 0
+	for _, tp := range tps {
+		if tp.Name == name {
+			n++
+		}
+	}
+	return n
+}
+
+// invalidCharLit reports whether x is a character literal that is a
+// syntax error, an empty one: kotlinc's is an error expression, which
+// fits any type.
+func invalidCharLit(x syntax.Expr) bool {
+	l, ok := x.(*syntax.CharLit)
+	return ok && l.Invalid
+}
+
 func isRefElem(x syntax.Expr) bool {
 	l, ok := x.(*syntax.Lambda)
 	return ok && l.Ref != nil

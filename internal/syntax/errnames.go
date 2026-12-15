@@ -17,6 +17,7 @@ func init() {
 		{`^names _, __, ___, \.\.\. are reserved in Kotlin`, "UNDERSCORE_IS_RESERVED"},
 		{`^names _, __, ___, \.\.\., can be used only in back-ticks`, "UNDERSCORE_USAGE_WITHOUT_BACKTICKS"},
 		{`^multiple labels are forbidden`, "MULTIPLE_LABELS_ARE_FORBIDDEN"},
+		{`^unresolved reference: `, "UNRESOLVED_REFERENCE"},
 		{`^local enum classes are not allowed`, "NESTED_CLASS_NOT_ALLOWED"},
 		{`^named object( '.*')? cannot be local`, "LOCAL_OBJECT_NOT_ALLOWED"},
 		{`^'interface' is not allowed here: local interfaces`, "LOCAL_INTERFACE_NOT_ALLOWED"},

@@ -133,17 +133,24 @@ func (c *Checker) wrongReceiver(p syntax.Pos, name string, bare bool) bool {
 	if !c.wrongReceiver1(p, name, bare, c.wrongRecvFuns) {
 		return false
 	}
-	// As kotlinc, the type parameters of the one function, which nothing
-	// infers without its receiver, arguments or type arguments: 1.a() of
-	// a <R> List<R>.a().
-	if x := c.wrongRecvCall; x != nil && len(x.Args) == 0 && len(x.TypeArgs) == 0 && len(c.errs) == n+1 && c.errs[n].Name == "UNRESOLVED_REFERENCE_WRONG_RECEIVER" {
-		if fs := c.wrongRecvFuns(name); len(fs) == 1 && calleePos(x) == p {
+	c.wrongRecvInfer(p, name, n, c.wrongRecvFuns)
+	return true
+}
+
+// wrongRecvInfer reports, as kotlinc does, the type parameters of the one
+// function of name whose receiver the call at p doesn't fit, cands', if
+// wrongReceiver1 reported it as the n-th error: nothing infers them
+// without the call's type arguments, 1.a() of a <R> List<R>.a(). K2
+// stops resolving the candidate at its receiver, before it maps its
+// arguments: 1.two(1) of a <A, B> String.two(a: A) infers neither.
+func (c *Checker) wrongRecvInfer(p syntax.Pos, name string, n int, cands func(string) []*types.FunSym) {
+	if x := c.wrongRecvCall; x != nil && len(x.TypeArgs) == 0 && len(c.errs) == n+1 && c.errs[n].Name == "UNRESOLVED_REFERENCE_WRONG_RECEIVER" {
+		if fs := cands(name); len(fs) == 1 && calleePos(x) == p {
 			for _, tp := range fs[0].TypeParams {
 				c.errorf(p, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", tp.Name)
 			}
 		}
 	}
-	return true
 }
 
 // wrongReceiverOf is wrongReceiver for a call on a receiver of type rt.
@@ -167,7 +174,12 @@ func (c *Checker) wrongReceiverOn(p syntax.Pos, name string, rt types.Type, x sy
 	if nn := rt.NonNull(); nn.K != types.TypeParam || c.stub(nn) != nil {
 		return c.wrongReceiver(p, name, false)
 	}
-	return c.wrongReceiver1(p, name, false, c.wrongRecvParamFuns)
+	n := len(c.errs)
+	if !c.wrongReceiver1(p, name, false, c.wrongRecvParamFuns) {
+		return false
+	}
+	c.wrongRecvInfer(p, name, n, c.wrongRecvParamFuns)
+	return true
 }
 
 // wrongRecvParamFuns is wrongRecvFuns with the extensions of the default

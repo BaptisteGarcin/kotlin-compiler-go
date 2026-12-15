@@ -36,8 +36,8 @@ func (c *Checker) resolveType(ref *syntax.TypeRef) types.Type {
 	t := c.typeMarkers(ref, c.extFuncAnnotated(ref, c.resolveTypeRef(ref)))
 	c.javaBoundCycle(ref, t)
 	c.platformClassRef(ref, t)
-	if c.u.rec != nil && t.K != types.Invalid {
-		c.u.rec.TypeRef(ref, t)
+	if c.recorder() != nil && t.K != types.Invalid {
+		c.recorder().TypeRef(ref, t)
 		c.noteType(t)
 	}
 	return t
@@ -213,12 +213,14 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 				// backticks, though not _ alone: List<_>.
 				c.errorf(ref.P, "UNDERSCORE_USAGE_WITHOUT_BACKTICKS", "names _, __, ___, ..., can be used only in back-ticks (`_`, `__`, `___`, ...)")
 			}
-			c.u.typeUses.Store(ref, cls)
 			if c.hiddenOnly(ref.Name, cls) {
-				// As in K2, which finds no applicable classifier, the
-				// members of a value of the type are unresolved.
+				// As in K2, which finds no applicable classifier
+				// (NONE_APPLICABLE, not its deprecation), the members of
+				// a value of the type are unresolved.
+				c.errorf(ref.P, "NONE_APPLICABLE", "none of the following candidates is applicable: every classifier named %s is deprecated with level HIDDEN", ref.Name)
 				return errorNotNull
 			}
+			c.u.typeUses.Store(ref, cls)
 			if kept := c.keptJavaClass(ref, cls); kept != nil {
 				cls = kept
 			}
@@ -282,8 +284,14 @@ func (c *Checker) resolveFuncType(ref *syntax.TypeRef) types.Type {
 	ps := make([]types.Type, len(ref.Params))
 	for i, p := range ref.Params {
 		// A placeholder, (_) -> T, is reported and keeps the function
-		// type, its error type as the parameter's, as in FIR.
-		if ps[i] = c.resolveType(p); ps[i].K == types.Invalid && !p.Placeholder {
+		// type, its error type as the parameter's, as in FIR; and so
+		// does an unresolved type, (unresolved) -> T, whose lambda's
+		// parameter K2 can't infer.
+		ps[i] = c.resolveType(p)
+		if ps[i] == errorNotNull && p.Ret == nil && len(p.Args) == 0 && !p.Nullable {
+			ps[i] = placeholderType
+		}
+		if ps[i].K == types.Invalid && !p.Placeholder && !isPlaceholder(ps[i]) {
 			return types.InvalidType
 		}
 	}

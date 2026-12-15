@@ -4,8 +4,8 @@
 it compiles 10x faster or more than `kotlinc` in a warm Gradle daemon, and
 uses a seventh to a tenth of the memory. The libraries it builds pass their own test
 suites ([Survey of real code](docs/survey.md)). It passes all 7,328
-`kotlinc` box tests that it runs, and agrees with `kotlinc` on all but
-1 of the 10,861 diagnostics tests it runs ([Conformance](docs/conformance.md)).
+`kotlinc` box tests that it runs, and agrees with `kotlinc` on every one
+of the 10,862 diagnostics tests it runs ([Conformance](docs/conformance.md)).
 
 It is a prototype: it compiles most of Kotlin but not all of it, and it
 checks less than `kotlinc` does ([What it doesn't do](#what-it-doesnt-do)).

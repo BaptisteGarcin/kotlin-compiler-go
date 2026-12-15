@@ -144,7 +144,7 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 		if cls == nil {
 			continue
 		}
-		if rec := c.u.rec; rec != nil {
+		if rec := c.recorder(); rec != nil {
 			rec.Annotation(c.file, a, cls)
 		}
 		c.dslMarkerTarget(a, cls, site)
@@ -201,7 +201,7 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 		// A library's SOURCE-retention annotation, @Suppress, isn't
 		// checked; its values are evaluated, without errors, only for a
 		// ValueRecorder.
-		vrec, _ := c.u.rec.(ValueRecorder)
+		vrec, _ := c.recorder().(ValueRecorder)
 		quiet := source && !cls.Annotation
 		if quiet && cls.Name == "kotlin/EqualityBound" && c.strictEqualsOn() {
 			// Its bound, X::class, is checked: kotlinc resolves it.
@@ -1054,7 +1054,7 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 				}
 			}
 			nested := &syntax.Annotation{P: call.Pos(), Class: t.C, Values: values, TypeArgs: call.TypeArgs}
-			if rec := c.u.rec; rec != nil {
+			if rec := c.recorder(); rec != nil {
 				rec.Annotation(c.file, nested, t.C)
 			}
 			return syntax.AnnotationElem{Nested: nested}, ok

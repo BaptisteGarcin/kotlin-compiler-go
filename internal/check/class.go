@@ -50,9 +50,15 @@ func (c *Checker) resolveSupertypes() {
 		seen := map[*types.ClassSym]bool{}
 		classSeen := false
 		for _, st := range cd.Supers {
+			ifaceDelegate := false
 			if st.Delegate != nil && cd.Interface {
 				c.errorf(st.Type.P, "DELEGATION_IN_INTERFACE", "delegation cannot be used in interfaces")
-				st.Delegate = nil
+				if id, ok := st.Delegate.(*syntax.Ident); ok && declaresProp(cd, id.Name) {
+					// interface B : A by a { val a: A }: as K2, the
+					// header can't read the instance's property.
+					c.errorf(id.P, "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "cannot access '<this>' before the instance has been initialized")
+				}
+				ifaceDelegate = true // kept for supertype's check, then dropped
 			}
 			if st.Delegate != nil && !cd.HasPrimary {
 				// The delegate is a field the primary constructor sets.
@@ -60,6 +66,9 @@ func (c *Checker) resolveSupertypes() {
 				st.Delegate = nil
 			}
 			t := c.supertype(cd, st, seen, &classSeen)
+			if ifaceDelegate {
+				st.Delegate = nil
+			}
 			if t.E || t.X > 0 {
 				c.errorf(st.Type.P, "SUPERTYPE_IS_EXTENSION_OR_CONTEXT_FUNCTION_TYPE", "extension function type or function type with context parameters is not allowed as supertype")
 			}
@@ -202,15 +211,28 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 		c.errorf(st.Type.P, "SINGLETON_IN_SUPERTYPE", "this type is final, so it cannot be inherited from")
 	} else if class && (sc.Final || anno) {
 		c.errorf(st.Type.P, "FINAL_SUPERTYPE", "this type is final, so it cannot be inherited from")
-	} else if class && st.Call != nil && sc.Entries != nil && !enclosedBy(cd.Sym, sc) {
-		// An enum class that a misplaced modality modifier leaves open:
-		// its constructor is private to it.
-		c.errorf(st.Type.P, "INVISIBLE_REFERENCE", "cannot access 'constructor()': it is private in '%s'", sc.DisplayName())
+	}
+	if class && !sc.Object && st.Call != nil && isEnumClass(sc) && !enclosedBy(cd.Sym, sc) {
+		// An enum class's constructor is private to it, which K2 also
+		// reports of the call, final or not (open by a misplaced
+		// modifier); a Java enum's, which Kotlin doesn't see, is
+		// unresolved.
+		if isJavaClass(sc) {
+			c.errorf(st.Type.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", sc.DisplayName())
+		} else {
+			c.errorf(st.Type.P, "INVISIBLE_REFERENCE", "cannot access 'constructor()': it is private in '%s'", sc.DisplayName())
+		}
 	}
 	switch {
 	case twice:
 		if !class && st.Call != nil {
 			c.errorf(st.Call.P, "NO_CONSTRUCTOR", "this type has no constructor, and thus must not be called")
+		}
+		if !class && st.Delegate != nil {
+			if c.delegatedTwice == nil {
+				c.delegatedTwice = map[*syntax.SuperType]types.Type{}
+			}
+			c.delegatedTwice[st] = t
 		}
 	case cd.Enum && class:
 		c.errorf(st.Type.P, "CLASS_IN_SUPERTYPE_FOR_ENUM", "an enum class cannot inherit from a class")
@@ -276,6 +298,15 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 		return t
 	}
 	return types.InvalidType
+}
+
+// isEnumClass reports whether sc is an enum class, also one of the
+// program's whose supertypes aren't resolved yet.
+func isEnumClass(sc *types.ClassSym) bool {
+	if d, ok := sc.Decl.(*syntax.ClassDecl); ok {
+		return d.Enum
+	}
+	return sc.Entries != nil || sc.Super != nil && sc.Super.Name == "java/lang/Enum"
 }
 
 // superNotInitialized reports superclass sc, which cd's supertype st
@@ -3715,4 +3746,13 @@ func invisibleSuperMember(cls *types.ClassSym, key string) bool {
 		}
 	}
 	return false
+}
+
+// declaresProp reports whether class cd declares a property named name in
+// its body.
+func declaresProp(cd *syntax.ClassDecl, name string) bool {
+	return slices.ContainsFunc(cd.Members, func(m syntax.Decl) bool {
+		p, ok := m.(*syntax.PropDecl)
+		return ok && p.Name == name
+	})
 }

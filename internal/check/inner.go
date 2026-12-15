@@ -92,6 +92,17 @@ func (c *Checker) implicitOuter(outer *types.ClassSym, p syntax.Pos) (syntax.Exp
 	return nil, types.InvalidType
 }
 
+// hasImplicitOuter reports whether implicitOuter finds an instance of
+// outer, without checking it.
+func (c *Checker) hasImplicitOuter(outer *types.ClassSym) bool {
+	for i := len(c.recvs) - 1; i >= 0; i-- {
+		if t := c.recvs[i].sym.Type.NonNull(); t.K == types.Class && t.C.IsSubclassOf(outer) {
+			return true
+		}
+	}
+	return c.cls != nil && c.cls.IsSubclassOf(outer)
+}
+
 // outerRecv returns the receiver this@label refers to around the code of
 // an inner class, a local class or an object expression, if it is an
 // outer class's this; or nil.
@@ -398,7 +409,28 @@ func (c *Checker) innerType(ref *syntax.TypeRef) types.Type {
 		}
 		return types.InvalidType
 	}
-	if cls.Ensure(); !cls.Inner {
+	if cls.Ensure(); cls.External && cls.Private && !cls.PackagePrivate && !c.file.SuppressInvisible {
+		// JGeneric<T>.PrivateInner, a Java class's private inner class:
+		// as K2, reported, and the type kept, which a typealias exposes.
+		p := ref.P
+		if len(ref.Parts) > 0 {
+			p = ref.Parts[len(ref.Parts)-1]
+		}
+		c.errorf(p, "INVISIBLE_REFERENCE", "class %s is not public", cls.DisplayName())
+	}
+	if !cls.Inner {
+		if !c.refLHS && !c.classLitLHS {
+			// Generic<_>.Nested: K2 reports the placeholder all the same.
+			for o := ref.Outer; o != nil; o = o.Outer {
+				for _, a := range o.Args {
+					if a.Type != nil && a.Type.Placeholder {
+						c.errorf(a.Type.P, "PLACEHOLDER_PROJECTION_IN_TYPEREF", "type arguments are inferred only in calls, not in type references")
+					}
+				}
+			}
+		}
+		// Last: the count of the nested class's own arguments replaces it
+		// (below).
 		c.errorf(ref.P, "TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED", "type arguments are only allowed on an outer class of an inner class: %s", ref.Name)
 		if ref.Outer == nil {
 			return types.InvalidType

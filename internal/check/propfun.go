@@ -404,6 +404,10 @@ func (c *Checker) checkPropInit(d *syntax.PropDecl, cls *types.ClassSym) {
 	if d.DelegateOf != nil {
 		c.markDelegateRef(d.Init)
 	}
+	n := len(c.errs)
+	if d.DelegateOf != nil {
+		defer c.recursiveRead(d.Init, n)
+	}
 	if want := c.delegateWant(d); want.K == types.Invalid && (delegateTyped(d.DelegateOf) || untypedDelegate(d.DelegateOf)) {
 		inferred = true
 		p := d.DelegateOf

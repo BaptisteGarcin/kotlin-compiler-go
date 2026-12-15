@@ -358,6 +358,17 @@ func (c *Checker) containsOp(x *syntax.Binary) types.Type {
 	}
 	call, t := c.opCall(x.P, checked(x.Y, yt), "contains", []syntax.Expr{x.X}, types.BoolType)
 	x.Call = call
+	if x.Op == syntax.NOT_IN && t.K == types.Invalid && c.objectOperator(x.Y, c.classOf(yt), "contains") {
+		// contains, an object, NOT_FUNCTION_AS_OPERATOR, is still
+		// invoked: as K2, x !in y negates its result, which has no not
+		// unless it is a Boolean.
+		n := c.nestedOf(c.classOf(yt), "contains")
+		if !slices.ContainsFunc(c.javaMethods(n, "invoke"), func(f *types.FunSym) bool {
+			return f.Operator && ensuredRet(f).Flex().NonNull() == types.BoolType
+		}) {
+			c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: not")
+		}
+	}
 	if t.K != types.Invalid && t.Flex() != types.BoolType {
 		c.errorf(x.P, "RESULT_TYPE_MISMATCH", "'contains' must return Boolean, not %s", t)
 	}
@@ -385,13 +396,30 @@ func (c *Checker) unaryOp(x *syntax.Unary, xt types.Type, want types.Type) types
 func (c *Checker) invokeOp(x *syntax.Call, ft, want types.Type, sink *system) (types.Type, bool) {
 	// Built-in types take invoke extensions too: "a"(12) for a
 	// String.invoke(i: Int).
-	if ft.K == types.Class && ft.C.Func || !c.hasFun(ft, "invoke", x) {
+	if ft.K == types.Class && ft.C.Func || !c.hasFun(ft, "invoke", x) && !c.hasMemberInvoke(ft) {
 		return types.InvalidType, false
 	}
 	m := &syntax.Member{X: checked(x.Fun, ft), Name: "invoke"}
 	m.P = x.Fun.Pos()
 	x.Fun, x.Operator = m, true
 	return c.call(x, want, sink), true
+}
+
+// hasMemberInvoke reports whether the class of t has a member function
+// invoke that the call doesn't fit: K2 reports that function's errors,
+// as NO_VALUE_FOR_PARAMETER for f(p0 = "") of a class implementing
+// (String) -> Unit by invoke(myParamName: String), not the name
+// unresolved.
+func (c *Checker) hasMemberInvoke(t types.Type) bool {
+	cls := c.classOf(t.Flex())
+	if cls == nil || types.MayBeNull(t.Flex()) {
+		return false
+	}
+	if _, ok := c.contextFuncSuper(t); ok {
+		return false // its invoke takes the context's arguments
+	}
+	cls.Ensure()
+	return !cls.Missing && len(c.accessible(cls, c.javaMethods(cls, "invoke"))) > 0
 }
 
 // temp declares a temporary local holding a checked expression x of type
@@ -511,10 +539,11 @@ func (c *Checker) indexCompound(p syntax.Pos, ix *syntax.Index, assignOp string,
 }
 
 // setCallErrors are the errors of a set call that doesn't take its
-// arguments.
+// arguments, or isn't an operator.
 var setCallErrors = map[string]bool{
 	"ARGUMENT_TYPE_MISMATCH": true, "NO_VALUE_FOR_PARAMETER": true, "TOO_MANY_ARGUMENTS": true,
 	"NONE_APPLICABLE": true, "INAPPLICABLE_CANDIDATE": true, "TYPE_MISMATCH": true, "ASSIGNMENT_TYPE_MISMATCH": true,
+	"OPERATOR_MODIFIER_REQUIRED": true,
 }
 
 // unresolvedCompoundSet reports x[i] op= v, whose x.set(i, x.get(i) op v)
@@ -754,13 +783,17 @@ func (c *Checker) compoundOp(s *syntax.Assign, tt, want types.Type, mutable bool
 		// plusAssign call's.
 		fits = false
 	}
+	// K2 resolves both x.plusAssign(v) and x.plus(v), and takes
+	// x = x.plus(v) where only plus applies, of a val x too, whose
+	// reassignment it reports: l += 1 of an ArrayList<String>.
+	onlyOp := !fits && hasAssign && hasOp && c.onlyOpApplies(s.P, recv, assignName, opName, s.Value)
 	switch {
 	case fits:
 		c.errorf(s.P, "ASSIGN_OPERATOR_AMBIGUITY", "assignment operators ambiguity: '%s' and '%s' both apply", assignName, opName)
 		s.Ambiguous = true
 		c.ambiguousOpArg(s.Value)
 		return false
-	case hasAssign:
+	case hasAssign && !onlyOp:
 		call, t := c.opCall(s.P, recv, assignName, []syntax.Expr{s.Value}, noWant)
 		c.wantUnit(s.P, assignName, t)
 		s.Stmts = []syntax.Stmt{&syntax.ExprStmt{X: call}}
@@ -819,6 +852,38 @@ func (c *Checker) compoundOp(s *syntax.Assign, tt, want types.Type, mutable bool
 		c.unresolvedCompoundSet(s.P, opNames[s.Op], b, n)
 	}
 	return false
+}
+
+// onlyOpApplies reports whether recv.opName(v) resolves without errors
+// and recv.assignName(v) doesn't, both checked quietly. A v with a call,
+// a lambda or an object, which are checked once, or with a simple name
+// that only an expected type resolves (see csrAtomArg), is taken as
+// fitting both.
+func (c *Checker) onlyOpApplies(p syntax.Pos, recv syntax.Expr, assignName, opName string, v syntax.Expr) bool {
+	once := false
+	syntax.Inspect(v, func(n any) bool {
+		switch n := n.(type) {
+		case *syntax.Lambda, *syntax.ObjectExpr, *syntax.Jump, *syntax.Assign, *syntax.Call:
+			// Checked once only: a call's resolution stays in the tree,
+			// an inner class's constructor's type arguments.
+			once = true
+		case *syntax.Ident:
+			_, once = c.csrAtomArg(n)
+		}
+		return !once
+	})
+	if once {
+		return false
+	}
+	fails := func(name string) (failed bool) {
+		c.quietly(func() {
+			n := len(c.errs)
+			c.opCall(p, recv, name, []syntax.Expr{v}, noWant)
+			failed = len(c.errs) > n
+		})
+		return failed
+	}
+	return fails(assignName) && !fails(opName)
 }
 
 // incDecOp checks x++ or x-- on a target of type t that isn't a number or

@@ -1407,6 +1407,9 @@ type ClassSym struct {
 	// JavaHidden is set on a class of the program's Java sources: the
 	// members Kotlin can't use, which the Analysis API lists all the same.
 	JavaHidden *JavaHidden
+	// PrivateCtors is set on a Java class with a private constructor,
+	// java.lang.System's, which K2 resolves a call to and reports.
+	PrivateCtors bool
 	// JVMMethods are the methods of a class on the class path, by name
 	// and descriptor, with their access flags: also those its Kotlin
 	// metadata doesn't declare, such as kotlinc's collection stubs.

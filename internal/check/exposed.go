@@ -2,6 +2,8 @@ package check
 
 import (
 	"cmp"
+	"strings"
+
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -463,8 +465,27 @@ func (c *Checker) exposedDecl(d syntax.Decl, owner *types.ClassSym, s exposedSco
 		s = s.with(d.Annotations)
 		vis := memberEffVis(d.Visibility, owner, true)
 		c.exposedBounds(d.TypeParams, vis, s)
-		c.exposed(d.Sym.Type, vis, d.P, "EXPOSED_TYPEALIAS_EXPANDED_TYPE", s)
+		t := d.Sym.Type
+		if t.K == types.Invalid {
+			t = c.invisibleAliasClass(d)
+		}
+		c.exposed(t, vis, d.P, "EXPOSED_TYPEALIAS_EXPANDED_TYPE", s)
 	}
+}
+
+// invisibleAliasClass returns the type of the private Java class that
+// typealias d expands to, which INVISIBLE_REFERENCE left out of its type,
+// typealias TA = JClass.PrivateInner: K2 reports the alias's exposure of
+// it too. Or Invalid.
+func (c *Checker) invisibleAliasClass(d *syntax.TypeAliasDecl) types.Type {
+	if d.Type == nil || len(d.Type.Args) > 0 || d.Type.Outer != nil {
+		return types.InvalidType
+	}
+	cls := c.lookupClass(d.Type.Name)
+	if cls == nil || !cls.External || !cls.Private || cls.PackagePrivate || len(cls.TypeParams) > 0 {
+		return types.InvalidType
+	}
+	return types.ClassType(cls)
 }
 
 func (c *Checker) exposedClass(d *syntax.ClassDecl, s exposedScope) {
@@ -515,7 +536,7 @@ func (c *Checker) exposedClass(d *syntax.ClassDecl, s exposedScope) {
 	for _, m := range d.Members {
 		if sc, ok := m.(*syntax.SecondaryCtor); ok {
 			if sc.Serial == nil {
-				c.exposedParams(sc.Params, ctor(&sc.Modifiers), s.with(sc.Annotations))
+				c.exposedParams(sc.Params, cls, ctor(&sc.Modifiers), s.with(sc.Annotations))
 			}
 			continue
 		}
@@ -533,8 +554,8 @@ func (c *Checker) exposedFun(d *syntax.FunDecl, owner *types.ClassSym, s exposed
 	if sym.Resolved || sym.Infer == nil {
 		c.exposed(sym.Ret, vis, d.P, "EXPOSED_FUNCTION_RETURN_TYPE", s)
 	}
-	c.exposedParams(d.Params, vis, s)
-	c.exposedParams(d.Contexts, vis, s)
+	c.exposedParams(d.Params, owner, vis, s)
+	c.exposedParams(d.Contexts, owner, vis, s)
 	if d.Recv != nil {
 		c.exposed(sym.Recv, vis, d.Recv.P, "EXPOSED_RECEIVER_TYPE", s)
 	}
@@ -551,7 +572,7 @@ func (c *Checker) exposedProp(d *syntax.PropDecl, owner *types.ClassSym, s expos
 		c.exposed(sym.Getter.Recv, vis, d.Recv.P, "EXPOSED_RECEIVER_TYPE", s)
 	}
 	c.exposedBounds(d.TypeParams, vis, s)
-	c.exposedParams(d.Contexts, vis, s)
+	c.exposedParams(d.Contexts, owner, vis, s)
 }
 
 // propEffVis returns the effective visibility of property p of class
@@ -564,12 +585,35 @@ func propEffVis(p *types.VarSym, owner *types.ClassSym) effVis {
 	return memberEffVis(v, owner, false)
 }
 
-func (c *Checker) exposedParams(ps []*syntax.Param, vis effVis, s exposedScope) {
+func (c *Checker) exposedParams(ps []*syntax.Param, owner *types.ClassSym, vis effVis, s exposedScope) {
 	for _, p := range ps {
 		if p.Sym != nil {
-			c.exposed(p.Sym.Type, vis, paramPos(p.P, p.Annotations), "EXPOSED_PARAMETER_TYPE", s.with(p.Annotations))
+			t := p.Sym.Type
+			if t.K == types.Invalid && p.Type != nil {
+				t = c.erroneousAliasType(p.Type, owner)
+			}
+			c.exposed(t, vis, paramPos(p.P, p.Annotations), "EXPOSED_PARAMETER_TYPE", s.with(p.Annotations))
 		}
 	}
+}
+
+// erroneousAliasType returns the expansion of the typealias that ref
+// names, whose type is an error for its arguments' errors: TA<Class> of a
+// typealias TA<T> = JGeneric<T>.ProtectedInner, whose expanded class K2
+// still finds exposed. The alias may be nested in owner or its outer
+// classes. Or Invalid.
+func (c *Checker) erroneousAliasType(ref *syntax.TypeRef, owner *types.ClassSym) types.Type {
+	var a *types.AliasSym
+	for k := owner; k != nil && a == nil && !strings.Contains(ref.Name, "."); k = k.Outer {
+		a = k.Aliases[ref.Name]
+	}
+	if a == nil {
+		a = c.lookupAlias(ref.Name)
+	}
+	if a == nil || !a.Resolved || len(ref.Args) != len(a.TypeParams) {
+		return types.InvalidType
+	}
+	return a.Type
 }
 
 // paramPos returns where a parameter at p with annotations anns starts,

@@ -93,7 +93,7 @@ type ImportRecorder interface {
 
 // recordAlias reports to an AliasRecorder that x names a.
 func (c *Checker) recordAlias(x any, a *types.AliasSym) {
-	if r, ok := c.u.rec.(AliasRecorder); ok {
+	if r, ok := c.recorder().(AliasRecorder); ok {
 		r.Alias(x, a)
 	}
 }

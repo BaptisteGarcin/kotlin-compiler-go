@@ -599,6 +599,7 @@ func (c *Checker) unresolvedCall(x *syntax.Call, fn *syntax.Ident, name string, 
 		} else {
 			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
 			c.indepArgs = true
+			c.unresolvedTypeArgs(x.TypeArgs)
 		}
 	}
 	c.args(x, nil)
@@ -1473,13 +1474,19 @@ func (c *Checker) importTakes(name string, x *syntax.Call) bool {
 
 // ctorTakes reports whether a class named name has a constructor that
 // may take call x's arguments, which comes after this class's methods of
-// the name that can't: Settings(mode = 1) next to fun Settings().
+// the name that can't: Settings(mode = 1) next to fun Settings(). An
+// inner class's takes none without an outer instance in scope: Inner()
+// in a companion with fun Inner(x: String) is that function's call.
 func (c *Checker) ctorTakes(name string, x *syntax.Call) bool {
 	cls := c.findClass(name)
 	if cls == nil || cls.Object || cls.Interface {
 		return false
 	}
-	cls.Ensure()
+	if cls.Ensure(); cls.Inner && !c.hasImplicitOuter(cls.Outer) {
+		// Without its outer instance, K2's candidate is worse than an
+		// inapplicable function's of the name.
+		return false
+	}
 	return c.anyMayTake(userCtors(cls), x)
 }
 

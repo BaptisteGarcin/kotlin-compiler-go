@@ -185,6 +185,12 @@ func (c *Checker) annotationTarget(a *syntax.Annotation, cls *types.ClassSym, si
 				// As kotlinc, besides the target the annotation's class
 				// may not have there.
 				c.errorf(a.P, "INAPPLICABLE_TARGET_ON_PROPERTY", "'@%s:' annotations can only be applied to property declarations.", a.Target)
+			case "param":
+				// A function's is reported with its other annotations
+				// (see noParamTarget).
+				if site.kind != siteFun {
+					c.errorf(a.P, "INAPPLICABLE_PARAM_TARGET", "'@param:' annotations could be applied only to primary constructor parameters")
+				}
 			}
 		}
 		want, ok := useSiteTargets[a.Target]

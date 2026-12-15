@@ -1100,7 +1100,11 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 					c.errs = append(c.errs[:n], propErrs...)
 				}
 				c.inapplicableRef(n, p, r.Bound)
-				if k := len(c.refFuns(r, recvType, static, recv != nil)); k > 1 {
+				k := len(c.refFuns(r, recvType, static, recv != nil))
+				if r.X == nil && r.Type == nil && recv == nil && recvType.K == types.Invalid {
+					k = c.unqualifiedRefCands(r, k)
+				}
+				if k > 1 {
 					c.noneApplicableRef(n, p, r, k)
 				}
 				if oneCtx {
@@ -1166,6 +1170,37 @@ func (c *Checker) inapplicableRef(n int, p syntax.Pos, bound *types.VarSym) {
 // the type expected of it, one NONE_APPLICABLE for its inapplicable
 // candidate or its result's mismatch. takeF1(::over) for a
 // (String) -> String and over() and over(x: Int).
+// unqualifiedRefCands returns the number of candidates of ::name, k of
+// which refFuns finds on the first scope level that has any, on all of
+// its levels: K2 goes on to the next level when none of a level's fits
+// the expected type, and reports those of every level (NONE_APPLICABLE),
+// ::foo for an (A) -> Unit in A's code, of a member foo() and a
+// top-level foo().
+func (c *Checker) unqualifiedRefCands(r *syntax.CallableRef, k int) int {
+	seen := map[*types.FunSym]bool{}
+	add := func(fs []*types.FunSym) {
+		for _, f := range fs {
+			if !f.Hidden && !deprecatedHidden(f) {
+				seen[f] = true
+			}
+		}
+	}
+	if c.scope != nil {
+		fs, _ := c.scope.findFuns(r.Name)
+		add(fs)
+	}
+	add(c.topFuns(r.Name))
+	for i := range c.recvs {
+		if cls := c.classOf(c.scope.narrowed(c.recvs[i].sym).NonNull()); cls != nil {
+			add(c.accessible(cls, c.javaMethods(cls, r.Name)))
+		}
+	}
+	if c.ownCls() != nil {
+		add(c.accessible(c.cls, c.javaMethods(c.cls, r.Name)))
+	}
+	return max(k, len(seen))
+}
+
 func (c *Checker) noneApplicableRef(n int, p syntax.Pos, r *syntax.CallableRef, k int) {
 	errs, seen := c.errs[:n], false
 	for _, e := range c.errs[n:] {
@@ -1415,6 +1450,13 @@ func (c *Checker) refTarget(p syntax.Pos, r *syntax.CallableRef, recvType types.
 	case (len(fs[0].TypeParams) > 0 && !c.recvTypeArgsOK(fs[0], recvType, r, bound) && !c.implicitRecvTypeArgsOK(fs[0], r, recvType, bound) || fs[0].Owner != nil && len(fs[0].Owner.TypeParams) > outerParams(fs[0].Owner) && fs[0].Name == "<init>") && c.pclaRefVars(p, r, fs[0], recvType, bound):
 		return fs[0], true
 	case len(fs[0].TypeParams) > 0 && !c.recvTypeArgsOK(fs[0], recvType, r, bound) && !c.implicitRecvTypeArgsOK(fs[0], r, recvType, bound) || fs[0].Owner != nil && len(fs[0].Owner.TypeParams) > outerParams(fs[0].Owner) && fs[0].Name == "<init>":
+		if x := c.refNoFunc; x != nil && x.Ref == r && c.refMismatch(x) == "INAPPLICABLE_CANDIDATE" {
+			// A lambda's result or an argument where a value of a
+			// final type is expected: as K2, the reference's candidate
+			// doesn't fit, before its type arguments are inferred.
+			c.errorf(p, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s, where a value of a final type is expected", refString(r))
+			return nil, false
+		}
 		c.errorf(p, "CANNOT_INFER_PARAMETER_TYPE", "not enough information to infer type arguments of %s: specify the expected function type", refString(r))
 		return nil, false
 	}
@@ -1456,28 +1498,55 @@ func (c *Checker) refWrongReceiver(r *syntax.CallableRef, rt types.Type) bool {
 // number of type arguments, of which the errors since the n-th are the
 // only ones: as K2, which resolves the right side on the class with error
 // arguments, NG<*>::foo is unresolved where NG has no member foo, and
-// extensions of other receivers make it a wrong receiver.
+// extensions of other receivers make it a wrong receiver. So with outer
+// classes written, where the outer class's misplaced arguments are
+// reported too, Outer<Int>.Middle<String>.Inner<Char>::foo: K2's inner
+// class then has arguments that no extension of a particular Inner takes.
 func (c *Checker) refWrongArity(r *syntax.CallableRef, n int) {
 	ref := r.Type
-	if ref.Outer != nil || len(c.errs) == n {
+	if len(c.errs) == n {
 		return
 	}
+	misplaced, counts := false, false
 	for _, e := range c.errs[n:] {
-		if e.Name != "WRONG_NUMBER_OF_TYPE_ARGUMENTS" {
+		switch e.Name {
+		case "WRONG_NUMBER_OF_TYPE_ARGUMENTS":
+			counts = true
+		case "TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED":
+			misplaced = true
+		default:
 			return
 		}
 	}
+	if ref.Outer != nil && !(misplaced && counts) || ref.Outer == nil && misplaced {
+		return
+	}
 	cls := c.lookupClass(ref.Name)
-	if cls == nil || ensured(cls).Inner {
+	if cls == nil {
+		return
+	}
+	if ensured(cls).Inner && ref.Outer == nil {
+		if ref.Nullable && counts && strings.Contains(ref.Name, ".") && (c.hasCallable(cls, r.Name) || c.hasInner(cls, r.Name)) {
+			// B.C<Int>?::foo for B<Y>: K2 goes on with B<*>, whose
+			// C<Int>? is nullable, as B<String>.C<Int>?::foo.
+			c.errorf(r.NameP, "UNSAFE_CALLABLE_REFERENCE", "bound callable reference cannot be created on nullable receiver of type '%s?'", cls.DisplayName())
+		}
 		return
 	}
 	args := make([]types.Arg, len(cls.TypeParams))
 	for i := range args {
 		args[i] = types.Arg{T: types.InvalidType}
+		if ref.Outer != nil {
+			args[i] = types.Arg{V: types.Star}
+		}
 	}
 	t := types.GenericType(cls, args)
 	if ref.Nullable {
 		t = t.Nullable()
+	}
+	if ref.Outer != nil {
+		c.refMisplacedArgs(r, cls, t)
+		return
 	}
 	if len(c.refFuns(r, t, nil, false)) > 0 || c.hasCallable(cls, r.Name) || c.hasInner(cls, r.Name) || c.hasExtProp(r.Name, t) {
 		return
@@ -1486,6 +1555,34 @@ func (c *Checker) refWrongArity(r *syntax.CallableRef, n int) {
 		return
 	}
 	c.errorf(r.NameP, "UNRESOLVED_REFERENCE", "unresolved reference: %s", r.Name)
+}
+
+// refMisplacedArgs is refWrongArity of a left side with outer classes, of
+// class cls, as t with star arguments: a member or an extension whose
+// receiver t is a subtype of, or a generic one, resolves; other extensions
+// of the name are of a wrong receiver.
+func (c *Checker) refMisplacedArgs(r *syntax.CallableRef, cls *types.ClassSym, t types.Type) {
+	if c.hasCallable(cls, r.Name) || c.hasInner(cls, r.Name) {
+		return
+	}
+	if _, ok := builtinRefParams(t, r.Name); ok {
+		return
+	}
+	var fs []*types.FunSym
+	for _, f := range append(c.wrongRecvFuns(r.Name), c.wrongRecvProps(r.Name)...) {
+		if len(f.TypeParams) > 0 || f.Recv.K == types.Invalid || c.subtype(t, f.Recv) {
+			return
+		}
+		fs = append(fs, f)
+	}
+	switch len(fs) {
+	case 0:
+		c.errorf(r.NameP, "UNRESOLVED_REFERENCE", "unresolved reference: %s", r.Name)
+	case 1:
+		c.errorf(r.NameP, "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "unresolved reference: %s, which needs a receiver of type %s", r.Name, fs[0].Recv)
+	default:
+		c.errorf(r.NameP, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes the receiver", len(fs), r.Name)
+	}
 }
 
 // refVarargOf is refVararg for any reference: the place of the vararg's

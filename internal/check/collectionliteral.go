@@ -410,6 +410,9 @@ func (c *Checker) collectionLiteral1(x *syntax.Call, want types.Type, sink *syst
 			m := &syntax.Member{X: implicitObject(comp, x.P), Name: "of"}
 			m.P = x.P
 			x.Fun = m
+			savedCall, savedComp := c.clOfCall, c.clOfComp
+			c.clOfCall, c.clOfComp = x, comp
+			defer func() { c.clOfCall, c.clOfComp = savedCall, savedComp }()
 			return c.call(x, callWant, sink)
 		}
 		if f := clFactory(cls); f != "" {

@@ -29,7 +29,7 @@ func (c *Checker) annotationClassOf(a *syntax.Annotation, owner *types.ClassSym,
 		c.lookupCls = annotationScope(owner, c.lookupCls, site)
 	}
 	cls := c.lookupClass(a.Name)
-	if r, ok := c.u.rec.(AnnotationAliasRecorder); ok && cls != nil {
+	if r, ok := c.recorder().(AnnotationAliasRecorder); ok && cls != nil {
 		if al := c.lookupAlias(a.Name); al != nil && c.aliasClass(al) == cls {
 			r.AnnotationAlias(c.file, a, al)
 		}
@@ -64,6 +64,11 @@ func (c *Checker) annotationClassOf(a *syntax.Annotation, owner *types.ClassSym,
 			c.errorf(a.P, "MISSING_DEPENDENCY_CLASS", "cannot access class '%s'. Check your module classpath for missing or conflicting dependencies", missingName(cls))
 		}
 		c.errorf(a.P, "NOT_AN_ANNOTATION_CLASS", "%s is not an annotation class", cls.DisplayName())
+		if a.Target == "" && site.kind != siteUnchecked && types.DefaultTargets&site.targets == 0 {
+			// As K2, which checks it as an annotation class without
+			// @Target: @C on a type or an expression.
+			c.errorf(a.P, "WRONG_ANNOTATION_TARGET", "this annotation is not applicable to target '%s'", site.name)
+		}
 		return nil
 	}
 	if k := c.requiredTargetAmbiguity(a, cls); k != nil {

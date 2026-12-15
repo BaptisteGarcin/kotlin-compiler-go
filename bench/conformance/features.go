@@ -60,6 +60,7 @@ var kcFeatures = map[string]bool{
 	"MultiPlatformProjects":                                    true,
 	"FullValueClasses":                                         true,
 	"CallableReferencesToContextual":                           true,
+	"ProhibitGenericQualifiersOnConstructorCalls":              true,
 }
 
 // kcToggles reports whether kc can set the LANGUAGE directive's value f,
