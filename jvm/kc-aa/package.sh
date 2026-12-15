@@ -124,7 +124,13 @@ rm -rf "$srcs"
 # libkc: the host's natives jar, and those of KC_NATIVES.
 "$here/../libkc/natives.sh" "$out/$(cd "$out" && ls libkc.so libkc.dylib kc.dll 2>/dev/null | head -1)" \
 	"$dst/natives/host.jar" >/dev/null
-platform=$(unzip -p "$dst/natives/host.jar" META-INF/MANIFEST.MF | sed -n 's/^Kc-Platform: *//p' | tr -d '\r')
+# Its platform is in its manifest; jar reads it, as the Git Bash of
+# GitHub's Windows runners has no unzip.
+mf=$(mktemp -d)
+(cd "$mf" && jar xf "$dst/natives/host.jar" META-INF/MANIFEST.MF)
+platform=$(sed -n 's/^Kc-Platform: *//p' "$mf/META-INF/MANIFEST.MF" | tr -d '\r')
+rm -rf "$mf"
+[ -n "$platform" ] || { echo "package.sh: no Kc-Platform in natives/host.jar's manifest" >&2; exit 1; }
 mv "$dst/natives/host.jar" "$dst/natives/libkc-natives-$platform.jar"
 if [ -n "${KC_NATIVES:-}" ]; then
 	cp "$KC_NATIVES"/libkc-natives-*.jar "$dst/natives/"
