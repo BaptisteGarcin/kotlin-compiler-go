@@ -315,6 +315,9 @@ func FuzzParse(f *testing.F) {
 	f.Add("val x = 0<(" + strings.Repeat("A<(", 18))
 	f.Add("fun f(p: " + strings.Repeat("(", 24) + ") {}")
 	f.Add("C<" + strings.Repeat("(", 24) + "0!1")
+	// Each "@A(" is parsed as a trailing lambda's annotation, as a local
+	// declaration's and as an annotated expression's.
+	f.Add(strings.Repeat("@A(0", 24) + "A" + strings.Repeat("A?", 50))
 	f.Fuzz(func(t *testing.T, src string) {
 		done := make(chan struct{})
 		timer := time.AfterFunc(5*time.Second, func() { panic(fmt.Sprintf("parse hangs on %q", src)) })

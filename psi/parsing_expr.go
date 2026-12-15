@@ -373,14 +373,10 @@ func (e *exprParsing) parseDoubleColonSuffix(expression Marker) bool {
 
 func (e *exprParsing) skipQuestionMarksBeforeDoubleColon() {
 	if e.at(KindQUEST) {
-		k := 1
-		for e.lookahead(k) == KindQUEST {
-			k++
-		}
-		if e.lookahead(k) == KindCOLONCOLON {
-			for k > 0 {
+		n, next := e.b.lookAheadRun(KindQUEST)
+		if next == KindCOLONCOLON {
+			for range n + 1 {
 				e.advance() // QUEST
-				k--
 			}
 		}
 	}
@@ -533,6 +529,10 @@ func (e *exprParsing) parseCallWithClosure() bool {
  *  : ("@" annotationEntry)* labelDefinition? functionLiteral
  */
 func (e *exprParsing) parseAnnotatedLambda(preferBlock bool) bool {
+	return e.kp.try(annotatedLambda, func() bool { return e.parseAnnotatedLambdaOnce(preferBlock) })
+}
+
+func (e *exprParsing) parseAnnotatedLambdaOnce(preferBlock bool) bool {
 	annotated := e.mark()
 
 	wereAnnotations := e.kp.parseAnnotations(annDefault)
@@ -1058,6 +1058,17 @@ func (e *exprParsing) parseSimpleNameExpression() {
  * modifiers declarationRest
  */
 func (e *exprParsing) parseLocalDeclaration(rollbackIfDefinitelyNotExpression, isScriptTopLevel bool) bool {
+	what := localDeclaration
+	if rollbackIfDefinitelyNotExpression {
+		what++
+	}
+	if isScriptTopLevel {
+		what += 2
+	}
+	return e.kp.try(what, func() bool { return e.parseLocalDeclarationOnce(rollbackIfDefinitelyNotExpression, isScriptTopLevel) })
+}
+
+func (e *exprParsing) parseLocalDeclarationOnce(rollbackIfDefinitelyNotExpression, isScriptTopLevel bool) bool {
 	decl := e.mark()
 	detector := &modifierDetector{}
 	e.kp.parseModifierListC(detector.consume, tokenSet{}, true)
