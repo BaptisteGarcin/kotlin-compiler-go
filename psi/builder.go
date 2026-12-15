@@ -413,6 +413,44 @@ func (b *builder) lookAhead(steps int) Kind {
 	return b.joinedTokenType(b.rawLookAhead(steps), 2)
 }
 
+// lookAheadRun is the number n of steps for which lookAhead(1) to
+// lookAhead(n) are k, and lookAhead(n+1), found in one pass over the
+// tokens: a run of n tokens otherwise takes n*n steps.
+func (b *builder) lookAheadRun(k Kind) (int, Kind) {
+	if b.rawEOF() {
+		return 0, kNone
+	}
+	join := b.joining()
+	cur := b.cur
+	if join && isComplexToken(b.tokenType()) {
+		join = false
+		cur = b.nextRaw(cur)
+	}
+	for n := 0; ; n++ {
+		cur = b.nextRaw(cur)
+		t := kNone
+		if cur < b.n {
+			t = b.kind(cur)
+			if join {
+				t = b.joinedTokenType(t, 2)
+			}
+		}
+		if t != k || t == kNone {
+			return n, t
+		}
+	}
+}
+
+// nextRaw is the index of the first token after cur that is no whitespace
+// or comment, or b.n.
+func (b *builder) nextRaw(cur int) int {
+	cur++
+	for cur < b.n && isWhitespaceOrComment(b.types[cur]) {
+		cur++
+	}
+	return cur
+}
+
 func (b *builder) eof() bool { return b.rawEOF() }
 
 // ---- builder views ----
@@ -428,6 +466,7 @@ type psiBuilder interface {
 	advanceLexer()
 	eof() bool
 	lookAhead(steps int) Kind
+	lookAheadRun(k Kind) (int, Kind)
 	rawLookup(steps int) Kind
 	rawTokenTypeStart(steps int) int
 	rawTokenIndex() int
@@ -490,6 +529,14 @@ func (t *truncatedBuilder) lookAhead(steps int) Kind {
 		return kNone
 	}
 	return t.rawLookup(cur)
+}
+
+func (t *truncatedBuilder) lookAheadRun(k Kind) (int, Kind) {
+	n := 0
+	for t.lookAhead(n+1) == k {
+		n++
+	}
+	return n, t.lookAhead(n + 1)
 }
 
 // byClauseBuilder is SemanticWhitespaceAwarePsiBuilderForByClause.

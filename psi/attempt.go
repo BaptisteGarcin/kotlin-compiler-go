@@ -17,6 +17,10 @@ const (
 	parenthesizedType attemptKind = iota
 	valueParameter
 	typedValueParameter
+	annotatedLambda
+	// localDeclaration is followed by its variants: +1 rolls back a
+	// definitely-not-expression, +2 parses at a script's top level.
+	localDeclaration
 )
 
 // failure is a failed attempt: the kinds of the tokens it read, from
