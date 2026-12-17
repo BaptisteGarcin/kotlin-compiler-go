@@ -594,6 +594,15 @@ func Invalid(p Pos) Expr {
 	return x
 }
 
+// InvalidMembers returns an expression of no type, at p, as Invalid, but
+// whose members the checker reports unresolved, as K2 those of an error
+// expression that isn't a name it couldn't resolve: () * a.
+func InvalidMembers(p Pos) Expr {
+	x := Invalid(p).(*As)
+	x.Ref.Known = &types.Type{K: types.Invalid, D: true}
+	return x
+}
+
 // IsInvalid reports whether x is an expression Invalid made.
 func IsInvalid(x Expr) bool {
 	a, ok := x.(*As)

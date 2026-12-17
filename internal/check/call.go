@@ -2120,6 +2120,11 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		if best == nil && len(match) > 1 {
 			best = c.byRefShape(x, match)
 		}
+		if best == nil && len(match) > 1 && len(maximal) == 0 {
+			if ng := c.nonGenericMaximalOf(match, x.Args); len(ng) == 1 {
+				best = ng[0]
+			}
+		}
 		if best == nil && len(match) > 1 && x == c.refBody {
 			best = c.byRefResult(match)
 		}
@@ -2192,6 +2197,14 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				// foo(MyEnum2): as in K2, the name resolves to nothing,
 				// not the call to several candidates.
 			} else if c.refArgFailsAll(x, len(match), func(k, i int) types.Type { return match[k].sys.apply(match[k].params[i]) }) {
+				c.ambiguousLambdas(x)
+				return types.InvalidType
+			} else if c.dslImplicitCall(x) {
+				// On an implicit receiver a nearer one's DSL marker hides:
+				// K2's candidates are applicable only with that error, so
+				// none is, f(1) of A.f(Short) and A.f(Long) in a B's
+				// lambda in an A's.
+				c.errorf(x.P, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes (%s)", len(match), name, strings.Join(names, ", "))
 				c.ambiguousLambdas(x)
 				return types.InvalidType
 			} else {
@@ -3483,11 +3496,20 @@ func soleResult(cands []callee) types.Type {
 		}
 		only = &cands[i]
 	}
-	if only == nil || len(only.tparams) > 0 {
+	if only == nil {
 		return types.InvalidType
 	}
+	// A generic one's too, if its result doesn't depend on them: h(1) of
+	// fun <T> h() is a Unit.
 	f := only.f
-	if ensureFun(f); !f.Resolved {
+	if len(only.tparams) > 0 {
+		// Not of one whose type is being inferred, which only a call that
+		// resolves to it is a recursive problem of.
+		peekFun(f)
+	} else {
+		ensureFun(f)
+	}
+	if !f.Resolved {
 		return types.InvalidType
 	}
 	t := f.Ret
@@ -3570,9 +3592,27 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee, want t
 		c.errorf(x.Args[excess].Pos(), "VARARG_OUTSIDE_PARENTHESES", "passing value as a vararg is only allowed inside a parenthesized argument list")
 	default:
 		for _, a := range x.Args[excess:] {
-			report(a.Pos(), "TOO_MANY_ARGUMENTS") // as K2, each of them
+			p := a.Pos()
+			if x.Infix && syntax.IsInvalid(a) {
+				// C() f with its operand missing: as K2, at the call,
+				// whose error expression has no place of its own.
+				p = syntax.StartPos(x)
+			}
+			report(p, "TOO_MANY_ARGUMENTS") // as K2, each of them
 		}
 		f := cands[0].f
+		// As K2, which resolves the call to its one candidate all the same:
+		// C() f 1 of a fun <T> f() needs it infix, and infers no T.
+		if fn, ok := x.Fun.(*syntax.Member); ok && x.Infix && !f.Infix {
+			c.errorf(fn.P, "INFIX_MODIFIER_REQUIRED", "'infix' modifier is required on '%s'", fn.Name)
+		}
+		if cl := cands[0]; cl.given == nil {
+			skip := map[int]bool{}
+			for i := excess; i < len(x.Args); i++ {
+				skip[i] = true
+			}
+			c.missingArgsUninferred(x, f, cl.tparams, want.K != types.Invalid, skip)
+		}
 		if _, ok := c.contextArgs(&cands[0], x); !ok {
 			// As kotlinc, which resolves the call to its one candidate
 			// all the same: test(A()) of context(c: A) fun test().
@@ -3663,6 +3703,9 @@ func (c *Checker) missingArgsUninferred(x *syntax.Call, f *types.FunSym, tparams
 			}
 		}
 		if j < 0 {
+			if skip[i] {
+				continue // an argument too many, which has no parameter
+			}
 			return
 		}
 		if !skip[i] {
@@ -4031,6 +4074,10 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 				c.unresolvedRefsOf(x)
 			} else if c.modifierInapplicable(x, len(match), func(i int) *types.FunSym { return match[i].f }) {
 			} else if c.refArgFailsAll(x, len(match), func(k, i int) types.Type { return match[k].argType(i, x.Args) }) {
+				c.ambiguousLambdas(x)
+			} else if c.dslImplicitCall(x) {
+				// None applies without its DSL error (see resolve1's).
+				c.errorf(x.P, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes (%s)", len(match), cs[0].f.Name, strings.Join(names, ", "))
 				c.ambiguousLambdas(x)
 			} else {
 				c.errorf(x.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "ambiguous call: %d candidates for '%s' take (%s)", len(match), cs[0].f.Name, strings.Join(names, ", "))
@@ -5224,6 +5271,21 @@ func (c *Checker) origSAMMaximal(cs []*candidate, args []syntax.Expr) []*candida
 // specific than one that is, B.foo() than T.foo() for T : A, T : C on a
 // D : B, C, though neither receiver is a subtype of the other.
 func (c *Checker) nonGenericMaximal(cs []*candidate, args []syntax.Expr) []*candidate {
+	for _, a := range args {
+		if l, ok := a.(*syntax.Lambda); ok && l.Ref != nil {
+			// A reference whose result a Runnable would drop is a
+			// Callable<V>'s: schedule(this::flush, ...) (see byRefShape).
+			return nil
+		}
+	}
+	return c.nonGenericMaximalOf(cs, args)
+}
+
+// nonGenericMaximalOf is nonGenericMaximal whatever the arguments: once
+// byRefShape tells nothing apart, foo(::bar) of foo<T>(x: (Int, T) ->
+// Int) and foo(x: (String) -> Int), for an overloaded bar each takes one
+// of, is the one that isn't generic.
+func (c *Checker) nonGenericMaximalOf(cs []*candidate, args []syntax.Expr) []*candidate {
 	var plain []*candidate
 	for _, cd := range cs {
 		if len(cd.f.TypeParams) == 0 {
@@ -5232,13 +5294,6 @@ func (c *Checker) nonGenericMaximal(cs []*candidate, args []syntax.Expr) []*cand
 	}
 	if len(plain) == 0 || len(plain) == len(cs) {
 		return nil
-	}
-	for _, a := range args {
-		if l, ok := a.(*syntax.Lambda); ok && l.Ref != nil {
-			// A reference whose result a Runnable would drop is a
-			// Callable<V>'s: schedule(this::flush, ...) (see byRefShape).
-			return nil
-		}
 	}
 	var out []*candidate
 	for _, cd := range plain {

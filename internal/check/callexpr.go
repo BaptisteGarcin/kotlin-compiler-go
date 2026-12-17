@@ -882,8 +882,10 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 		// A call on a receiver as written whose type is an error has no
 		// candidate, as a collection literal's listOf without the
 		// standard library's package, but not one on an implicit
-		// receiver, whose call goes on to the next level of scope.
-		c.indepArgs = rt.K == types.Invalid && (fn.Written || x.CL)
+		// receiver, whose call goes on to the next level of scope. An
+		// operator's or an infix call's receiver is written: x > ::f or
+		// x f ::g of an unresolved x resolves the reference.
+		c.indepArgs = rt.K == types.Invalid && (fn.Written || x.CL || x.Operator || x.Infix)
 		c.args(x, nil)
 		if len(c.errs) == nerr+1 && c.errs[nerr].Name == "UNRESOLVED_REFERENCE_WRONG_RECEIVER" && c.errs[nerr].Pos == fn.P && rt.NonNull().K == types.TypeParam {
 			// Of the one candidate a value of a type parameter's

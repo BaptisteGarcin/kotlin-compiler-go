@@ -198,24 +198,25 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 			// java.lang.Deprecated: only the program's are written.
 			continue
 		}
-		// A library's SOURCE-retention annotation, @Suppress, isn't
-		// checked; its values are evaluated, without errors, only for a
-		// ValueRecorder.
+		// A library's SOURCE-retention annotation, @Suppress or @Throws,
+		// is checked as kotlinc resolves it, @Throws(Nope::class) and
+		// @Suppress(x = 1) being errors, but its values aren't kept.
 		vrec, _ := c.recorder().(ValueRecorder)
-		quiet := source && !cls.Annotation
-		if quiet && cls.Name == "kotlin/EqualityBound" && c.strictEqualsOn() {
-			// Its bound, X::class, is checked: kotlinc resolves it.
-			quiet = false
+		lib := source && !cls.Annotation
+		if lib && cls.Name == "kotlin/EqualityBound" && c.strictEqualsOn() {
+			// Its bound, X::class, is kept.
+			lib = false
 		}
 		// The classes @OptIn names are kept for the opt-in pass, which
 		// warns of those that aren't markers.
-		optIn := quiet && cls.Name == "kotlin/OptIn"
+		optIn := lib && cls.Name == "kotlin/OptIn"
 		// @kotlin.internal.RequireKotlin's are kept for the version
 		// requirement metadata keeps.
 		require := source && !local && cls.Name == "kotlin/internal/RequireKotlin"
-		if quiet && vrec == nil && !optIn && !require {
-			continue
-		}
+		// Another module's internal annotation class, as JvmPackageName:
+		// K2's candidate is invisible, so it doesn't check the arguments'
+		// types, only resolves them.
+		invisible := cls.External && cls.Private && cls.Internal && cls.Outer == nil && !a.Implicit
 		before := len(c.errs)
 		args := make([]annotArg, 0, len(a.Args))
 		ok := true
@@ -278,9 +279,6 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 			args = append(args, annotArg{name: arg.Name, elems: elems, array: array, pos: p})
 		}
 		if !ok {
-			if quiet {
-				c.errs = c.errs[:before]
-			}
 			continue
 		}
 		c.annotName = a.Name
@@ -297,12 +295,10 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 			if optIn && ok {
 				c.u.optInValues.Store(a, values)
 			}
-			if ok && source && !quiet {
+			if ok && source && !lib {
 				c.u.sourceValues.Store(a, values)
 			}
-			if quiet {
-				c.errs = c.errs[:before]
-			} else {
+			if !lib {
 				c.annotationSpreads(cls, args, a.Args)
 			}
 			continue
@@ -321,7 +317,16 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 		c.lookupCls = annotationScope(owner, c.lookupCls, site)
 		values, ok := c.annotationValues(cls, a.TypeArgs, args, a.P)
 		c.state, c.lookupCls = saved, savedLookup
-		if !quiet {
+		if invisible {
+			kept := c.errs[:before]
+			for _, e := range c.errs[before:] {
+				if e.Name != "ARGUMENT_TYPE_MISMATCH" {
+					kept = append(kept, e)
+				}
+			}
+			c.errs = kept
+		}
+		if !lib {
 			c.annotationSpreads(cls, args, a.Args)
 		}
 		if vrec != nil {
@@ -334,8 +339,7 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 			// Metadata keeps its arguments, as a version requirement.
 			a.Values = values
 		}
-		if quiet {
-			c.errs = c.errs[:before]
+		if lib {
 			continue
 		}
 		if ok && !source {
@@ -497,6 +501,15 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 			j = slices.IndexFunc(params, func(v *types.VarSym) bool { return v.Name == arg.name })
 			if j < 0 {
 				c.errorf(arg.pos, "NAMED_PARAMETER_NOT_FOUND", "cannot find a parameter with this name: %s", arg.name)
+				c.unmappedAnnotationArg(arg)
+				ok = false
+				continue
+			}
+			if len(byParam[j]) > 0 {
+				// Given already, positionally as @A("a", names = ["b"])
+				// of a vararg names: kotlinc's error, the argument then
+				// checked on its own.
+				c.errorf(arg.pos, "ARGUMENT_PASSED_TWICE", "an argument is already passed for this parameter: %s", arg.name)
 				c.unmappedAnnotationArg(arg)
 				ok = false
 				continue

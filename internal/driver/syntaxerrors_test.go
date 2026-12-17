@@ -188,6 +188,57 @@ fun main() {
     8 { { 1 } }
 }
 `, []string{"3:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "3:CANNOT_INFER_PARAMETER_TYPE"}},
+		// A function without its parameter list is kept without
+		// parameters, and a selector in parentheses after a dot is read
+		// as written, C().f a call without arguments
+		// (problems/invalidCode.kt).
+		{"function without parameters, selector in parentheses", `interface I {
+    fun <T> f = "".
+    (C().f)
+    class C : I
+}
+`, []string{"3:ILLEGAL_SELECTOR", "3:FUNCTION_CALL_EXPECTED", "3:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "3:CANNOT_INFER_PARAMETER_TYPE"}},
+		// An infix call of a function without parameters, its operand
+		// missing: the call's one candidate, as K2 resolves it.
+		{"infix call without its operand", `class C { fun <T> f() {} }
+fun u() = C() f
+`, []string{"2:TOO_MANY_ARGUMENTS", "2:INFIX_MODIFIER_REQUIRED", "2:CANNOT_INFER_PARAMETER_TYPE"}},
+		// @ :A(...) without a declaration: the annotation, without the
+		// target that its colon misses, and its arguments checked.
+		{"dangling annotation with a stray target colon", `package a
+
+@
+:Suppress(receiver = 1
+`, []string{"4:NAMED_PARAMETER_NOT_FOUND"}},
+		// A member's annotation whose arguments swallow the class's next
+		// member: a reference's arguments are checked, as a call of it,
+		// and the member is a named anonymous function
+		// (invalidAnnotation.kt).
+		{"annotation arguments that swallow a member", `class X {
+    @Throws(Nope::claut(key) {
+    }
+
+    @Throws(Exception::class)
+    override fun close() {}
+}
+`, []string{"2:UNRESOLVED_REFERENCE", "2:UNRESOLVED_REFERENCE", "6:WRONG_MODIFIER_TARGET", "6:ANNOTATION_ARGUMENT_MUST_BE_CONST", "6:ANONYMOUS_FUNCTION_WITH_NAME"}},
+		// some.< before type arguments keeps the receiver, and $x<out
+		// Any> is an access of no type with its type arguments checked,
+		// whose members are reported (nullCalleeExpression.kt).
+		{"type arguments of a broken name", `val unwrapped = some.<cabc$Wrapper<out Any>::unwrap
+`, []string{"1:UNRESOLVED_REFERENCE", "1:PROJECTION_ON_NON_CLASS_TYPE_ARGUMENT", "1:UNRESOLVED_REFERENCE"}},
+		// (*a) in a when's condition: empty parentheses times a, the
+		// stray ) skipped and the next entry's empty condition of no
+		// type: the function is kept (deprecatedSyntaxInConditions_after.kt,
+		// whose times, without the standard library's operator
+		// extensions, is unresolved).
+		{"empty parentheses in a when condition", `fun t(a: Array<Any>) {
+    when (a) {
+        (*a) -> {}
+    }
+    val x: Int = ""
+}
+`, []string{"5:INITIALIZER_TYPE_MISMATCH"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "a.kt")

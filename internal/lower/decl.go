@@ -227,7 +227,7 @@ func (l *lowerer) fun(n psi.NodeRef) *syntax.FunDecl {
 		fd.Name = NoNameProvided
 		l.errorLater(fd.P, "function declaration must have a name")
 	}
-	if fd.Params == nil && !has(n, psi.KindVALUE_PARAMETER_LIST) {
+	if fd.Params == nil && !has(n, psi.KindVALUE_PARAMETER_LIST) && !l.recovering {
 		l.fail(n, "expected '('")
 	}
 	return fd
@@ -843,10 +843,17 @@ func (l *lowerer) member(cd *syntax.ClassDecl, n psi.NodeRef) {
 // declaration in an error element after n; if there is none, n is
 // reported.
 func (l *lowerer) dangling(n psi.NodeRef) syntax.Modifiers {
-	if next(n).NumericKind() != psi.KindERROR_ELEMENT {
+	if next(n).NumericKind() != psi.KindERROR_ELEMENT && !(l.recovering && danglingAtEnd(n)) {
 		l.fail(n, "unexpected declaration")
 	}
 	return l.modifiers(n)
+}
+
+// danglingAtEnd reports whether MODIFIER_LIST n ends its class body, whose
+// psi error is inside n: @A(x { } swallows the body's members. FIR keeps
+// the annotations.
+func danglingAtEnd(n psi.NodeRef) bool {
+	return next(n).NumericKind() == psi.KindRBRACE && n.Parent().NumericKind() == psi.KindCLASS_BODY
 }
 
 // nonLocalDestructuring lowers a DESTRUCTURING_DECLARATION n at the top

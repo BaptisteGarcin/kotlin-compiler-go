@@ -1101,6 +1101,33 @@ func (c *Checker) callWithoutArgs(x *syntax.Member) types.Type {
 	return t
 }
 
+// callWithoutArgsErrors reports, of x, the name of a top-level function
+// used as a value, the errors K2 reports of it as the call x() it
+// resolves it to: the parameters it isn't given values for, and the type
+// parameters nothing then infers, foo of a fun <K, T> foo(x: (K) -> T).
+// Its other errors and warnings, the deprecation K2 reports of the name
+// once (see callExpected), aren't. It returns the call's type.
+func (c *Checker) callWithoutArgsErrors(x *syntax.Ident) types.Type {
+	fn := &syntax.Ident{Name: x.Name}
+	fn.P = x.P
+	call := &syntax.Call{Fun: fn}
+	call.P = x.P
+	ne, nw := len(c.errs), len(c.warns)
+	t := c.expr(call, noWant)
+	kept := c.errs[:ne]
+	for _, e := range c.errs[ne:] {
+		if e.Name == "NO_VALUE_FOR_PARAMETER" || e.Name == "CANNOT_INFER_PARAMETER_TYPE" {
+			kept = append(kept, e)
+		}
+	}
+	c.errs = kept
+	for _, w := range c.warns[nw:] {
+		delete(c.warned, warnKey{w.Pos, w.Name, w.Msg})
+	}
+	c.warns = c.warns[:nw]
+	return t
+}
+
 // intersectionProp returns the type of property p, of type t seen
 // through rt, read on a receiver of intersection type xt: the
 // intersection of its types seen through each component of rt's class,

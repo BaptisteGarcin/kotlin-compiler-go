@@ -1295,9 +1295,7 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   without `@Target` or from Java sources, nor whether they repeat on a
   property or with a use-site target, nor, for any annotation, for
   use-site targets on expressions other than `@all:`, nor across a typealias's expansion
-  (`@A T` where `typealias T = @A Int`). The arguments of a
-  library's `SOURCE` annotation aren't checked, so they need not be
-  constants.
+  (`@A T` where `typealias T = @A Int`).
 - A class that inherits a member from a Java interface written first
   and from a Kotlin class, `class X : Base, Derived()`, has the Java
   method's parameter types, as in `kotlinc`, so `x.delete(s)` takes a
@@ -1326,6 +1324,14 @@ yet done. [Design](design.md) describes how `kc` compiles it.
     command line shows it: the tests also mark its second range, the
     arguments after one that always jumps, which can be on a later
     line (`deadCode/commentsInDeadCode.kt`).
+  - An error that `@Suppress` names but that leaves code the backend
+    can't generate, which `kc` reports all the same, with
+    `ERROR_SUPPRESSION` on the name: `UNRESOLVED_REFERENCE`, named by a
+    constant expression or not (`suppress/complexSuppress.kt`), and
+    `UNSUPPORTED` of `dynamic`, `run<dynamic> { "" }`, on which
+    `kotlinc`'s JVM backend fails
+    (`coercionToUnit/coercionToUnitWithNothingType.kt`). The diagnostics
+    tests stop at the frontend.
 
 **Classes and members**
 

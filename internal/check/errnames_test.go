@@ -2076,6 +2076,94 @@ fun t() {
     val y: String = ab(::materializeNumber)
 }
 `, []string{"9:INITIALIZER_TYPE_MISMATCH"}},
+		// A library's SOURCE-retention annotation has its arguments
+		// checked, as kotlinc resolves them (and Nope::class, as any
+		// class literal that doesn't resolve, isn't constant).
+		{"arguments of library source annotations", `
+@Throws(Nope::class)
+fun f() {}
+@Suppress(x = 1)
+fun g() {}
+@Suppress(1)
+fun h() {}
+`, []string{"2:UNRESOLVED_REFERENCE", "2:ANNOTATION_ARGUMENT_MUST_BE_CONST", "4:NAMED_PARAMETER_NOT_FOUND", "6:ARGUMENT_TYPE_MISMATCH"}},
+		// An annotation's parameter given twice, by position and then by
+		// name, or by name twice.
+		{"annotation arguments passed twice", `
+annotation class B(val x: Int, val y: Int)
+@B(1, x = 2, y = 3)
+fun c() {}
+@B(x = 1, x = 2, y = 3)
+fun d() {}
+@Suppress("a", names = ["b"])
+fun e() {}
+`, []string{"3:ARGUMENT_PASSED_TWICE", "5:ARGUMENT_PASSED_TWICE", "7:ARGUMENT_PASSED_TWICE"}},
+		// An overloaded reference that each of two candidates takes one
+		// of: as K2, which no longer tells them apart by their function
+		// types, the one that isn't generic (kt84299.kt).
+		{"an overloaded reference each candidate takes", `
+fun <T> foo(x: (Int, T) -> Int) = 1
+fun foo(x: (String) -> Int) = ""
+fun bar(x: Int, y: Int) = 1
+fun bar(x: String) = 1
+fun t() {
+    val y: String = foo(::bar)
+}
+`, nil},
+		// Candidates on an implicit receiver that a nearer one's DSL
+		// marker hides apply only with that error: none applies.
+		{"overloads on a receiver a DSL marker hides", `
+@DslMarker
+annotation class Ann
+@Ann
+class A
+fun A.f(x: Short): Short = x
+fun A.f(x: Long): Long = x
+@Ann
+class B
+fun foo(x: A.() -> Unit) {}
+fun bar(x: B.() -> Unit) {}
+fun test() {
+    foo {
+        f(1)
+        bar {
+            f(1)
+        }
+    }
+}
+`, []string{"14:OVERLOAD_RESOLUTION_AMBIGUITY", "16:NONE_APPLICABLE"}},
+		// A top-level function's name as a value: K2's call of it
+		// without arguments, whose errors are reported too.
+		{"a function's name as a value", `
+fun <K, T> foo(x: (K) -> T): Pair<K, T> = TODO()
+fun bar(x: Int) = 1
+fun baz() = 1
+fun test() {
+    val y = foo
+    val w = bar
+    val v = baz
+}
+`, []string{"6:CANNOT_INFER_PARAMETER_TYPE", "6:CANNOT_INFER_PARAMETER_TYPE", "6:FUNCTION_CALL_EXPECTED", "6:NO_VALUE_FOR_PARAMETER",
+			"7:FUNCTION_CALL_EXPECTED", "7:NO_VALUE_FOR_PARAMETER", "8:FUNCTION_CALL_EXPECTED"}},
+		// An operator's or an infix call's arguments are resolved on
+		// their own on a receiver that doesn't resolve.
+		{"references after an operator of an unresolved receiver", `
+val q = undefinedX > ::unwrap
+val r = undefinedX + ::unwrap
+val s = undefinedX cabc ::unwrap
+`, []string{"2:UNRESOLVED_REFERENCE", "2:UNRESOLVED_REFERENCE", "3:UNRESOLVED_REFERENCE", "3:UNRESOLVED_REFERENCE", "4:UNRESOLVED_REFERENCE", "4:UNRESOLVED_REFERENCE"}},
+		// An infix call of a function that isn't infix and takes no
+		// arguments: its one candidate's errors, as K2.
+		{"an infix call of a generic function without parameters", `
+class C { fun <T> f() {} }
+fun u() = C() f 1
+`, []string{"3:CANNOT_INFER_PARAMETER_TYPE", "3:INFIX_MODIFIER_REQUIRED", "3:TOO_MANY_ARGUMENTS"}},
+		// One generic candidate given too many arguments: its result
+		// doesn't depend on its type parameters, and is checked.
+		{"too many arguments for a generic function", `
+fun <T> h() {}
+val x: String = h(1)
+`, []string{"3:CANNOT_INFER_PARAMETER_TYPE", "3:INITIALIZER_TYPE_MISMATCH", "3:TOO_MANY_ARGUMENTS"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNames(t, tc.src)

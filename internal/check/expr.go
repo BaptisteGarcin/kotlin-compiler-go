@@ -457,6 +457,9 @@ func (c *Checker) unresolvedIdent(x *syntax.Ident, want types.Type) types.Type {
 				c.callExpected = map[*syntax.Ident]*types.FunSym{}
 			}
 			c.callExpected[x] = fs[0]
+			// Of the type of the call K2 resolves it to: foo < 1 of a
+			// Pair's foo has no compareTo.
+			return c.callWithoutArgsErrors(x)
 		}
 	} else if cls != nil || x.Name == "Nothing" && c.lookupTypeParam(x.Name) == nil {
 		// Nothing too is a class without a companion object to K2.

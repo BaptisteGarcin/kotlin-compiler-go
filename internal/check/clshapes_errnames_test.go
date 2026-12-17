@@ -41,6 +41,18 @@ fun test() {
 			"11:CANNOT_INFER_PARAMETER_TYPE", "11:UNRESOLVED_COLLECTION_LITERAL",
 			"18:ARGUMENT_TYPE_MISMATCH", "9:ARGUMENT_TYPE_MISMATCH",
 		}},
+		// A lambda's literal of a variable the outer call's expected
+		// type fixes: its elements that don't fit, as K2's postponed
+		// literal (inReturnPositions.kt).
+		{"a lambda's literal whose variable the expected type fixes", `
+class MyList<T> {
+    companion object {
+        operator fun <K> of(vararg k: K) = MyList<K>()
+    }
+}
+fun <U> runLike(block: () -> MyList<U>) = block()
+fun f(): MyList<String> = runLike { [1, "2"] }
+`, []string{"8:ARGUMENT_TYPE_MISMATCH"}},
 		{"a when's literal branch before the others", `
 fun cond(): Boolean = true
 fun test() {

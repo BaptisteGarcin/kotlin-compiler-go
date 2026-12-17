@@ -118,8 +118,9 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 		return l.ident(n)
 	case psi.KindPARENTHESIZED:
 		if e := next(first(n)); l.recovering && emptyParens(e) {
-			// (): as FIR, an expression of no type.
-			return syntax.Invalid(l.pos(e))
+			// (): as FIR, an error expression, whose members are
+			// reported, () * a.
+			return syntax.InvalidMembers(l.pos(e))
 		}
 		e := exprChild(n)
 		if pd := child(n, psi.KindPROPERTY); !e.Valid() && pd.Valid() && l.recovering {
@@ -655,7 +656,9 @@ func (l *lowerer) qualified(n psi.NodeRef) syntax.Expr {
 		case *syntax.Ident:
 			v.Grouped = false
 		case *syntax.Member:
-			v.Grouped = false
+			// As written after the dot: "".(C().f) reads f of C() as
+			// C().f does, a call without arguments.
+			v.Grouped, v.Written, v.Paren = false, true, false
 		}
 		return v
 	}
@@ -685,6 +688,13 @@ func (l *lowerer) typeArgsOf(n psi.NodeRef) []*syntax.TypeArg {
 // call lowers a CALL_EXPRESSION.
 func (l *lowerer) call(n psi.NodeRef) syntax.Expr {
 	if e := first(n); l.recovering && errorCallee(e) {
+		if !has(n, psi.KindVALUE_ARGUMENT_LIST) && !has(n, psi.KindLAMBDA_ARGUMENT) {
+			// $x<out Any>: as FIR, an access of no type with the type
+			// arguments, which are checked.
+			c := &syntax.Call{Fun: syntax.Invalid(l.pos(e)), TypeArgs: l.typeArgsOf(n)}
+			c.P = l.pos(child(n, psi.KindTYPE_ARGUMENT_LIST))
+			return record(l, c, n)
+		}
 		return l.callOn(syntax.Invalid(l.pos(e)), nil, n)
 	}
 	callee := exprChild(n)
@@ -1515,6 +1525,11 @@ func (l *lowerer) whenEntry(w *syntax.When, e psi.NodeRef) *syntax.WhenBranch {
 			wc.P = l.pos(kw)
 			wc.Type = l.typeRef(child(c, psi.KindTYPE_REFERENCE))
 		case psi.KindWHEN_CONDITION_EXPRESSION:
+			if e := first(c); l.recovering && emptyWhenCond(e) {
+				// -> {} with no condition: as FIR, one of no type.
+				wc.X = syntax.Invalid(l.pos(e))
+				break
+			}
 			wc.X, wc.Confusing = l.confusingCond(w, exprChild(c))
 		case psi.KindWHEN_ENTRY_GUARD:
 			br.Guard = l.expr(exprChild(c))

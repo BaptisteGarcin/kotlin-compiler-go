@@ -177,6 +177,7 @@ func (c *Checker) clArg(a syntax.Expr) *syntax.Call {
 // arguments of its call that contradict the expected type's.
 func (c *Checker) collectionLiteral(x *syntax.Call, want types.Type, sink *system) types.Type {
 	planned := c.clPlan != nil && c.clPlan.x == x
+	var tail *clPlan
 	if !planned && want.K == types.Invalid && sink != nil {
 		if plan := c.clTailPlan(x, sink); plan != nil && plan.postpone {
 			// As kotlinc's postponed atom, which the lambda's result
@@ -186,7 +187,7 @@ func (c *Checker) collectionLiteral(x *syntax.Call, want types.Type, sink *syste
 			x.T = plan.by
 			return plan.by
 		} else if plan != nil {
-			c.clPlan, planned = plan, true
+			c.clPlan, planned, tail = plan, true, plan
 		}
 	}
 	var stub *clPlan
@@ -203,6 +204,14 @@ func (c *Checker) collectionLiteral(x *syntax.Call, want types.Type, sink *syste
 		// x = ["!"] for a Z : Set<Int>.
 		x.T = w.want
 		return w.want
+	}
+	if w := tail; w != nil && !w.tv && w.by.K != types.Invalid && !w.by.HasVars() && t.K != types.Invalid &&
+		!c.subtype(t, w.by) && c.clElementMismatches(x, w.by, n) {
+		// Of a lambda's result the outer call's expected type fixes,
+		// MyList<String> of runLike { [1] }: its elements that don't
+		// fit, as K2's postponed literal (see exactVarsIn).
+		x.T = w.by
+		return w.by
 	}
 	if !planned && sink == nil && t.K != types.Invalid && want.K != types.Invalid && !want.HasVars() &&
 		!c.subtype(t, want) && c.clElementMismatches(x, want, n) {
@@ -227,7 +236,7 @@ func (c *Checker) clTailPlan(x *syntax.Call, sink *system) *clPlan {
 		if c.clClass(r.NonNull()) == nil {
 			return nil
 		}
-		return &clPlan{x: x, by: r}
+		return &clPlan{x: x, by: c.exactVarsIn(tw.outer, r)}
 	}
 	tv := tw.outer.unfixedVar(r.NonNull())
 	if tv == nil {
@@ -261,6 +270,41 @@ func (c *Checker) clTailPlan(x *syntax.Call, sink *system) *clPlan {
 		plan.ambiguous, plan.classes = true, classes
 	}
 	return plan
+}
+
+// exactVarsIn returns t with the unfixed variables of system s in it that
+// a proper type bounds both ways replaced by that type: as K2 fixes them
+// before the collection literal it postpones, MyList<U> of runLike { [1]
+// } is a MyList<String> where a MyList<String> is expected of runLike's
+// call, whose elements don't fit.
+func (c *Checker) exactVarsIn(s *system, t types.Type) types.Type {
+	var sub types.Subst
+	t.Has(func(u types.Type) bool {
+		tv := s.unfixedVar(u)
+		if tv == nil {
+			return false
+		}
+		for _, l := range tv.lower {
+			if l = s.apply(l); l.HasVars() || l.K == types.Invalid {
+				continue
+			}
+			if slices.ContainsFunc(tv.upper, func(up types.Type) bool {
+				up = s.apply(up)
+				return !up.HasVars() && c.subtype(l, up) && c.subtype(up, l)
+			}) {
+				if sub == nil {
+					sub = types.Subst{}
+				}
+				sub[u.Param()] = types.Arg{V: types.Inv, T: l}
+				break
+			}
+		}
+		return false
+	})
+	if sub == nil {
+		return t
+	}
+	return sub.Apply(t)
 }
 
 // clElementMismatches checks the elements of collection literal x, a

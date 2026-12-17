@@ -240,7 +240,7 @@ func lowerFile(s *psi.Snapshot, recovering, signatures bool) (*syntax.File, *Pro
 		// Every error element is under a declaration that reports it;
 		// this keeps a file with one from ever lowering cleanly.
 		for _, id := range l.errorIDs {
-			if e := s.Node(id); !l.recoverable(e) && !(recovering && (nonLocalDestructuring(e) || refError(e) || objectExprName(e) || missingFileTarget(e))) {
+			if e := s.Node(id); !l.recoverable(e) && !(recovering && (nonLocalDestructuring(e) || refError(e) || objectExprName(e) || missingFileTarget(e) || inDanglingAtEnd(e))) {
 				l.attempt(func() { l.failSyntax(e) })
 				l.lose(e)
 				break
@@ -391,7 +391,7 @@ func (l *lowerer) syntaxError(n psi.NodeRef) {
 	i := sort.Search(len(l.errorIDs), func(i int) bool { return l.errorIDs[i] >= lo })
 	for ; i < len(l.errorIDs) && l.errorIDs[i] < hi; i++ {
 		e := l.s.Node(l.errorIDs[i])
-		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || emptyParens(e) || unnamedReturnLabel(e) || missingOperand(e) || whenEntryError(e) || missingTargetColon(e) || missingFileTarget(e) || emptyIndex(e) || emptySelector(e) || brokenFunType(e) || missingLambdaArrow(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || destructuringClose(e) || brokenDestructuring(e) || aliasNameTail(e) || emptyBody(e) || missingIfRParen(e) || missingIfCond(e) || missingComma(e) || namelessTypeParam(e) || typeParamListTail(e) || accessorExpected(e) || argTypeSpec(e) || missingType(e) || annotatedNothing(e) || bareAt(e) || missingInitError(e) || missingDelegationCallee(e) || superTypeError(e) || badSuperTypeEntry(e) || refError(e) || objectExprName(e) || namelessRef(e) || namelessFun(e.Parent()) && (!prev(e).Valid() || prev(e).NumericKind() == psi.KindMODIFIER_LIST) && !first(e).Valid()) {
+		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || emptyParens(e) || unnamedReturnLabel(e) || missingOperand(e) || whenEntryError(e) || emptyWhenCond(e) || missingTargetColon(e) || strayTargetColon(e) || missingFileTarget(e) || emptyIndex(e) || emptySelector(e) || brokenFunType(e) || missingLambdaArrow(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || destructuringClose(e) || brokenDestructuring(e) || aliasNameTail(e) || emptyBody(e) || missingIfRParen(e) || missingIfCond(e) || missingComma(e) || namelessTypeParam(e) || typeParamListTail(e) || accessorExpected(e) || argTypeSpec(e) || missingType(e) || annotatedNothing(e) || bareAt(e) || missingInitError(e) || missingDelegationCallee(e) || superTypeError(e) || badSuperTypeEntry(e) || refError(e) || objectExprName(e) || namelessRef(e) || missingFunParams(e) || namelessFun(e.Parent()) && (!prev(e).Valid() || prev(e).NumericKind() == psi.KindMODIFIER_LIST) && !first(e).Valid()) {
 			continue
 		}
 		l.failSyntax(e)
@@ -712,6 +712,28 @@ func missingTargetColon(e psi.NodeRef) bool {
 	return !c.Valid() || c.NumericKind() == psi.KindAT && !next(c).Valid()
 }
 
+// inDanglingAtEnd reports whether the psi error element e is in the
+// arguments of an annotation of a modifier list that ends its class body
+// (see danglingAtEnd), whose lowering keeps what FIR does of them.
+func inDanglingAtEnd(e psi.NodeRef) bool {
+	for p := e.Parent(); p.Valid(); p = p.Parent() {
+		if p.NumericKind() == psi.KindMODIFIER_LIST {
+			return danglingAtEnd(p)
+		}
+	}
+	return false
+}
+
+// strayTargetColon reports whether the psi error element e is the colon
+// of an annotation's missing use-site target, @:A(x), which FIR keeps as
+// the annotation without a target.
+func strayTargetColon(e psi.NodeRef) bool {
+	c := first(e)
+	return e.NumericKind() == psi.KindERROR_ELEMENT && e.Parent().NumericKind() == psi.KindANNOTATION_ENTRY &&
+		prev(e).NumericKind() == psi.KindAT && c.NumericKind() == psi.KindCOLON && !next(c).Valid() &&
+		next(e).NumericKind() == psi.KindCONSTRUCTOR_CALLEE
+}
+
 // missingFileTarget reports whether the psi node e is the empty error
 // element where a file annotation's file: is missing, @A before the
 // package directive, which FIR keeps as a file annotation.
@@ -741,7 +763,9 @@ func whenEntryError(e psi.NodeRef) bool {
 		return false
 	}
 	if c := first(e); c.Valid() {
-		return c.NumericKind() == psi.KindCOMMA && !next(c).Valid()
+		// Or a stray ) after the condition of an entry without its
+		// arrow: (*a) ->, where psi's parentheses end before it.
+		return (c.NumericKind() == psi.KindCOMMA || c.NumericKind() == psi.KindRPAR && !has(e.Parent(), psi.KindARROW)) && !next(c).Valid()
 	}
 	return !next(e).Valid() && !has(e.Parent(), psi.KindARROW)
 }
@@ -758,8 +782,19 @@ func emptyArgument(e psi.NodeRef) bool {
 // of parentheses with nothing in them, a infix (), which the lowering
 // keeps as an expression of no type.
 func emptyParens(e psi.NodeRef) bool {
+	// Or without its ), (*a) in a when's condition, the ) a stray
+	// token after the condition (whenEntryError).
 	return e.NumericKind() == psi.KindERROR_ELEMENT && !first(e).Valid() && e.Parent().NumericKind() == psi.KindPARENTHESIZED &&
-		prev(e).NumericKind() == psi.KindLPAR && next(e).NumericKind() == psi.KindRPAR
+		prev(e).NumericKind() == psi.KindLPAR && (next(e).NumericKind() == psi.KindRPAR || !next(e).Valid())
+}
+
+// emptyWhenCond reports whether the psi node e is the empty error
+// element that is a when entry's whole condition, -> {} after a broken
+// entry, which the entry's lowering keeps as a condition of no type, as
+// FIR does.
+func emptyWhenCond(e psi.NodeRef) bool {
+	return e.NumericKind() == psi.KindERROR_ELEMENT && !first(e).Valid() && e.Parent().NumericKind() == psi.KindWHEN_CONDITION_EXPRESSION &&
+		!prev(e).Valid() && !next(e).Valid()
 }
 
 // unnamedReturnLabel reports whether the psi node e is the error element
@@ -796,7 +831,7 @@ func missingRParen(e psi.NodeRef) bool {
 func errorCallee(e psi.NodeRef) bool {
 	c := e.Parent()
 	return inertError(e) && !prev(e).Valid() && c.NumericKind() == psi.KindCALL_EXPRESSION && !exprChild(c).Valid() &&
-		(has(c, psi.KindVALUE_ARGUMENT_LIST) || has(c, psi.KindLAMBDA_ARGUMENT))
+		(has(c, psi.KindVALUE_ARGUMENT_LIST) || has(c, psi.KindLAMBDA_ARGUMENT) || has(c, psi.KindTYPE_ARGUMENT_LIST))
 }
 
 // missingInit reports whether the psi node n, a PROPERTY or a FUN, has
@@ -842,6 +877,15 @@ func namelessFun(n psi.NodeRef) bool {
 		next(e).NumericKind() == psi.KindBLOCK && !next(next(e)).Valid()
 }
 
+// missingFunParams reports whether the psi error element e is where a
+// named function's parameter list is missing, fun f = 1, which FIR keeps
+// as a function without parameters.
+func missingFunParams(e psi.NodeRef) bool {
+	p := e.Parent()
+	return e.NumericKind() == psi.KindERROR_ELEMENT && !first(e).Valid() && p.NumericKind() == psi.KindFUN &&
+		prev(e).NumericKind() == psi.KindIDENTIFIER && !has(p, psi.KindVALUE_PARAMETER_LIST)
+}
+
 // missingLambdaArrow reports whether the psi error element e is where a
 // lambda's -> is missing after its parameters, { a, b }, which FIR keeps,
 // as a lambda without an explicit parameter list (see Lambda.Arrow).
@@ -859,9 +903,9 @@ func missingLambdaArrow(e psi.NodeRef) bool {
 // package is an error there too.
 func emptySelector(e psi.NodeRef) bool {
 	p := e.Parent()
-	if f := first(e); f.Valid() && !(f.IsLeaf() && strings.HasSuffix(f.Kind(), "_KEYWORD") && !next(f).Valid()) {
+	if f := first(e); f.Valid() && !(f.IsLeaf() && (strings.HasSuffix(f.Kind(), "_KEYWORD") || f.NumericKind() == psi.KindLT) && !next(f).Valid()) {
 		// A.else = 42: a keyword where the name is expected is no
-		// selector either.
+		// selector either, nor some.< before type arguments.
 		return false
 	}
 	if e.NumericKind() != psi.KindERROR_ELEMENT || next(e).Valid() ||

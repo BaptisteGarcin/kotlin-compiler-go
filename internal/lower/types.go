@@ -558,7 +558,7 @@ func (l *lowerer) annotationArgs(n psi.NodeRef) []syntax.AnnotationArg {
 			if len(arg.Toks) == 1 && arg.Toks[0].Kind == syntax.IDENT {
 				arg.Imported = l.importAliases[arg.Toks[0].Text]
 			}
-			if l.recovering && declInExpr(c) {
+			if l.recovering && (declInExpr(c) || namedFunArg(start) || refCallError(start).Valid()) {
 				func() {
 					defer func() {
 						if r := recover(); r != nil {
@@ -568,6 +568,12 @@ func (l *lowerer) annotationArgs(n psi.NodeRef) []syntax.AnnotationArg {
 						}
 					}()
 					arg.X = l.expr(start)
+					if e := refCallError(start); e.Valid() {
+						// A::f(x) { }: as FIR, which resolves the
+						// arguments kotlinc's parser took for part of
+						// the reference, a call of it.
+						arg.X = l.callOn(arg.X, nil, e)
+					}
 				}()
 			}
 		}
@@ -772,6 +778,27 @@ func brokenFunType(e psi.NodeRef) bool {
 		return true
 	}
 	return false
+}
+
+// namedFunArg reports whether n, an annotation's argument, is a named
+// function, @A(override fun f() {}) where recovery read a class's member as
+// the argument: as FIR, an anonymous function with a name.
+func namedFunArg(n psi.NodeRef) bool {
+	return n.NumericKind() == psi.KindFUN && has(n, psi.KindIDENTIFIER)
+}
+
+// refCallError returns the error element of the arguments that kotlinc's
+// parser took for part of callable reference n, A::f(x) { }, or an
+// invalid node.
+func refCallError(n psi.NodeRef) psi.NodeRef {
+	if n.NumericKind() != psi.KindCALLABLE_REFERENCE_EXPRESSION {
+		return psi.NodeRef{}
+	}
+	e := child(n, psi.KindERROR_ELEMENT)
+	if !refError(e) || !has(e, psi.KindVALUE_ARGUMENT_LIST) {
+		return psi.NodeRef{}
+	}
+	return e
 }
 
 // declInExpr reports whether n holds a class or an object declaration

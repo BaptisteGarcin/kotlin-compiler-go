@@ -287,6 +287,17 @@ func (c *Checker) dslCall(x *syntax.Call, cl *callee) {
 	}
 }
 
+// dslImplicitCall reports whether call x is on an implicit receiver,
+// written f(1), that dslViolation says it can't take.
+func (c *Checker) dslImplicitCall(x *syntax.Call) bool {
+	m, ok := x.Fun.(*syntax.Member)
+	if !ok {
+		return false
+	}
+	th, _ := m.X.(*syntax.This)
+	return th != nil && th.Implicit && c.dslViolation(th.Recv)
+}
+
 // dslInvoke checks implicit value v, nil for the class's this, that
 // call x passes as the receiver of a function value, block() for block:
 // A.() -> Unit, or for the value of an extension property, f() for this.f.
