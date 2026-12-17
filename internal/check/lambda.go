@@ -2193,7 +2193,13 @@ func (c *Checker) wrongFunRecv(x *syntax.Call, rt types.Type, p syntax.Pos) bool
 	if at.K == types.Invalid || at.K == 0 || c.subtype(at, rp) {
 		return false
 	}
-	c.errorf(p, "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "unresolved reference: invoke, which needs a receiver of type %s, not %s", rp, at)
+	if types.MayBeNull(at) && c.subtype(at.NonNull(), rp) {
+		// i.f() of an i: Int? and an f: Int.() -> Unit: as K2, an
+		// unsafe call.
+		c.errorf(p, "UNSAFE_IMPLICIT_INVOKE_CALL", "reference has a nullable type '%s', use explicit '?.invoke()' to make a function-like call instead", at)
+	} else {
+		c.errorf(p, "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "unresolved reference: invoke, which needs a receiver of type %s, not %s", rp, at)
+	}
 	c.args(x, nil)
 	return true
 }

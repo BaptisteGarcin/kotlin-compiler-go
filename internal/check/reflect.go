@@ -655,6 +655,12 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			c.errorf(p, "UNSUPPORTED", "references to variables aren't supported yet")
 			return nil, types.InvalidType, false
 		}
+		if slices.ContainsFunc(c.uninitParams, func(q *syntax.Param) bool { return q.Name == r.Name && q.Sym != nil }) && c.unqualifiedRefCands(r, 0) == 0 {
+			// fun f(g: () -> Unit = ::g): as K2, a parameter, in scope
+			// in its own default value, of no function of its name.
+			c.errorf(p, "UNSUPPORTED", "references to variables aren't supported yet")
+			return nil, types.InvalidType, false
+		}
 		// Only a Kotlin fun interface has a constructor to refer to.
 		if cls := c.lookupClass(r.Name); c.javaSAMIface(cls) {
 			c.errorf(p, "JAVA_SAM_INTERFACE_CONSTRUCTOR_REFERENCE", "Java SAM interface constructor references are prohibited: %s", refString(r))
@@ -1106,6 +1112,17 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 				}
 				if k > 1 {
 					c.noneApplicableRef(n, p, r, k)
+				} else if name := c.lambdaMismatch(x); name != "ARGUMENT_TYPE_MISMATCH" && !oneCtx && syntax.Expr(x) != c.lambdaTail {
+					// The one candidate, which K2 resolves the reference
+					// to outside a call's arguments and lambdas' results:
+					// its mismatch with the type expected of it,
+					// val f: (String) -> A = ::A of a class A().
+					for _, e := range c.errs[n:] {
+						if e.Name == "INAPPLICABLE_CANDIDATE" && e.Pos == p {
+							e.Name = name
+							e.Msg = fmt.Sprintf("type mismatch: %s doesn't fit the type expected of it", refString(r))
+						}
+					}
 				}
 				if oneCtx {
 					// One of several candidates is left by their context
@@ -1418,6 +1435,16 @@ func (c *Checker) refFunsToo(r *syntax.CallableRef, recvType types.Type, static 
 	return false
 }
 
+// builtinOverloaded reports whether name is an overloaded member function
+// of builtin type rt, String or a primitive, as Int's plus.
+func builtinOverloaded(rt types.Type, name string) bool {
+	if !rt.IsPrimitive() && rt != types.StringType {
+		return false
+	}
+	_, one := builtinRefParams(rt, name)
+	return !one && (builtinFun(rt, name, 1) || builtinFun(rt, name, 2))
+}
+
 // refTarget finds the only function a reference without an expected type
 // can name, nil if it names none (it may name a property), and reports
 // an error and false if it names several.
@@ -1441,6 +1468,14 @@ func (c *Checker) refTarget(p syntax.Pos, r *syntax.CallableRef, recvType types.
 		// Outer::TA of a typealias TA = Inner.InnerInner.
 		return nil, false
 	case len(fs) == 0 && recvType.K != types.Invalid && !bound && c.refWrongReceiver(r, recvType):
+		return nil, false
+	case len(fs) == 0 && (builtinOverloaded(recvType, r.Name) || bound && r.Bound != nil && builtinOverloaded(r.Bound.Type, r.Name)):
+		// Int::plus or 1::plus, of a builtin type's overloaded operator.
+		c.errorf(p, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity for %s: specify the expected function type", refString(r))
+		return nil, false
+	case len(fs) == 0 && !bound && static != nil && slices.Contains(static.Entries, r.Name):
+		// E::V of an enum entry: as K2, no reference to one.
+		c.errorf(p, "UNSUPPORTED", "references to enum entries aren't supported")
 		return nil, false
 	case len(fs) == 0:
 		return nil, true

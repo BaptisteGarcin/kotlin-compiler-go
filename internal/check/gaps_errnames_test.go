@@ -161,6 +161,173 @@ fun test() {
     NE::class
 }
 `, rich, []string{"4:NON_ERROR_GET_CLASS_CALL", "5:NON_ERROR_GET_CLASS_CALL"}},
+		// As kotlinc, a when subject variable may be annotated, and its
+		// annotations are resolved; other modifiers are a syntax error.
+		{"annotated when subject variable", `
+fun foo() = 1
+fun test() {
+    when (@Suppress("x") val x = foo()) { 1 -> x }
+    when (@Unresolved val y = foo()) { 1 -> y }
+}
+`, Options{}, []string{"5:UNRESOLVED_REFERENCE"}},
+		// K2's names of a for loop's errors: the ambiguity of hasNext(),
+		// and a variable of another type than the elements.
+		{"for loop names", `
+class MyList { operator fun iterator(): MyIterator = TODO() }
+interface One
+interface Two
+class MyIterator : One, Two
+operator fun One.hasNext(): Boolean = TODO()
+operator fun Two.hasNext(): Boolean = TODO()
+operator fun Any.next(): Any = TODO()
+open class Base
+class Derived : Base()
+fun test(list: MyList, bases: Array<Base>) {
+    for (x in list) {}
+    for (d: Derived in bases) {}
+}
+`, Options{}, []string{"12:HAS_NEXT_FUNCTION_AMBIGUITY", "13:TYPE_MISMATCH"}},
+		// A nullable receiver of a value of extension function type.
+		{"nullable receiver of an extension function value", `
+fun bar(doIt: Int.() -> Int, i: Int?) {
+    i.doIt()
+    "".doIt()
+}
+`, Options{}, []string{"3:UNSAFE_IMPLICIT_INVOKE_CALL", "4:UNRESOLVED_REFERENCE_WRONG_RECEIVER"}},
+		// Char() is its private constructor's, not Char(code: Int)'s.
+		{"Char()", `
+fun test() {
+    Char()
+    Char(65)
+}
+`, Options{}, []string{"3:INVISIBLE_REFERENCE"}},
+		// An override's setter more visible than the visibility it
+		// inherits.
+		{"override setter visibility", `
+abstract class A {
+    protected open var p: Int
+        get() = 1
+        set(value) {}
+}
+class B : A() {
+    override var p: Int
+        get() = 2
+        internal set(value) {}
+}
+`, Options{}, []string{"10:CANNOT_CHANGE_ACCESS_PRIVILEGE", "10:SETTER_VISIBILITY_INCONSISTENT_WITH_PROPERTY_VISIBILITY"}},
+		// A reference to the one function of its name that doesn't fit
+		// the type expected of it: K2 resolves it to that function,
+		// and reports the mismatch, except in a call's arguments.
+		{"one inapplicable callable reference", `
+class One
+fun two(x: Int) = Unit
+val t1: (String) -> One = ::One
+fun r1(): (String) -> Unit { return ::two }
+fun a() {
+    var f: (String) -> Unit = {}
+    f = ::two
+    f("")
+}
+fun take(f: (String) -> Unit) {}
+fun b() { take(::two) }
+`, Options{}, []string{"12:INAPPLICABLE_CANDIDATE", "4:INITIALIZER_TYPE_MISMATCH", "5:RETURN_TYPE_MISMATCH", "8:ASSIGNMENT_TYPE_MISMATCH"}},
+		// ::A of an interface: no constructor to refer to.
+		{"reference to an interface's constructor", `
+interface A
+fun main() {
+    val a = ::A
+}
+`, Options{}, []string{"4:UNRESOLVED_REFERENCE"}},
+		// A class's bound's type arguments are checked beside an
+		// unresolved bound.
+		{"bound violated beside an unresolved bound", `
+open class Foo
+class Bar<T : Foo>
+class Buzz<T> where T : Bar<Int>, T : Nioho
+`, Options{}, []string{"4:UNRESOLVED_REFERENCE", "4:UPPER_BOUND_VIOLATED"}},
+		// A parameter referred to in its own default value.
+		{"reference to a parameter in its default value", `
+fun test1(test2: () -> Unit = ::test2) {}
+private fun test2() {}
+fun test3(test4: () -> Unit = ::test4) {}
+`, Options{}, []string{"4:UNSUPPORTED"}},
+		// An annotation with a use-site target before the package
+		// directive: a file annotation of that target, as K2 reports it.
+		{"use-site targets before the package directive", `@get:Deprecated("x")
+@param:Deprecated("x")
+@field:Deprecated("x")
+package p
+class A
+`, Options{}, []string{
+			"1:INAPPLICABLE_TARGET_ON_PROPERTY", "1:WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET",
+			"2:INAPPLICABLE_PARAM_TARGET", "2:WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET",
+			"3:WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET",
+		}},
+		// A reference to a builtin type's overloaded operator without an
+		// expected type is ambiguous.
+		{"builtin overloaded operator reference", `
+fun consume(x: Any?) {}
+fun a() = consume((Int::plus))
+val b = 1::plus
+val h: (Int, Int) -> Int = Int::plus
+`, Options{}, []string{"3:OVERLOAD_RESOLUTION_AMBIGUITY", "4:OVERLOAD_RESOLUTION_AMBIGUITY"}},
+		// An extension property of this whose value has an invoke
+		// operator, called in a class's code.
+		{"extension property of this, invoked in a class", `
+val Bar.foo1 get() = Foo<Int>()
+val <C> C.foo2 get() = Foo<C>()
+class Foo<K> {
+    operator fun invoke(x: Int) {}
+    operator fun <T> invoke(body: () -> Unit) {}
+}
+class Bar {
+    val c1 = foo1(1)
+    fun f() { foo2(2) }
+    val c3 = foo2 {}
+}
+`, Options{}, []string{"11:CANNOT_INFER_PARAMETER_TYPE"}},
+		// (l) += v, only l.plusAssign(v), of a generic function whose
+		// receiver l doesn't fit: as the call, its type parameters
+		// aren't inferred either.
+		{"wrapped plusAssign target of a wrong receiver", `
+fun test(l: List<Int>) {
+    (l) += 42
+}
+operator fun <T> Set<T>.plusAssign(x: T) {}
+`, Options{Features: langfeat.Set(0).With(langfeat.ForbidParenthesizedLhsInAssignments, true)}, []string{"3:CANNOT_INFER_PARAMETER_TYPE", "3:UNRESOLVED_REFERENCE_WRONG_RECEIVER"}},
+		// A class whose only constructor is internal to another module:
+		// its candidate's argument errors first, else invisible.
+		{"internal constructor of another module", `
+val a = UInt()
+val b = UInt(1)
+`, Options{}, []string{"2:NO_VALUE_FOR_PARAMETER", "3:INVISIBLE_REFERENCE"}},
+		// A reference to an enum entry.
+		{"reference to an enum entry", `
+enum class My { V }
+val r = My::V
+`, Options{}, []string{"3:UNSUPPORTED"}},
+		// A property of an annotation class without a value: a class's
+		// member to K2, not an interface's.
+		{"annotation class property without a value", `
+annotation class A() {
+    val bar: Nothing?
+    val baz get() = Unit
+}
+`, Options{}, []string{"3:ANNOTATION_CLASS_MEMBER", "3:MUST_BE_INITIALIZED_OR_BE_ABSTRACT", "4:ANNOTATION_CLASS_MEMBER"}},
+		// A function of a class's name that takes the arguments' number
+		// but not their types, beside a class none of whose
+		// constructors takes their number: the function's mismatch.
+		{"function past a constructor the arguments don't map to", `
+class A private constructor(x: Boolean, y: Int)
+fun A(y: Int) {}
+class B(x: Boolean, y: Int)
+fun B(y: Int) {}
+fun test() {
+    A("1")
+    B("1")
+    B(true, 1)
+}
+`, Options{}, []string{"7:ARGUMENT_TYPE_MISMATCH", "8:ARGUMENT_TYPE_MISMATCH"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {

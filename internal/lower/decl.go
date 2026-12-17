@@ -17,9 +17,12 @@ func (l *lowerer) file(root psi.NodeRef) *syntax.File {
 			for _, e := range kids(c) {
 				l.decl(e, func() {
 					var as []syntax.Annotation
+					untargeted := false // @A before package, without file:
 					switch e.NumericKind() {
 					case psi.KindANNOTATION_ENTRY:
-						as = []syntax.Annotation{l.annotation(e)}
+						a := l.annotation(e)
+						untargeted = l.recovering && a.Target == "" && missingFileTarget(child(e, psi.KindERROR_ELEMENT))
+						as = []syntax.Annotation{a}
 					case psi.KindANNOTATION:
 						as = l.bracketAnnotations(e)
 					default:
@@ -31,7 +34,9 @@ func (l *lowerer) file(root psi.NodeRef) *syntax.File {
 								f.JvmName = s
 							}
 						}
-						if a.Target == "file" && a.Name != "" {
+						if (a.Target != "" || untargeted) && a.Name != "" {
+							// As K2, the file's, whatever their target,
+							// which the checker reports if it isn't file:.
 							f.Annotations = append(f.Annotations, a)
 						}
 					}
@@ -549,7 +554,7 @@ func (l *lowerer) class(n psi.NodeRef, m syntax.Modifiers) *syntax.ClassDecl {
 		}
 	}
 	if st := child(n, psi.KindSUPER_TYPE_LIST); st.Valid() {
-		cd.Supers = l.supertypes(st)
+		cd.Supers = l.supertypes(cd, st)
 	}
 	l.whereClause(child(n, psi.KindTYPE_CONSTRAINT_LIST), cd.TypeParams)
 	if body := child(n, psi.KindCLASS_BODY); body.Valid() {
@@ -616,9 +621,15 @@ func (l *lowerer) ctorParams(n psi.NodeRef) []*syntax.CtorParam {
 }
 
 // supertypes lowers a SUPER_TYPE_LIST.
-func (l *lowerer) supertypes(n psi.NodeRef) []*syntax.SuperType {
+func (l *lowerer) supertypes(cd *syntax.ClassDecl, n psi.NodeRef) []*syntax.SuperType {
 	var out []*syntax.SuperType
 	for _, c := range kids(n) {
+		if l.recovering && superTypeEntryError(c).Valid() {
+			// class C : A, this(): FIR's error supertype, a call of
+			// whose constructor initializes the class's superclass.
+			cd.ErrorSuperCall = cd.ErrorSuperCall || c.NumericKind() == psi.KindSUPER_TYPE_CALL_ENTRY
+			continue
+		}
 		switch c.NumericKind() {
 		case psi.KindSUPER_TYPE_ENTRY:
 			out = append(out, record(l, &syntax.SuperType{Type: l.typeRef(child(c, psi.KindTYPE_REFERENCE))}, c))
@@ -935,7 +946,7 @@ func (l *lowerer) objectExpr(n psi.NodeRef) *syntax.ObjectExpr {
 		l.errorLater(l.pos(pc), "constructors are not allowed for objects")
 	}
 	if st := child(od, psi.KindSUPER_TYPE_LIST); st.Valid() {
-		cd.Supers = l.supertypes(st)
+		cd.Supers = l.supertypes(cd, st)
 	}
 	if body := child(od, psi.KindCLASS_BODY); body.Valid() {
 		for _, c := range kids(body) {

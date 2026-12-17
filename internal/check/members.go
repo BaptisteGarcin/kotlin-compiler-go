@@ -510,6 +510,12 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 		// Abstract, as it has no value, but no class can implement it.
 		c.errorf(modPos(d.Written, "private", d.P), "PRIVATE_PROPERTY_IN_INTERFACE", "abstract property in an interface cannot be private")
 	}
+	if owner != nil && owner.Annotation && !block && !d.Abstract && d.Init == nil && d.Getter == nil && d.Setter == nil && d.Field == nil &&
+		d.Recv == nil && !d.Expect && !d.Lateinit {
+		// A member kotlinc rejects (ANNOTATION_CLASS_MEMBER), of a
+		// class, not an interface, to K2: one without a value needs one.
+		c.errorf(d.P, "MUST_BE_INITIALIZED_OR_BE_ABSTRACT", "property must be initialized or be abstract")
+	}
 	switch {
 	case d.Abstract && ext:
 		// Reported with the accessors, by externalAccessors.

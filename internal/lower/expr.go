@@ -1367,8 +1367,13 @@ func (l *lowerer) anonFun(n psi.NodeRef, label string) *syntax.Lambda {
 }
 
 func (l *lowerer) ifExpr(n psi.NodeRef) syntax.Expr {
-	x := &syntax.If{Cond: l.expr(exprChild(child(n, psi.KindCONDITION)))}
+	x := &syntax.If{}
 	x.P = l.pos(n)
+	if e := child(n, psi.KindERROR_ELEMENT); l.recovering && !has(n, psi.KindCONDITION) && missingIfCond(e) {
+		x.Cond = syntax.Invalid(l.pos(e))
+	} else {
+		x.Cond = l.expr(exprChild(child(n, psi.KindCONDITION)))
+	}
 	then := child(n, psi.KindTHEN)
 	if !then.Valid() {
 		l.failAt(l.end(n), "expected an expression")
@@ -1414,6 +1419,13 @@ func (l *lowerer) when(n psi.NodeRef) syntax.Expr {
 				l.errorLater(l.pos(m), "context parameters are unsupported in this position")
 				m = psi.NodeRef{}
 			}
+			var annots []syntax.Annotation
+			if m.Valid() && onlyAnnotations(m) {
+				// when (@A val x = e): as kotlinc, legal, and the
+				// annotations are resolved.
+				annots = l.annotationsOf(m)
+				m = psi.NodeRef{}
+			}
 			if m.Valid() || has(pd, psi.KindVAR_KEYWORD) || noInit {
 				if has(pd, psi.KindTYPE_REFERENCE) && has(pd, psi.KindDOT) || !noInit && !has(pd, psi.KindEQ) {
 					l.fail(pd, "unexpected declaration in 'when' subject")
@@ -1440,6 +1452,7 @@ func (l *lowerer) when(n psi.NodeRef) syntax.Expr {
 			} else {
 				w.Subject = l.expr(exprAfter(pd, psi.KindEQ))
 			}
+			syntax.Annotate(&l.annotated, w.Subject, annots)
 		} else {
 			w.Subject = l.expr(exprChild(n))
 		}
@@ -1604,4 +1617,19 @@ func (l *lowerer) try(n psi.NodeRef) syntax.Expr {
 		l.failAt(t.P, "'try' must have at least one 'catch' or 'finally' block")
 	}
 	return t
+}
+
+// onlyAnnotations reports whether modifier list m holds annotations and
+// nothing else.
+func onlyAnnotations(m psi.NodeRef) bool {
+	for _, c := range kids(m) {
+		switch c.NumericKind() {
+		case psi.KindANNOTATION_ENTRY, psi.KindANNOTATION:
+		default:
+			if !c.IsTrivia() {
+				return false
+			}
+		}
+	}
+	return true
 }

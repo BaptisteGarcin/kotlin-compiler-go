@@ -14,8 +14,8 @@ fun test(a: A) {
     foo(::kf) // ERROR inapplicable candidate
     foo(a::inst) // ERROR inapplicable candidate
     gen(1, A::invokeLater) // ERROR inapplicable candidate
-    val f: (() -> Unit) -> Unit = A::invokeLater // ERROR inapplicable candidate
-    val g: (Int, () -> Unit) -> Unit = A::two // ERROR inapplicable candidate
+    val f: (() -> Unit) -> Unit = A::invokeLater // ERROR type mismatch
+    val g: (Int, () -> Unit) -> Unit = A::two // ERROR type mismatch
 
     fooR(A::invokeLater)
     val h: (Runnable) -> Unit = A::invokeLater

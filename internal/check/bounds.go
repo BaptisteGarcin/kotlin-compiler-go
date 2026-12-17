@@ -295,11 +295,15 @@ func (c *Checker) checkClassTypeParams(d *syntax.ClassDecl) {
 	saved := c.tparams
 	c.tparams = d.Sym.TypeParams
 	for _, tp := range d.TypeParams {
-		if tp.Sym == nil || len(tp.Bounds) != len(tp.Sym.Bounds) {
+		refs := tp.Bounds
+		if tp.Sym != nil && len(refs) != len(tp.Sym.Bounds) {
+			refs = c.boundRefs[tp] // T : Bar<Int>, T : Unresolved
+		}
+		if tp.Sym == nil || len(refs) != len(tp.Sym.Bounds) {
 			continue
 		}
 		for i, b := range tp.Sym.Bounds {
-			if ref := tp.Bounds[i]; b.K == types.Class && b.A != nil {
+			if ref := refs[i]; b.K == types.Class && b.A != nil {
 				if len(ref.Args) != len(b.A.List) {
 					if c.lookupAlias(ref.Name) != nil {
 						c.refBounds(b.NonNull(), ref, nil, nil) // T : One<Any>

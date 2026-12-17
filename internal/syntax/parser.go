@@ -875,6 +875,20 @@ func (p *parser) parseFile() *File {
 				// it reports in later phases.
 				m := p.modifiers()
 				for _, a := range m.Annotations {
+					if a.Target == "" && (len(m.Written) == 0 || a.P.Before(m.Written[0].P)) {
+						// @A public package p: kotlinc's grammar reads the
+						// annotations before the first modifier as the
+						// file's, without their file: target, a syntax
+						// error. One with another target, @get:A, is no
+						// syntax error.
+						p.failAt(Pos{Line: a.P.Line, Col: a.P.Col + 1}, "Expecting \"file:\" prefix for file annotations")
+					}
+					if a.Target != "" {
+						// As K2, a file annotation of that target, which
+						// the checker reports.
+						f.Annotations = append(f.Annotations, a)
+						continue
+					}
 					p.errorLater(a.P, "annotations are not applicable to a package directive")
 				}
 				var seen []string
@@ -4147,6 +4161,19 @@ func (p *parser) parseWhen() Expr {
 	n.P = p.expect(WHEN).Pos
 	if p.at(LPAREN) {
 		p.next()
+		var annots []Annotation
+		if j := p.i; p.at(AT) {
+			for p.toks[j].Kind == AT {
+				j = p.annotationEnd(j)
+			}
+			if p.toks[j].Kind == VAL {
+				// when (@A val x = e): the annotations are the
+				// variable's, resolved as the subject's.
+				for p.at(AT) {
+					annots = append(annots, p.annotation())
+				}
+			}
+		}
 		if p.at(VAL) {
 			// when (val x = e): x is the subject, in scope in the branches.
 			p.next()
@@ -4160,6 +4187,7 @@ func (p *parser) parseWhen() Expr {
 			p.skipNL()
 		}
 		n.Subject = p.parseExpr()
+		p.annotate(n.Subject, annots)
 		p.expect(RPAREN)
 	}
 	p.skipNL()

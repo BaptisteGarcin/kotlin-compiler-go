@@ -1,8 +1,10 @@
 package driver
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -65,5 +67,92 @@ func TestSalvageAnnotationArguments(t *testing.T) {
 		if !strings.Contains(err.Error(), w) {
 			t.Errorf("errors %q, want %q", err, w)
 		}
+	}
+}
+
+// TestRecoveredErrorNames checks the errors kotlinc reports on code that
+// its FIR keeps around a syntax error, which recovery from kotlinc's
+// grammar keeps too, as the diagnostics conformance tests expect them.
+// Each want is "line:NAME", and each line in it has no other error but
+// SYNTAX.
+func TestRecoveredErrorNames(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	for _, tc := range []struct {
+		name, src string
+		want      []string
+	}{
+		// object<T> where T : A {}: the where clause is a syntax error,
+		// the object is kept (classObjects/typeParametersInAnnonymousObject).
+		{"object expression with a where clause", `fun f() {
+    val x = object<T> where T : Comparable<T> { }
+}
+`, []string{"2:TYPE_PARAMETERS_IN_OBJECT"}},
+		// if without its condition, in a when entry: an if without else
+		// as a value (when/guard/suggestGuard).
+		{"if without a condition", `fun f(x: Any) {
+    when (x) {
+        if x == "1" -> 1
+    }
+}
+`, []string{"3:INVALID_IF_AS_EXPRESSION"}},
+		// (@ b) = 2: the @ without a name is left out, the assignment
+		// kept (labels/labelsMustBeNamed).
+		{"@ without a name in an assignment's target", `fun f() {
+    var b = 1
+    (@ b) = 2
+}
+`, nil},
+		// class Foo() : WithPC0, this(): an error supertype that is
+		// called, which initializes the superclass (Constructors).
+		{"supertype list with an error call", `class WithPC0()
+class Foo() : WithPC0, this() {
+}
+`, []string{"2:FINAL_SUPERTYPE"}},
+		// @A before the package directive is a file annotation
+		// (modifiers/IllegalModifiers).
+		{"file annotation without file:", `@myAnnotation public
+package p
+
+class A
+`, []string{"1:UNRESOLVED_REFERENCE", "1:WRONG_MODIFIER_TARGET"}},
+		// Of an annotation class that can't annotate a file, the target
+		// check, as without the syntax error; one with a use-site target
+		// is no syntax error, and its target is checked.
+		{"file annotation without file: of a known class", `@Deprecated("x")
+package p
+`, []string{"1:WRONG_ANNOTATION_TARGET"}},
+		{"use-site target before the package directive", `@get:Deprecated("x")
+package p
+fun f() = 1 +
+`, []string{"1:INAPPLICABLE_TARGET_ON_PROPERTY", "1:WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "a.kt")
+			if err := os.WriteFile(path, []byte(tc.src), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			err := Compile([]string{path}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}})
+			if err == nil {
+				t.Fatal("compiled, want errors")
+			}
+			var got []string
+			var errs []error
+			if j, ok := err.(interface{ Unwrap() []error }); ok {
+				errs = j.Unwrap()
+			} else {
+				errs = []error{err}
+			}
+			for _, e := range errs {
+				if se, ok := e.(*syntax.Error); ok && se.Name != "SYNTAX" {
+					got = append(got, fmt.Sprintf("%d:%s", se.Pos.Line, se.Name))
+				}
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("errors %v, want %v (all: %v)", got, tc.want, err)
+			}
+		})
 	}
 }

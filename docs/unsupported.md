@@ -156,7 +156,10 @@ own tests.
     value whose warn-level nullability a type argument gives inside one
     whose annotation is strict (`list.get(0)` of a `@NonNull
     List<@WarnNullable List<…>>`,
-    `foreignAnnotationsTests/tests/errorArgumentOfWarningAfter.kt`). A Java
+    `foreignAnnotationsTests/tests/errorArgumentOfWarningAfter.kt`), or
+    that a type argument inferred from a lambda's result gives
+    (`mapped[0]` of `val mapped = c.map { it.method() }`,
+    `jsr305/nullabilityWarnings/fromPlatformTypes/kt6829.kt`). A Java
     method that overrides another keeps such nullability only where the
     methods it overrides have the same, as `kotlinc` merges theirs; the
     warn-level nullability a Java method inherits from those it
@@ -1278,6 +1281,13 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   type arguments are not: `x checkType { _<Int>() }` reports `_`'s
   receiver, and K2 also reports `CANNOT_INFER_PARAMETER_TYPE` at
   `<Int>`.
+- The calls in a contract's lambda (`contract { callsInPlace(f) }`)
+  are read as its description, not resolved: one that doesn't describe
+  an effect is `ERROR_IN_CONTRACT_DESCRIPTION`, where K2 also reports
+  the call's own errors, a missing argument (`NO_VALUE_FOR_PARAMETER`),
+  its type parameters uninferred, an opt-in it needs or a name that
+  doesn't resolve
+  (`contracts/dsl/errors/missingArgumentsInEffectDeclarations.kt`).
 - An instance of a Java annotation of the program's Java sources,
   `J(x)`, must be given the arguments of the elements with default
   values: `kc` doesn't evaluate a Java source's default values. Nor can

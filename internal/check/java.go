@@ -4696,6 +4696,12 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 		if cls.Abstract {
 			kind, name := "an abstract class", "CREATING_AN_INSTANCE_OF_ABSTRACT_CLASS"
 			switch {
+			case cls.Interface && x.FromRef:
+				// ::A of an interface: as K2, there's no constructor
+				// to refer to.
+				c.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference: %s", cls.Name)
+				c.args(x, nil)
+				return types.InvalidType
 			case cls.Interface:
 				kind, name = "an interface", "INTERFACE_AS_FUNCTION"
 			case cls.Sealed:
@@ -4816,6 +4822,22 @@ func (c *Checker) construct(x *syntax.Call, cls *types.ClassSym, p syntax.Pos, w
 	if len(cands) == 0 && pkgPrivate {
 		c.errorf(p, "INVISIBLE_REFERENCE", "cannot access 'constructor': it is package-private in '%s'", cls.DisplayName())
 		c.args(x, nil)
+		return types.InvalidType
+	}
+	if len(cands) == 0 && len(prot) == 0 && !cls.Interface && !cls.Abstract && len(cls.InternalCtors) > 0 {
+		// Only another module's internal constructors, UInt(): K2
+		// resolves to them, and reports the arguments they don't take,
+		// or else that it can't see them.
+		var ic []callee
+		for _, f := range cls.InternalCtors {
+			ic = append(ic, callee{f: f, tparams: append(cls.TypeParams[:len(cls.TypeParams)-cls.OuterParams:len(cls.TypeParams)-cls.OuterParams], f.TypeParams...), recv: c.outerSubst})
+		}
+		n := len(c.errs)
+		c.resolve(x, ic, want, sink)
+		if len(c.errs) == n {
+			c.errorf(p, "INVISIBLE_REFERENCE", "cannot access 'constructor': it is internal in '%s'", cls.DisplayName())
+		}
+		x.Ctor = nil
 		return types.InvalidType
 	}
 	if len(cands) == 0 && len(prot) == 0 && !cls.Interface && !cls.Abstract && cls.PrivateCtors {

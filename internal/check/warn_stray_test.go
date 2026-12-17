@@ -280,3 +280,17 @@ fun test() {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+// TestUselessCastOfUninferredReceiversCall checks a cast of a call on a
+// receiver whose type parameter couldn't be inferred: K2 resolves plus
+// to the built-in String?.plus, the error type fitting its receiver, so
+// the cast to String is useless.
+func TestUselessCastOfUninferredReceiversCall(t *testing.T) {
+	got := checkWarningsWith(t, `
+fun <T> foo2(): T = TODO()
+val test = foo2().plus("") as String
+`, Options{Warnings: true})
+	if want := []string{"3:USELESS_CAST", "3:error"}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}

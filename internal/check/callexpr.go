@@ -228,6 +228,17 @@ func (c *Checker) callIdent(x *syntax.Call, fn *syntax.Ident, want types.Type, s
 				return c.resolve(x, methodCallees(fs, nil), want, sink)
 			}
 		}
+		// Nor do they give way to a class of the program none of whose
+		// constructors, visible or not, the arguments map to, where
+		// theirs map: K2 ranks such a candidate's mapping error below
+		// their mismatch, at the same level of scope. A("1") of fun
+		// A(y: Int) and class A private constructor(x: Boolean, y: Int)
+		// is fun A's ARGUMENT_TYPE_MISMATCH.
+		maps := func(f *types.FunSym) bool { _, ok := mapArgs(f, x); return ok }
+		if cls := c.findClass(name); cls != nil && !cls.External && constructible(cls) && !cls.Interface && !cls.Object &&
+			slices.ContainsFunc(fs, maps) && !slices.ContainsFunc(userCtors(cls), maps) {
+			return c.resolve(x, methodCallees(fs, nil), want, sink)
+		}
 	}
 	if v := c.topVar(name); v != nil && !(c.libraryVar(v) && len(c.kotlinFuns(name, false)) > 0) && !c.importedCtorFirst(name, x) && !c.uninvokable(v, name) {
 		// A property of function type, invoked; a library's function
@@ -243,7 +254,7 @@ func (c *Checker) callIdent(x *syntax.Call, fn *syntax.Ident, want types.Type, s
 		x.Builtin = types.NewString // String(): a new empty string
 		return types.StringType
 	}
-	if f := arrayFuns[name]; f != nil && (name != "String" || len(c.kotlinFuns(name, false)) == 0 ||
+	if f := arrayFuns[name]; f != nil && !c.primitiveCtorFirst(name, []*types.FunSym{f}, x) && (name != "String" && name != "Char" || len(c.kotlinFuns(name, false)) == 0 ||
 		c.mayTake(f, x) && c.takeTypes([]*types.FunSym{f}, x, c.argTypes(x))) {
 		// String(chars); the standard library has String(bytes),
 		// String(bytes, charset) and others. mayTake can't see the
@@ -296,6 +307,9 @@ func (c *Checker) callIdent(x *syntax.Call, fn *syntax.Ident, want types.Type, s
 		// goes on to the next level of scope: the standard
 		// library's with("") { } inside a class with.
 		fs = gs
+	}
+	if len(fs) > 0 && c.primitiveCtorFirst(name, fs, x) {
+		fs = nil
 	}
 	if (cls != nil || alias != nil) && len(fs) == 0 && c.ambiguousCtor(name) {
 		// import a.A.B, import a.D.B: B() is unresolved, as K2's.
@@ -585,6 +599,13 @@ func (c *Checker) unresolvedCall(x *syntax.Call, fn *syntax.Ident, name string, 
 		if c.namedRecvCall(x, fn) {
 			return c.call(x, want, sink)
 		}
+		if own := c.ownCls(); own != nil && c.hasExtProp(name, own.This()) {
+			// An extension property of this, invoked: foo(1) in a
+			// class's code is this.foo(1), for a val Bar.foo whose
+			// value has an invoke operator.
+			retarget(x, classThis(fn.P), name, fn.P)
+			return c.call(x, want, sink)
+		}
 		if c.wrongMemberExt(fn.P, name, true) || c.staticScope() && c.companionWrongRecv(fn.P, name, true) {
 			c.args(x, nil)
 			return types.InvalidType
@@ -818,7 +839,24 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 		} else if rt.K == types.Invalid && !anyMemberNames[fn.Name] && uninferredCallRecv(fn.X, c.errs[nerr:]) {
 			// As K2, whose receiver of a type it couldn't infer has the
 			// variable's bound's members, Any?'s: foo().fooA() of fun
-			// <T> foo(): T, but not foo().toString().
+			// <T> foo(): T, but not foo().toString(). The extensions
+			// of a receiver type without type parameters take it, the
+			// error type fitting any: foo().plus("") is String?'s.
+			var plain []callee
+			for _, cl := range c.errorRecvExts(fn.Name, x, rt) {
+				if !ownRecv(cl.f) {
+					plain = append(plain, cl)
+				}
+			}
+			if len(plain) > 0 {
+				return c.resolve(x, plain, want, sink)
+			}
+			if fn.Name == "plus" && len(x.Args) == 1 && x.Names == nil {
+				// The built-in String?.plus(Any?), which kc doesn't
+				// read as an extension (see callMember's).
+				c.value(x.Args[0], types.AnyType.Nullable())
+				return types.StringType
+			}
 			c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
 		}
 		// A call on a receiver as written whose type is an error has no
@@ -1670,4 +1708,13 @@ func uninferredCallRecv(x syntax.Expr, errs []*syntax.Error) bool {
 		return false
 	}
 	return !slices.ContainsFunc(errs, func(e *syntax.Error) bool { return e.Name != "CANNOT_INFER_PARAMETER_TYPE" })
+}
+
+// primitiveCtorFirst reports whether call x of name, a primitive type
+// whose private constructor kotlinc's builtins declare, goes to that
+// constructor past functions fs of the name: Char() past Char(code: Int),
+// as K2, whose visibility error is nearer to fitting than a missing
+// argument.
+func (c *Checker) primitiveCtorFirst(name string, fs []*types.FunSym, x *syntax.Call) bool {
+	return len(x.Args) == 0 && c.primitiveCtor(name) != "" && !c.anyMayTake(fs, x)
 }

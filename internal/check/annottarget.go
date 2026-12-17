@@ -171,6 +171,21 @@ func (c *Checker) annotationTarget(a *syntax.Annotation, cls *types.ClassSym, si
 		if cls.Targets&site.targets == 0 {
 			c.errorf(a.P, "WRONG_ANNOTATION_TARGET", "this annotation is not applicable to target '%s'", site.name)
 		}
+	case site.kind == siteFile && a.Target != "file":
+		// @get:A before the package directive: a file annotation of
+		// another target, as K2 reports it.
+		switch a.Target {
+		case "all":
+			c.errorf(a.P, "INAPPLICABLE_ALL_TARGET", "'@all:' annotations cannot be applied to elements other than properties")
+			return
+		case "get", "set", "property", "setparam":
+			c.errorf(a.P, "INAPPLICABLE_TARGET_ON_PROPERTY", "'@%s:' annotations can only be applied to property declarations.", a.Target)
+		case "param":
+			c.errorf(a.P, "INAPPLICABLE_PARAM_TARGET", "'@param:' annotations could be applied only to primary constructor parameters")
+		case "receiver":
+			c.errorf(a.P, "WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET", "this annotation is not applicable to target 'declaration' and use-site target '@receiver'")
+		}
+		c.errorf(a.P, "WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET", "this annotation is not applicable to target 'file' and use-site target '@%s'", a.Target)
 	case a.Target == "all":
 		// A property's are checked by allTargets, and the other
 		// declarations' by noAllTarget.

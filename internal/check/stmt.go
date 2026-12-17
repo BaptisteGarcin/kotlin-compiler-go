@@ -828,7 +828,13 @@ func (c *Checker) varStmt(s *syntax.VarStmt) {
 		if c.componentEntry != "" {
 			c.componentMismatch(v, t)
 		} else {
-			c.assignableExpr(v, t, s.Init, initMismatchPos(s.Init, s.EqP), "INITIALIZER_TYPE_MISMATCH")
+			name := "INITIALIZER_TYPE_MISMATCH"
+			if loopElement(s.Init) {
+				// for (x: T in xs) of elements that aren't Ts: K2's
+				// TYPE_MISMATCH.
+				name = "TYPE_MISMATCH"
+			}
+			c.assignableExpr(v, t, s.Init, initMismatchPos(s.Init, s.EqP), name)
 		}
 		c.noInferInit(s.Init, n)
 	default:
@@ -1885,6 +1891,7 @@ func (c *Checker) forCalls(s *syntax.For) types.Type {
 	}
 	n := len(c.errs)
 	iter, it := c.opCall(p, checked(s.Range, t), "iterator", nil, noWant)
+	c.loopAmbiguity(n, "ITERATOR_AMBIGUITY")
 	if it.K == types.Invalid {
 		return it
 	}
@@ -1913,8 +1920,12 @@ func (c *Checker) forCalls(s *syntax.For) types.Type {
 		}
 		return types.InvalidType
 	}
+	n = len(c.errs)
 	hasNext, ht := c.opCall(p, tempRef(iv, p), "hasNext", nil, noWant)
+	c.loopAmbiguity(n, "HAS_NEXT_FUNCTION_AMBIGUITY")
+	n = len(c.errs)
 	next, elem := c.opCall(p, tempRef(iv, p), "next", nil, noWant)
+	c.loopAmbiguity(n, "NEXT_AMBIGUITY")
 	if ht.K == types.Invalid || elem.K == types.Invalid {
 		return types.InvalidType
 	}
@@ -1924,6 +1935,24 @@ func (c *Checker) forCalls(s *syntax.For) types.Type {
 	}
 	s.IterVar, s.HasNextX, s.NextX = iv, hasNext, next
 	return elem
+}
+
+// loopElement reports whether x is the element a for loop's variable of
+// another type than the element's is initialized with (see stmt).
+func loopElement(x syntax.Expr) bool {
+	id, ok := x.(*syntax.Ident)
+	return ok && strings.HasPrefix(id.Name, "<element")
+}
+
+// loopAmbiguity renames the ambiguities reported since the checker had n
+// errors, of a for loop's iterator(), hasNext() or next() call, as K2
+// names them.
+func (c *Checker) loopAmbiguity(n int, name string) {
+	for _, e := range c.errs[n:] {
+		if e.Name == "OVERLOAD_RESOLUTION_AMBIGUITY" {
+			e.Name = name
+		}
+	}
 }
 
 // isIterator reports whether t is a Kotlin Iterator, with the standard
@@ -2855,12 +2884,27 @@ func (c *Checker) assignOpCall(s *syntax.Assign, x syntax.Expr) {
 	case types.MayBeNull(tt) && c.hasFun(tt.NonNull(), name, probe):
 		c.errorf(s.P, "UNSAFE_OPERATOR_CALL", "unsafe operator call on receiver of nullable type '%s'. Consider using a safe call '?.' or non-null asserted call '!!.'", tt)
 		c.unresolvedArg(s.Value)
-	case c.wrongReceiver(s.P, name, false):
+	case c.opWrongReceiver(s.P, x, name):
 		c.unresolvedArg(s.Value)
 	default:
 		c.errorf(s.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
 		c.unresolvedArg(s.Value)
 	}
+}
+
+// opWrongReceiver is wrongReceiver for operator name's call at p on x, as
+// the call x.name(v) reports it: of one generic function, also the type
+// parameters that its receiver doesn't infer, (l) += 1 of a List l and a
+// <T> Set<T>.plusAssign(x: T).
+func (c *Checker) opWrongReceiver(p syntax.Pos, x syntax.Expr, name string) bool {
+	m := &syntax.Member{X: x, Name: name}
+	m.P = p
+	call := &syntax.Call{Fun: m}
+	call.P = p
+	saved := c.wrongRecvCall
+	c.wrongRecvCall = call
+	defer func() { c.wrongRecvCall = saved }()
+	return c.wrongReceiver(p, name, false)
 }
 
 // numericStub reports whether t is a variable that stubInference is

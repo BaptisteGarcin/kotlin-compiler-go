@@ -240,7 +240,7 @@ func lowerFile(s *psi.Snapshot, recovering, signatures bool) (*syntax.File, *Pro
 		// Every error element is under a declaration that reports it;
 		// this keeps a file with one from ever lowering cleanly.
 		for _, id := range l.errorIDs {
-			if e := s.Node(id); !l.recoverable(e) && !(recovering && (nonLocalDestructuring(e) || refError(e) || objectExprName(e))) {
+			if e := s.Node(id); !l.recoverable(e) && !(recovering && (nonLocalDestructuring(e) || refError(e) || objectExprName(e) || missingFileTarget(e))) {
 				l.attempt(func() { l.failSyntax(e) })
 				l.lose(e)
 				break
@@ -391,7 +391,7 @@ func (l *lowerer) syntaxError(n psi.NodeRef) {
 	i := sort.Search(len(l.errorIDs), func(i int) bool { return l.errorIDs[i] >= lo })
 	for ; i < len(l.errorIDs) && l.errorIDs[i] < hi; i++ {
 		e := l.s.Node(l.errorIDs[i])
-		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || emptyParens(e) || unnamedReturnLabel(e) || missingOperand(e) || whenEntryError(e) || missingTargetColon(e) || emptyIndex(e) || emptySelector(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || destructuringClose(e) || brokenDestructuring(e) || aliasNameTail(e) || emptyBody(e) || missingIfRParen(e) || missingComma(e) || namelessTypeParam(e) || typeParamListTail(e) || accessorExpected(e) || argTypeSpec(e) || missingType(e) || annotatedNothing(e) || missingInitError(e) || missingDelegationCallee(e) || superTypeError(e) || refError(e) || objectExprName(e) || namelessRef(e) || namelessFun(e.Parent()) && (!prev(e).Valid() || prev(e).NumericKind() == psi.KindMODIFIER_LIST) && !first(e).Valid()) {
+		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || emptyParens(e) || unnamedReturnLabel(e) || missingOperand(e) || whenEntryError(e) || missingTargetColon(e) || missingFileTarget(e) || emptyIndex(e) || emptySelector(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || destructuringClose(e) || brokenDestructuring(e) || aliasNameTail(e) || emptyBody(e) || missingIfRParen(e) || missingIfCond(e) || missingComma(e) || namelessTypeParam(e) || typeParamListTail(e) || accessorExpected(e) || argTypeSpec(e) || missingType(e) || annotatedNothing(e) || bareAt(e) || missingInitError(e) || missingDelegationCallee(e) || superTypeError(e) || badSuperTypeEntry(e) || refError(e) || objectExprName(e) || namelessRef(e) || namelessFun(e.Parent()) && (!prev(e).Valid() || prev(e).NumericKind() == psi.KindMODIFIER_LIST) && !first(e).Valid()) {
 			continue
 		}
 		l.failSyntax(e)
@@ -413,12 +413,16 @@ func refError(e psi.NodeRef) bool {
 }
 
 // objectExprName reports whether the psi error element e is the name of
-// an object expression, 0 + object C {}, which the lowering leaves out,
-// recovering, as FIR keeps the object.
+// an object expression, 0 + object C {}, or its where clause, object<T>
+// where T : A {}, which the lowering leaves out, recovering, as FIR keeps
+// the object.
 func objectExprName(e psi.NodeRef) bool {
 	p := e.Parent()
-	return p.NumericKind() == psi.KindOBJECT_DECLARATION && p.Parent().NumericKind() == psi.KindOBJECT_LITERAL &&
-		first(e).NumericKind() == psi.KindIDENTIFIER
+	if p.NumericKind() != psi.KindOBJECT_DECLARATION || p.Parent().NumericKind() != psi.KindOBJECT_LITERAL {
+		return false
+	}
+	k := first(e).NumericKind()
+	return k == psi.KindIDENTIFIER || k == psi.KindWHERE_KEYWORD
 }
 
 // superTypeError reports whether the psi error element e is in the type
@@ -435,6 +439,49 @@ func superTypeError(e psi.NodeRef) bool {
 		}
 	}
 	return false
+}
+
+// badSuperTypeEntry reports whether the psi error element e is the
+// whole type of a supertype list's entry, class C : A, this(), which the
+// lowering leaves out of the list, recovering, as FIR keeps the class
+// with an error supertype there.
+func badSuperTypeEntry(e psi.NodeRef) bool {
+	return superTypeEntryError(superTypeEntryOf(e)) == e
+}
+
+// superTypeEntryOf returns the SUPER_TYPE_ENTRY or SUPER_TYPE_CALL_ENTRY
+// whose type reference is psi node e's parent, if any.
+func superTypeEntryOf(e psi.NodeRef) psi.NodeRef {
+	tr := e.Parent()
+	if tr.NumericKind() != psi.KindTYPE_REFERENCE {
+		return psi.NodeRef{}
+	}
+	switch p := tr.Parent(); p.NumericKind() {
+	case psi.KindSUPER_TYPE_ENTRY:
+		return p
+	case psi.KindCONSTRUCTOR_CALLEE:
+		if p.Parent().NumericKind() == psi.KindSUPER_TYPE_CALL_ENTRY {
+			return p.Parent()
+		}
+	}
+	return psi.NodeRef{}
+}
+
+// superTypeEntryError returns the error element that is the whole type
+// of supertype entry n, if it has one.
+func superTypeEntryError(n psi.NodeRef) psi.NodeRef {
+	if !n.Valid() || n.Parent().NumericKind() != psi.KindSUPER_TYPE_LIST {
+		return psi.NodeRef{}
+	}
+	tr := child(n, psi.KindTYPE_REFERENCE)
+	if n.NumericKind() == psi.KindSUPER_TYPE_CALL_ENTRY {
+		tr = child(child(n, psi.KindCONSTRUCTOR_CALLEE), psi.KindTYPE_REFERENCE)
+	}
+	ks := kids(tr)
+	if len(ks) != 1 || ks[0].NumericKind() != psi.KindERROR_ELEMENT {
+		return psi.NodeRef{}
+	}
+	return ks[0]
 }
 
 // missingDelegationCallee reports whether the psi error element e is
@@ -527,6 +574,18 @@ func missingIfRParen(e psi.NodeRef) bool {
 		prev(e).NumericKind() == psi.KindCONDITION
 }
 
+// missingIfCond reports whether the psi node e is the empty error element
+// where an if's parenthesized condition is missing before its branch, if
+// x == 1 -> in a when entry: FIR keeps the if, with an error condition.
+func missingIfCond(e psi.NodeRef) bool {
+	if e.NumericKind() != psi.KindERROR_ELEMENT || first(e).Valid() || e.Parent().NumericKind() != psi.KindIF ||
+		prev(e).NumericKind() != psi.KindIF_KEYWORD {
+		return false
+	}
+	then := next(e)
+	return then.NumericKind() == psi.KindTHEN && exprChild(then).Valid() && !hasError(then)
+}
+
 // missingComma reports whether the psi node e is the empty error element
 // where a comma is missing between two arguments, f(context(c) fun() {}),
 // whose arguments FIR keeps.
@@ -600,6 +659,15 @@ func annotatedNothing(e psi.NodeRef) bool {
 		p.NumericKind() == psi.KindANNOTATED_EXPRESSION && !exprChild(p).Valid()
 }
 
+// bareAt reports whether the psi node e is an error element of an
+// annotated expression's @ without a name, (@ b) = 2, which FIR leaves
+// out, keeping the expression.
+func bareAt(e psi.NodeRef) bool {
+	p := e.Parent()
+	return e.NumericKind() == psi.KindERROR_ELEMENT && first(e).NumericKind() == psi.KindAT && !next(first(e)).Valid() &&
+		p.NumericKind() == psi.KindANNOTATED_EXPRESSION && exprChild(p).Valid()
+}
+
 // namelessRef reports whether the psi node e is the empty error element
 // of a callable reference without a receiver or a name, f(::), which the
 // lowering keeps as an expression of no type.
@@ -642,6 +710,15 @@ func missingTargetColon(e psi.NodeRef) bool {
 	}
 	c := first(e)
 	return !c.Valid() || c.NumericKind() == psi.KindAT && !next(c).Valid()
+}
+
+// missingFileTarget reports whether the psi node e is the empty error
+// element where a file annotation's file: is missing, @A before the
+// package directive, which FIR keeps as a file annotation.
+func missingFileTarget(e psi.NodeRef) bool {
+	a := e.Parent()
+	return e.NumericKind() == psi.KindERROR_ELEMENT && !first(e).Valid() && a.NumericKind() == psi.KindANNOTATION_ENTRY &&
+		a.Parent().NumericKind() == psi.KindFILE_ANNOTATION_LIST && prev(e).NumericKind() == psi.KindAT
 }
 
 // missingOperand reports whether the psi node e is an error element

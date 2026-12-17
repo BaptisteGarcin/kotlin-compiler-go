@@ -169,6 +169,12 @@ func (dt *diagTest) environment(e mark) bool {
 	return false
 }
 
+// nonMinimalClasses are the classes of the minimal standard library's
+// packages that it doesn't have, beside the unsigned types
+// (unsignedClass): Tuples.kt's, which kotlinc doesn't resolve without
+// WITH_STDLIB (tests/topLevelDestructuring.kt's Pair).
+var nonMinimalClasses = map[string]bool{"kotlin/Pair": true, "kotlin/Triple": true}
+
 // unsignedClass reports whether the class file cls (an internal name) is
 // one of the standard library's unsigned types, their arrays, ranges and
 // functions, which the minimal standard library doesn't have.
@@ -238,7 +244,7 @@ func writeMinimalStdlib(jar, out string) ([]string, error) {
 	for _, f := range z.File {
 		e := entry{f: f}
 		cls, isClass := strings.CutSuffix(f.Name, ".class")
-		if isClass && (unsignedClass(cls) || !minimalStdlibClass(cls)) {
+		if isClass && (unsignedClass(cls) || nonMinimalClasses[cls] || !minimalStdlibClass(cls)) {
 			continue
 		}
 		if dir, ok := strings.CutSuffix(f.Name, "/"); ok && !minimalStdlibClass(dir+"/C") {

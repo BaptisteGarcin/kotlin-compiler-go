@@ -941,6 +941,10 @@ type CtorParam struct {
 type ClassDecl struct {
 	Modifiers
 	P Pos
+	// ErrorSuperCall is set by recovery for a supertype list with a call
+	// of an error type, class C : A, this(), which it leaves out: as in
+	// FIR, the class's superclass is initialized by it.
+	ErrorSuperCall bool
 	// NameP is the position of the declaration's name, if written.
 	NameP Pos
 	// Dangling are the annotations of modifier lists in the class's body

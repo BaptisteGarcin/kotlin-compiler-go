@@ -317,7 +317,7 @@ func isEnumClass(sc *types.ClassSym) bool {
 // arguments, reports the call kotlinc resolves as missing them
 // (NO_VALUE_FOR_PARAMETER).
 func (c *Checker) superNotInitialized(cd *syntax.ClassDecl, st *syntax.SuperType, sc *types.ClassSym) {
-	if st.Call != nil || !cd.HasPrimary || cd.Expect || sc.Super != nil && sc.Super.Name == "java/lang/Enum" {
+	if st.Call != nil || cd.ErrorSuperCall || !cd.HasPrimary || cd.Expect || sc.Super != nil && sc.Super.Name == "java/lang/Enum" {
 		return
 	}
 	if d, ok := sc.Decl.(*syntax.ClassDecl); ok && d.Expect && !d.WrittenPrimary && len(d.Secondaries()) == 0 {
@@ -1857,7 +1857,7 @@ func (c *Checker) checkInheritance(d *syntax.ClassDecl) {
 		if p.Mutable && !p.SetterPrivate {
 			ownSetter = types.SetterJVM(p) + "(" + descOf(types.FieldType(p)) + ")V"
 		}
-		finalReported, composeReported, lateinitReported := false, false, false
+		finalReported, composeReported, lateinitReported, setterVisReported := false, false, false, false
 		for _, o := range over {
 			t := c.memberSubst(this, o.owner).Apply(o.t)
 			if o.composable != p.Composable && c.u.compose && !composeReported {
@@ -1892,6 +1892,14 @@ func (c *Checker) checkInheritance(d *syntax.ClassDecl) {
 				// is among the others.
 			} else if explicit && explicitVisibility(p) {
 				c.overrideVisibility(op.pos, p.Name, o.vis, vis, o.owner)
+			} else if pd, ok := p.Decl.(*syntax.PropDecl); ok && !pd.Explicit && !setterVisReported && pd.SetterVisP.Line > 0 {
+				// An override's setter more visible than the visibility
+				// it inherits, as internal set of a protected var: see
+				// setterVisibility.
+				setterVisReported = true
+				if sv := pd.SetterVis; sv != o.vis && sv != syntax.Private && o.vis != syntax.Public {
+					c.errorf(pd.SetterVisP, "SETTER_VISIBILITY_INCONSISTENT_WITH_PROPERTY_VISIBILITY", "setter visibility must be the same or less permissive than property visibility")
+				}
 			}
 			if pd, ok := p.Decl.(*syntax.PropDecl); ok && o.mutable && p.Mutable && pd.SetterVis != syntax.Public && !o.inheritsSetter {
 				// A setter's visibility, if it has a modifier; a val's
