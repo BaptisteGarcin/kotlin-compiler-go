@@ -112,6 +112,28 @@ func TestUnclosedPropertyType(t *testing.T) {
 	}
 }
 
+// TestUnclosedPropertyContext checks that a top-level property whose
+// context parameter list is a val's, context(val a: String), which
+// kotlinc's grammar doesn't close, is kept as the property it declares,
+// as K2 keeps it: two such are a redeclaration
+// (contextParameters/declarationAndUsages/valVarOnContextParameter.kt).
+func TestUnclosedPropertyContext(t *testing.T) {
+	src := "context(val a: String)\nval b: Int get() = 1\n"
+	f, _, errs := FileRecovering(psi.Parse("A.kt", src))
+	if len(errs) > 0 {
+		t.Fatalf("lowering failed: %v", errs[0])
+	}
+	var got []string
+	for _, d := range f.Decls {
+		if p, ok := d.(*syntax.PropDecl); ok {
+			got = append(got, p.Name)
+		}
+	}
+	if got, want := strings.Join(got, ", "), "a, b"; got != want {
+		t.Errorf("got properties %q, want %q", got, want)
+	}
+}
+
 // TestOutOfRangeFloats checks that a floating-point literal out of range
 // is infinity or zero, as kc's parser and kotlinc read it, not an error.
 func TestOutOfRangeFloats(t *testing.T) {

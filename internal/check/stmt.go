@@ -1775,7 +1775,8 @@ func (c *Checker) starWrite(target syntax.Expr, vt types.Type) {
 		// Nothing, as K2 approximates the capture.
 		want = javaArray(want)
 	}
-	if !c.subtype(vt.NonNull(), want) {
+	// An uninferred type argument, Inv<???>, isn't Nothing either.
+	if !c.subtype(vt.NonNull(), want) || vt.Has(func(t types.Type) bool { return t.K == types.Invalid }) {
 		c.errorf(x.P, "ASSIGNMENT_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", vt, want)
 	}
 }
@@ -2240,9 +2241,12 @@ func (c *Checker) assign(s *syntax.Assign) {
 		}
 		vt := c.checkedValue(s.Value, "ASSIGNMENT_TYPE_MISMATCH", func() types.Type { return c.value(s.Value, want) })
 		c.assignableExpr(vt, want, s.Value, mismatchPos(s.Value), "ASSIGNMENT_TYPE_MISMATCH")
-		if id, ok := s.Value.(*syntax.Ident); len(c.errs) == n && !(ok && strings.HasPrefix(id.Name, "$p")) {
+		uninferred := len(c.errs) > n && !slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool { return e.Name != "CANNOT_INFER_PARAMETER_TYPE" })
+		if id, ok := s.Value.(*syntax.Ident); (len(c.errs) == n || uninferred) && !(ok && strings.HasPrefix(id.Name, "$p")) {
 			// Not a property reference's set, which is mutable still,
-			// as kotlinc's: Klass<*>::mutableProperty.
+			// as kotlinc's: Klass<*>::mutableProperty. A value whose
+			// type arguments aren't inferred is a mismatch too, as K2's:
+			// x.foo = invOf() of a Base<*> x (assignToStarProjectedType.kt).
 			c.starWrite(s.Target, vt)
 		}
 		if v != nil {

@@ -82,6 +82,12 @@ func (c *Checker) suspendUse(p syntax.Pos, f *types.FunSym, prop bool) {
 	switch {
 	case ok && front:
 		c.frontSuspends = append(c.frontSuspends, p)
+	case !ok && l != nil && l.Ref != nil && !prop:
+		// The call a reference to a suspend function makes, for a
+		// function type that isn't suspend: K2 has no such conversion,
+		// go1(x::id) of a () -> String is the reference's
+		// INAPPLICABLE_CANDIDATE, not a suspension point.
+		c.errorf(l.P, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s is a suspend function, which a function type that isn't suspend doesn't take", refString(l.Ref))
 	case !ok && l == nil && c.defaultsOf != nil && c.defaultsOf.Suspend:
 		// In a default value of a suspend function, or a lambda inlined
 		// there, as K2's FirSuspendCallChecker.

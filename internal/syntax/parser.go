@@ -605,6 +605,20 @@ func (p *parser) anonFunAfterMods(i int) bool {
 	return j > i && p.toks[j].Kind == FUN && p.anonFunAt(j)
 }
 
+// statementStart reports whether the token at the parser's position
+// starts a statement: it follows a newline, a semicolon, a block's
+// opening brace or a lambda's or when branch's arrow.
+func (p *parser) statementStart() bool {
+	if p.i == 0 {
+		return true
+	}
+	switch p.toks[p.i-1].Kind {
+	case NL, SEMI, LBRACE, ARROW:
+		return true
+	}
+	return false
+}
+
 // anonMods parses the modifier keywords before an anonymous function's
 // fun.
 func (p *parser) anonMods() []Mod {
@@ -3668,6 +3682,13 @@ func (p *parser) parsePrimary() Expr {
 			return l
 		}
 		if p.anonFunAfterMods(p.i) {
+			if !p.statementStart() {
+				// As kotlinc's grammar, which takes modifiers before an
+				// anonymous function only as a statement's: elsewhere,
+				// take(suspend fun () {}), suspend is a name and fun ()
+				// {} another expression, a syntax error between them.
+				p.failAt(t.Pos, "expecting ','")
+			}
 			mods := p.anonMods()
 			l := p.anonFun("")
 			l.P, l.AnonMods = mods[0].P, mods // it starts at its modifiers

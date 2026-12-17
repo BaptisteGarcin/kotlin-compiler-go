@@ -148,7 +148,7 @@ fun anonModifiers(): Any {
     infix fun() {} // ERROR 'infix' modifier is inapplicable on this function
     suspend fun() {} // ERROR anonymous suspend functions are prohibited
     override fun() {} // ERROR modifier 'override' is not applicable to 'anonymous function'
-    return external fun() {} // ERROR external declaration cannot have a body
+    return external fun() {} // ERROR unresolved reference: external
 }
 
 // An integer literal out of range is an error that leaves the code

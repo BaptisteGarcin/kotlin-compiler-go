@@ -168,6 +168,11 @@ func TestParseErrors(t *testing.T) {
 		{"fun f() { fun g() {} val x = 1 }", "1:22", "expected newline or ';'"},
 		{"fun f() { val l = { fun g() {} val x = 1 } }", "1:32", "expected newline or ';'"},
 		{"class C { fun a() = 1 2 }", "1:23", "expected member declaration"},
+		// Modifiers before an anonymous function only at a statement's
+		// start, as kotlinc's grammar: elsewhere suspend is a name
+		// (diagnostics/suspendAnonymousFunction.kt).
+		{"fun f() { take(suspend fun() {}) }", "1:16", "expecting ','"},
+		{"val t = tailrec fun() {}", "1:9", "expecting ','"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.src, func(t *testing.T) {

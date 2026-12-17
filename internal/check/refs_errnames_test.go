@@ -103,6 +103,26 @@ fun withLogger() {
     val q2: () -> (context(Logger) () -> Int) = ::q
 }
 `, contextualRefOptions, []string{"11:NO_CONTEXT_ARGUMENT", "12:NONE_APPLICABLE", "17:INAPPLICABLE_CANDIDATE", "19:OVERLOAD_RESOLUTION_AMBIGUITY"}},
+		// A named argument ::nope that names nothing: K2 doesn't report
+		// a call whose candidates all take it, and prefers those that
+		// don't, as their parameter has an argument already, whose
+		// errors it reports (problems/kt53910.kt). Positional, it is
+		// NONE_APPLICABLE.
+		{"a named reference that names nothing", `
+fun th(vararg args: Int, func: () -> Unit) {}
+fun th(args: String, func: () -> Unit) {}
+fun fo(args: Int, func: () -> Unit) {}
+fun fo(args: String, func: () -> Unit) {}
+fun g(args: Int, func: () -> Unit) {}
+fun test() {
+    th(1, func = ::nope)
+    th(true, func = ::nope)
+    th(1, 2, func = ::nope)
+    fo(1, func = ::nope)
+    g(true, func = ::nope)
+    fo(1, ::nope)
+}
+`, Options{}, []string{"10:ARGUMENT_PASSED_TWICE", "10:ARGUMENT_TYPE_MISMATCH", "10:ARGUMENT_TYPE_MISMATCH", "10:UNRESOLVED_REFERENCE", "11:UNRESOLVED_REFERENCE", "12:ARGUMENT_TYPE_MISMATCH", "12:UNRESOLVED_REFERENCE", "13:NONE_APPLICABLE", "13:UNRESOLVED_REFERENCE", "8:UNRESOLVED_REFERENCE", "9:UNRESOLVED_REFERENCE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := checkErrorNamesWith(t, tc.src, tc.opts)

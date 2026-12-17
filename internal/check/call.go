@@ -556,7 +556,8 @@ func (c *Checker) namedArgError(x *syntax.Call, cands []callee) bool {
 	}
 	for _, cl := range cands {
 		if javaNamed(cl.f) {
-			c.errorf(x.P, "NAMED_ARGUMENTS_NOT_ALLOWED", "named arguments are not allowed for non-Kotlin functions")
+			// As K2, at each named argument.
+			c.javaNamedNotAllowed(x)
 			return true
 		}
 	}
@@ -1332,6 +1333,12 @@ func (c *Checker) typeArgBounds(x *syntax.Call, cd *candidate, targs []types.Typ
 					c.errorf(x.TypeArgs[j].P, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: type parameter '%s' must be subtype of '%s', but actual: '%s'", p.Name, b, t)
 				}
 				violated = violated || x.Ctor != nil || !c.markedBoundOnly(p, t, b)
+				if x.Ctor != nil && hasUnderscore(x.TypeArgs) {
+					if c.placeholderViolated == nil {
+						c.placeholderViolated = map[*syntax.Call]bool{}
+					}
+					c.placeholderViolated[x] = true
+				}
 			}
 		}
 		if held {
@@ -1359,6 +1366,37 @@ func (c *Checker) typeArgBounds(x *syntax.Call, cd *candidate, targs []types.Typ
 		}
 		c.errorf(p, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s", why)
 		c.uninferredArgs(x)
+	}
+}
+
+// placeholderBoundArgs reports call x inapplicable, as K2 does, if one
+// of its arguments is a constructor call with a placeholder type
+// argument whose type arguments aren't within their bounds:
+// someFunc(TA<Alpha, BetaKey, _>()), whose bounds K2 checks in the
+// system of someFunc's candidate, which fails, and whose type parameters
+// that argument's type infers aren't (falseNegativeUpperBoundViolated_
+// WithPlaceholderAndOuterFunction.kt).
+func (c *Checker) placeholderBoundArgs(x *syntax.Call) {
+	if len(c.placeholderViolated) == 0 {
+		return
+	}
+	for i, a := range x.Args {
+		if y, ok := a.(*syntax.Call); !ok || !c.placeholderViolated[y] {
+			continue
+		}
+		p := calleePos(x)
+		if c.hasNamedErrorAt(p) {
+			return
+		}
+		c.errorf(p, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: the type arguments of argument %d aren't within their bounds", i+1)
+		if f := x.Sym; f != nil && len(x.TypeArgs) == 0 && x.Name(i) == "" && i < len(f.Params) {
+			for _, tp := range f.TypeParams {
+				if f.Params[i].Type.Has(func(t types.Type) bool { return t.K == types.TypeParam && t.Param() == tp }) {
+					c.errorf(p, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", tp.Name)
+				}
+			}
+		}
+		return
 	}
 }
 
@@ -1419,9 +1457,17 @@ func (c *Checker) resolve(x *syntax.Call, cands []callee, want types.Type, sink 
 		c.args(x, nil)
 		return types.InvalidType
 	}
+	keep := c.refPassedTwiceCands(x, refs, cands)
+	if keep != nil {
+		cands = keep
+	}
 	n := len(c.errs)
 	t := c.resolve1(x, cands, want, sink)
-	if len(refs) > 0 {
+	c.placeholderBoundArgs(x)
+	if keep != nil {
+		// The references passed twice are resolved all the same.
+		c.unresolvedRefsOf(x)
+	} else if len(refs) > 0 {
 		c.unresolvedRefArgs(x, refs, fit, want, n)
 	}
 	if f := x.Sym; f != nil && c.u.ambiguous != nil {
@@ -1474,6 +1520,73 @@ func bareRefArgs(x *syntax.Call) map[int]string {
 		}
 	}
 	return refs
+}
+
+// namedUnresolvedRefs returns the indices of call x's named arguments
+// among refs, references ::f, that name nothing.
+func (c *Checker) namedUnresolvedRefs(x *syntax.Call, refs map[int]string) []int {
+	var out []int
+	for i, name := range refs {
+		if x.Name(i) == "" {
+			continue
+		}
+		l := x.Args[i].(*syntax.Lambda)
+		unresolved := false
+		c.quietly(func() {
+			n := len(c.errs)
+			c.lambda(l, noWant)
+			unresolved = slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool {
+				return e.Name == "UNRESOLVED_REFERENCE" && e.Msg == "unresolved reference: "+name
+			})
+		})
+		if unresolved {
+			out = append(out, i)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// refPassedTwiceCands returns, of call x's candidates cands, those that
+// don't take its named arguments that are references naming nothing,
+// because their parameters have arguments already, if others take them:
+// as K2, for which such a reference makes a candidate it is passed to
+// worse than any other error does (kt53910.kt), of(1, 2, func = ::nope)
+// of of(vararg Int, func) and of(Iterable<Int>, func) is the latter's
+// errors. Else nil.
+func (c *Checker) refPassedTwiceCands(x *syntax.Call, refs map[int]string, cands []callee) []callee {
+	if len(refs) == 0 || x.Names == nil || len(cands) < 2 {
+		return nil
+	}
+	named := false
+	for i := range refs {
+		named = named || x.Name(i) != ""
+	}
+	if !named {
+		return nil
+	}
+	bad := c.namedUnresolvedRefs(x, refs)
+	if len(bad) == 0 {
+		return nil
+	}
+	var keep []callee
+	for _, cl := range cands {
+		if cl.f.Hidden {
+			continue
+		}
+		m := mapFIR(cl.f, x)
+		twice := true
+		for _, i := range bad {
+			twice = twice && m.param[i] < 0 && slices.Contains(m.errs, argErr{i, "ARGUMENT_PASSED_TWICE"})
+		}
+		if twice {
+			keep = append(keep, cl)
+		}
+	}
+	if len(keep) == 0 || len(keep) == len(cands) {
+		return nil
+	}
+	return keep
 }
 
 // unresolvedRefArgs reports call x, of the candidates fit that take its
@@ -1529,6 +1642,23 @@ func (c *Checker) unresolvedRefArgs(x *syntax.Call, refs map[int]string, fit []c
 		}
 	}
 	p := calleePos(x)
+	allNamed := len(bad) > 0
+	for i := range bad {
+		allNamed = allNamed && x.Name(i) != ""
+	}
+	if allNamed {
+		// As K2, which types a named argument that names nothing
+		// as an error, whose call it doesn't report:
+		// fo(1, func = ::nope) of fo(Int, ...) and fo(String, ...),
+		// fo(true, func = ::nope) too.
+		k := len(c.errs)
+		c.errs = append(c.errs[:n], slices.DeleteFunc(slices.Clone(c.errs[n:]), func(e *syntax.Error) bool {
+			return e.Name == "NONE_APPLICABLE" && (e.Pos == p || e.Pos == x.P)
+		})...)
+		if len(c.errs) < k || len(fit) > 1 {
+			return
+		}
+	}
 	switch {
 	case len(bad) == 0:
 	case len(fit) > 1:

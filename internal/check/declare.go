@@ -61,6 +61,11 @@ func (c *Checker) declare() {
 			sym.Private = d.Visibility == syntax.Private && d.Getter == nil && d.Setter == nil && d.Field == nil &&
 				d.DelegateOf == nil && !sym.Const && !sym.JvmField
 			d.Sym = sym
+			if dup && !alt {
+				// A read of the name is ambiguous, as in K2: val a = 1;
+				// val a = 2; f() = a.
+				prev.Ambiguous, sym.Ambiguous = true, true
+			}
 			if alt {
 				addAlt(prev, sym)
 			}

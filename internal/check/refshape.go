@@ -46,6 +46,13 @@ func (c *Checker) refShapes(l *syntax.Lambda) []types.Type {
 		return c.builtinRefShapes(rt, r.Name)
 	}
 	cls := c.lookupClass(id.Name)
+	if cls != nil && cls.Object && len(cls.TypeParams) == 0 {
+		// O::m, bound to the object: K2 resolves it so whatever type is
+		// expected of it, baz(id(O::compute)) of a (O) -> Unit is id's
+		// ARGUMENT_TYPE_MISMATCH (typealias/
+		// callableReferenceWithTypeAliasToObjectLHS.kt).
+		return c.boundRefShapes(cls.This(), r.Name)
+	}
 	if cls == nil || len(cls.TypeParams) > 0 || cls.Object {
 		return nil
 	}

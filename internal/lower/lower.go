@@ -939,7 +939,7 @@ func missingCtorKeyword(e psi.NodeRef) bool {
 // reports.
 func (l *lowerer) recoverable(e psi.NodeRef) bool {
 	p := e.Parent()
-	if unclosedPropType(e) {
+	if unclosedPropType(e) || unclosedPropContext(e) {
 		return true
 	}
 	if p.NumericKind() == psi.KindOBJECT_DECLARATION && !first(e).Valid() && !has(p, psi.KindIDENTIFIER) {
@@ -968,6 +968,37 @@ func (l *lowerer) recoverable(e psi.NodeRef) bool {
 		(p.Parent().Parent().NumericKind() == psi.KindPRIMARY_CONSTRUCTOR ||
 			p.Parent().Parent().NumericKind() == psi.KindFUN ||
 			p.Parent().Parent().NumericKind() == psi.KindSECONDARY_CONSTRUCTOR)
+}
+
+// unclosedPropContext reports whether the psi error element e is where a
+// property's context parameter list stops, context(val a: String), whose
+// val starts the property, or the ) after the property's type that psi
+// leaves in another: as FIR, which keeps the property, of no context
+// parameters (contextParameters/declarationAndUsages/
+// valVarOnContextParameter.kt).
+func unclosedPropContext(e psi.NodeRef) bool {
+	ctxErr := func(cl psi.NodeRef) bool {
+		last := cl.FirstChild()
+		for n := last; n.Valid(); n = n.NextSibling() {
+			if !n.IsTrivia() {
+				last = n
+			}
+		}
+		return cl.NumericKind() == psi.KindCONTEXT_PARAMETER_LIST && last.NumericKind() == psi.KindERROR_ELEMENT && !first(last).Valid() &&
+			!has(cl, psi.KindRPAR)
+	}
+	p := e.Parent()
+	if p.NumericKind() == psi.KindCONTEXT_PARAMETER_LIST {
+		ml := p.Parent()
+		return ctxErr(p) && ml.NumericKind() == psi.KindMODIFIER_LIST && ml.Parent().NumericKind() == psi.KindPROPERTY &&
+			p.Parent().Parent().Parent().NumericKind() == psi.KindFILE
+	}
+	if p.NumericKind() != psi.KindPROPERTY || p.Parent().NumericKind() != psi.KindFILE {
+		return false
+	}
+	cl := child(child(p, psi.KindMODIFIER_LIST), psi.KindCONTEXT_PARAMETER_LIST)
+	f := first(e)
+	return cl.Valid() && ctxErr(cl) && f.NumericKind() == psi.KindRPAR && !next(f).Valid() && !next(e).Valid()
 }
 
 // unnamedSubject reports whether n is the PROPERTY of a when subject

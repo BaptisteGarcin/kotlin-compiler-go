@@ -621,6 +621,10 @@ type aliasCalls struct {
 	ctorAliasRef    *syntax.TypeRef
 	ctorAliasCall   *syntax.Call
 	aliasDeprecated map[*syntax.Call]bool
+	// placeholderViolated are the constructor calls with a placeholder
+	// type argument, C<A, _>(), whose type arguments aren't within their
+	// bounds: see placeholderBoundArgs.
+	placeholderViolated map[*syntax.Call]bool
 	// inferAliasArgs are the calls of typealiases' constructors that
 	// infer the aliases' type arguments: see aliasConstruct.
 	inferAliasArgs map[*syntax.Call]bool

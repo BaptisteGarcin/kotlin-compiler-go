@@ -615,6 +615,7 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 				// vararg one by name: ReplaceWith(imports = ["a.b"])
 				if inner, ok := syntax.ArrayElems(elems[0]); ok {
 					array = syntax.StartPos(elems[0])
+					c.arrayOfIntersection(elems[0], elem)
 					if got := arrayFactoryType(elems[0]); got.K != types.Invalid && got.C != t.C && t.K != types.Invalid {
 						// intArrayOf() for a vararg of Strings
 						c.errorf(elems[0].Pos(), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is %s but %s was expected", got, t)
@@ -647,6 +648,7 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 			if val.Array {
 				for _, e := range elems {
 					if sp, ok := e.(*syntax.Spread); ok {
+						c.arrayOfIntersection(sp.X, elem)
 						inner, _ := syntax.ArrayElems(sp.X)
 						for _, x := range inner {
 							if spreadFrom == nil {
@@ -1016,6 +1018,41 @@ func (c *Checker) literalAnnotationType(b *types.ClassSym, call *syntax.Call) (t
 		args[i] = types.Arg{V: types.Inv, T: t}
 	}
 	return types.GenericType(b, args), true
+}
+
+// arrayOfIntersection reports, with collection literals in annotations,
+// the intersection K2 infers for the reified T of arrayOf(a, b), x, whose
+// elements an array of elem doesn't take, from them alone: @B(*arrayOf(1,
+// "b")) for a vararg of Strings is of a Comparable<*> & Serializable
+// (annotationWithVarargParameter/*AnnotationWithVarargArgument.kt). The
+// elements' mismatches are reported as they are checked.
+func (c *Checker) arrayOfIntersection(x syntax.Expr, elem types.Type) {
+	call, ok := x.(*syntax.Call)
+	if !ok || call.Literal || elem.K == types.Invalid || !c.clAnnotationResolution() {
+		return
+	}
+	var keep []*syntax.Error
+	c.quietly(func() {
+		fits := true
+		c.annotArgs++
+		defer func() { c.annotArgs-- }()
+		for _, a := range call.Args {
+			if t := c.value(a, noWant); t.K != types.Invalid && !c.subtype(t, elem) {
+				fits = false
+			}
+		}
+		if fits {
+			return
+		}
+		n := len(c.errs)
+		c.value(call, noWant)
+		for _, e := range c.errs[n:] {
+			if e.Name == "TYPE_INTERSECTION_AS_REIFIED_ERROR" {
+				keep = append(keep, e)
+			}
+		}
+	})
+	c.errs = append(c.errs, keep...)
 }
 
 // annotationElem checks a value of an annotation's argument, of type t:

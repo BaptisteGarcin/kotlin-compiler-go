@@ -3,6 +3,8 @@ package check
 import (
 	"strings"
 	"testing"
+
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 )
 
 // TestMisnamedErrorNames checks code from the diagnostics conformance
@@ -400,6 +402,92 @@ fun <T : Enum<out MyI>> f(arg: T) {}
 class C<T : Enum<out MyI>>(val arg: T)
 `, Options{}, []string{"4:UPPER_BOUND_VIOLATED_IN_TYPE_OPERATOR_OR_PARAMETER_BOUNDS_ERROR",
 			"6:UPPER_BOUND_VIOLATED_IN_TYPE_OPERATOR_OR_PARAMETER_BOUNDS_ERROR", "7:UPPER_BOUND_VIOLATED"}},
+		// A read of a top-level property declared twice is ambiguous,
+		// as K2 resolves it (contextParameters/declarationAndUsages/
+		// valVarOnContextParameter.kt, whose context(val a: String)
+		// declares a twice).
+		{"read of a redeclared property", `
+val a: String = ""
+val a: String = ""
+fun f() = a
+`, Options{}, []string{"2:REDECLARATION", "3:REDECLARATION", "4:OVERLOAD_RESOLUTION_AMBIGUITY"}},
+		// An object's member referenced through a generic call is bound
+		// to the object whatever type the call is expected to have: the
+		// mismatch is the call's (typealias/
+		// callableReferenceWithTypeAliasToObjectLHS.kt).
+		{"object reference through a generic call", `
+object O { fun compute() {} }
+typealias TO = O
+fun <I> id(x: I): I = x
+fun baz(x: (O) -> Unit) {}
+fun main() {
+    baz(O::compute)
+    baz(id(O::compute))
+    baz(id(TO::compute))
+}
+`, Options{}, []string{"7:INAPPLICABLE_CANDIDATE", "8:ARGUMENT_TYPE_MISMATCH", "9:ARGUMENT_TYPE_MISMATCH"}},
+		// A suspend function referenced for a function type that isn't
+		// suspend: no conversion takes it, in a coroutine or not
+		// (coroutines/callableReference/
+		// suspendConversionForCallableReferences.kt).
+		{"suspend reference for a function type that isn't suspend", `
+inline fun go1(f: () -> String) = f()
+fun builder(c: suspend () -> Unit) {}
+suspend fun String.id(): String = this
+suspend fun top(): String = ""
+fun plain(x: String) {
+    go1(x::id)
+    val g: () -> String = ::top
+    val h = ::top
+    builder { go1(x::id) }
+}
+`, Options{}, []string{"10:INAPPLICABLE_CANDIDATE", "7:INAPPLICABLE_CANDIDATE", "8:INITIALIZER_TYPE_MISMATCH"}},
+		// arrayOf(1, "b") spread into an annotation's vararg of Strings,
+		// which K2 infers from the elements: with collection literals
+		// in annotations, its reified T is an intersection
+		// (annotationWithVarargParameter/kotlinAnnotationWithVarargArgument.kt).
+		{"arrayOf of mismatched elements in an annotation", `
+annotation class B(vararg val args: String)
+@B(*arrayOf(1, "b")) fun t1() {}
+@B(*arrayOf("a")) fun t2() {}
+`, Options{Features: langfeat.Set(0).With(langfeat.CollectionLiteralsBasedAnnotationResolution, true)},
+			[]string{"3:ARGUMENT_TYPE_MISMATCH", "3:TYPE_INTERSECTION_AS_REIFIED_ERROR"}},
+		{"arrayOf of mismatched elements in an annotation, without collection literals", `
+annotation class B(vararg val args: String)
+@B(*arrayOf(1, "b")) fun t1() {}
+`, Options{}, []string{"3:ARGUMENT_TYPE_MISMATCH"}},
+		// A constructor call with a placeholder type argument whose
+		// bounds don't hold fails the candidate of the call it is passed
+		// to, which infers nothing from it
+		// (falseNegativeUpperBoundViolated_WithPlaceholderAndOuterFunction.kt).
+		{"placeholder call out of bounds as an argument", `
+interface Key
+class BetaKey : Key
+interface Element<K : Key>
+class Alpha : Element<Key>
+class Container<T : Element<K>, K : Key, U : T>
+fun someFunc(it: Any?) {}
+fun <Q> gen(it: Q) {}
+fun main() {
+    someFunc(Container<Alpha, BetaKey, _>())
+    gen(Container<Alpha, BetaKey, _>())
+    someFunc(Container<Alpha, BetaKey, Alpha>())
+    val x: Any = Container<Alpha, BetaKey, _>()
+}
+`, Options{}, []string{"10:INAPPLICABLE_CANDIDATE", "10:UPPER_BOUND_VIOLATED", "11:CANNOT_INFER_PARAMETER_TYPE", "11:INAPPLICABLE_CANDIDATE",
+			"11:UPPER_BOUND_VIOLATED", "12:UPPER_BOUND_VIOLATED", "13:UPPER_BOUND_VIOLATED"}},
+		// A property set through a star projection takes only null: a
+		// value whose type arguments aren't inferred is a mismatch too
+		// (properties/assignToStarProjectedType.kt).
+		{"uninferred value set through a star projection", `
+class Inv<T>
+fun <T> invOf(): Inv<T> = Inv()
+abstract class Base<T> { var foo: Inv<T>? = null }
+fun test(x: Base<*>) {
+    x.foo = invOf()
+    x.foo = null
+}
+`, Options{}, []string{"6:ASSIGNMENT_TYPE_MISMATCH", "6:CANNOT_INFER_PARAMETER_TYPE"}},
 		{"expect written on an expect class's members", `
 expect class E {
     expect fun f()

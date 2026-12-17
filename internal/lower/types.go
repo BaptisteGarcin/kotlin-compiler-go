@@ -701,6 +701,11 @@ func (l *lowerer) contextParams(n psi.NodeRef) []*syntax.Param {
 		ps = append(ps, record(l, p, c))
 	}
 	if len(ps) == 0 {
+		if ks := kids(n); l.recovering && len(ks) > 0 && unclosedPropContext(ks[len(ks)-1]) {
+			// context(val a: String): the property's, of none (see
+			// unclosedPropContext).
+			return nil
+		}
 		l.fail(child(n, psi.KindRPAR), "expected a context parameter")
 	}
 	return ps
