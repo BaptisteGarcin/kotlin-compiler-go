@@ -627,7 +627,9 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 				if p.Type == nil {
 					// A lambda the checker made, which only names them.
 				} else if pt := c.resolveType(p.Type); !c.subtype(t, pt) {
-					c.errorf(p.P, "EXPECTED_PARAMETER_TYPE_MISMATCH", "expected context parameter of type %s", t)
+					// The function's mismatch, as K2 has it, not a
+					// parameter's.
+					c.errorf(x.P, c.lambdaMismatch(x), "type mismatch: the anonymous function's context parameter of type %s isn't the expected %s", pt, t)
 					ok = false
 				}
 			}
@@ -2059,9 +2061,10 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 				// with(A()) { Test1()() } for a Test1 : context(A) () -> Unit.
 				return c.invokeValue(x, st, want, sink)
 			}
-		} else if m, ok := x.Fun.(*syntax.Member); ok && m.Paren {
+		} else if m, ok := x.Fun.(*syntax.Member); ok && m.Paren || c.opExtension(ft, "invoke", x.Args...) {
 			// (a?.b)(v): invoke on a value that may be null, an
-			// extension of a nullable receiver's.
+			// extension of a nullable receiver's, as tp() of a tp: A
+			// for an operator fun <T> T.invoke() is.
 			if t, ok := c.invokeOp(x, ft, want, sink); ok {
 				return t
 			}
@@ -4811,6 +4814,10 @@ func declaredIn(l *syntax.Lambda) map[string]bool {
 // With noSAM it isn't converted to a fun interface p is. varRet is set
 // when its result is the callee's type parameter.
 func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noSAM, varRet, exactRet bool) {
+	if l.Ref != nil {
+		defer func(saved *syntax.Lambda) { c.argRef = saved }(c.argRef)
+		c.argRef = l
+	}
 	pt := s.apply(p)
 	if wantsKProp(l, pt) {
 		// Its type doesn't depend on the parameter's.
@@ -4940,6 +4947,11 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 			s.sub(lt, pt)
 		} else if c.projectedLambdas[l] {
 			c.assignable(lt, pt, l.P, "MEMBER_PROJECTED_OUT")
+		} else if l.Ref != nil && lt.K != types.Invalid {
+			// A reference of a type the parameter's doesn't take, as
+			// one of a call that isn't generic: as K2, its candidate
+			// doesn't fit, takeIt(1, ::f) for a SubFunction.
+			c.assignable(lt, pt, l.Ref.NameP, c.refMismatch(l))
 		} else {
 			c.assignable(lt, pt, l.P, "ARGUMENT_TYPE_MISMATCH")
 		}
@@ -5200,9 +5212,11 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 	// kotlinc does; one with an expression body only where it is.
 	contradicts := false
 	var argCall syntax.Expr // see tvar.argCall
-	if tv := s.unfixedVar(r); tv != nil && bt.K != types.Invalid && bt.K != types.Unit && !bt.HasVars() && !r.N {
+	// A statement's Unit contradicts only the type expected of the call:
+	// val f: Int = run { bar += 4 } is K2's RETURN_TYPE_MISMATCH there.
+	if tv := s.unfixedVar(r); tv != nil && bt.K != types.Invalid && !bt.HasVars() && !r.N {
 		for _, u := range tv.v.Bounds {
-			if u = s.apply(u); !u.HasVars() && u.K != types.Invalid && !c.subtype(bt, u) {
+			if u = s.apply(u); bt.K != types.Unit && !u.HasVars() && u.K != types.Invalid && !c.subtype(bt, u) {
 				contradicts = true
 			}
 		}
@@ -5607,6 +5621,11 @@ func (c *Checker) anonWant(x *syntax.Lambda, w *lambdaWant) bool {
 	} else if x.AnonRecv != nil != w.recv && !anonRecvParam(x, *w) && !anonParamRecv(x, *w) {
 		c.errorf(x.P, c.lambdaMismatch(x), "the anonymous function's receiver doesn't match the expected function type")
 		return false
+	} else if w.ctx == 0 && len(x.AnonCtx) > 0 && !w.recv && x.AnonRecv == nil && len(x.AnonCtx)+len(x.Params) == len(w.params) {
+		// Its context parameters are the leading parameters of the
+		// function type expected, as in K2: context(s: String) fun () {}
+		// for a (String) -> Unit.
+		w.ctx = len(x.AnonCtx)
 	} else if len(x.AnonCtx) != w.ctx && !c.leadingContexts(x, *w) && !anonParamRecv(x, *w) {
 		c.errorf(x.P, c.lambdaMismatch(x), "the anonymous function's context parameters don't match the expected function type")
 		return false

@@ -288,6 +288,9 @@ func (c *Checker) recursiveFunRef(f *types.FunSym, p syntax.Pos) {
 		if f.InProgress {
 			c.u.reentries.Add(1)
 		}
+		if c.recursiveRef(p) {
+			return
+		}
 		c.errorf(p, "TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "type checking has run into a recursive problem; specify the return type of '%s'", f.Name)
 	}
 }
@@ -305,6 +308,9 @@ func (c *Checker) recursiveVarRef(v *types.VarSym, p syntax.Pos) {
 			f.ReentryReported++
 			v.ReentryReported++
 			c.u.reentries.Add(1)
+			if c.recursiveRef(p) {
+				return
+			}
 			c.errorf(p, "TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "type checking has run into a recursive problem; specify the type of '%s'", v.Name)
 			return
 		}
@@ -317,8 +323,24 @@ func (c *Checker) recursiveVarRef(v *types.VarSym, p syntax.Pos) {
 		if v.InProgress {
 			c.u.reentries.Add(1)
 		}
+		if c.recursiveRef(p) {
+			return
+		}
 		c.errorf(p, "TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "type checking has run into a recursive problem; specify the type of '%s'", v.Name)
 	}
+}
+
+// recursiveRef reports the use at p of a function or property whose
+// type is being inferred if it is that of the callable reference that a
+// call's argument is (argRef), map(::f): as K2, the reference's
+// candidate, whose type is the error for the cycle, doesn't fit.
+func (c *Checker) recursiveRef(p syntax.Pos) bool {
+	r := c.argRef
+	if r == nil || r.Ref == nil || p != r.P {
+		return false
+	}
+	c.errorf(r.Ref.NameP, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s, whose type is being inferred", refString(r.Ref))
+	return true
 }
 
 // recursiveRead reports an expression whose value is that of x, a

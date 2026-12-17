@@ -27,6 +27,13 @@ func (c *Checker) wrongRecvFuns(name string) []*types.FunSym {
 	if c.scope != nil {
 		add(c.localExts(name))
 	}
+	// The implicit receivers' member extensions, which K2 takes as
+	// candidates first: 1.ext() in a class C with fun String.ext().
+	for _, t := range c.implicitRecvTypes() {
+		if cls := c.classOf(t.NonNull()); cls != nil {
+			add(memberExtMethods(cls, name))
+		}
+	}
 	add(c.userFuns[name])
 	add(c.funImports[name])
 	add(c.funsOf(c.pkg, name))
@@ -233,15 +240,9 @@ func (c *Checker) wrongReceiver1(p syntax.Pos, name string, bare bool, cands fun
 	return true
 }
 
-// wrongMemberExt reports a call (if call is set) or the read of name,
-// without an explicit receiver, as K2 does if the implicit receivers'
-// classes declare extensions of the name, which come before the
-// top-level ones, and none of the receivers fits theirs: a member
-// extension property val D.x of C, read or called in a lambda with a
-// receiver C but no D. UNRESOLVED_REFERENCE_WRONG_RECEIVER for one,
-// NONE_APPLICABLE for several. It reports whether there are such
-// extensions.
-func (c *Checker) wrongMemberExt(p syntax.Pos, name string, call bool) bool {
+// implicitRecvTypes returns the types of the implicit receivers: the
+// extension receivers of the lambdas and functions around, then this.
+func (c *Checker) implicitRecvTypes() []types.Type {
 	var recvs []types.Type
 	for _, r := range c.recvs {
 		recvs = append(recvs, r.sym.Type)
@@ -249,6 +250,19 @@ func (c *Checker) wrongMemberExt(p syntax.Pos, name string, call bool) bool {
 	if c.this != nil {
 		recvs = append(recvs, c.this.Type)
 	}
+	return recvs
+}
+
+// wrongMemberExt reports a call (if call is set) or the read of name,
+// without an explicit receiver, as K2 does if the implicit receivers'
+// classes declare extensions of the name, which come before the
+// top-level ones, and none of the receivers fits theirs: a member
+// extension property val D.x of C, read or called in a lambda with a
+// receiver C but no D. UNRESOLVED_REFERENCE_WRONG_RECEIVER for one,
+// NONE_APPLICABLE for several, the top-level ones counted. It reports
+// whether there are such member extensions.
+func (c *Checker) wrongMemberExt(p syntax.Pos, name string, call bool) bool {
+	recvs := c.implicitRecvTypes()
 	var fs []*types.FunSym
 	seen := map[*types.FunSym]bool{}
 	add := func(gs []*types.FunSym) {
@@ -269,9 +283,17 @@ func (c *Checker) wrongMemberExt(p syntax.Pos, name string, call bool) bool {
 		}
 		add(memberExtProps(cls, name))
 	}
-	switch len(fs) {
-	case 0:
+	if len(fs) == 0 {
 		return false
+	}
+	// The top-level ones are candidates too, as in K2: f() in a class
+	// with a fun M.f(), and a top-level fun M.f(), is NONE_APPLICABLE.
+	if call {
+		add(c.wrongRecvFuns(name))
+	} else {
+		add(c.wrongRecvProps(name))
+	}
+	switch len(fs) {
 	case 1:
 		c.errorf(p, "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "unresolved reference: %s, which needs a receiver of type %s", name, fs[0].Recv)
 	default:

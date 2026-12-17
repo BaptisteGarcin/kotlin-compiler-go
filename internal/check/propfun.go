@@ -306,6 +306,7 @@ func (c *Checker) checkFun(d *syntax.FunDecl, cls *types.ClassSym) {
 		defer c.tailCalls(d)
 	}
 	if d.Body != nil {
+		c.checkContractStmts(d.Body)
 		t := c.block(d.Body, noWant, false)
 		if sym.Ret.K != types.Unit && (sym.Ret.K != types.Invalid || placeholderRet(d)) && t.K != types.Nothing {
 			c.errorf(closing(d.Body), "NO_RETURN_IN_FUNCTION_WITH_BLOCK_BODY", "missing return statement in function '%s'", d.Name)

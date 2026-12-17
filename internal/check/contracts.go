@@ -198,10 +198,11 @@ func (c *Checker) contractBuilderCalls(b *syntax.Block, l *syntax.Lambda) {
 				c.addContractCall(b, f.P)
 			}
 		case *syntax.Member:
-			if x.Infix && (f.Name == "implies" || f.Name == "holdsIn") {
+			// holdsIn called with a dot too, cond.holdsIn(block).
+			if x.Infix && f.Name == "implies" || f.Name == "holdsIn" {
 				c.addContractCall(b, f.P)
 			}
-			if x.Infix && (f.Name == "holdsIn" || f.Name == "implies" && !isEffectCall(f.X)) {
+			if f.Name == "holdsIn" || x.Infix && f.Name == "implies" && !isEffectCall(f.X) {
 				// cond holdsIn block and cond implies returns() are
 				// @ExperimentalExtendedContracts.
 				if c.extContractCalls == nil {
@@ -269,7 +270,7 @@ func (c *Checker) dropContract(b *syntax.Block, imported bool, o contractOwner) 
 		// reads the effects all the same.
 		c.errorf(call.Fun.Pos(), "CONTRACT_NOT_ALLOWED", "%s", o.notAllowed)
 	} else {
-		dropped = c.contractDescription(call, l, o)
+		dropped = c.contractDescription(b, call, l, o)
 	}
 	if c.file != nil && c.file.Annotated != nil {
 		syntax.Inspect(l.Body, func(n any) bool {
@@ -1011,7 +1012,8 @@ func classTypeParamNames(d *syntax.ClassDecl) []string {
 // returnsNotNull() and callsInPlace(p, kind), the first two of which may
 // imply a condition made of parameters, this@owner, true, false, is
 // checks, comparisons with null, !, && and ||.
-func (c *Checker) contractDescription(call *syntax.Call, l *syntax.Lambda, o contractOwner) (dropped map[syntax.Expr]bool) {
+func (c *Checker) contractDescription(b *syntax.Block, call *syntax.Call, l *syntax.Lambda, o contractOwner) (dropped map[syntax.Expr]bool) {
+	var bad []syntax.Stmt
 	if len(l.Body.Stmts) == 0 {
 		c.errorf(call.P, "ERROR_IN_CONTRACT_DESCRIPTION", "error in contract description: the contract is empty")
 		return nil
@@ -1059,6 +1061,7 @@ func (c *Checker) contractDescription(call *syntax.Call, l *syntax.Lambda, o con
 			p = x.Pos()
 		}
 		c.errorf(p, "ERROR_IN_CONTRACT_DESCRIPTION", "error in contract description: not an effect that a contract can declare")
+		bad = append(bad, s)
 		if x != nil {
 			// Looked up once the declarations are (see
 			// contractInferenceErrors).
@@ -1066,7 +1069,40 @@ func (c *Checker) contractDescription(call *syntax.Call, l *syntax.Lambda, o con
 		}
 		c.nullNullWarnings(x)
 	}
+	if len(bad) > 0 {
+		body := *l.Body
+		body.Stmts = bad
+		lam := *l
+		lam.Body = &body
+		cc := *call
+		cc.Args = []syntax.Expr{&lam}
+		if c.contractStmts == nil {
+			c.contractStmts = map[*syntax.Block]*syntax.Call{}
+		}
+		c.contractStmts[b] = &cc
+	}
 	return dropped
+}
+
+// checkContractStmts checks, as code, the statements of body b's contract
+// that aren't effects (see contractStmts), as K2 resolves the contract's
+// lambda: a call of the builder's functions without its arguments, an
+// extension called on a receiver it doesn't take. Only their errors are
+// kept, but for the uses of inline parameters.
+func (c *Checker) checkContractStmts(b *syntax.Block) {
+	call := c.contractStmts[b]
+	if call == nil {
+		return
+	}
+	n, nw := len(c.errs), len(c.warns)
+	c.expr(call, noWant)
+	// An inline parameter the contract names, holdsIn block, isn't a use
+	// of it.
+	c.errs = append(c.errs[:n], slices.DeleteFunc(c.errs[n:], func(e *syntax.Error) bool { return e.Name == "USAGE_IS_NOT_INLINABLE" })...)
+	for _, w := range c.warns[nw:] {
+		delete(c.warned, warnKey{w.Pos, w.Name, w.Msg})
+	}
+	c.warns = c.warns[:nw]
 }
 
 // contractRead is a statement of owner o's contract that isn't an effect.

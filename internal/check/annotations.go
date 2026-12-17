@@ -674,8 +674,16 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 						name, msg := c.rules().nonConstArgError(x)
 						c.errorf(x.Pos(), name, "%s", msg)
 					} else {
+						// The value's own mismatch with the element's
+						// type is this one, as K2 has it.
+						c.errs = append(c.errs[:n], slices.DeleteFunc(c.errs[n:], func(e *syntax.Error) bool { return e.Name == "ARGUMENT_TYPE_MISMATCH" && e.Pos == x.Pos() })...)
 						c.errorf(x.Pos(), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: a single value is passed, but %s was expected", t)
-						c.errorf(x.Pos(), "ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_ANNOTATION_ERROR", "assigning single elements to varargs in named form is prohibited")
+						name := "ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_ANNOTATION_ERROR"
+						if c.nestedAnnots > 0 {
+							// A nested annotation is a call to K2.
+							name = "ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_FUNCTION_ERROR"
+						}
+						c.errorf(x.Pos(), name, "assigning single elements to varargs in named form is prohibited")
 					}
 					eok = false
 				}

@@ -496,9 +496,20 @@ func hasReified(f *types.FunSym) bool {
 
 // reifiedArgs records the type arguments of a call x of f, which has
 // reified type parameters: they must be known when the program runs, so
-// not type parameters, which are erased, unless reified in turn.
+// not type parameters, which are erased, unless reified in turn. Those
+// of an implicit invoke, tp(), are the value's, at it, as in K2.
 func (c *Checker) reifiedArgs(x *syntax.Call, f *types.FunSym, sub types.Subst, s *system) {
-	x.Reified = c.reifiedTypes(x.P, f, sub, s, x.TypeArgs)
+	p := x.P
+	if m, ok := x.Fun.(*syntax.Member); ok && x.Operator && m.Name == "invoke" {
+		if ch, implicit := m.X.(*syntax.Checked); implicit {
+			// Its start, h.p's name for h.p().
+			p = syntax.StartPos(ch.X)
+			if q, ok := ch.X.(*syntax.Member); ok && !q.Paren {
+				p = q.P
+			}
+		}
+	}
+	x.Reified = c.reifiedTypes(p, f, sub, s, x.TypeArgs)
 	if _, ok := f.Decl.(*syntax.FunDecl); ok && slices.ContainsFunc(x.Reified, hasSuspendFunc) {
 		c.suspendReified = append(c.suspendReified, x)
 	}

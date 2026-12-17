@@ -268,6 +268,9 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 		c.interfaceSuper(cd, sc)
 		return t
 	case many:
+		if st.Call != nil {
+			c.innerSuperNoReceiver(cd, st, sc)
+		}
 	case sc.Final:
 		// As in FIR, the class still inherits from it.
 		if !sc.Object {
@@ -309,6 +312,36 @@ func isEnumClass(sc *types.ClassSym) bool {
 	return sc.Entries != nil || sc.Super != nil && sc.Super.Name == "java/lang/Enum"
 }
 
+// innerSuperNoReceiver reports superclass sc of cd, an inner class, whose
+// constructor the supertype list calls, or would, without an instance of
+// its outer class: K2 resolves the call still, after
+// SUPERTYPE_NOT_INITIALIZED or MANY_CLASSES_IN_SUPERTYPE_LIST, and
+// reports INNER_CLASS_CONSTRUCTOR_NO_RECEIVER. The outer instances of cd
+// are its inner classes' outer ones; a local class's aren't known here.
+func (c *Checker) innerSuperNoReceiver(cd *syntax.ClassDecl, st *syntax.SuperType, sc *types.ClassSym) {
+	cls := cd.Sym
+	if !sc.Inner || sc.Outer == nil || cd.Local || cls == nil || cls.Local || cls.Anonymous {
+		return
+	}
+	for cur := cls; cur.Inner && cur.Outer != nil; cur = cur.Outer {
+		if cur.Outer.Local || cur.Outer.Anonymous || cur.Outer.IsSubclassOf(sc.Outer) {
+			return
+		}
+	}
+	for o := cls.Outer; o != nil; o = o.Outer {
+		if o.Local || o.Anonymous {
+			return
+		}
+	}
+	// An outer class past a nested class has an instance the class can't
+	// reach, as a call's (see outerInaccessible).
+	if i := slices.IndexFunc(inaccessibleOutersOf(cls), func(o *types.ClassSym) bool { return o.IsSubclassOf(sc.Outer) }); i >= 0 {
+		c.errorf(st.Type.P, "INACCESSIBLE_OUTER_CLASS_RECEIVER", "outer class '%s' of non-inner class cannot be used as receiver", sc.Outer.DisplayName())
+		return
+	}
+	c.errorf(st.Type.P, "INNER_CLASS_CONSTRUCTOR_NO_RECEIVER", "constructor of inner class %s can be called only with receiver of containing class", sc.DisplayName())
+}
+
 // superNotInitialized reports superclass sc, which cd's supertype st
 // names without calling a constructor, if cd has a primary constructor
 // to call it from (SUPERTYPE_NOT_INITIALIZED). As kotlinc, it does so
@@ -333,6 +366,7 @@ func (c *Checker) superNotInitialized(cd *syntax.ClassDecl, st *syntax.SuperType
 		seen[s] = true
 	}
 	c.errorf(st.Type.P, "SUPERTYPE_NOT_INITIALIZED", "this type has a constructor, and thus must be initialized here")
+	c.innerSuperNoReceiver(cd, st, sc)
 	// The first parameter without a default value of sc's one
 	// constructor: of the program's class's declaration, whose
 	// constructors may not be declared yet.

@@ -9,8 +9,9 @@ fun main() {
     println(Int.MAX_VALUE)
 }
 
-// Not exhaustive, so a statement: the lambda returns Unit.
-fun soft(xs: List<Int>): List<String> = xs.map { x -> when (x) { 1 -> "one" } } // ERROR inferred type is List<Unit> but List<String> was expected
+// Not exhaustive, so a statement: the lambda returns Unit, which the
+// String the call is expected to give its result isn't, as in K2.
+fun soft(xs: List<Int>): List<String> = xs.map { x -> when (x) { 1 -> "one" } } // ERROR inferred type is Unit but String was expected
 
 fun noInfo(b: Boolean) = if (b) listOf() else emptyList() // ERROR cannot infer type for type parameter
 

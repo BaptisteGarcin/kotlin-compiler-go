@@ -370,9 +370,16 @@ func (c *Checker) shadowCastImpossible(fn *syntax.Member, t types.Type) (types.T
 // a nested class that isn't inner. A companion object isn't such a class
 // for kotlinc, which reports an outer class's member there unresolved.
 func (c *Checker) inaccessibleOuters() []*types.ClassSym {
+	return inaccessibleOutersOf(c.cls)
+}
+
+// inaccessibleOutersOf returns the outer classes of class cls past a
+// nested class (or object) that isn't inner, local or a companion, whose
+// instances code in cls can't reach.
+func inaccessibleOutersOf(cls *types.ClassSym) []*types.ClassSym {
 	var out []*types.ClassSym
 	cut := false
-	for k := c.cls; k != nil; k = k.Outer {
+	for k := cls; k != nil; k = k.Outer {
 		if cut {
 			out = append(out, k)
 		} else if o := k.Outer; o != nil && !k.Inner && !k.Local && !k.Anonymous && o.Companion != k {

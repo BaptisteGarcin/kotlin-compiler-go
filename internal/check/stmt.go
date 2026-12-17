@@ -2154,7 +2154,10 @@ func (c *Checker) assign(s *syntax.Assign) {
 		tt, mutable = c.lvalue(s.Target)
 		c.plainAssign = false
 		if s.Op != syntax.ASSIGN {
-			tt = c.projectedAssignOp(s, t, tt)
+			var done bool
+			if tt, done = c.projectedAssignOp(s, t, tt); done {
+				return
+			}
 		}
 	case *syntax.Ident, *syntax.Index:
 		if c.namesObject(s.Target) && s.Op != syntax.ASSIGN {
@@ -2643,6 +2646,9 @@ func (c *Checker) incDec(u *syntax.Unary, value bool) types.Type {
 		if tt := c.value(th, noWant); tt.K != types.Invalid && !builtinIncDec(tt) && !c.hasFun(tt.NonNull(), opNames[u.Op], &syntax.Call{}) {
 			c.errorf(u.P, "UNRESOLVED_REFERENCE", "operator '%s' cannot be applied to %s", u.Op, tt)
 		}
+		return types.InvalidType
+	}
+	if m, ok := u.X.(*syntax.Member); ok && mutable && never(t) && c.projectedIncDec(u, m) {
 		return types.InvalidType
 	}
 	if f, _ := contextAccessor(u.X, false); !builtinIncDec(t) || f != nil {

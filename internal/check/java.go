@@ -4363,14 +4363,16 @@ func (c *Checker) companionInvokes(comp *types.ClassSym, x *syntax.Call) bool {
 // companion comp takes as many arguments as call x has, with their names,
 // and none of constructors ctors does: K2's invoke is then the more
 // applicable candidate, whose errors it reports, C(null) of a C() and a
-// Companion.invoke(x: Any).
+// Companion.invoke(x: Any). So is a generic invoke for a call with type
+// arguments, whose number it reports: C<Int, Int>("") of a class C<T>()
+// and a Companion's fun <T> invoke(name: String).
 func (c *Checker) companionMapsOnly(comp *types.ClassSym, ctors []*types.FunSym, x *syntax.Call) bool {
-	if len(ctors) == 0 || len(x.TypeArgs) > 0 {
+	if len(ctors) == 0 {
 		return false
 	}
 	maps := func(f *types.FunSym) bool { _, ok := mapArgs(f, x); return ok }
 	return !slices.ContainsFunc(ctors, maps) && slices.ContainsFunc(c.javaMethods(comp, "invoke"), func(f *types.FunSym) bool {
-		return f.Operator && len(f.TypeParams) == 0 && maps(f)
+		return f.Operator && (len(f.TypeParams) > 0) == (len(x.TypeArgs) > 0) && maps(f)
 	})
 }
 

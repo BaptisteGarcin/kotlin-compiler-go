@@ -328,6 +328,217 @@ fun test() {
     B(true, 1)
 }
 `, Options{}, []string{"7:ARGUMENT_TYPE_MISMATCH", "8:ARGUMENT_TYPE_MISMATCH"}},
+		// A contract's statements that aren't effects are code K2
+		// resolves: their errors are reported with the contract's.
+		{"contract statements that aren't effects", `
+import kotlin.contracts.*
+@OptIn(ExperimentalContracts::class)
+fun test(x: Any) {
+    contract {
+        callsInPlace()
+        true.holdsIn()
+    }
+}
+@OptIn(ExperimentalContracts::class)
+fun foo(boolean: Boolean) {
+    contract {
+        (returns() implies (boolean)) implies (!boolean)
+    }
+}
+`, Options{}, []string{"13:ERROR_IN_CONTRACT_DESCRIPTION", "13:OPT_IN_USAGE_ERROR", "13:UNRESOLVED_REFERENCE_WRONG_RECEIVER",
+			"6:CANNOT_INFER_PARAMETER_TYPE", "6:ERROR_IN_CONTRACT_DESCRIPTION", "6:NO_VALUE_FOR_PARAMETER",
+			"7:CANNOT_INFER_PARAMETER_TYPE", "7:ERROR_IN_CONTRACT_DESCRIPTION", "7:NO_VALUE_FOR_PARAMETER", "7:OPT_IN_USAGE_ERROR"}},
+		// An implicit receiver's member extension is a candidate of a
+		// call on an explicit receiver it doesn't take.
+		{"member extension on a receiver it doesn't take", `
+class B { fun String.ext() {} }
+interface E
+fun B.f(e: E) { 1.ext(); e.ext() }
+fun g(b: B) { b.run { 1.ext() } }
+`, Options{}, []string{"4:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "4:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "5:UNRESOLVED_REFERENCE_WRONG_RECEIVER"}},
+		// A callable reference passed for a parameter of a type that
+		// doesn't take it is its candidate's inapplicability, in a
+		// generic call as in one that isn't.
+		{"reference for a parameter of a type it isn't", `
+abstract class SubFunction : kotlin.Function0<Unit>
+fun takeIt(f: SubFunction) {}
+fun <T> takeG(x: T, f: SubFunction) {}
+fun <T> takeF(x: T, f: () -> String) {}
+fun cr() {}
+fun test() {
+    takeIt(::cr)
+    takeG(1, ::cr)
+    takeF(1, ::cr)
+}
+`, Options{}, []string{"10:INAPPLICABLE_CANDIDATE", "8:INAPPLICABLE_CANDIDATE", "9:INAPPLICABLE_CANDIDATE"}},
+		// A reference passed to a call, of a function or property whose
+		// type is being inferred, is its candidate's inapplicability;
+		// elsewhere, the recursion.
+		{"reference argument to a declaration being inferred", `
+fun g() = run { ::g }
+fun h(x: Int) = listOf(1).map(::h)
+val a = listOf(1).map(::b)
+fun b(x: Int) = a.size + x
+`, Options{}, []string{"2:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "3:CANNOT_INFER_PARAMETER_TYPE", "3:INAPPLICABLE_CANDIDATE",
+			"4:CANNOT_INFER_PARAMETER_TYPE", "4:INAPPLICABLE_CANDIDATE", "5:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM"}},
+		// A single value for a vararg named in an annotation is one
+		// mismatch, and in a nested annotation, a call's error.
+		{"single value for a named vararg", `
+annotation class Ann(vararg val xs: String)
+annotation class Outer(val a: Ann)
+@Ann(xs = 123) fun a() {}
+@Outer(Ann(xs = 123)) fun d() {}
+@Deprecated("", ReplaceWith("newFun()", imports = "a")) fun f() {}
+`, Options{}, []string{"4:ARGUMENT_TYPE_MISMATCH", "4:ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_ANNOTATION_ERROR",
+			"5:ARGUMENT_TYPE_MISMATCH", "5:ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_FUNCTION_ERROR",
+			"6:ARGUMENT_TYPE_MISMATCH", "6:ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_FUNCTION_ERROR"}},
+		// x op= v and x++ of a property whose setter an out projection
+		// removes are x = x op v, an assignment it forbids, where what x
+		// reads has the operator; otherwise the operator isn't found.
+		{"compound assignment through an out projection", `
+interface Tr<T> { var v: T }
+fun t1(t: Tr<out String>) { t.v += null!! }
+fun t2(t: Tr<out Int>) { t.v -= 1L }
+fun t3(t: Tr<out Any>) { t.v += 1 }
+fun t4(t: Tr<out Int>) { t.v++ }
+fun t5(t: Tr<out Int?>) { t.v++ }
+`, Options{}, []string{"3:SETTER_PROJECTED_OUT", "4:SETTER_PROJECTED_OUT", "5:NONE_APPLICABLE", "6:SETTER_PROJECTED_OUT",
+			"7:SETTER_PROJECTED_OUT", "7:UNSAFE_CALL"}},
+		// A value of a type parameter, which may be null, invoked by an
+		// invoke extension of a nullable receiver: its type argument
+		// isn't reified, at the value.
+		{"implicit invoke of a type parameter's value", `
+inline operator fun <reified T> T.invoke(): T = this
+class H { val p: Int = 1 }
+inline operator fun <reified T> Int.invoke(x: T) {}
+fun <A> main(tp: A, h: H) {
+    tp()
+    h.p(tp)
+}
+`, Options{}, []string{"6:TYPE_PARAMETER_AS_REIFIED", "7:TYPE_PARAMETER_AS_REIFIED"}},
+		// Type arguments that no candidate has as many parameters for:
+		// a companion's generic invoke whose value arguments fit is the
+		// candidate, and a sole candidate's arity error is its count's
+		// too.
+		{"wrong number of type arguments", `
+class C<T> { companion object { operator fun <T> invoke(name: String) = C<T>() } }
+class D<T>
+fun <T> g() {}
+fun h() {}
+fun main() {
+    C<Int, Int, Int>("")
+    D<Int, Int>("")
+    g<Int, Int>(1)
+    h<Int>(1)
+}
+`, Options{}, []string{"10:TOO_MANY_ARGUMENTS", "10:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "7:WRONG_NUMBER_OF_TYPE_ARGUMENTS",
+			"8:TOO_MANY_ARGUMENTS", "8:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "9:TOO_MANY_ARGUMENTS", "9:WRONG_NUMBER_OF_TYPE_ARGUMENTS"}},
+		// A delegate's provideDelegate that is a property whose value
+		// is invoked is no operator, as a getValue that is.
+		{"provideDelegate property invoked", `
+interface A<T1>
+interface B<T2>
+val <X1> A<X1>.provideDelegate: B<X1> get() = TODO()
+operator fun <X2> B<X2>.invoke(x: Any?, y: Any?): String = TODO()
+fun foo(a: A<String>) {
+    val x1 by a
+}
+val top by object : A<Int> {}
+`, Options{}, []string{"7:NOT_FUNCTION_AS_OPERATOR", "9:NOT_FUNCTION_AS_OPERATOR"}},
+		// A lambda ending in a statement, whose result is Unit, contradicts
+		// the type expected of the call that returns its result: there.
+		{"lambda ending in a statement for a type expected", `
+fun u() {}
+fun takeInt(x: Int) {}
+fun test() {
+    var bar = 4
+    val f: Int = run { bar += 4 }
+    val g: Int = run { u() }
+    val e: Unit = run { bar += 4 }
+    takeInt(run { bar = 4 })
+}
+`, Options{}, []string{"6:RETURN_TYPE_MISMATCH", "7:RETURN_TYPE_MISMATCH", "9:ARGUMENT_TYPE_MISMATCH"}},
+		// A receiver of a nullable type whose non-null version an
+		// extension's receiver type takes is an unsafe call, also where
+		// that type is a type parameter that may be null.
+		{"nullable receiver of a type parameter's extension", `
+class A<T : CharSequence?, E2 : T?> {
+    fun T.bar() {}
+    fun foo(y: E2, z: T?) {
+        y.bar()
+        z.bar()
+    }
+}
+`, Options{}, []string{"5:UNSAFE_CALL", "6:UNSAFE_CALL"}},
+		// A member extension that no implicit receiver takes and a
+		// top-level extension of its name are both candidates.
+		{"member and top-level extensions of a wrong receiver", `
+class M
+fun M.f() {}
+val M.p: Int get() = 1
+class A {
+    fun M.f() {}
+    val M.p: Int get() = 1
+    val M.q: Int get() = 1
+    fun main() {
+        f()
+        p
+        q
+    }
+}
+`, Options{}, []string{"10:NONE_APPLICABLE", "11:NONE_APPLICABLE", "12:UNRESOLVED_REFERENCE_WRONG_RECEIVER"}},
+		// An anonymous function's context parameters are the leading
+		// parameters of a function type without contexts; one of
+		// another type is the function's mismatch.
+		{"anonymous function's contexts for leading parameters", `
+fun foo(f: suspend (String) -> Unit) {}
+fun foo2(f: (String) -> Unit) {}
+fun fooc(f: context(String) () -> Unit) {}
+fun bar() {
+    foo(context(s: String) suspend fun () {})
+    foo2(context(s: String) fun () {})
+    foo2(context(s: Int) fun () {})
+    fooc(context(s: Int) fun () {})
+}
+`, Options{}, []string{"6:ANONYMOUS_SUSPEND_FUNCTION", "8:ARGUMENT_TYPE_MISMATCH", "9:ARGUMENT_TYPE_MISMATCH"}},
+		// Type arguments that are within no candidate's bounds: none of
+		// several applies; the one candidate is inapplicable.
+		{"type arguments within no overload's bounds", `
+fun <T : Number> f(x: T) {}
+fun <T : CharSequence> f(x: T) {}
+fun <T : Number> g(x: T) {}
+fun test() {
+    f<Any>(1)
+    g<Any>(1)
+    f<Int>(1)
+}
+`, Options{}, []string{"6:NONE_APPLICABLE", "7:INAPPLICABLE_CANDIDATE", "7:UPPER_BOUND_VIOLATED"}},
+		// A reference argument that the type the receiver gives the
+		// call's variables rules out is K2's inapplicable candidate.
+		{"reference ruled out by the call's receiver", `
+import kotlin.reflect.KProperty1
+interface A { val bla: CharSequence get() = "" }
+class B<T>(val x: T)
+fun <K, V> B<K>.foo(p: KProperty1<K, V>) {}
+fun <K, V> B<K>.baz(p: KProperty1<out K, V>) {}
+class C : A
+fun <R : A> B<R>.test() {
+    foo(C::bla)
+    baz(A::bla)
+}
+`, Options{}, []string{"10:CANNOT_INFER_PARAMETER_TYPE", "10:INAPPLICABLE_CANDIDATE", "9:CANNOT_INFER_PARAMETER_TYPE", "9:INAPPLICABLE_CANDIDATE"}},
+		// An inner superclass named without a call, or after another
+		// class, still needs an instance of its outer class.
+		{"inner superclass without its outer instance", `
+open class Outer {
+    open inner class Inner
+    class N : Inner
+    companion object : Any(), Inner()
+}
+class T : Outer.Inner
+`, Options{}, []string{"4:INACCESSIBLE_OUTER_CLASS_RECEIVER", "4:SUPERTYPE_NOT_INITIALIZED",
+			"5:INNER_CLASS_CONSTRUCTOR_NO_RECEIVER", "5:MANY_CLASSES_IN_SUPERTYPE_LIST",
+			"7:INNER_CLASS_CONSTRUCTOR_NO_RECEIVER", "7:SUPERTYPE_NOT_INITIALIZED"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {

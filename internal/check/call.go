@@ -1186,6 +1186,42 @@ func underscoreSub(sys *system, tparams []*types.TypeParamSym, recv types.Subst,
 	return sub, sys
 }
 
+// sameParamsWith reports whether candidates cls, given type arguments
+// targs, take parameters of the same types: none is more specific, as
+// K2 would choose among inapplicable ones, foo(x: Int) over foo(x: Long).
+func (c *Checker) sameParamsWith(cls []callee, targs []types.Type) bool {
+	var first []types.Type
+	for i, cl := range cls {
+		if len(cl.tparams) != len(targs) {
+			return false
+		}
+		sub := make(types.Subst, len(cl.recv)+len(targs))
+		for p, a := range cl.recv {
+			sub[p] = a
+		}
+		for j, p := range cl.tparams {
+			sub[p] = types.Arg{T: targs[j]}
+		}
+		var ps []types.Type
+		for _, p := range cl.f.Params {
+			ps = append(ps, sub.Apply(p.Type))
+		}
+		if i == 0 {
+			first = ps
+			continue
+		}
+		if len(ps) != len(first) {
+			return false
+		}
+		for j := range ps {
+			if !c.sameType(ps[j], first[j]) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // typeArgsFit reports whether the given type arguments of a call, targs,
 // written as typeArgs, are within the bounds of callee cl's type
 // parameters, as far as those don't depend on arguments it infers (_).
@@ -1611,14 +1647,20 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		}
 		byArity = ok
 		// A candidate whose given type arguments violate its bounds
-		// doesn't apply, unless none fits: then typeArgBounds reports it.
-		// x.myUse<AutoCloseable, Int>() isn't the overload of T2 : Closeable.
+		// doesn't apply: x.myUse<AutoCloseable, Int>() isn't the overload
+		// of T2 : Closeable. If none fits, none applies, as in K2: f<Any>(1)
+		// of a fun <T : Number> f and a fun <T : CharSequence> f.
 		if len(byArity) > 1 {
 			var fits []callee
 			for _, cl := range byArity {
 				if c.typeArgsFit(cl, x.TypeArgs, targs) {
 					fits = append(fits, cl)
 				}
+			}
+			if len(fits) == 0 && c.sameParamsWith(byArity, targs) {
+				c.errorf(calleePos(x), "NONE_APPLICABLE", "none of the %d candidates for '%s' takes type arguments %s within its bounds", len(byArity), name, typesString(targs))
+				c.args(x, nil)
+				return types.InvalidType
 			}
 			if len(fits) > 0 {
 				byArity = fits
@@ -2202,9 +2244,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				// noInferMismatch): 1.test2("").
 				c.assignable(best.ext, want, syntax.StartPos(x), "TYPE_MISMATCH")
 			} else {
-				c.assignable(best.ext, want, x.Fun.Pos(), "UNRESOLVED_REFERENCE_WRONG_RECEIVER")
+				c.recvAssignable(best.ext, want, x.Fun.Pos())
 				c.pclaRecvMismatch(x, best.ext, want, n)
-				if len(c.errs) > n && !delegateCall(x) && c.recvFirstMismatch(x, best, ts) {
+				if len(c.errs) > n && c.errs[n].Name == "UNRESOLVED_REFERENCE_WRONG_RECEIVER" && !delegateCall(x) && c.recvFirstMismatch(x, best, ts) {
 					// As K2, which fixes the variables to the receiver
 					// first, the arguments that don't fit are wrong.
 					c.errs = slices.Delete(c.errs, n, n+1)
@@ -3357,8 +3399,16 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee, want t
 	}
 	if len(cands) == 1 {
 		// kotlinc resolves the call to its one candidate all the same,
-		// which a suspend function's context must allow.
+		// which a suspend function's context must allow, and whose type
+		// parameters must be as many as the type arguments.
 		c.suspendCall(x.P, cands[0].f)
+		if cl := cands[0]; len(x.TypeArgs) > 0 && len(cl.tparams) != len(x.TypeArgs) {
+			if len(cl.tparams) == 0 {
+				c.errorf(x.TypeArgs[0].P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "no type arguments expected for '%s'", name)
+			} else {
+				c.errorf(x.TypeArgs[0].P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for '%s%s'", countArgs(len(cl.tparams)), name, types.TypeParamsString(cl.tparams))
+			}
+		}
 	}
 	switch {
 	case len(cands) > 1:
@@ -3727,7 +3777,7 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 		}
 		if best.ext.K != types.Invalid {
 			n := len(c.errs)
-			c.assignable(best.ext, best.f.Recv, x.Fun.Pos(), "UNRESOLVED_REFERENCE_WRONG_RECEIVER")
+			c.recvAssignable(best.ext, best.f.Recv, x.Fun.Pos())
 			c.pclaRecvMismatch(x, best.ext, best.f.Recv, n)
 		}
 	} else {
@@ -3817,7 +3867,7 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 					}
 				}
 				if best.ext.K != types.Invalid {
-					c.assignable(best.ext, best.f.Recv, x.Fun.Pos(), "UNRESOLVED_REFERENCE_WRONG_RECEIVER")
+					c.recvAssignable(best.ext, best.f.Recv, x.Fun.Pos())
 				}
 			}
 		}
@@ -5655,11 +5705,19 @@ func (c *Checker) recvFirstMismatch(x *syntax.Call, best *candidate, ts []types.
 		pt types.Type
 	}
 	var bad []mismatch
+	var badRefs []*syntax.CallableRef
 	for i, t := range ts {
-		if i >= len(x.Args) || t.K == types.Invalid {
+		if i >= len(x.Args) {
 			continue
 		}
 		pt := sub.Apply(best.argType(i, x.Args))
+		if l, ok := x.Args[i].(*syntax.Lambda); ok && l.Ref != nil && c.refRecvRuledOut(l.Ref, sys.apply(pt)) {
+			badRefs = append(badRefs, l.Ref)
+			continue
+		}
+		if t.K == types.Invalid {
+			continue
+		}
 		if pt.HasVars() && sys.apply(pt).HasVars() {
 			if _, lambda := x.Args[i].(*syntax.Lambda); lambda {
 				continue
@@ -5676,7 +5734,40 @@ func (c *Checker) recvFirstMismatch(x *syntax.Call, best *candidate, ts []types.
 	for _, m := range bad {
 		c.assignableExpr(ts[m.i], m.pt, x.Args[m.i], syntax.StartPos(x.Args[m.i]), "ARGUMENT_TYPE_MISMATCH")
 	}
-	return len(bad) > 0
+	for _, r := range badRefs {
+		c.errorf(r.NameP, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s, whose receiver isn't the one the call's receiver gives", refString(r))
+	}
+	return len(bad) > 0 || len(badRefs) > 0
+}
+
+// refRecvRuledOut reports whether unbound callable reference r, C::x of a
+// class C, can't be of type pt, a reflection or function type whose first
+// type argument, the receiver it takes, is known and not a C: foo(C::bla)
+// for a KProperty1<R, V> with R the call's receiver gives, R : A.
+func (c *Checker) refRecvRuledOut(r *syntax.CallableRef, pt types.Type) bool {
+	if r.Bound != nil || r.X == nil || pt.K != types.Class || pt.A == nil || len(pt.A.List) < 2 {
+		return false
+	}
+	switch name := pt.C.Name; {
+	case name == "kotlin/reflect/KProperty1", name == "kotlin/reflect/KMutableProperty1", isKFunction(pt.C), pt.C.Func:
+	default:
+		return false
+	}
+	name, ok := c.typeName(r.X)
+	if !ok {
+		return false
+	}
+	cls := c.lookupClass(name)
+	a := pt.A.List[0]
+	recv := a.T
+	if cls == nil || len(cls.TypeParams) > 0 || a.V == types.Star || recv.HasVars() || recv.K == types.Invalid {
+		return false
+	}
+	if a.V == types.Out {
+		// KProperty1<out R, V>: a property of a subtype of R.
+		return !c.subtype(types.ClassType(cls), recv)
+	}
+	return !c.subtype(recv, types.ClassType(cls))
 }
 
 // uninferredDNNArgs reports the arguments of call x of best, of types ts,
@@ -5887,4 +5978,16 @@ func (s *system) lambdaTyped(t types.Type) bool {
 		}
 	}
 	return false
+}
+
+// recvAssignable reports a receiver of type t that the receiver type
+// recv of a call's candidate doesn't take: UNSAFE_CALL if t's non-null
+// version would be, z.bar() of a z: T? for a fun T.bar() of a T's, as in
+// K2, else UNRESOLVED_REFERENCE_WRONG_RECEIVER.
+func (c *Checker) recvAssignable(t, recv types.Type, p syntax.Pos) {
+	if types.MayBeNull(t) && !t.P && !c.subtype(t, recv) && c.subtype(t.NonNull(), recv) {
+		c.errorf(p, "UNSAFE_CALL", "only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type %s", t)
+		return
+	}
+	c.assignable(t, recv, p, "UNRESOLVED_REFERENCE_WRONG_RECEIVER")
 }

@@ -222,17 +222,50 @@ func (c *Checker) qualifiedAlias(m *syntax.Member) *types.AliasSym {
 // projectedAssignOp returns the type that x op= v on a property of a
 // projected receiver works on: the type read, not the type written,
 // Nothing for t.v of a Tr<out C>, when it has an op-assign operator,
-// t.v += c calling C.plusAssign(c), which assigns nothing.
-func (c *Checker) projectedAssignOp(s *syntax.Assign, m *syntax.Member, write types.Type) types.Type {
+// t.v += c calling C.plusAssign(c), which assigns nothing. Where it has
+// none, but x op v resolves, x = x op v is an assignment the projection
+// forbids: projectedAssignOp checks x op v, reports SETTER_PROJECTED_OUT
+// at the property, as K2 does, and returns done.
+func (c *Checker) projectedAssignOp(s *syntax.Assign, m *syntax.Member, write types.Type) (t types.Type, done bool) {
 	read := m.T
-	if !never(write) || read.K != types.Class || never(read) {
-		return write
+	if !never(write) || read.K == types.Invalid || never(read) {
+		return write, false
 	}
 	probe := &syntax.Call{Args: []syntax.Expr{s.Value}}
-	if !c.hasFun(read.NonNull(), opNames[s.Op], probe) {
-		return write
+	if c.hasFun(read.NonNull(), opNames[s.Op], probe) {
+		return read, false
 	}
-	return read
+	op := func() bool {
+		n := len(c.errs)
+		b := &syntax.Binary{Op: arithOf(s.Op), X: checked(m, read), Y: s.Value}
+		b.P = s.P
+		c.expr(b, noWant)
+		return len(c.errs) == n
+	}
+	ok := false
+	c.quietly(func() { ok = op() })
+	if !ok {
+		return write, false
+	}
+	op()
+	c.errorf(m.P, "SETTER_PROJECTED_OUT", "setter for '%s' is removed by type projection", m.Name)
+	return write, true
+}
+
+// projectedIncDec reports SETTER_PROJECTED_OUT for x++ of property m,
+// whose setter its receiver's projection makes take Nothing, where what
+// it reads has the operator: t.v++ of a Tr<out Int>, as K2 does, at the
+// target's start, and an unsafe call of an Int?'s.
+func (c *Checker) projectedIncDec(u *syntax.Unary, m *syntax.Member) bool {
+	read := m.T
+	if read.K == types.Invalid || never(read) || !builtinIncDec(read) && !c.hasFun(read.NonNull(), opNames[u.Op], &syntax.Call{}) {
+		return false
+	}
+	c.errorf(syntax.StartPos(m), "SETTER_PROJECTED_OUT", "setter for '%s' is removed by type projection", m.Name)
+	if builtinIncDec(read) && read.N && !read.P {
+		c.errorf(u.P, "UNSAFE_CALL", "operator '%s' cannot be applied to %s", u.Op, read)
+	}
+	return true
 }
 
 // renamedOperator reports whether operator function f is called as

@@ -823,8 +823,12 @@ func (c *Checker) memberFun(t types.Type, name string, x *syntax.Call) bool {
 // P.provideDelegate for P : MyClass isn't a String's.
 //
 // As K2, a provideDelegate that isn't an operator isn't one: the delegate
-// is the value itself, without an error.
+// is the value itself, without an error. An extension property of the
+// name whose value the call may invoke is, as K2's NOT_FUNCTION_AS_OPERATOR.
 func (c *Checker) providesDelegate(t types.Type, call *syntax.Call) bool {
+	if m, ok := call.Fun.(*syntax.Member); ok && c.opProperty(m.X, t, "provideDelegate", call.Args...) {
+		return true
+	}
 	if !c.hasFun(t, "provideDelegate", call) {
 		return false
 	}
