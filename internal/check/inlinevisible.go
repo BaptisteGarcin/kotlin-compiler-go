@@ -76,15 +76,18 @@ func (c *Checker) lessVisibleInline(d *syntax.FunDecl, cls *types.ClassSym) {
 		}
 	}
 	own := map[*types.ClassSym]bool{} // the classes d declares
+	var owned []*syntax.ClassDecl     // and their declarations
 	inspectInline(d, func(n any) bool {
 		switch n := n.(type) {
 		case *syntax.ObjectExpr:
 			if n.Decl != nil && n.Decl.Sym != nil {
 				own[n.Decl.Sym] = true
+				owned = append(owned, n.Decl)
 			}
 		case *syntax.LocalClass:
 			if n.Decl != nil && n.Decl.Sym != nil {
 				own[n.Decl.Sym] = true
+				owned = append(owned, n.Decl)
 			}
 		}
 		return true
@@ -246,6 +249,13 @@ func (c *Checker) lessVisibleInline(d *syntax.FunDecl, cls *types.ClassSym) {
 				p = fn.Pos()
 			}
 			if k := n.Ctor; k != nil {
+				if m, ok := n.Fun.(*syntax.Member); ok {
+					// The object a nested class's constructor is
+					// qualified by, O of O.C(), is a type K2 checks.
+					if obj := qualifierObject(m.X, k); obj != nil {
+						access(syntax.StartPos(m.X), types.ClassType(obj))
+					}
+				}
 				if c.localMember(k) || own[k] {
 					break
 				}
@@ -335,7 +345,23 @@ func (c *Checker) lessVisibleInline(d *syntax.FunDecl, cls *types.ClassSym) {
 		}
 		return true
 	}
-	// Its own signature.
+	// Its own signature, its type parameters' bounds among it.
+	for _, tp := range d.TypeParams {
+		if tp.Sym == nil || len(tp.Sym.Bounds) != len(tp.Bounds) {
+			continue
+		}
+		for i, b := range tp.Bounds {
+			access(b.P, tp.Sym.Bounds[i])
+		}
+	}
+	// The supertypes of the classes and objects it declares.
+	for _, cd := range owned {
+		for _, st := range cd.Supers {
+			if st.Type != nil {
+				access(st.Type.P, st.T)
+			}
+		}
+	}
 	if d.Recv != nil && d.Sym.Ext {
 		access(d.Recv.P, d.Sym.Recv)
 	}
@@ -360,6 +386,33 @@ func (c *Checker) lessVisibleInline(d *syntax.FunDecl, cls *types.ClassSym) {
 	if d.ExprBody != nil {
 		syntax.Inspect(d.ExprBody, visit)
 	}
+}
+
+// qualifierObject returns the object that x, the qualifier of a call of
+// nested class k's constructor, names, or nil: k's outer class, if it is
+// an object, O of O.C().
+func qualifierObject(x syntax.Expr, k *types.ClassSym) *types.ClassSym {
+	o := k.Outer
+	if o == nil {
+		return nil
+	}
+	o.Ensure()
+	if !o.Object {
+		return nil
+	}
+	name := o.DisplayName()
+	name = name[strings.LastIndexByte(name, '.')+1:]
+	switch x := x.(type) {
+	case *syntax.Ident:
+		if x.Name == name && x.Sym == nil {
+			return o
+		}
+	case *syntax.Member:
+		if x.Name == name && x.Prop == nil && x.Field == nil {
+			return o
+		}
+	}
+	return nil
 }
 
 // classLessVisible returns how class k, or the class it is nested in, is

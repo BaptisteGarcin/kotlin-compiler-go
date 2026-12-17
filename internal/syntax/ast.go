@@ -2488,6 +2488,10 @@ type WhenCond struct {
 	P         Pos
 	Type      *TypeRef
 	Target    types.Type // T, resolved
+	// Confusing is set on a condition a && b not in parentheses of a when
+	// with a subject, which the checker reports by the subject's type:
+	// CONFUSING_BRANCH_CONDITION_ERROR, or WRONG_CONDITION_SUGGEST_GUARD.
+	Confusing bool
 }
 
 type WhenBranch struct {

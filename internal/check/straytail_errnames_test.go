@@ -43,7 +43,8 @@ fun h() { val v: String = run { while (true) {}; 3 } }
 `, Options{}, []string{"3:RETURN_TYPE_MISMATCH", "4:RETURN_TYPE_MISMATCH", "5:RETURN_TYPE_MISMATCH"}},
 		// A delegate that names a local class without a companion object
 		// is the companion object of a class of the name further out. An
-		// operator's receiver is still the local class.
+		// operator's receiver is still the local class, a qualifier, whose
+		// operator is unresolved.
 		{"delegate past a class without a companion", `
 import kotlin.reflect.KProperty
 class X {
@@ -56,7 +57,7 @@ fun test() {
     val d by X
     X + ""
 }
-`, Options{}, []string{"11:NO_COMPANION_OBJECT", "11:UNRESOLVED_REFERENCE"}},
+`, Options{}, []string{"11:UNRESOLVED_REFERENCE"}},
 		// A private abstract member of a superclass is invisible to the
 		// class, which can't implement it.
 		{"private abstract member", `

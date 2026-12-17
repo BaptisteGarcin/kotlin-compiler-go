@@ -4139,6 +4139,9 @@ func (p *parser) parseIf() Expr {
 	return n
 }
 
+// ConfusingCondMsg is CONFUSING_BRANCH_CONDITION_ERROR's message.
+const ConfusingCondMsg = "confusing branch condition: wrap it in parentheses, or use a guard (if)"
+
 // confusingCond reports whether x, a condition of a when with a subject
 // not in parentheses, is one kotlinc reserves
 // (CONFUSING_BRANCH_CONDITION_ERROR): a comparison, in, is, && or ||,
@@ -4218,8 +4221,10 @@ func (p *parser) parseWhen() Expr {
 					start := p.i
 					c.X = p.parseExpr()
 					parens := p.toks[start].Kind == LPAREN && p.matching(start) == p.i-1
-					if n.Subject != nil && !parens && confusingCond(c.X) {
-						p.errorLater(p.toks[start].Pos, "confusing branch condition: wrap it in parentheses, or use a guard (if)")
+					if b, ok := c.X.(*Binary); ok && b.Op == AND && n.Subject != nil && !parens {
+						c.Confusing = true // see WhenCond.Confusing
+					} else if n.Subject != nil && !parens && confusingCond(c.X) {
+						p.errorLater(p.toks[start].Pos, ConfusingCondMsg)
 					}
 				}
 				br.Conds = append(br.Conds, c)

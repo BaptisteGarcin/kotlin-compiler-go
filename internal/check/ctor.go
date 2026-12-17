@@ -298,7 +298,9 @@ func (c *Checker) checkSecondaries(d *syntax.ClassDecl) {
 				x.Ctor = cls.Super
 				cands = superCtorCands(cls)
 			}
-			if implicit && !hasNoArgCtor(cands) {
+			if implicit && !hasNoArgCtor(slices.DeleteFunc(slices.Clone(cands), func(cl callee) bool { return !c.superCtorVisible(cl.f) })) {
+				// None that can be called without arguments, or none
+				// visible here, as K2's private constructor().
 				c.errorf(sc.P, "EXPLICIT_DELEGATION_CALL_REQUIRED", "explicit 'this' or 'super' call is required: there is no constructor in the superclass that can be called without arguments")
 				sc.Delegation = nil
 				break
@@ -306,6 +308,12 @@ func (c *Checker) checkSecondaries(d *syntax.ClassDecl) {
 			if len(cands) == 0 {
 				c.errorf(x.P, "INVISIBLE_REFERENCE", "%s has no constructor that can be called here", x.Ctor.DisplayName())
 				c.args(x, nil)
+				sc.Delegation = nil
+				break
+			}
+			if !sc.ToThis && implicit && !c.hasSuperOuter(cls, x) {
+				// An inner superclass without its outer instance.
+				c.errorf(sc.P, "EXPLICIT_DELEGATION_CALL_REQUIRED", "explicit 'this' or 'super' call is required: there is no constructor in the superclass that can be called without arguments")
 				sc.Delegation = nil
 				break
 			}
@@ -358,6 +366,16 @@ func (c *Checker) checkSecondaries(d *syntax.ClassDecl) {
 
 // hasNoArgCtor reports whether one of the constructors can be called
 // without arguments.
+// superCtorVisible reports whether a subclass's constructor here may
+// call superclass constructor f: not a private one of the program's
+// whose class it isn't nested in.
+func (c *Checker) superCtorVisible(f *types.FunSym) bool {
+	if o := f.Owner; o != nil && !o.External && ctorVisibility(f) == syntax.Private && !c.canSee(syntax.Private, o, "") {
+		return false
+	}
+	return c.funVisible(f)
+}
+
 func hasNoArgCtor(cands []callee) bool {
 	for _, cl := range cands {
 		ok := true

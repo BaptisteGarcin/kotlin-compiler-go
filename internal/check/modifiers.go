@@ -516,6 +516,11 @@ func (m *modChecker) class(cd *syntax.ClassDecl, s modScope) {
 		reported = true
 	case s.cls != nil:
 		reported = m.nested(cd, s, local, inner, companion)
+		if reported && local && !cd.Interface && !inner {
+			// A class not allowed in a local class is still a local
+			// class to K2, which can't be sealed.
+			m.wrongMod(cd.Written, "sealed", "local class")
+		}
 	}
 	if !reported && !ea {
 		var skip []string

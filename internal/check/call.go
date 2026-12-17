@@ -493,6 +493,22 @@ func mapNamed(f *types.FunSym, x *syntax.Call) ([]int, bool) {
 	return amap, true
 }
 
+// javaNamed reports whether f is a Java function without stable
+// parameter names, whose calls take no named arguments
+// (NAMED_ARGUMENTS_NOT_ALLOWED), or a class's member delegated to one, as
+// K2 sees through the delegation to the Java method.
+func javaNamed(f *types.FunSym) bool {
+	for {
+		d, ok := f.Decl.(*syntax.Delegated)
+		if !ok || d.Target == nil {
+			break
+		}
+		f = d.Target
+	}
+	o := f.Owner
+	return o != nil && o.External && o.KotlinName == "" && !f.KotlinNames
+}
+
 func paramIndex(ps []*types.VarSym, name string) int {
 	for j, p := range ps {
 		if p.Name == name {
@@ -515,7 +531,7 @@ func (c *Checker) namedArgError(x *syntax.Call, cands []callee) bool {
 		return true
 	}
 	for _, cl := range cands {
-		if o := cl.f.Owner; o != nil && o.External && o.KotlinName == "" && !cl.f.KotlinNames {
+		if javaNamed(cl.f) {
 			c.errorf(x.P, "NAMED_ARGUMENTS_NOT_ALLOWED", "named arguments are not allowed for non-Kotlin functions")
 			return true
 		}
@@ -1261,6 +1277,7 @@ func (c *Checker) typeArgBounds(x *syntax.Call, cd *candidate, targs []types.Typ
 		return
 	}
 	violated := false
+	why := "its type arguments aren't within their bounds"
 	for j, p := range cd.tparams {
 		t := targs[j]
 		if x.TypeArgs[j].Underscore || t.K == types.Invalid {
@@ -1285,13 +1302,23 @@ func (c *Checker) typeArgBounds(x *syntax.Call, cd *candidate, targs []types.Typ
 			c.warnBoundViolated(x.TypeArgs[j].P, p, t)
 		}
 	}
+	if !violated && c.malformedTypeArg(x, targs) && slices.ContainsFunc(x.Args, func(a syntax.Expr) bool {
+		_, lambda := a.(*syntax.Lambda)
+		return !lambda
+	}) {
+		// A type argument that is an error, Foo of a generic Foo, an
+		// unresolved name or an enum entry, makes K2's candidate fail
+		// on the first argument it checks: foo<Foo>("") is
+		// inapplicable, foo<Foo>() isn't.
+		violated, why = true, "a type argument is an error"
+	}
 	if violated && len(x.Args) > 0 {
 		// K2 doesn't apply the candidate to the arguments either.
 		p := x.Fun.Pos()
 		if m, ok := x.Fun.(*syntax.Member); ok {
 			p = m.P
 		}
-		c.errorf(p, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: its type arguments aren't within their bounds")
+		c.errorf(p, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s", why)
 		c.uninferredArgs(x)
 	}
 }
@@ -1464,6 +1491,9 @@ func (c *Checker) checkTopVar(v *types.VarSym, p syntax.Pos) {
 func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink *system) types.Type {
 	if x.Dropped != nil && !c.hasErrorAt(x.Dropped.Pos(), "unexpected trailing lambda") {
 		c.errorf(x.Dropped.Pos(), "UNEXPECTED_TRAILING_LAMBDA_ON_A_NEW_LINE", "unexpected trailing lambda on a new line")
+		// K2 still checks it, as an argument nothing is expected of.
+		c.argValue(&x.Dropped, noWant, nil)
+		c.untypedExcessParams(x.Dropped)
 	}
 	name := cands[0].f.Name
 	byArity := cands[:0] // cands is the caller's own slice
@@ -3376,10 +3406,10 @@ func soleResult(cands []callee) types.Type {
 }
 
 // arityError reports call x, of the function name, that no candidate of
-// cands takes its number of arguments. As kotlinc, the first argument
-// none of them has a place for is reported where it is if there is one
-// candidate: one too many (TOO_MANY_ARGUMENTS), or a trailing lambda after
-// a vararg's arguments (VARARG_OUTSIDE_PARENTHESES).
+// cands takes its number of arguments. As kotlinc, the arguments none of
+// them has a place for are reported where they are if there is one
+// candidate: each one too many (TOO_MANY_ARGUMENTS), or a trailing lambda
+// after a vararg's arguments (VARARG_OUTSIDE_PARENTHESES).
 // The arguments before it are checked against their parameters, as
 // kotlinc does (ARGUMENT_TYPE_MISMATCH), where their types are known.
 func (c *Checker) arityError(x *syntax.Call, name string, cands []callee, want types.Type) {
@@ -3441,7 +3471,9 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee, want t
 	case vararg:
 		c.errorf(x.Args[excess].Pos(), "VARARG_OUTSIDE_PARENTHESES", "passing value as a vararg is only allowed inside a parenthesized argument list")
 	default:
-		report(x.Args[excess].Pos(), "TOO_MANY_ARGUMENTS")
+		for _, a := range x.Args[excess:] {
+			report(a.Pos(), "TOO_MANY_ARGUMENTS") // as K2, each of them
+		}
 		f := cands[0].f
 		if _, ok := c.contextArgs(&cands[0], x); !ok {
 			// As kotlinc, which resolves the call to its one candidate
@@ -3459,10 +3491,27 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee, want t
 			if want != noWant && t.K != types.Invalid && !c.subtype(t, want) {
 				c.errorf(x.Args[i].Pos(), "ARGUMENT_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", t, want)
 			}
+			if i >= excess {
+				c.untypedExcessParams(x.Args[i])
+			}
 		}
 		return
 	}
 	c.args(x, nil)
+}
+
+// untypedExcessParams reports the parameters without types of a, if it is
+// a lambda that no parameter takes, as K2: they have none.
+func (c *Checker) untypedExcessParams(a syntax.Expr) {
+	l, ok := a.(*syntax.Lambda)
+	if !ok || !l.Arrow || l.Anon {
+		return
+	}
+	for _, p := range l.Params {
+		if p.Type == nil && p.Name != "_" && !strings.HasPrefix(p.Name, "<") {
+			c.errorf(p.P, "CANNOT_INFER_VALUE_PARAMETER_TYPE", "cannot infer a type for this parameter. Please specify it explicitly.")
+		}
+	}
 }
 
 // errorArg reports whether an argument of x other than a lambda, whose
@@ -5990,4 +6039,18 @@ func (c *Checker) recvAssignable(t, recv types.Type, p syntax.Pos) {
 		return
 	}
 	c.assignable(t, recv, p, "UNRESOLVED_REFERENCE_WRONG_RECEIVER")
+}
+
+// malformedTypeArg reports whether one of the explicit type arguments
+// targs of call x, written without a projection or _, is an error its
+// resolution reported.
+func (c *Checker) malformedTypeArg(x *syntax.Call, targs []types.Type) bool {
+	for j, t := range targs {
+		if j < len(x.TypeArgs) && t.K == types.Invalid {
+			if a := x.TypeArgs[j]; !a.Underscore && a.Variance == types.Inv && a.Type != nil {
+				return true
+			}
+		}
+	}
+	return false
 }

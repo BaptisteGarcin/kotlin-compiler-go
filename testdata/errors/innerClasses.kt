@@ -22,7 +22,7 @@ open class Outer2 {
     open inner class Inner
     class Nested : Inner() // ERROR of non-inner class cannot be used as receiver
     class Nested2 : Inner {
-        constructor() // ERROR of non-inner class cannot be used as receiver
+        constructor() // ERROR explicit 'this' or 'super' call is required
     }
 }
 

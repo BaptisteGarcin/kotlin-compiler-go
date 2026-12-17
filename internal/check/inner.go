@@ -133,6 +133,19 @@ func (c *Checker) inCycle(cls *types.ClassSym) bool {
 // innermost implicit receiver that is an instance of its outer class, as
 // for object : Inner() in the outer class's code. An inner class of that
 // outer class passes its own, this$0. It reports false if there is none.
+// hasSuperOuter reports whether superOuter finds the outer instance of
+// x's inner superclass, if it is one, without reporting anything.
+func (c *Checker) hasSuperOuter(cls *types.ClassSym, x *syntax.Call) bool {
+	sc := x.Ctor
+	if !sc.Inner || cls.Inner && cls.Outer.IsSubclassOf(sc.Outer) {
+		return true
+	}
+	n := len(c.errs)
+	outer, _ := c.implicitOuter(sc.Outer, x.P)
+	c.errs = c.errs[:n]
+	return outer != nil || c.inCycle(cls)
+}
+
 func (c *Checker) superOuter(cls *types.ClassSym, x *syntax.Call) bool {
 	sc := x.Ctor
 	if !sc.Inner || cls.Inner && cls.Outer.IsSubclassOf(sc.Outer) {

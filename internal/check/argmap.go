@@ -150,7 +150,7 @@ func (c *Checker) mappedArgErrors(x *syntax.Call, name string, cands []callee) b
 	switch {
 	case f == nil, f.Name == "invoke" && f.Owner != nil && f.Owner.Func:
 		return false // a function type's invoke: see funTypeNamedArgs
-	case f.Owner != nil && f.Owner.External && f.Owner.KotlinName == "" && !f.KotlinNames:
+	case javaNamed(f):
 		return false // NAMED_ARGUMENTS_NOT_ALLOWED
 	case slices.ContainsFunc(x.Args, isSpread):
 		return false

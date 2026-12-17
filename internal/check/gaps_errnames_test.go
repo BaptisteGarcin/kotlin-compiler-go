@@ -539,6 +539,197 @@ class T : Outer.Inner
 `, Options{}, []string{"4:INACCESSIBLE_OUTER_CLASS_RECEIVER", "4:SUPERTYPE_NOT_INITIALIZED",
 			"5:INNER_CLASS_CONSTRUCTOR_NO_RECEIVER", "5:MANY_CLASSES_IN_SUPERTYPE_LIST",
 			"7:INNER_CLASS_CONSTRUCTOR_NO_RECEIVER", "7:SUPERTYPE_NOT_INITIALIZED"}},
+		// Nothing as a value is a class without a companion object, a
+		// Unit, as to K2.
+		{"Nothing as a value", `
+val a: String = Nothing
+`, Options{}, []string{"2:INITIALIZER_TYPE_MISMATCH", "2:NO_COMPANION_OBJECT"}},
+		// An operator on two nullable values: unsafe, and its argument
+		// a mismatch too; ++k, unsafe, is still typed.
+		{"operator on two nullable values", `
+fun f(i: Long?, j: Long?) {
+    var k: Long? = j
+    i + i
+    k++ + j
+    ++k + j
+}
+`, Options{}, []string{"4:ARGUMENT_TYPE_MISMATCH", "4:UNSAFE_OPERATOR_CALL",
+			"5:ARGUMENT_TYPE_MISMATCH", "5:UNSAFE_CALL", "5:UNSAFE_OPERATOR_CALL", "6:ARGUMENT_TYPE_MISMATCH"}},
+		// A public inline function's local classes, object expressions
+		// and type parameters may not name less visible types.
+		{"less visible types of inline declarations", `
+private open class P
+private interface I
+inline fun g() { object : P() {} }
+inline fun h() { class L : I }
+inline fun <T : I> k() {}
+`, Options{}, []string{"4:LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR", "4:NON_PUBLIC_CALL_FROM_PUBLIC_INLINE",
+			"5:LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR", "5:NOT_YET_SUPPORTED_IN_INLINE",
+			"6:EXPOSED_TYPE_PARAMETER_BOUND", "6:LESS_VISIBLE_TYPE_ACCESS_IN_INLINE_ERROR"}},
+		// An unresolved type argument makes a call with value arguments
+		// inapplicable, but not one without.
+		{"unresolved type argument", `
+fun <T> foo(s: String) {}
+fun <T> bar() {}
+fun t() {
+    foo<Foo>("")
+    bar<Foo>()
+}
+`, Options{}, []string{"5:INAPPLICABLE_CANDIDATE", "5:UNRESOLVED_REFERENCE", "6:UNRESOLVED_REFERENCE"}},
+		// An operator on a class without a companion object, a
+		// qualifier, is unresolved, whatever extensions there are.
+		{"operator on a class without a companion object", `
+class X {
+    companion object {
+        operator fun plus(a: String) = 1
+        operator fun rangeTo(a: String) = 1
+        operator fun contains(a: String) = true
+    }
+}
+fun f() {
+    class X(y: Int)
+    X + ""
+    X..""
+    "" in X
+    X < ""
+}
+`, Options{}, []string{"11:UNRESOLVED_REFERENCE", "12:UNRESOLVED_REFERENCE", "13:UNRESOLVED_REFERENCE", "14:UNRESOLVED_REFERENCE"}},
+		// A generic inner class of a generic Throwable subclass is both.
+		{"generic inner throwable", `
+class Test1<T, B> : Exception() {
+    inner class Test2<S> : Throwable()
+}
+`, Options{}, []string{"2:GENERIC_THROWABLE_SUBCLASS", "3:GENERIC_THROWABLE_SUBCLASS", "3:INNER_CLASS_OF_GENERIC_THROWABLE_SUBCLASS"}},
+		// An enum in a local class captures the type parameters in
+		// scope; a sealed class there is a local class too.
+		{"enum and sealed classes in local classes", `
+fun <T> foo() {
+    class L {
+        enum class F { A }
+        sealed class R
+        sealed interface I
+    }
+}
+fun bar() {
+    val o = object {
+        enum class H { A }
+    }
+}
+`, Options{}, []string{"11:WRONG_MODIFIER_TARGET", "11:WRONG_MODIFIER_TARGET",
+			"4:TYPE_PARAMETERS_IN_ENUM", "4:WRONG_MODIFIER_TARGET", "4:WRONG_MODIFIER_TARGET",
+			"5:NESTED_CLASS_NOT_ALLOWED", "5:WRONG_MODIFIER_TARGET", "6:NESTED_CLASS_NOT_ALLOWED"}},
+		{"typealias to dynamic", `
+typealias Dyn = dynamic
+typealias L = List<dynamic>
+`, Options{}, []string{"2:TYPEALIAS_SHOULD_EXPAND_TO_CLASS", "2:UNSUPPORTED", "3:UNSUPPORTED"}},
+		// An implicit super() that can't be called: no visible
+		// constructor, or no outer instance for an inner superclass.
+		{"implicit delegation that can't be called", `
+open class B3 {
+    private constructor()
+}
+class A3 : B3 {
+    constructor()
+    constructor(x: Int) : super()
+}
+class A {
+    open inner class Inner
+    class Nested : Inner {
+        constructor()
+    }
+    class Nested2 : Inner {
+        constructor() : super()
+    }
+}
+`, Options{}, []string{"12:EXPLICIT_DELEGATION_CALL_REQUIRED", "15:INACCESSIBLE_OUTER_CLASS_RECEIVER",
+			"6:EXPLICIT_DELEGATION_CALL_REQUIRED", "7:INVISIBLE_REFERENCE"}},
+		// super.f() picks the supertype whose members implement f in
+		// part, though their intersection is abstract.
+		{"abstract super call of an intersection", `
+abstract class A { abstract fun f(): String }
+interface I3 { fun f(): String = "" }
+interface I4 { fun f(): String = "" }
+interface I2 { fun f(): String }
+abstract class E : A(), I3
+class G : E(), I4 { override fun f(): String = super.f() }
+class H : E(), I2 { override fun f(): String = super.f() }
+`, Options{}, []string{"7:AMBIGUOUS_SUPER", "8:ABSTRACT_SUPER_CALL"}},
+		// A for loop's calls none of whose candidates is applicable.
+		{"for loop calls with no applicable candidate", `
+interface I1
+interface I2
+class C : I1, I2
+fun I1.iterator() = C()
+fun I2.iterator() = C()
+fun I1.hasNext() = true
+fun I2.hasNext() = true
+fun I1.next() = 1
+fun I2.next() = 1
+class Coll { operator fun iterator() = C() }
+fun t(c: C, d: Coll) {
+    for (x in c) {}
+    for (x in d) {}
+}
+`, Options{}, []string{"13:ITERATOR_AMBIGUITY", "14:HAS_NEXT_FUNCTION_NONE_APPLICABLE", "14:NEXT_NONE_APPLICABLE"}},
+		// The spread of what doesn't resolve, of an error type.
+		{"spread of an unresolved value", `
+fun foo(vararg x: Int) {}
+fun bar(s: String) = intArrayOf()
+fun test() {
+    foo(*Unresolved)
+    foo(*bar(Unresolved))
+}
+`, Options{}, []string{"5:SPREAD_OF_NULLABLE", "5:UNRESOLVED_REFERENCE", "6:UNRESOLVED_REFERENCE"}},
+		// a && b in a when with a subject that isn't a Boolean is
+		// meant as a guard.
+		{"when condition that suggests a guard", `
+fun f(x: String, y: Boolean, b: Boolean) {
+    when (x) {
+        "OK" && b -> 1
+        else -> 2
+    }
+    when (y) {
+        true && b -> 1
+        else -> 2
+    }
+}
+`, Options{}, []string{"4:CONDITION_TYPE_MISMATCH", "4:INCOMPATIBLE_TYPES", "4:WRONG_CONDITION_SUGGEST_GUARD",
+			"8:CONFUSING_BRANCH_CONDITION_ERROR"}},
+		// A local inline function in an inline function is both; this++
+		// in an inline inc() still calls it.
+		{"local and recursive inline functions", `
+inline fun topLevelInlineFun() {
+    inline fun localInlineFun() {}
+    localInlineFun()
+}
+inline operator fun <T, V> Function1<T, V>.inc() : Function1<T, V> {
+    return this++
+}
+`, Options{}, []string{"3:NOT_YET_SUPPORTED_IN_INLINE", "3:NOT_YET_SUPPORTED_LOCAL_INLINE_FUNCTION",
+			"7:RECURSION_IN_INLINE", "7:VARIABLE_EXPECTED"}},
+		// An anonymous function whose receiver doesn't match takes the
+		// expected types for its value parameters: one past them, without
+		// a type, has none.
+		{"anonymous function parameters past the expected ones", `
+val a: (String) -> String = fun String.(y) = ""
+val b: String.(Int) -> String = fun(x: String, y, z) = ""
+val c: () -> String = fun Int.(y) = ""
+`, Options{}, []string{"2:INITIALIZER_TYPE_MISMATCH", "3:CANNOT_INFER_VALUE_PARAMETER_TYPE", "3:INITIALIZER_TYPE_MISMATCH",
+			"4:CANNOT_INFER_VALUE_PARAMETER_TYPE", "4:INITIALIZER_TYPE_MISMATCH"}},
+		// Each argument too many is reported, and a lambda no parameter
+		// takes, there or on a new line, is still checked.
+		{"arguments too many", `
+fun g() {}
+fun h(a: Int) {}
+fun t(f: () -> Unit) {
+    h(1, 2) { w -> 2 }
+    f() { x -> x() }
+    f()
+    { y -> y() }
+}
+`, Options{}, []string{"5:CANNOT_INFER_VALUE_PARAMETER_TYPE", "5:TOO_MANY_ARGUMENTS", "5:TOO_MANY_ARGUMENTS",
+			"6:CANNOT_INFER_VALUE_PARAMETER_TYPE", "6:TOO_MANY_ARGUMENTS", "6:UNRESOLVED_REFERENCE",
+			"8:CANNOT_INFER_VALUE_PARAMETER_TYPE", "8:UNEXPECTED_TRAILING_LAMBDA_ON_A_NEW_LINE", "8:UNRESOLVED_REFERENCE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {

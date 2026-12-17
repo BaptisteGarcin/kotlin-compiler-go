@@ -265,7 +265,28 @@ func (c *Checker) opCall(p syntax.Pos, recv syntax.Expr, name string, args []syn
 	m.P = p
 	call := &syntax.Call{Fun: m, Args: args, Operator: true}
 	call.P = p
-	return call, c.expr(call, want)
+	n := len(c.errs)
+	t := c.expr(call, want)
+	if ch, ok := recv.(*syntax.Checked); ok && c.classValues[ch.X] {
+		// A class without a companion object, as a value, is only a
+		// qualifier to K2, whose extensions aren't candidates: X..""
+		// is an unresolved rangeTo, not one of a wrong receiver. Nor is
+		// the qualifier then NO_COMPANION_OBJECT, as in X.rangeTo("").
+		unresolved := false
+		for i := n; i < len(c.errs); i++ {
+			if e := c.errs[i]; e.Pos == p && (e.Name == "UNRESOLVED_REFERENCE_WRONG_RECEIVER" || e.Name == "NONE_APPLICABLE" || e.Name == "UNRESOLVED_REFERENCE") {
+				e.Name, e.Msg = "UNRESOLVED_REFERENCE", "unresolved reference: "+name
+				unresolved = true
+			}
+		}
+		if unresolved {
+			q := syntax.StartPos(ch.X)
+			c.errs = slices.DeleteFunc(c.errs, func(e *syntax.Error) bool {
+				return e.Pos == q && e.Name == "NO_COMPANION_OBJECT"
+			})
+		}
+	}
+	return call, t
 }
 
 // opExtension reports whether a receiver of type t has an operator

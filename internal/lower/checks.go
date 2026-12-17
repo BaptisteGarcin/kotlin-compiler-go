@@ -15,7 +15,8 @@ import (
 //   - a loop or a declaration where an expression is expected, as in
 //     val a = while (c) {} (EXPRESSION_EXPECTED);
 //   - a condition of a when with a subject that is a comparison, an in,
-//     is, && or || not in parentheses (CONFUSING_BRANCH_CONDITION_ERROR).
+//     is or || not in parentheses (CONFUSING_BRANCH_CONDITION_ERROR); an
+//     && the checker reports, by the subject's type.
 //
 // kc's parser rejects the first two, and stops at them; the driver reports
 // these for a file kc's parser rejects, which psi parses with recovery.
@@ -64,7 +65,7 @@ func TreeErrors(s *psi.Snapshot) []*syntax.Error {
 				for _, c := range kids(e) {
 					switch c.NumericKind() {
 					case psi.KindWHEN_CONDITION_EXPRESSION, psi.KindWHEN_CONDITION_IN_RANGE:
-						if x := lastKid(c); x.Valid() && confusing(x) {
+						if x := lastKid(c); x.Valid() && confusing(x) && !confusingAnd(x) {
 							report(x, confusingMsg)
 						}
 					}
@@ -120,6 +121,12 @@ var confusingOps = map[psi.Kind]bool{
 	psi.KindLT: true, psi.KindGT: true, psi.KindLTEQ: true, psi.KindGTEQ: true,
 	psi.KindEQEQ: true, psi.KindEXCLEQ: true, psi.KindEQEQEQ: true, psi.KindEXCLEQEQ: true,
 	psi.KindANDAND: true, psi.KindOROR: true,
+}
+
+// confusingAnd reports whether x is an a && b, which the checker reports
+// by the when's subject (see syntax.WhenCond.Confusing).
+func confusingAnd(x psi.NodeRef) bool {
+	return x.NumericKind() == psi.KindBINARY_EXPRESSION && operation(x) == psi.KindANDAND
 }
 
 func confusing(x psi.NodeRef) bool {

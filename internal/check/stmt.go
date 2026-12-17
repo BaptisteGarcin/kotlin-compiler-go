@@ -1891,7 +1891,7 @@ func (c *Checker) forCalls(s *syntax.For) types.Type {
 	}
 	n := len(c.errs)
 	iter, it := c.opCall(p, checked(s.Range, t), "iterator", nil, noWant)
-	c.loopAmbiguity(n, "ITERATOR_AMBIGUITY")
+	c.loopAmbiguity(n, p, "ITERATOR_AMBIGUITY", "ITERATOR_AMBIGUITY")
 	if it.K == types.Invalid {
 		return it
 	}
@@ -1922,10 +1922,10 @@ func (c *Checker) forCalls(s *syntax.For) types.Type {
 	}
 	n = len(c.errs)
 	hasNext, ht := c.opCall(p, tempRef(iv, p), "hasNext", nil, noWant)
-	c.loopAmbiguity(n, "HAS_NEXT_FUNCTION_AMBIGUITY")
+	c.loopAmbiguity(n, p, "HAS_NEXT_FUNCTION_AMBIGUITY", "HAS_NEXT_FUNCTION_NONE_APPLICABLE")
 	n = len(c.errs)
 	next, elem := c.opCall(p, tempRef(iv, p), "next", nil, noWant)
-	c.loopAmbiguity(n, "NEXT_AMBIGUITY")
+	c.loopAmbiguity(n, p, "NEXT_AMBIGUITY", "NEXT_NONE_APPLICABLE")
 	if ht.K == types.Invalid || elem.K == types.Invalid {
 		return types.InvalidType
 	}
@@ -1945,12 +1945,16 @@ func loopElement(x syntax.Expr) bool {
 }
 
 // loopAmbiguity renames the ambiguities reported since the checker had n
-// errors, of a for loop's iterator(), hasNext() or next() call, as K2
-// names them.
-func (c *Checker) loopAmbiguity(n int, name string) {
+// errors, of a for loop's iterator(), hasNext() or next() call at p, as
+// K2 names them: name, and none for its candidates none of which is
+// applicable, the ambiguity's name for iterator().
+func (c *Checker) loopAmbiguity(n int, p syntax.Pos, name, none string) {
 	for _, e := range c.errs[n:] {
-		if e.Name == "OVERLOAD_RESOLUTION_AMBIGUITY" {
+		switch {
+		case e.Name == "OVERLOAD_RESOLUTION_AMBIGUITY":
 			e.Name = name
+		case e.Name == "NONE_APPLICABLE" && e.Pos == p:
+			e.Name = none
 		}
 	}
 }
@@ -2645,6 +2649,10 @@ func (c *Checker) incDec(u *syntax.Unary, value bool) types.Type {
 		// absence it reports too.
 		if tt := c.value(th, noWant); tt.K != types.Invalid && !builtinIncDec(tt) && !c.hasFun(tt.NonNull(), opNames[u.Op], &syntax.Call{}) {
 			c.errorf(u.P, "UNRESOLVED_REFERENCE", "operator '%s' cannot be applied to %s", u.Op, tt)
+		} else if tt.K != types.Invalid && !builtinIncDec(tt) && c.state.fn != nil && c.state.fn.Name == opNames[u.Op] {
+			// The inline inc() that this++ is in calls itself
+			// (RECURSION_IN_INLINE).
+			c.opCall(u.P, checked(th, tt), opNames[u.Op], nil, noWant)
 		}
 		return types.InvalidType
 	}
@@ -2672,7 +2680,12 @@ func (c *Checker) incDec(u *syntax.Unary, value bool) types.Type {
 		if id, ok := u.X.(*syntax.Ident); ok && id.Sym != nil && mutable && id.Sym.Kind == types.Local {
 			c.assignedVar(id.Sym, nn, false)
 		}
-		return types.InvalidType
+		// Its value is still typed, as K2's: x++ the old x, ++x the
+		// new one, so that x++ + y goes on to check the plus.
+		if u.Prefix {
+			return nn
+		}
+		return t
 	}
 	if t.K != types.Invalid && !t.Flex().IsNumeric() && t.Flex() != types.CharType {
 		if c.numericStub(t) {

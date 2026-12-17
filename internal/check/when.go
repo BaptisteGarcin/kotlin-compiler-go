@@ -149,6 +149,15 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 		nonNulls := 0
 		for j := range br.Conds {
 			cond := &br.Conds[j]
+			if cond.Confusing {
+				// a && b of a subject that isn't a Boolean is meant as a
+				// guard, as K2 sees it: a if b.
+				if b := st.Flex().NonNull(); hasSubj && b.K != types.Invalid && b != types.BoolType {
+					c.errorf(cond.X.Pos(), "WRONG_CONDITION_SUGGEST_GUARD", "use a guard (if) in place of '&&' in a 'when' with a subject")
+				} else {
+					c.errorf(syntax.StartPos(cond.X), "CONFUSING_BRANCH_CONDITION_ERROR", syntax.ConfusingCondMsg)
+				}
+			}
 			switch {
 			case cond.Is || cond.NotIs:
 				if x.Subject == nil {

@@ -35,10 +35,11 @@ func (c *Checker) classRules(d *syntax.ClassDecl) {
 	if thr := c.u.ext.class("java/lang/Throwable"); thr != nil && d.Sym != nil && d.Sym.IsSubclassOf(thr) {
 		// catch couldn't tell the instances apart by their type
 		// arguments, which the JVM erases.
-		switch {
-		case len(d.TypeParams) > 0:
+		// K2 reports both of a generic inner class.
+		if len(d.TypeParams) > 0 {
 			c.errorf(d.TypeParams[0].P, "GENERIC_THROWABLE_SUBCLASS", "subclass of 'Throwable' cannot have generic parameters")
-		case d.Sym.Inner && d.Sym.OuterParams > 0:
+		}
+		if d.Sym.Inner && d.Sym.OuterParams > 0 {
 			c.errorf(d.P, "INNER_CLASS_OF_GENERIC_THROWABLE_SUBCLASS", "inner class of generic class extending 'Throwable' is prohibited")
 		}
 	}

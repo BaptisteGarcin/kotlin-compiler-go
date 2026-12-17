@@ -1388,13 +1388,17 @@ func (l *lowerer) ifExpr(n psi.NodeRef) syntax.Expr {
 }
 
 // confusingCond lowers x, a condition of w, reporting it as kc's parser
-// does if w has a subject and x is one kotlinc reserves (see confusing).
-func (l *lowerer) confusingCond(w *syntax.When, x psi.NodeRef) syntax.Expr {
+// does if w has a subject and x is one kotlinc reserves (see confusing),
+// or, an a && b, marking it for the checker to (see WhenCond.Confusing).
+func (l *lowerer) confusingCond(w *syntax.When, x psi.NodeRef) (syntax.Expr, bool) {
 	e := l.expr(x)
+	if w.Subject != nil && confusingAnd(x) {
+		return e, true
+	}
 	if w.Subject != nil && confusing(x) {
 		l.errorLater(l.pos(x), confusingMsg)
 	}
-	return e
+	return e, false
 }
 
 func (l *lowerer) when(n psi.NodeRef) syntax.Expr {
@@ -1434,13 +1438,25 @@ func (l *lowerer) when(n psi.NodeRef) syntax.Expr {
 				l.errorLater(l.pos(pd), "illegal variable declaration in 'when' subject; only 'val' variables with initializers are allowed")
 			}
 			id := child(pd, psi.KindIDENTIFIER)
-			if id.Valid() {
+			var recv psi.NodeRef // val T.a: the receiver type
+			if c := prev(id); id.Valid() && c.NumericKind() == psi.KindDOT && prev(c).NumericKind() == psi.KindTYPE_REFERENCE {
+				recv = prev(c)
+			}
+			switch {
+			case recv.Valid():
+				// when (val Int.a = e): as K2, which declares no a.
+				l.errorLater(l.pos(recv), "local extension properties are not allowed")
+			case id.Valid():
 				w.SubjVar, w.SubjVarP, w.SubjUnnamed = ident(id), l.pos(id), id.Text() == "_"
-			} else if e := child(pd, psi.KindERROR_ELEMENT); unnamedSubject(pd) {
-				l.errorLater(l.pos(e), "expecting property name or receiver type")
+			default:
+				if e := child(pd, psi.KindERROR_ELEMENT); unnamedSubject(pd) {
+					l.errorLater(l.pos(e), "expecting property name or receiver type")
+				}
 			}
 			l.prov[WhenSubject{w}] = pd.ID()
-			if t := child(pd, psi.KindTYPE_REFERENCE); t.Valid() {
+			if recv.Valid() {
+				// Its type is the one after the name, which K2 ignores.
+			} else if t := child(pd, psi.KindTYPE_REFERENCE); t.Valid() {
 				w.SubjType = l.typeRef(t)
 			} else if noInit {
 				l.errorLater(l.pos(id), "this variable must either have an explicit type or be initialized")
@@ -1489,14 +1505,14 @@ func (l *lowerer) whenEntry(w *syntax.When, e psi.NodeRef) *syntax.WhenBranch {
 			wc.In = opOf(c).NumericKind() == psi.KindIN_KEYWORD
 			wc.NotIn = !wc.In
 			wc.P = l.pos(opOf(c))
-			wc.X = l.confusingCond(w, exprChild(c))
+			wc.X, wc.Confusing = l.confusingCond(w, exprChild(c))
 		case psi.KindWHEN_CONDITION_IS_PATTERN:
 			kw := first(c)
 			wc.Is, wc.NotIs = kw.NumericKind() == psi.KindIS_KEYWORD, kw.NumericKind() == psi.KindNOT_IS
 			wc.P = l.pos(kw)
 			wc.Type = l.typeRef(child(c, psi.KindTYPE_REFERENCE))
 		case psi.KindWHEN_CONDITION_EXPRESSION:
-			wc.X = l.confusingCond(w, exprChild(c))
+			wc.X, wc.Confusing = l.confusingCond(w, exprChild(c))
 		case psi.KindWHEN_ENTRY_GUARD:
 			br.Guard = l.expr(exprChild(c))
 			continue

@@ -494,6 +494,10 @@ func (c *Checker) checkAliasBounds() {
 	savedParams, savedCls := c.tparams, c.lookupCls
 	for _, d := range c.aliases {
 		a := d.Sym
+		if r := d.Type; a != nil && a.Resolved && a.Type.D && r != nil && r.Name == "dynamic" && len(r.Args) == 0 && r.Outer == nil && r.Ret == nil {
+			// typealias Dyn = dynamic, which is UNSUPPORTED too.
+			c.errorf(r.P, "TYPEALIAS_SHOULD_EXPAND_TO_CLASS", "typealias should expand to a class, an interface or an object, not dynamic")
+		}
 		if a == nil || !a.Resolved || a.Type.K == types.Invalid || d.Type == nil {
 			continue
 		}

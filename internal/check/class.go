@@ -3124,9 +3124,10 @@ func (c *Checker) superHasImpl(cls *types.ClassSym, name string, call bool) bool
 		// as Set.addAll for AbstractMutableSet, whose implementation is
 		// AbstractCollection's.
 		// An implementation doesn't count where a subtype of its class
-		// redeclares it abstract, as IWithToString does Any's toString,
-		// nor an interface's where a class declares it abstract: the
-		// intersection of them is abstract.
+		// redeclares it abstract, as IWithToString does Any's toString.
+		// An interface's still counts where a class declares it abstract,
+		// as K2 picks that supertype, though the intersection of them is
+		// abstract (ABSTRACT_SUPER_CALL).
 		var impls, abstracts []*types.FunSym
 		cls.Supertypes(func(s *types.ClassSym) bool {
 			for _, f := range c.accessible(nil, s.Methods[name]) {
@@ -3141,7 +3142,7 @@ func (c *Checker) superHasImpl(cls *types.ClassSym, name string, call bool) bool
 		for _, f := range impls {
 			if !slices.ContainsFunc(abstracts, func(a *types.FunSym) bool {
 				return a.Owner != nil && f.Owner != nil && a.Owner != f.Owner && paramKey(a) == paramKey(f) &&
-					(f.Owner.Name == "java/lang/Object" || a.Owner.IsSubclassOf(f.Owner) || f.Owner.Interface && !a.Owner.Interface)
+					(f.Owner.Name == "java/lang/Object" || a.Owner.IsSubclassOf(f.Owner))
 			}) {
 				return true
 			}

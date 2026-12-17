@@ -848,6 +848,12 @@ func (c *Checker) binaryOperator(x *syntax.Binary, want types.Type) types.Type {
 			// As K2, which resolves it on the number: x + 1 is an Int
 			// for an Int? x.
 			if _, t, ok := arith(x.Op, xt.NonNull(), yt.NonNull()); ok {
+				if _, _, ok := arith(x.Op, xt.NonNull(), yt); !ok && types.MayBeNull(yt) && !c.unstableCast(x.Y) {
+					// And a nullable operand that only its nullability
+					// keeps from the operator, as for a non-null
+					// receiver: i + i of an Int? i.
+					c.assignableExpr(yt, yt.NonNull(), x.Y, syntax.StartPos(x.Y), "ARGUMENT_TYPE_MISMATCH")
+				}
 				return t
 			}
 			return types.InvalidType

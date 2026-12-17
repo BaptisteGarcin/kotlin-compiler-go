@@ -5620,6 +5620,15 @@ func (c *Checker) anonWant(x *syntax.Lambda, w *lambdaWant) bool {
 		*w = lambdaWant{params: ps, known: true, recv: x.AnonRecv != nil, ctx: len(x.AnonCtx), ret: noWant}
 	} else if x.AnonRecv != nil != w.recv && !anonRecvParam(x, *w) && !anonParamRecv(x, *w) {
 		c.errorf(x.P, c.lambdaMismatch(x), "the anonymous function's receiver doesn't match the expected function type")
+		// As K2, which takes the expected receiver and parameters for its
+		// value parameters, in order: a parameter without a type past
+		// them has none, as y of fun(x: String, y) for a
+		// String.() -> String, or of fun Int.(y) for a () -> String.
+		for i, p := range x.Params {
+			if p.Type == nil && i >= len(w.params)-w.ctx {
+				c.errorf(p.P, c.untypedParamName(x, true), "cannot infer a type for this parameter. Please specify it explicitly.")
+			}
+		}
 		return false
 	} else if w.ctx == 0 && len(x.AnonCtx) > 0 && !w.recv && x.AnonRecv == nil && len(x.AnonCtx)+len(x.Params) == len(w.params) {
 		// Its context parameters are the leading parameters of the

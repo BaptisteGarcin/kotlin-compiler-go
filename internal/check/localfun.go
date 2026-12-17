@@ -44,6 +44,9 @@ func (c *Checker) localFun(s *syntax.LocalFun) {
 		d.Inline = false
 	case d.Inline:
 		c.errorf(d.P, "NOT_YET_SUPPORTED_LOCAL_INLINE_FUNCTION", "local inline functions are not yet supported")
+		if c.inInlineFun {
+			c.errorf(d.P, "NOT_YET_SUPPORTED_IN_INLINE", "local functions are not yet supported in inline functions")
+		}
 	case c.inInlineFun:
 		c.errorf(d.P, "NOT_YET_SUPPORTED_IN_INLINE", "local functions are not yet supported in inline functions")
 	}

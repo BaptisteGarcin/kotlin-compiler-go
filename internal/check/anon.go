@@ -196,7 +196,7 @@ func (c *Checker) localConstructed(cls *types.ClassSym) {
 func (c *Checker) anonClass(d *syntax.ClassDecl, what, whats string, name func() string, setup func(*types.ClassSym, *syntax.Lambda)) *types.ClassSym {
 	// A class Kotlin doesn't allow here is reported, and checked as the
 	// nested class it would be, as kotlinc checks it.
-	c.localMembers(d, what)
+	c.localMembers(d, what, len(c.tparams) > 0)
 	inInline := (c.fn != nil && c.fn.Decl != nil && syntax.SourceInline(c.fn) != nil || c.inInlineFun) && d.Local
 	if inInline {
 		// Reported, with its functions, as kotlinc does; its code is
@@ -382,8 +382,10 @@ func (c *Checker) genericThrowable(sym *types.ClassSym, ctx *anonCtx, p syntax.P
 // localMembers reports whether the classes declared in d, a local class
 // or an object expression's class (what), and in those, are inner
 // classes, the only ones Kotlin allows there, or reports an error.
-func (c *Checker) localMembers(d *syntax.ClassDecl, what string) bool {
+// generic is whether type parameters are in scope where d is.
+func (c *Checker) localMembers(d *syntax.ClassDecl, what string, generic bool) bool {
 	ok := true
+	generic = generic || len(d.TypeParams) > 0
 	for _, m := range d.Members {
 		m, isCls := m.(*syntax.ClassDecl)
 		if !isCls {
@@ -402,6 +404,10 @@ func (c *Checker) localMembers(d *syntax.ClassDecl, what string) bool {
 			c.errorf(m.P, "LOCAL_OBJECT_NOT_ALLOWED", "named object '%s' cannot be local. Try to use an anonymous object instead", m.Name)
 		case m.Enum:
 			c.errorf(m.P, "WRONG_MODIFIER_TARGET", "modifier 'enum' is not applicable to 'local class'")
+			if generic && len(m.TypeParams) == 0 {
+				// It captures them, as K2 sees it.
+				c.errorf(m.P, "TYPE_PARAMETERS_IN_ENUM", "enum class cannot have type parameters")
+			}
 		case m.Interface:
 			c.errorf(m.P, "NESTED_CLASS_NOT_ALLOWED", "'Interface' is prohibited here")
 		case !m.Inner:
@@ -410,7 +416,7 @@ func (c *Checker) localMembers(d *syntax.ClassDecl, what string) bool {
 			// local too.
 			c.localAnnotationClass(m)
 		default:
-			ok = c.localMembers(m, what) && ok
+			ok = c.localMembers(m, what, generic) && ok
 			continue
 		}
 		ok = false
