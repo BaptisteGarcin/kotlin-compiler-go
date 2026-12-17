@@ -206,6 +206,14 @@ func (c *Checker) builtinMember(x *syntax.Call, fn *syntax.Member, rt types.Type
 			x.Args[0] = checked(x.Args[0], at)
 			return c.resolve(x, cands, want, sink)
 		}
+		if intLitExpr(unchecked(fn.X)) && unsignedIntLit(x.Args[0]) && fn.Name != "compareTo" {
+			// 1 + 1u: as K2, whose integer literal's own operators take
+			// another literal, the unsigned one's mismatch, not the
+			// overloads of Int's (unsignedTypes/conversions/
+			// inferenceForSignedAndUnsignedTypes.kt).
+			c.errorf(x.Args[0].Pos(), "ARGUMENT_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", at, rt)
+			return types.InvalidType
+		}
 		c.errorf(x.Args[0].Pos(), "NONE_APPLICABLE", "type mismatch: inferred type is %s but %s was expected", at, rt)
 		return types.InvalidType
 	}
@@ -421,4 +429,11 @@ func deprecatedConversion(from types.Type, b types.Builtin) string {
 		return "Int"
 	}
 	return ""
+}
+
+// unsignedIntLit reports whether x is an unsigned literal of K2's
+// integer literal type, 1u, not 1uL.
+func unsignedIntLit(x syntax.Expr) bool {
+	lit, ok := unchecked(x).(*syntax.IntLit)
+	return ok && !lit.Long && lit.Unsigned
 }

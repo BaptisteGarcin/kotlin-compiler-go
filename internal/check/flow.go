@@ -1450,6 +1450,14 @@ func (c *Checker) shadowKeyOf1(x syntax.Expr, safe bool) (narrow, bool) {
 			// read by its name: keyed as this.p is.
 			return c.shadowNarrow(shadowKey{nil, id.Sym}, id.Name, x.Type())
 		}
+		if isID && id.Member == nil && id.Sym != nil && c.capturedUnstable(id.Sym) {
+			// A var of the code around a lambda that the code after
+			// the lambda assigns, smart cast in it: K2's
+			// SMARTCAST_IMPOSSIBLE where only the cast takes a use.
+			k, ok := c.shadowNarrow(shadowKey{nil, id.Sym}, id.Name, x.Type())
+			c.closureShadow(k, ok)
+			return k, ok
+		}
 		if isID && id.Member == nil && id.Sym == nil && id.Getter != nil {
 			// A library class's property inherited, read through this by
 			// its name: keyed as this.p is.
@@ -1484,6 +1492,11 @@ func (c *Checker) shadowKeyOf1(x syntax.Expr, safe bool) (narrow, bool) {
 				return narrow{}, false
 			}
 			recv = rk.sym
+			if c.closureShadows[recv] {
+				k, ok := c.shadowNarrow(shadowKey{recv, prop}, m.Name, x.Type())
+				c.closureShadow(k, ok)
+				return k, ok
+			}
 		}
 	} else if implicit && isThis && this.Recv != nil && m.Field == nil {
 		// Keyed as this.p is, by the receiver's variable.
@@ -1509,6 +1522,37 @@ func (c *Checker) shadowNarrow(k shadowKey, name string, declared types.Type) (n
 	return narrow{sym: sym, t: c.scope.narrowed(sym)}, true
 }
 
+// capturedUnstable reports whether v is a local var of the code around
+// the lambda being checked, which it can't smart cast: code that may run
+// while the lambda does assigns it.
+func (c *Checker) capturedUnstable(v *types.VarSym) bool {
+	if !isVar(v) || v.Delegate != nil || c.stable(v) {
+		return false
+	}
+	_, depth := c.scope.find(v.Name)
+	return depth < c.scope.depth && len(c.lambdas) > 0
+}
+
+// closureShadow records k, if ok, as one of closureShadows.
+func (c *Checker) closureShadow(k narrow, ok bool) {
+	if !ok {
+		return
+	}
+	if c.closureShadows == nil {
+		c.closureShadows = map[*types.VarSym]bool{}
+	}
+	c.closureShadows[k.sym] = true
+}
+
+// unstableWhy returns why the smart cast of shadow variable sym isn't
+// stable, as K2 words it.
+func (c *Checker) unstableWhy(sym *types.VarSym) string {
+	if c.closureShadows[sym] {
+		return "a local variable that is mutated in a capturing closure"
+	}
+	return "a property that can change"
+}
+
 // shadowImpossible reports SMARTCAST_IMPOSSIBLE for x, a read of a
 // property that isn't stable, if its smart casts (see shadowKeyOf) make it
 // non-null where the code needs it so.
@@ -1517,7 +1561,7 @@ func (c *Checker) shadowImpossible(x syntax.Expr) bool {
 	if !ok || types.MayBeNull(k.t) || k.t.K == types.Invalid {
 		return false
 	}
-	c.errorf(syntax.StartPos(x), "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is a property that can change", k.t, k.sym.Name)
+	c.errorf(syntax.StartPos(x), "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is %s", k.t, k.sym.Name, c.unstableWhy(k.sym))
 	return true
 }
 
@@ -1541,7 +1585,7 @@ func (c *Checker) unstableFits(x syntax.Expr, from, want types.Type) bool {
 	if !ok || k.t.K == types.Invalid || k.t == from || !c.subtype(k.t, want) {
 		return false
 	}
-	c.errorf(syntax.StartPos(x), "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is a property that can change", k.t, k.sym.Name)
+	c.errorf(syntax.StartPos(x), "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is %s", k.t, k.sym.Name, c.unstableWhy(k.sym))
 	return true
 }
 
@@ -1559,7 +1603,7 @@ func (c *Checker) unsafeInvoke(f syntax.Expr, t types.Type) {
 	if !ok {
 		var k narrow
 		if k, ok = c.shadowKeyOf(f); ok {
-			w, name, why = k.t, k.sym.Name, "a property that can change"
+			w, name, why = k.t, k.sym.Name, c.unstableWhy(k.sym)
 		}
 	}
 	if ok && w.K != types.Invalid && !types.MayBeNull(w) {
@@ -1589,7 +1633,7 @@ func (c *Checker) shadowMember(x *syntax.Member) (types.Type, bool) {
 	}
 	errs := slices.Clone(c.errs[n:])
 	c.errs = c.errs[:n]
-	c.errorf(syntax.StartPos(orig), "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is a property that can change", k.t, k.sym.Name)
+	c.errorf(syntax.StartPos(orig), "SMARTCAST_IMPOSSIBLE", "smart cast to '%s' is impossible, because '%s' is %s", k.t, k.sym.Name, c.unstableWhy(k.sym))
 	c.errs = append(c.errs, errs...)
 	return t, true
 }

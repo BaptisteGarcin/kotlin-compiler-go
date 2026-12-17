@@ -214,8 +214,12 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 		return types.NothingType
 	case *syntax.Lambda:
 		if x.AnonNamed {
+			// fun f() {} as an expression: K2's raw FIR keeps the
+			// function as a declaration in an error expression
+			// (ANONYMOUS_FUNCTION_WITH_NAME), whose type is an error
+			// whose members K2 reports.
 			c.lambda(x, noWant)
-			return types.UnitType
+			return errorNotNull
 		}
 		return c.lambda(x, want)
 	}

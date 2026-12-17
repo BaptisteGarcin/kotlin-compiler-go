@@ -2323,7 +2323,7 @@ type Lambda struct {
 	AnonTParams []string
 	// AnonNamed is set on an anonymous function written with a name,
 	// fun f() {}, an error: kotlinc's tree has a local function there,
-	// and the expression's value is Unit.
+	// in an error expression, whose type is an error.
 	AnonNamed bool
 	// AnonExpr is set on an anonymous function with an expression body,
 	// fun (): Unit = x, whose value isn't coerced to Unit.

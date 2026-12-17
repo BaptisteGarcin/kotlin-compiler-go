@@ -46,7 +46,7 @@ fun recursive() = recursive() // ERROR recursive problem
 fun captured(): Int {
     var x: String? = "z"
     fun reads(): Int {
-        if (x != null) return x.length // ERROR only safe (?.) or non-null asserted
+        if (x != null) return x.length // ERROR smart cast to 'String' is impossible
         return 0
     }
     x = "b"

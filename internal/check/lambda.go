@@ -47,10 +47,16 @@ type lambdaWant struct {
 	// other results: [] of id(l@{ if (b) return@l []; [1] }) is a Set<Int>.
 	boundRet bool
 	recover  bool // checking after an error: unknown parameters are not reported
-	prop     bool // a callable reference must name a property: see kpropRef
-	prop1    bool // with prop: the expected type is a KProperty1, which has a receiver
-	kprop    bool // a callable reference to a property may be a KProperty object
-	sam      bool // the lambda is converted to a fun interface or a Java interface
+	// noFunc is set when the expected type is a class type, without the
+	// call's variables, that isn't a function type, foo1 { x -> } for a
+	// class or an interface that isn't a fun interface: as K2, the
+	// parameters it can't infer are of an error type whose members it
+	// reports, x > 1 (samConversions/kotlinSam.kt).
+	noFunc bool
+	prop   bool // a callable reference must name a property: see kpropRef
+	prop1  bool // with prop: the expected type is a KProperty1, which has a receiver
+	kprop  bool // a callable reference to a property may be a KProperty object
+	sam    bool // the lambda is converted to a fun interface or a Java interface
 	// stars are the parameters whose type is a star projection, which
 	// any declared type takes, as the captured type's Nothing below it.
 	stars []bool
@@ -244,6 +250,8 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 		// kotlin.Function<R> gives a lambda its result type alone, as
 		// in K2: val f: Function<Int> = { "" } is a RETURN_TYPE_MISMATCH.
 		w.ret, w.check = r, true
+	} else if nw := want.Flex().NonNull(); nw.K == types.Class && !nw.IsFunc() && !want.HasVars() && x.Ref == nil {
+		w.noFunc = true
 	}
 	wantRet := noWant // the result type expected, which an anonymous function may declare otherwise
 	if w.check {
@@ -755,7 +763,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 					// A placeholder, of (unresolved) -> Float, as the
 					// implicit it's: its members are unresolved.
 					t = params[i]
-				} else if w.known || pclaResult {
+				} else if w.known || pclaResult || w.noFunc && name == "CANNOT_INFER_VALUE_PARAMETER_TYPE" {
 					t = errorNotNull
 				}
 			}
@@ -2022,6 +2030,13 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 		c.args(x, nil)
 		return types.InvalidType
 	}
+	if l, ok := x.Fun.(*syntax.Lambda); ok && l.AnonNamed {
+		// (fun f() {})(): K2's error expression, whose invoke is
+		// unresolved, unlike that of a value whose type didn't resolve.
+		c.errorf(l.P, "UNRESOLVED_REFERENCE", "unresolved reference 'invoke'")
+		c.args(x, nil)
+		return types.InvalidType
+	}
 	if ft.K == types.Invalid {
 		c.args(x, nil)
 		return ft
@@ -2061,6 +2076,13 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 		}
 		x.Recv = false
 	}
+	if x.Recv && ft.K == types.Class && isKProperty(ft.C) {
+		// r.(Int::x)() of a property's reference: its invoke takes no
+		// receiver either, as K2.
+		c.errorf(x.P, "NO_RECEIVER_ALLOWED", "no receiver can be passed to a value of type %s", ft)
+		c.args(x, nil)
+		return types.InvalidType
+	}
 	if !ft.IsFunc() {
 		if !types.MayBeNull(ft) || ft.P {
 			if t, ok := c.invokeOp(x, ft.NonNull(), want, sink); ok {
@@ -2090,9 +2112,9 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 			// An invoke extension that the class whose header the code
 			// is in declares, whose instance doesn't exist yet, as K2.
 			c.errorf(x.Fun.Pos(), "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "cannot access '<this>' before the instance has been initialized")
-		} else if id, ok := x.Fun.(*syntax.Ident); ok && c.wrongInvokeReceiver(id.P, ft) {
+		} else if id, ok := x.Fun.(*syntax.Ident); ok && c.wrongInvokeReceiver(x, id.P, ft) {
 			// Only invoke functions of other receivers.
-		} else if constLit(x.Fun) && c.wrongInvokeReceiver(x.Fun.Pos(), ft) {
+		} else if constLit(x.Fun) && c.wrongInvokeReceiver(x, x.Fun.Pos(), ft) {
 			// 1(1) with a String.invoke(Int), as K2, which resolves the
 			// call of a constant to its invoke as it does a name's.
 		} else if ok {
@@ -3143,10 +3165,24 @@ func (c *Checker) lambdaFits(l *syntax.Lambda, p types.Type) bool {
 // with types can take those of p, a function type, in system s: as in
 // Kotlin, foo(1) { x: Int -> } doesn't call foo(a: Any, f: (Any) -> Int),
 // nor baz(MyEnum1.X, { x: String -> }) fun <T1> baz(x: T1, y: (T1) -> Unit).
+// Nor, of an interface a lambda converts to, its method's: of
+// foo(OneParamLambda<*, *>) and foo(TwoParamLambda<*, *, *>), foo { i:
+// Int -> i } calls neither (samConversions/
+// starProjectedTypesAndExplicitLambdaParameters.kt).
 func (c *Checker) declaredParamsFit(s *system, l *syntax.Lambda, p types.Type) bool {
 	t := p.Flex().NonNull()
-	if !t.IsFunc() || l.Ref != nil || !l.Arrow {
+	if l.Ref != nil || !l.Arrow {
 		return true
+	}
+	if !t.IsFunc() {
+		if t.K != types.Class {
+			return true
+		}
+		if m, ft := c.samTarget(t); m == nil || len(m.Params) != len(l.Params) || m.Ext || len(m.Contexts) > 0 {
+			return true
+		} else {
+			t = ft.Flex().NonNull()
+		}
 	}
 	var trial *system
 	for i, d := range c.declaredParams(l, t, t.A.Len()-1) {

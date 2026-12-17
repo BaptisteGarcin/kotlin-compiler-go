@@ -779,12 +779,26 @@ func (c *Checker) binaryOperator(x *syntax.Binary, want types.Type) types.Type {
 	}
 	yt := c.fixedStub(c.value(x.Y, yWant)).Flex() // 1 + get(0), as get(0) + 1
 	x.Y, yt = builtinBound(x.Y, yt)
-	if recursive && len(c.errorRecvExts(binaryOpName(x.Op), nil, xt)) == 0 {
+	reported := reportedError(xt) && !isDynamic(xt) && !isPlaceholder(xt) && binaryOpName(x.Op) != ""
+	if recursive || reported {
 		// fact(n - 1) * n in fact's own body: as K2, whose error type of
 		// the recursive call has no times, an unresolved operator, unless
 		// an extension takes it, as the standard library's
-		// BigInteger.times does.
-		c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", binaryOpName(x.Op))
+		// BigInteger.times does, or one that isn't an operator, which K2
+		// reports as such: the standard library's Comparable<T>.compareTo
+		// of x > 1, without the minimal standard library's
+		// UNRESOLVED_REFERENCE (samConversions/kotlinSam.kt). So too of
+		// an error type whose members K2 reports, x of a lambda's
+		// parameter it can't infer.
+		name := binaryOpName(x.Op)
+		exts := c.errorRecvExts(name, nil, xt)
+		switch i := slices.IndexFunc(exts, func(cl callee) bool { return !cl.f.Operator }); {
+		case slices.ContainsFunc(exts, func(cl callee) bool { return cl.f.Operator }):
+		case i >= 0:
+			c.errorf(x.P, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on '%s'", exts[i].f.Name)
+		default:
+			c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
+		}
 	}
 	if xt.K == types.Invalid || yt.K == types.Invalid {
 		return types.InvalidType

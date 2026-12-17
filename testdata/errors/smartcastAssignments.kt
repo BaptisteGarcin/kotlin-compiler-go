@@ -408,6 +408,6 @@ fun lambdaInTypedValue() {
 
 fun lambdaInValueAssignedAfter() {
     var s = rem { null as S? }
-    later { if (s != null) s.n() } // ERROR only safe (?.) or non-null asserted
+    later { if (s != null) s.n() } // ERROR smart cast to 'S' is impossible
     s = null
 }

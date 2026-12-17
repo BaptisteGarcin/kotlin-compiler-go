@@ -15,7 +15,18 @@ func (c *Checker) call(x *syntax.Call, want types.Type, sink *system) types.Type
 	for _, r := range c.pclaRuns {
 		marks = append(marks, mark{len(r.cons), len(r.joined), len(r.extra)})
 	}
-	for _, a := range x.Args {
+	for i, a := range x.Args {
+		if l, ok := a.(*syntax.Lambda); ok && l.AnonNamed {
+			// fun f() {} as an argument: K2's error expression, a
+			// value of the error type, not a function literal, so
+			// run(fun f() {}) can't infer its R. Its body is checked
+			// once, here.
+			c.lambda(l, noWant)
+			ch := &syntax.Checked{X: l}
+			ch.P, ch.T = l.P, errorNotNull
+			x.Args[i] = ch
+			continue
+		}
 		c.csrArgTail(a, false, true)
 	}
 	nerrs := len(c.errs)

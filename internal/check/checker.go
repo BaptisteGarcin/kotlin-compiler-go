@@ -372,6 +372,9 @@ type flowVars struct {
 	// shadowSyms are the variables that stand for the reads of properties
 	// that aren't stable in smart casts (see shadowKeyOf).
 	shadowSyms map[shadowKey]*types.VarSym
+	// closureShadows are those of shadowSyms that stand for a captured
+	// local var (see capturedUnstable), or a property of one.
+	closureShadows map[*types.VarSym]bool
 	// lastUnstable is the type that the last lookupVar couldn't smart
 	// cast its variable to, if any.
 	lastUnstable types.Type

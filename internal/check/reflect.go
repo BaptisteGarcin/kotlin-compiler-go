@@ -269,8 +269,10 @@ func (c *Checker) classLitType(ref *syntax.TypeRef, callable bool) types.Type {
 		// Array<Int?> and Array<Array<Any?>?>, not Array<T> or
 		// Array<List<String>>.
 		if args != nil && !classLitArray(t) { // Array::class is fine
+			// Of its type all the same, as K2: KClass<Array<Any>> of
+			// Array<*>::class is a mismatch too.
 			c.errorf(ref.P, "CLASS_LITERAL_LHS_NOT_A_CLASS", "only classes are allowed on the left hand side of a class literal")
-			return types.InvalidType
+			return t
 		}
 		return t
 	}
@@ -813,9 +815,13 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 	case w.known:
 		ps := slices.Clone(w.params)
 		if unbound && r.X != nil && (len(ps) == 0 || !c.subtype(ps[0], recvType)) {
-			if name, _ := c.typeName(r.X); c.lookupClass(name) != nil && c.lookupClass(name).Companion != nil && !c.companionStaticNamed(c.lookupClass(name), r.Name) {
+			if name, _ := c.typeName(r.X); c.lookupClass(name) != nil && c.lookupClass(name).Companion != nil && !c.companionStaticNamed(c.lookupClass(name), r.Name) &&
+				(c.hasNamed(types.ClassType(c.lookupClass(name).Companion), r.Name) || len(c.refFuns(r, recvType, static, false)) == 0) {
 				// Without a receiver of the class to take, the reference
-				// is bound to its companion, which may extend it.
+				// is bound to its companion, which may extend it, if it
+				// has the name: as K2, a member of the class's alone is
+				// inapplicable, foo1(C::bar) of a C.bar(x: CharSequence)
+				// for a (String) -> Int.
 				c.bindRef(r, c.value(r.X, noWant))
 				recv = func() syntax.Expr { return ident(r.Bound.Name) }
 				unbound = false
@@ -845,7 +851,26 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			forms = append(forms, staticForm(ps))
 		}
 		if len(forms) == 0 {
-			c.errorf(p, "NONE_APPLICABLE", "type mismatch: %s needs a receiver of type %s, but (%s) -> %s was expected",
+			// As K2, the one candidate's inapplicability, or, outside a
+			// call's arguments, its mismatch with the type expected of
+			// it, and of several, none applicable: take(B::foo) of an
+			// A.foo() for an (A) -> Unit (callableReference/function/
+			// extensionToSupertype.kt).
+			k := len(c.refFuns(r, recvType, static, false))
+			if cls := c.classOf(recvType); cls != nil && c.memberProp(cls, r.Name) != nil {
+				k++
+			}
+			if c.hasExtProp(r.Name, recvType) {
+				k++
+			}
+			name, at := "NONE_APPLICABLE", p
+			if k == 1 {
+				name, at = "INAPPLICABLE_CANDIDATE", r.NameP
+				if m := c.lambdaMismatch(x); m != "ARGUMENT_TYPE_MISMATCH" && syntax.Expr(x) != c.lambdaTail {
+					name = m
+				}
+			}
+			c.errorf(at, name, "type mismatch: %s needs a receiver of type %s, but (%s) -> %s was expected",
 				refString(r), recvType, typesString(ps), w.ret)
 			return nil, types.InvalidType, false
 		}
@@ -1150,8 +1175,11 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 // refCallErrors are the names of the errors of the call a callable
 // reference makes that K2 reports as the reference's
 // INAPPLICABLE_CANDIDATE: the referenced function doesn't take the
-// expected type's parameters.
-var refCallErrors = map[string]bool{"ARGUMENT_TYPE_MISMATCH": true, "TOO_MANY_ARGUMENTS": true, "NO_VALUE_FOR_PARAMETER": true}
+// expected type's parameters, or its receiver's projection makes one
+// Nothing (MEMBER_PROJECTED_OUT): Box<out CharSequence>::put for a
+// (Box<out CharSequence>, CharSequence) -> Unit (innerClasses/
+// inCallableReferenceLHS/withProjections.kt).
+var refCallErrors = map[string]bool{"ARGUMENT_TYPE_MISMATCH": true, "TOO_MANY_ARGUMENTS": true, "NO_VALUE_FOR_PARAMETER": true, "MEMBER_PROJECTED_OUT": true}
 
 // inapplicableRef names the errors after the first n of the call a
 // callable reference at p makes, as K2 names them: one

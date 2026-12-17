@@ -651,7 +651,10 @@ own tests.
   analyzed after the call's other arguments, as in K2, so what it
   assigns leaves the smart casts of the arguments after it as they are
   (`foo(x.length, { x = "" }, x.length)`), but not those of the lambdas
-  after it, which may run before it.
+  after it, which may run before it. A smart cast made in a lambda or
+  local function, of a var of the code around it that the code after it
+  assigns, or of a property of such a var, is unstable too (`s as
+  String; s.length` in `invokeLater { }` before `s = null`).
 - Two classes of one name on the class path, from different modules,
   are one class, the first, as in K2. A type in the other module's class
   files with another number of type arguments is a type of neither, so
@@ -1278,12 +1281,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `HIDDEN`, several of them, of a cast to such a type, or of an inner
   class constructed without an outer instance, are reported, but not
   `Any`'s.)
-- A generic extension called on a value of an error type, whose type
-  parameters K2 doesn't infer as the error type makes the call
-  inapplicable, is reported as K2 does at the call, but its explicit
-  type arguments are not: `x checkType { _<Int>() }` reports `_`'s
-  receiver, and K2 also reports `CANNOT_INFER_PARAMETER_TYPE` at
-  `<Int>`.
 - The calls in a contract's lambda (`contract { callsInPlace(f) }`)
   are read as its description: only a statement that doesn't describe
   an effect, `ERROR_IN_CONTRACT_DESCRIPTION`, is resolved as code too,

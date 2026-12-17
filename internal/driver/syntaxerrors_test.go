@@ -161,6 +161,33 @@ fun f() {
     }
 }
 `, []string{"2:CANNOT_INFER_VALUE_PARAMETER_TYPE"}},
+		// A function with a name as an expression is K2's error
+		// expression: its type is an error whose members K2 reports, so a
+		// generic call it is the argument or receiver of infers nothing,
+		// an explicit type argument of one on a receiver of that type is
+		// uninferred, and its invoke is unresolved
+		// (declarationChecks/namedFunAsLastExpressionInBlock.kt,
+		// functionAsExpression/NameDeprecation.kt).
+		{"named function as an expression", `class Inv<T>
+fun <E> Inv<E>.check() {}
+infix fun <T> T.checkType(f: Inv<T>.() -> Unit) {}
+fun test() {
+    val x = fun named1(x: Int): Int { return 1 }
+    x checkType { check<Function1<Int, Int>>() }
+    val b = (fun named2(): Boolean { return true })()
+    run(fun named3() {})
+}
+`, []string{"5:ANONYMOUS_FUNCTION_WITH_NAME", "6:CANNOT_INFER_PARAMETER_TYPE", "6:UNRESOLVED_REFERENCE_WRONG_RECEIVER",
+			"6:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "6:CANNOT_INFER_PARAMETER_TYPE", "7:UNRESOLVED_REFERENCE", "7:ANONYMOUS_FUNCTION_WITH_NAME",
+			"8:CANNOT_INFER_PARAMETER_TYPE", "8:ANONYMOUS_FUNCTION_WITH_NAME"}},
+		// A constant invoked, whose one invoke is a generic extension of
+		// another receiver: K2 stops at the receiver, so that nothing
+		// infers T (inference/crashWithNestedLambdasRedCode.kt).
+		{"generic invoke of another receiver", `operator fun <T> String.invoke(t: T) {}
+fun main() {
+    8 { { 1 } }
+}
+`, []string{"3:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "3:CANNOT_INFER_PARAMETER_TYPE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "a.kt")

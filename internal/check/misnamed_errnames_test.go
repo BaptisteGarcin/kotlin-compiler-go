@@ -26,6 +26,222 @@ fun f(c: G<*>, d: G<out String>, i: G<StringBuilder>) {
     i.x.plus("!")
 }
 `, Options{}, []string{"4:NONE_APPLICABLE", "6:UNRESOLVED_REFERENCE"}},
+		// A lambda whose expected type is a class type that isn't a
+		// function type: the parameters it can't infer are of an error
+		// type whose members K2 reports, an operator included, for which
+		// it finds the standard library's Comparable<T>.compareTo, which
+		// isn't one (samConversions/kotlinSam.kt, whose minimal standard
+		// library has none: UNRESOLVED_REFERENCE).
+		{"lambda for an interface that isn't a fun interface", `
+interface W { val x: Int }
+fun foo(m: W) {}
+fun main() {
+    foo { x -> x > 1 }
+    foo { x -> x.bar() }
+}
+`, Options{}, []string{"5:ARGUMENT_TYPE_MISMATCH", "5:CANNOT_INFER_VALUE_PARAMETER_TYPE", "5:OPERATOR_MODIFIER_REQUIRED", "6:ARGUMENT_TYPE_MISMATCH", "6:CANNOT_INFER_VALUE_PARAMETER_TYPE", "6:UNRESOLVED_REFERENCE"}},
+		// Candidates none of which takes the arguments are discriminated
+		// as applicable ones: the one that leaves no parameter to its
+		// default fails, not the call
+		// (resolve/overloadConflicts/varargsInDifferentPositions.kt).
+		{"inapplicable candidates by their defaults", `
+fun o(arg: String, vararg args: String) = 1
+fun o(arg: String, vararg args: String, flag: Boolean = true) = 2
+fun f(a: Int) = 1
+fun f(a: Int, b: Int = 2) = 2
+fun h(a: Int, b: String = "") = 1
+fun h(a: Int, c: Int = 2) = 2
+val t1 = o("", args = "")
+val t2 = f("")
+val t3 = h("")
+`, Options{}, []string{"10:ARGUMENT_TYPE_MISMATCH", "10:NONE_APPLICABLE", "8:ARGUMENT_TYPE_MISMATCH", "8:ASSIGNING_SINGLE_ELEMENT_TO_VARARG_IN_NAMED_FORM_FUNCTION_ERROR", "9:ARGUMENT_TYPE_MISMATCH"}},
+		// NONE_APPLICABLE reports apart the mismatches all its
+		// candidates share: the same argument's, of the same expected
+		// type (testsWithJava21/hiddenInDeclaringMethods.kt).
+		{"mismatches every candidate has", `
+fun <T> h(a: T, b: Int, c: String) = 1
+fun <T> h(a: T, b: String, c: String) = 2
+fun k(a: Char, b: Int, c: Boolean) = 1
+fun k(a: String, b: Int, c: Boolean) = 2
+fun t() {
+    h(1, true, 3)
+    k(1, 1, 1)
+    k(1, "", 2)
+}
+`, Options{}, []string{"7:ARGUMENT_TYPE_MISMATCH", "7:NONE_APPLICABLE", "8:ARGUMENT_TYPE_MISMATCH", "8:NONE_APPLICABLE", "9:ARGUMENT_TYPE_MISMATCH", "9:ARGUMENT_TYPE_MISMATCH", "9:NONE_APPLICABLE"}},
+		// An integer literal's own operators take another literal: an
+		// unsigned one is their argument's mismatch, not Int's
+		// overloads' (unsignedTypes/conversions/
+		// inferenceForSignedAndUnsignedTypes.kt).
+		{"signed literal and unsigned literal", `
+fun t(u: UInt) {
+    1 + 1u
+    -1 - (1u)
+    1.rem(1u)
+    1 + u
+    1 + 1uL
+    1L + 1u
+    1 < 1u
+}
+`, Options{}, []string{"3:ARGUMENT_TYPE_MISMATCH", "4:ARGUMENT_TYPE_MISMATCH", "5:ARGUMENT_TYPE_MISMATCH", "6:NONE_APPLICABLE", "7:NONE_APPLICABLE", "8:NONE_APPLICABLE", "9:NONE_APPLICABLE"}},
+		// A lambda's declared parameter types choose among the
+		// interfaces it converts to, as among function types
+		// (samConversions/starProjectedTypesAndExplicitLambdaParameters.kt).
+		{"declared lambda parameters of a fun interface", `
+fun interface One<R, P> { fun execute(p: P): R }
+fun interface Two<R, P1, P2> { fun execute(p1: P1, p2: P2): R }
+fun foo(h: One<*, *>) {}
+fun foo(h: Two<*, *, *>) {}
+fun bar(h: One<Int, String>) {}
+fun bar(h: One<Int, Int>) {}
+fun t() {
+    foo { i: Int -> i }
+    bar { s: String -> 1 }
+}
+`, Options{}, []string{"9:NONE_APPLICABLE"}},
+		// A reference whose receiver the expected type's doesn't take:
+		// its one candidate's inapplicability, or outside a call its
+		// mismatch, and of several, none applicable
+		// (callableReference/function/extensionToSupertype.kt).
+		{"reference of a narrower receiver", `
+interface A
+interface B : A { fun mem() {} }
+fun A.foo() {}
+fun A.ov() {}
+fun A.ov(i: Int) {}
+fun one(f: (A) -> Unit) {}
+fun take(f: (A) -> Unit) {}
+fun take(f: () -> Unit) {}
+fun t() {
+    one(B::foo)
+    one(B::ov)
+    one(B::mem)
+    take(B::foo)
+    val v: (A) -> Unit = B::foo
+}
+`, Options{}, []string{"11:INAPPLICABLE_CANDIDATE", "12:NONE_APPLICABLE", "13:INAPPLICABLE_CANDIDATE", "14:INAPPLICABLE_CANDIDATE", "15:INITIALIZER_TYPE_MISMATCH"}},
+		// A reference none of the candidates takes is its own error, not
+		// the call's, where they differ only in its parameter.
+		{"reference that fits no candidate", `
+fun two(a: Int, b: Int) {}
+fun n(f: () -> Unit) {}
+fun n(f: (Int) -> Unit) {}
+fun p(f: () -> Unit) {}
+fun p(i: Int) {}
+fun m(a: Int, f: () -> Unit) {}
+fun m(a: String, f: () -> Unit) {}
+fun o(a: Int) {}
+fun o(a: String) {}
+fun t() {
+    n(::two)
+    n(::bad)
+    p(::bad)
+    m(1, ::bad)
+    o(::bad)
+}
+`, Options{}, []string{"12:INAPPLICABLE_CANDIDATE", "13:UNRESOLVED_REFERENCE", "14:UNRESOLVED_REFERENCE", "15:NONE_APPLICABLE", "15:UNRESOLVED_REFERENCE", "16:NONE_APPLICABLE", "16:UNRESOLVED_REFERENCE"}},
+		// A reference whose receiver's projection makes its parameter
+		// Nothing doesn't fit the expected type: its mismatch, not the
+		// projection's (innerClasses/inCallableReferenceLHS/withProjections.kt).
+		{"reference of a projected-out member", `
+class Box<T>(var t: T) { fun put(x: T) {} }
+fun take(f: (Box<out CharSequence>, CharSequence) -> Unit) {}
+fun t() {
+    val r: (Box<out CharSequence>, CharSequence) -> Unit = Box<out CharSequence>::put
+    take(Box<out CharSequence>::put)
+}
+`, Options{}, []string{"5:INITIALIZER_TYPE_MISMATCH", "6:INAPPLICABLE_CANDIDATE"}},
+		// Only the unstable smart cast's functions of the name take the
+		// arguments (smartCasts/intersectionScope/unstableSmartCast.kt).
+		{"overload only an unstable smart cast has", `
+interface A { fun baz(x: Any) {} }
+interface B { fun baz(x: Int, y: Int) {} }
+var x: A = null!!
+fun t() {
+    if (x is B) {
+        x.baz("")
+        x.baz(1, 2)
+    }
+}
+`, Options{}, []string{"8:SMARTCAST_IMPOSSIBLE"}},
+		// A trailing lambda goes to the last parameter, of a constructor
+		// with type arguments as well.
+		{"trailing lambda of a call missing a parameter", `
+class X<V>(provider: () -> V, trackValue: Boolean)
+val c = X<String> { "e" }
+`, Options{}, []string{"3:ARGUMENT_TYPE_MISMATCH", "3:NO_VALUE_FOR_PARAMETER"}},
+		{"implicit receiver of a type parameter of a nullable bound", `
+fun <T : String?> T.foo() {
+    length
+}
+`, Options{}, []string{"3:UNSAFE_CALL"}},
+		{"receiver passed to a property's reference", `
+val <T> T.x get(): Int = 10
+fun rain() {
+    5.(Int::x)()
+}
+`, Options{}, []string{"4:NO_RECEIVER_ALLOWED"}},
+		{"nullable receiver of a primitive without the property", `
+fun v(x: Int?, c: Char?) {
+    x.length
+    c.code
+}
+`, Options{}, []string{"3:UNRESOLVED_REFERENCE", "4:UNSAFE_CALL"}},
+		{"array class literal of another type", `
+import kotlin.reflect.KClass
+fun f5(): KClass<Array<Any>> = Array<*>::class
+`, Options{}, []string{"3:CLASS_LITERAL_LHS_NOT_A_CLASS", "3:RETURN_TYPE_MISMATCH"}},
+		// A smart cast in a lambda of a var that the code after it
+		// assigns, or of its property.
+		{"smart cast in a lambda of a var assigned after it", `
+class Stable(val x: String? = "")
+fun invokeLater(body: () -> Unit) {}
+fun f() {
+    var s: String? = ""
+    var b = Stable()
+    invokeLater {
+        s as String
+        s.length
+        b.x as String
+        b.x.length
+    }
+    s = null
+    b = Stable()
+}
+`, Options{}, []string{"11:SMARTCAST_IMPOSSIBLE", "9:SMARTCAST_IMPOSSIBLE"}},
+		// An extension's explicit type argument that is an error: K2
+		// checks the receiver first.
+		{"error type argument of an extension", `
+class Out<out T>
+fun <T> Out<T>.o() {}
+class Inv<T>
+fun <T, K> Inv<T>.j(k: K) {}
+fun bar(a: Out<Int>, b: Inv<Int>) {
+    a.o<Unresolved>()
+    b.j<Int, Unresolved>(1)
+    b.j<Unresolved, Int>(1)
+}
+`, Options{}, []string{"7:UNRESOLVED_REFERENCE", "7:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "8:UNRESOLVED_REFERENCE", "8:UNRESOLVED_REFERENCE_WRONG_RECEIVER",
+			"9:UNRESOLVED_REFERENCE", "9:UNRESOLVED_REFERENCE_WRONG_RECEIVER"}},
+		{"reference of a class's member for a companion's type", `
+class C {
+    fun bar(x: CharSequence): Int = 1
+    companion object { fun baz(x: String): Int = 1 }
+}
+fun foo1(x: (String) -> Int) {}
+fun main() { foo1(C::bar) }
+`, Options{}, []string{"7:INAPPLICABLE_CANDIDATE"}},
+		{"extension's type argument out of its bounds", `
+fun <T : Number> Int.buzz() : Unit {}
+fun <T : Number> String.buzz2(t: T) : Unit {}
+class K { fun <T : Number> m() {} }
+fun test(k: K) {
+    1.buzz<String>()
+    "".buzz2<String>("")
+    k.m<String>()
+    with(1) { buzz<String>() }
+}
+`, Options{}, []string{"6:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "7:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "8:UPPER_BOUND_VIOLATED", "9:UNRESOLVED_REFERENCE_WRONG_RECEIVER"}},
 		// K2's declaration checkers' names.
 		{"abstract function in a class that isn't abstract", `
 class C {

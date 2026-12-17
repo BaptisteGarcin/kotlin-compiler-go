@@ -637,8 +637,8 @@ func (p *parser) anonFun(label string) *Lambda {
 		l.Label = "fun$" + strconv.Itoa(p.anonFuns)
 	}
 	if p.annotationArg && p.at(IDENT) && p.toks[p.i+1].Kind == LPAREN {
-		// fun f() as an expression: as kotlinc, an error, and a function
-		// whose value is Unit.
+		// fun f() as an expression: as kotlinc, an error, and a function in an
+		// error expression.
 		p.errorLater(p.next().Pos, "anonymous functions with names are prohibited")
 		l.AnonNamed = true
 	}

@@ -648,6 +648,21 @@ func isKFunction(cls *types.ClassSym) bool {
 	return len(n) > len("kotlin/reflect/KFunction") && n[:len("kotlin/reflect/KFunction")] == "kotlin/reflect/KFunction"
 }
 
+// isKProperty reports whether cls is one of kotlin.reflect's property
+// types, KProperty1 or KMutableProperty0.
+func isKProperty(cls *types.ClassSym) bool {
+	n := cls.KotlinName
+	if n == "" {
+		n = cls.Name
+	}
+	for _, p := range []string{"kotlin/reflect/KProperty", "kotlin/reflect/KMutableProperty"} {
+		if len(n) > len(p) && n[:len(p)] == p {
+			return true
+		}
+	}
+	return false
+}
+
 // returnValueChecks warns, with the checker enabled and warn set, of
 // the overrides of ignorable functions that are must-use
 // (OVERRIDING_IGNORABLE_WITH_MUST_USE).

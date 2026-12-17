@@ -58,11 +58,11 @@ fun test() {
     zz() checkType { chk<Int>() }
 }
 `, []string{
-			// checkType's T, and chk's receiver; kotlinc also reports chk's
-			// E as not inferred, at its type argument.
-			"8:CANNOT_INFER_PARAMETER_TYPE", "8:OVERLOAD_RESOLUTION_AMBIGUITY",
+			// checkType's T, chk's receiver, and chk's E, not inferred, at
+			// its type argument (testWithModifiedMockJdk/notConsideredMethod.kt).
+			"8:CANNOT_INFER_PARAMETER_TYPE", "8:CANNOT_INFER_PARAMETER_TYPE", "8:OVERLOAD_RESOLUTION_AMBIGUITY",
 			"8:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "8:UNRESOLVED_REFERENCE_WRONG_RECEIVER",
-			"9:CANNOT_INFER_PARAMETER_TYPE", "9:UNRESOLVED_REFERENCE", "9:UNRESOLVED_REFERENCE_WRONG_RECEIVER",
+			"9:CANNOT_INFER_PARAMETER_TYPE", "9:CANNOT_INFER_PARAMETER_TYPE", "9:UNRESOLVED_REFERENCE", "9:UNRESOLVED_REFERENCE_WRONG_RECEIVER",
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

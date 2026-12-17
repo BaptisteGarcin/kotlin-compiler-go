@@ -1302,6 +1302,12 @@ func (c *Checker) typeArgBounds(x *syntax.Call, cd *candidate, targs []types.Typ
 	}
 	violated := false
 	why := "its type arguments aren't within their bounds"
+	// An extension's candidate, whose bounds K2 checks with its
+	// receiver: a type argument out of them is the receiver's mismatch,
+	// 1.buzz<String>() of a <T : Number> Int.buzz(). Not of a projected
+	// one, whose capture K2's resolution takes, but its checker doesn't:
+	// AbstractShapeBuilder<*, S> for B : AbstractShapeBuilder<B, S>.
+	ext := x.Ctor == nil && cd.f.Recv.K != types.Invalid && cd.ext.K != types.Invalid
 	for j, p := range cd.tparams {
 		t := targs[j]
 		if x.TypeArgs[j].Underscore || t.K == types.Invalid {
@@ -1313,6 +1319,12 @@ func (c *Checker) typeArgBounds(x *syntax.Call, cd *candidate, targs []types.Typ
 			// which only a written type takes: X : C<T> for a B<out N>.
 			if b = s.final(cd.sub.ApplyParam(b)); !b.HasVars() && b.K != types.Invalid && !c.subtype(t, b) {
 				held = false
+				if ext && !c.markedBoundOnly(p, t, b) && (t.A == nil || !slices.ContainsFunc(t.A.List, func(a types.Arg) bool { return a.V != types.Inv })) {
+					if !c.hasErrorAt(x.Fun.Pos(), "candidate '") && !c.hasNamedErrorAt(x.Fun.Pos()) {
+						c.errorf(x.Fun.Pos(), "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "candidate '%s' is inapplicable because of a receiver type mismatch. Actual receiver type is '%s'.", cd.f.Name, cd.ext)
+					}
+					return
+				}
 				if id, ok := x.Fun.(*syntax.Ident); ok && x.Ctor != nil && c.lookupAlias(id.Name) != nil {
 					// TA<Alpha, String, _>() of a typealias TA's class.
 					c.errorf(x.TypeArgs[j].P, "UPPER_BOUND_VIOLATED_IN_TYPEALIAS_EXPANSION", "type argument is not within its bounds in the expansion of typealias %s: type parameter '%s' must be subtype of '%s', but actual: '%s'", id.Name, p.Name, b, t)
@@ -1335,6 +1347,9 @@ func (c *Checker) typeArgBounds(x *syntax.Call, cd *candidate, targs []types.Typ
 		// on the first argument it checks: foo<Foo>("") is
 		// inapplicable, foo<Foo>() isn't.
 		violated, why = true, "a type argument is an error"
+	}
+	if violated && why == "a type argument is an error" && c.hasErrorAt(x.Fun.Pos(), "candidate '") {
+		return // reported at the receiver
 	}
 	if violated && len(x.Args) > 0 {
 		// K2 doesn't apply the candidate to the arguments either.
@@ -1484,11 +1499,40 @@ func (c *Checker) unresolvedRefArgs(x *syntax.Call, refs map[int]string, fit []c
 		// The more specific: setOf(element) of setOf(vararg elements).
 		fit = slices.DeleteFunc(slices.Clone(fit), isVararg)
 	}
+	if len(bad) > 0 && len(fit) > 1 {
+		// As K2, a candidate whose parameter for such a reference is a
+		// function type is better than one whose isn't, and those that
+		// differ only in those parameters aren't reported:
+		// n(::unresolved) of n(() -> Unit) and n((Int) -> Unit), and
+		// p(::unresolved) of p(() -> Unit) and p(Int), are the
+		// reference's error alone, m(1, ::unresolved) of m(Int, () ->
+		// Unit) and m(String, () -> Unit) NONE_APPLICABLE.
+		takesFunc := func(cl callee) bool {
+			for i := range bad {
+				if t := cl.argType(i, x.Args).Flex().NonNull(); !t.IsFunc() {
+					return false
+				}
+			}
+			return true
+		}
+		if funcs := slices.DeleteFunc(slices.Clone(fit), func(cl callee) bool { return !takesFunc(cl) }); len(funcs) > 0 {
+			fit = funcs
+			same := true
+			for i := range x.Args {
+				if !bad[i] && slices.ContainsFunc(fit[1:], func(cl callee) bool { return cl.argType(i, x.Args) != fit[0].argType(i, x.Args) }) {
+					same = false
+				}
+			}
+			if same {
+				return
+			}
+		}
+	}
 	p := calleePos(x)
 	switch {
 	case len(bad) == 0:
 	case len(fit) > 1:
-		if !c.hasErrorAt(p, "none of the") {
+		if !c.hasErrorAt(p, "none of the") && !c.hasErrorAt(x.P, "none of the") {
 			c.errorf(p, "NONE_APPLICABLE", "none of the %d candidates for '%s' is applicable", len(fit), fit[0].f.Name)
 		}
 	case len(fit) == 1 && fit[0].given == nil && !c.hasErrorAt(p, "cannot infer type"):
@@ -2132,6 +2176,10 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			}
 			if len(match) == 0 {
 				c.errorf(x.P, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes (%s)", len(cs), name, strings.Join(names, ", "))
+				c.sharedArgMismatches(x, ts, len(cs), func(k int) (*callee, func(int) types.Type) {
+					return &cs[k].callee, func(i int) types.Type { return cs[k].params[i] }
+				})
+				c.unresolvedRefsOf(x)
 			} else if c.modifierInapplicable(x, len(match), func(i int) *types.FunSym { return match[i].f }) {
 			} else if uninferred {
 				// As kotlinc, which doesn't report the ambiguity of
@@ -2143,6 +2191,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				// generic argument call, foo(id(X)) of foo(MyEnum1) and
 				// foo(MyEnum2): as in K2, the name resolves to nothing,
 				// not the call to several candidates.
+			} else if c.refArgFailsAll(x, len(match), func(k, i int) types.Type { return match[k].sys.apply(match[k].params[i]) }) {
+				c.ambiguousLambdas(x)
+				return types.InvalidType
 			} else {
 				c.errorf(x.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "ambiguous call: %d candidates for '%s' take (%s)", len(match), name, strings.Join(names, ", "))
 				c.ambiguities++
@@ -2284,6 +2335,26 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			}
 			n := len(c.errs)
 			if errorArgRecv(best.ext, f.Recv, f) {
+				c.errorf(x.Fun.Pos(), "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "candidate '%s' is inapplicable because of a receiver type mismatch. Actual receiver type is '%s'.", f.Name, best.ext)
+				// K2's variables of the receiver's type parameters,
+				// constrained by the error type, aren't inferred: one
+				// given explicitly is reported at its type argument,
+				// <Int> of _<Int>().
+				for i, ta := range x.TypeArgs {
+					if i < len(f.TypeParams) && !ta.Underscore && !ta.Padded && f.Recv.Has(func(u types.Type) bool { return u.K == types.TypeParam && u.Param() == f.TypeParams[i] }) {
+						c.errorf(ta.P, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", f.TypeParams[i].Name)
+					}
+				}
+				return
+			}
+			if len(x.TypeArgs) > 0 && (errorInvArg(best.ext, want) || c.malformedTypeArg(x, targs) && slices.ContainsFunc(x.Args, func(a syntax.Expr) bool {
+				_, lambda := a.(*syntax.Lambda)
+				return !lambda
+			})) {
+				// _<Unresolved>() on an Inv<Int>: as K2, of the error
+				// type an explicit type argument gives, a mismatch; and
+				// of one that makes the candidate inapplicable (see
+				// typeArgBounds), the receiver K2 checks first.
 				c.errorf(x.Fun.Pos(), "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "candidate '%s' is inapplicable because of a receiver type mismatch. Actual receiver type is '%s'.", f.Name, best.ext)
 				return
 			}
@@ -3488,7 +3559,10 @@ func (c *Checker) arityError(x *syntax.Call, name string, cands []callee, want t
 		if cl := cands[0]; cl.given == nil {
 			c.missingArgsUninferred(x, cl.f, cl.tparams, want.K != types.Invalid, nil)
 		}
-		if x.Names == nil && len(x.TypeArgs) == 0 {
+		// With type arguments as well, X<String> { "e" } of
+		// X<V>(provider: () -> V, b: Boolean): a parameter of a type
+		// parameter's type expects nothing here.
+		if x.Names == nil && (len(x.TypeArgs) == 0 || len(x.TypeArgs) == len(cands[0].tparams)) {
 			c.partialArgs(x, cands[0].f)
 			return
 		}
@@ -3951,7 +4025,13 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 			}
 			if len(match) == 0 {
 				c.errorf(x.P, "NONE_APPLICABLE", "none of the %d candidates for '%s' takes (%s)", len(cs), cs[0].f.Name, strings.Join(names, ", "))
+				c.sharedArgMismatches(x, ts, len(cs), func(k int) (*callee, func(int) types.Type) {
+					return &cs[k], func(i int) types.Type { return cs[k].argType(i, x.Args) }
+				})
+				c.unresolvedRefsOf(x)
 			} else if c.modifierInapplicable(x, len(match), func(i int) *types.FunSym { return match[i].f }) {
+			} else if c.refArgFailsAll(x, len(match), func(k, i int) types.Type { return match[k].argType(i, x.Args) }) {
+				c.ambiguousLambdas(x)
 			} else {
 				c.errorf(x.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "ambiguous call: %d candidates for '%s' take (%s)", len(match), cs[0].f.Name, strings.Join(names, ", "))
 				c.ambiguities++
@@ -4138,6 +4218,15 @@ func (c *Checker) plainFailedBest(x *syntax.Call, cs []callee, ts []types.Type) 
 			}
 		}
 	}
+	if maximal == nil && len(maxes) > 1 {
+		// As K2, whose conflict resolver discriminates inapplicable
+		// candidates as applicable ones: of f(a: Int) and f(a: Int, b:
+		// Int = 2), f("") fails as the first, which leaves no parameter
+		// to its default.
+		if i := preferred(len(maxes), args, func(i int) *callee { return maxes[i] }); i >= 0 {
+			maximal = maxes[i]
+		}
+	}
 	return maximal
 }
 
@@ -4186,7 +4275,65 @@ func (c *Checker) failedBest(cs []*candidate, x *syntax.Call, ts []types.Type, p
 			maxes = append(maxes, cd)
 		}
 	}
-	return exactMax(maxes, func(cd *candidate) *callee { return &cd.callee })
+	if best := exactMax(maxes, func(cd *candidate) *callee { return &cd.callee }); best != nil {
+		return best
+	}
+	// As K2, whose conflict resolver discriminates inapplicable
+	// candidates as applicable ones: of f(a: Int) and f(a: Int, b: Int =
+	// 2), f("") fails as the first, which leaves no parameter to its
+	// default.
+	if i := preferred(len(maxes), x.Args, func(i int) *callee { return &maxes[i].callee }); i >= 0 && len(maxes) > 1 {
+		return maxes[i]
+	}
+	return nil
+}
+
+// sharedArgMismatches reports the argument mismatches that every one of
+// the n candidates has for call x, of argument types ts, that none of
+// them takes, cand(k) giving the k-th and its parameter type for an
+// argument: as K2, whose NONE_APPLICABLE reports apart the diagnostics
+// all its candidates share, the same argument's of the same expected
+// type. s.indexOf(1, 1, 1) of indexOf(Char, Int, Boolean) and
+// indexOf(String, Int, Boolean) is the last 1's mismatch too
+// (testsWithJava21/hiddenInDeclaringMethods.kt). Not of a parameter
+// whose type is still a variable's.
+func (c *Checker) sharedArgMismatches(x *syntax.Call, ts []types.Type, n int, cand func(k int) (*callee, func(i int) types.Type)) {
+	if n < 2 || len(c.pclaRuns) > 0 {
+		return
+	}
+	var shared []*syntax.Error
+	for k := range n {
+		cl, param := cand(k)
+		if cl.amap == nil && len(cl.f.Params) != len(x.Args) {
+			return
+		}
+		m := len(c.errs)
+		for i, t := range ts {
+			switch a := x.Args[i].(type) {
+			case *syntax.Lambda, *syntax.Checked:
+				continue
+			default:
+				if p := param(i); t.K != types.Invalid && !syntax.IsInvalid(a) && !p.HasVars() && !p.HasParams() {
+					c.argAssignable(t, p, x, cl, i)
+				}
+			}
+		}
+		var errs []*syntax.Error
+		for _, e := range c.errs[m:] {
+			if e.Name == "ARGUMENT_TYPE_MISMATCH" || e.Name == "NULL_FOR_NONNULL_TYPE" {
+				errs = append(errs, e)
+			}
+		}
+		c.errs = c.errs[:m]
+		if k == 0 {
+			shared = errs
+			continue
+		}
+		shared = slices.DeleteFunc(shared, func(e *syntax.Error) bool {
+			return !slices.ContainsFunc(errs, func(f *syntax.Error) bool { return f.Pos == e.Pos && f.Name == e.Name && f.Msg == e.Msg })
+		})
+	}
+	c.errs = append(c.errs, shared...)
 }
 
 // exactMax returns the one of the maximally specific candidates maxes,
@@ -5587,6 +5734,68 @@ func approxCaptures(t types.Type) types.Type {
 // receiver and no it, f { append("") } of f(StringBuilder.() -> Int) and
 // f(StringBuilder.() -> String). Not one that was checked to choose by
 // its result (see byLambdaResult) and fits no candidate.
+// refArgFailsAll reports whether a callable reference argument of call
+// x, whose n candidates its other arguments leave, fits none of them,
+// param(k, i) giving the k-th's parameter type for argument i, and then
+// checks it against the first's: as K2, for which such a reference makes
+// each candidate inapplicable, which it doesn't report apart from the
+// reference's own errors. n(::two) of n(() -> Unit) and n((Int) -> Unit)
+// is two's INAPPLICABLE_CANDIDATE, and n(::unresolved) its
+// UNRESOLVED_REFERENCE, not an ambiguity.
+func (c *Checker) refArgFailsAll(x *syntax.Call, n int, param func(k, i int) types.Type) bool {
+	if n < 2 || len(c.pclaRuns) > 0 {
+		return false
+	}
+	for i, a := range x.Args {
+		l, ok := a.(*syntax.Lambda)
+		if !ok || l.Ref == nil {
+			continue
+		}
+		fails := true
+		for k := range n {
+			p := param(k, i)
+			if p.HasVars() || p.HasParams() || !p.Flex().NonNull().IsFunc() {
+				fails = false
+				break
+			}
+			m := len(c.errs)
+			c.lambda(l, p)
+			failed := len(c.errs) > m
+			c.errs = c.errs[:m]
+			if !failed {
+				fails = false
+				break
+			}
+		}
+		if fails {
+			c.lambda(l, param(0, i))
+			return true
+		}
+	}
+	return false
+}
+
+// unresolvedRefsOf reports the callable reference arguments of call x,
+// none of whose candidates takes its arguments, that name nothing: as K2,
+// which resolves them all the same, o(::unresolved) of o(Int) and
+// o(String) is their UNRESOLVED_REFERENCE too.
+func (c *Checker) unresolvedRefsOf(x *syntax.Call) {
+	if len(c.pclaRuns) > 0 {
+		return
+	}
+	for _, a := range x.Args {
+		l, ok := a.(*syntax.Lambda)
+		if !ok || l.Ref == nil || l.T.K != types.Invalid {
+			continue
+		}
+		n := len(c.errs)
+		c.lambda(l, noWant)
+		c.errs = append(c.errs[:n], slices.DeleteFunc(slices.Clone(c.errs[n:]), func(e *syntax.Error) bool {
+			return e.Name != "UNRESOLVED_REFERENCE" || e.Pos != l.Ref.NameP && e.Pos != l.P
+		})...)
+	}
+}
+
 func (c *Checker) ambiguousLambdas(x *syntax.Call) {
 	for _, a := range x.Args {
 		if l, ok := a.(*syntax.Lambda); ok && l.Ref == nil && !l.Anon && l.T.K == types.Invalid && l != c.resultChecked {
@@ -6063,6 +6272,22 @@ func (c *Checker) recvAssignable(t, recv types.Type, p syntax.Pos) {
 		return
 	}
 	c.assignable(t, recv, p, "UNRESOLVED_REFERENCE_WRONG_RECEIVER")
+}
+
+// errorInvArg reports whether receiver type want, of class type ext's
+// class, has the error type for an invariant argument that ext has
+// another type for.
+func errorInvArg(ext, want types.Type) bool {
+	if ext.K != types.Class || want.K != types.Class || ext.C != want.C || ext.A.Len() != want.A.Len() {
+		return false
+	}
+	for i := range want.A.Len() {
+		w, e := want.A.Get(i), ext.A.Get(i)
+		if w.V == types.Inv && w.T.K == types.Invalid && e.V == types.Inv && e.T.K != types.Invalid {
+			return true
+		}
+	}
+	return false
 }
 
 // malformedTypeArg reports whether one of the explicit type arguments

@@ -331,7 +331,32 @@ func (c *Checker) callReceiver(fn *syntax.Member, call *syntax.Call, want types.
 			return w, nil, true
 		}
 	}
+	if !fn.Safe && call != nil && !types.MayBeNull(t) && c.namedOnNonNull(t, fn.Name) && !c.arityTakes(t, fn.Name, call) && len(c.extCallees(fn.Name, t)) == 0 {
+		// The declared type's functions of the name don't take the
+		// arguments, but the unstable smart cast's do: as K2, which
+		// resolves the call on it, SMARTCAST_IMPOSSIBLE. x.baz(1, 2) of
+		// an A with baz(x: Any), smart cast to a B with baz(x: Int, y:
+		// Int) (smartCasts/intersectionScope/unstableSmartCast.kt).
+		if k, ok := c.shadowKeyOf(fn.X); ok && k.t.K == types.Class && c.arityTakes(k.t, fn.Name, call) {
+			if w, ok := c.shadowCastImpossible(fn, t); ok {
+				return w, nil, true
+			}
+		}
+	}
 	return t.NonNull(), nil, true
+}
+
+// arityTakes reports whether a member function named name of class type
+// t takes call's arguments by their number and names (see mapArgs).
+func (c *Checker) arityTakes(t types.Type, name string, call *syntax.Call) bool {
+	cls := c.classOf(t)
+	if cls == nil {
+		return true
+	}
+	return slices.ContainsFunc(c.javaMethods(cls, name), func(f *types.FunSym) bool {
+		_, ok := mapArgs(f, call)
+		return ok
+	})
 }
 
 // shadowCastImpossible reports SMARTCAST_IMPOSSIBLE for the receiver of
@@ -504,18 +529,33 @@ func (c *Checker) nullableImplicit(name string, call *syntax.Call) (types.Type, 
 		if t.K == types.Invalid || !types.MayBeNull(t) || t.P {
 			continue
 		}
-		nn := t.NonNull()
-		if call != nil {
-			if cls := c.classOf(nn); cls != nil && len(c.javaMethods(cls, name)) > 0 || len(c.extCallees(name, nn)) > 0 {
+		for _, nn := range implicitLookups(t) {
+			if call != nil {
+				if cls := c.classOf(nn); cls != nil && len(c.javaMethods(cls, name)) > 0 || len(c.extCallees(name, nn)) > 0 {
+					return t, true
+				}
+				continue
+			}
+			if c.hasPropOn(nn, name) {
 				return t, true
 			}
-			continue
-		}
-		if c.hasPropOn(nn, name) {
-			return t, true
 		}
 	}
 	return types.InvalidType, false
+}
+
+// implicitLookups returns the types to look a name up on for a nullable
+// implicit receiver of type t: its non-null type, and for a type
+// parameter of one bound that bound's, as K2 finds length on this of
+// T.foo() for a T : String?.
+func implicitLookups(t types.Type) []types.Type {
+	nn := t.NonNull()
+	if t.K == types.TypeParam && !t.IsIntersection() {
+		if bs := t.Param().Bounds; len(bs) == 1 && bs[0].K != types.TypeParam {
+			return []types.Type{nn, bs[0].NonNull()}
+		}
+	}
+	return []types.Type{nn}
 }
 
 // nullableImplicitInvoke returns the type of the extension property named
@@ -852,7 +892,7 @@ func (c *Checker) member1(x *syntax.Member) types.Type {
 		}
 		n := len(c.errs)
 		t := c.memberOn(x, xt)
-		if len(c.errs) > n && c.errs[n].Name == "UNRESOLVED_REFERENCE" && c.errs[n].Pos == x.P && !c.namedOnNonNull(xt, x.Name) {
+		if len(c.errs) > n && c.errs[n].Name == "UNRESOLVED_REFERENCE" && c.errs[n].Pos == x.P && (!c.namedOnNonNull(xt, x.Name) || xt.NonNull().IsPrimitive() && !anyMember[x.Name] && !c.builtinNamed(xt.NonNull(), x.Name)) {
 			c.errs = c.errs[:n+1]
 			return types.InvalidType
 		}

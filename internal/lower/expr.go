@@ -353,7 +353,7 @@ func (l *lowerer) expr1(n psi.NodeRef) syntax.Expr {
 	case psi.KindFUN:
 		if id := child(n, psi.KindIDENTIFIER); id.Valid() {
 			// fun f() {} as an expression: as kotlinc, an error, and a
-			// function whose value is Unit.
+			// function in an error expression.
 			l.errorLater(l.pos(id), "anonymous functions with names are prohibited")
 			f := l.anonFun(n, "")
 			f.AnonNamed = true

@@ -303,11 +303,11 @@ func (c *Checker) wrongMemberExt(p syntax.Pos, name string, call bool) bool {
 }
 
 // wrongInvokeReceiver reports, at p, a variable of type t called by its
-// name, whose type has no invoke, if extension functions named invoke
+// name in call x, whose type has no invoke, if extension functions named invoke
 // take other receivers only, as K2 does: UNRESOLVED_REFERENCE_WRONG_RECEIVER
 // for one, NONE_APPLICABLE for several. It reports whether there are
 // such functions.
-func (c *Checker) wrongInvokeReceiver(p syntax.Pos, t types.Type) bool {
+func (c *Checker) wrongInvokeReceiver(x *syntax.Call, p syntax.Pos, t types.Type) bool {
 	fs := c.wrongRecvFuns("invoke")
 	for _, f := range fs {
 		if c.recvFits(t, f.Recv) {
@@ -319,6 +319,14 @@ func (c *Checker) wrongInvokeReceiver(p syntax.Pos, t types.Type) bool {
 		return false
 	case 1:
 		c.errorf(p, "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "unresolved reference: invoke, which needs a receiver of type %s", fs[0].Recv)
+		if len(x.TypeArgs) == 0 {
+			// As wrongRecvInfer: K2 stops resolving the candidate at its
+			// receiver, so nothing infers its type parameters, reported
+			// at the call, 8 { } of an operator fun <T> String.invoke(t: T).
+			for _, tp := range fs[0].TypeParams {
+				c.errorf(syntax.StartPos(x), "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", tp.Name)
+			}
+		}
 	default:
 		c.errorf(p, "NONE_APPLICABLE", "none of the %d candidates for 'invoke' takes the receiver", len(fs))
 	}
