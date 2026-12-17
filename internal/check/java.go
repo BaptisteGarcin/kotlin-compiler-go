@@ -394,6 +394,7 @@ func (t *classTable) load(cls *types.ClassSym) {
 	cls.RecordComponents = info.RecordComponents
 	cls.MustUseReturnValues = slices.ContainsFunc(info.Invisible, mustUseAnnotation) || slices.ContainsFunc(info.Visible, mustUseAnnotation)
 	cls.ValueBased = slices.Contains(info.Visible, "Ljdk/internal/ValueBased;") || slices.Contains(info.Invisible, "Ljdk/internal/ValueBased;")
+	cls.AnnotationValues = orig.AnnotationValues
 	for _, a := range slices.Concat(orig.Invisible, orig.Visible) {
 		if strings.HasPrefix(a, "L") && strings.HasSuffix(a, ";") {
 			if c := t.class(a[1 : len(a)-1]); c != nil {

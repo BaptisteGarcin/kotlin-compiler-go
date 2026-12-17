@@ -72,6 +72,11 @@ func (c *Checker) warnOfExpr(e syntax.Expr) types.WarnNull {
 		if e.Recv != nil && e.Label == "" {
 			return c.warnOfVar(e.Recv)
 		}
+	case *syntax.Index:
+		// a[i] is a.get(i).
+		if e.Call != nil {
+			return c.warnOfExpr(e.Call)
+		}
 	}
 	return types.WarnNone
 }
@@ -360,6 +365,16 @@ func (c *Checker) noteWarnVar(v *types.VarSym, ref *syntax.TypeRef, init syntax.
 			c.warnVars = map[*types.VarSym]types.WarnNull{}
 		}
 		c.warnVars[v] = w
+	}
+	t := c.warnTypeOfExpr(init)
+	if t == nil {
+		t = c.lambdaWarnType(init)
+	}
+	if t != nil {
+		if c.warnTypes == nil {
+			c.warnTypes = map[*types.VarSym]types.Type{}
+		}
+		c.warnTypes[v] = *t
 	}
 }
 

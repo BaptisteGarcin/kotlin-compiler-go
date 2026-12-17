@@ -844,7 +844,7 @@ func (c *Checker) refArgFit(s *system, l *syntax.Lambda, p types.Type) *system {
 	for i, q := range f.Params {
 		// A vararg takes an array only for a parameter type that nothing
 		// else gives: myLet<Int>(::foo) passes the elements.
-		if tv := s.unfixedVar(ps[off+i]); q.Vararg && (tv == nil || len(tv.lower) > 0 || len(tv.upper) > 0) {
+		if tv := s.unfixedVar(ps[off+i]); q.Vararg && (tv == nil || len(tv.lower) > 0) {
 			return nil
 		}
 	}

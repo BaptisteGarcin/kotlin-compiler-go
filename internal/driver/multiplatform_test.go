@@ -267,6 +267,61 @@ actual fun param(x: Int) {}
 	}
 }
 
+// TestActualAnnotationsOfJavaAlias checks the arguments of the
+// annotations of a Java class that an actual typealias names against the
+// expect class's, as K2 does: a different constant is
+// ACTUAL_ANNOTATIONS_NOT_MATCH_EXPECT, the same one, a folded one or an
+// array's elements aren't
+// (multiplatform/actualAnnotationsNotMatchExpect/typealiasToJavaWithAnnotationArgument.kt).
+func TestActualAnnotationsOfJavaAlias(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	tmp := t.TempDir()
+	write := func(name, text string) string {
+		p := filepath.Join(tmp, name)
+		if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	c := write("common.kt", `expect annotation class Ann(val p: Int)
+annotation class Arr(vararg val v: String)
+@Ann(p = 1) expect class Differs
+@Ann(p = 3) expect class Same
+@Arr("a", "b") expect class SameArray
+@Arr("a") expect class OtherArray
+`)
+	p := write("platform.kt", `actual annotation class Ann actual constructor(actual val p: Int)
+actual typealias Differs = DiffersImpl
+actual typealias Same = SameImpl
+actual typealias SameArray = SameArrayImpl
+actual typealias OtherArray = OtherArrayImpl
+`)
+	js := []string{
+		write("DiffersImpl.java", "@Ann(p = 2) public class DiffersImpl {}\n"),
+		write("SameImpl.java", "@Ann(p = 1 + 2) public class SameImpl {}\n"),
+		write("SameArrayImpl.java", "@Arr(v = {\"a\", \"b\"}) public class SameArrayImpl {}\n"),
+		write("OtherArrayImpl.java", "@Arr(v = \"b\") public class OtherArrayImpl {}\n"),
+	}
+	fs := []check.Fragment{{Name: "common", Paths: []string{c}}, {Name: "jvm", Paths: []string{p}, Refines: []string{"common"}}}
+	var warns []*syntax.Error
+	if err := compile(append([]string{c, p}, js...), Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}, MultiPlatform: true, Fragments: fs, ExpectActualClasses: true}, &warns); err != nil {
+		t.Fatalf("compile: %v", err)
+	}
+	var got []string
+	for _, w := range warns {
+		if w.Name == "ACTUAL_ANNOTATIONS_NOT_MATCH_EXPECT" {
+			got = append(got, fmt.Sprintf("%s:%d:%d", filepath.Base(w.File), w.Pos.Line, w.Pos.Col))
+		}
+	}
+	slices.Sort(got)
+	if want := []string{"platform.kt:2:1", "platform.kt:5:1"}; !slices.Equal(got, want) {
+		t.Errorf("warnings at %v, want %v", got, want)
+	}
+}
+
 // TestOptionalExpectationAcrossModules compiles a multiplatform module
 // whose common code declares annotation classes marked
 // @OptionalExpectation, one without an actual class, and then a module

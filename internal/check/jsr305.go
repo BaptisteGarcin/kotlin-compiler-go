@@ -513,18 +513,30 @@ func (t *classTable) warnElems(pt types.Type, w types.WarnNull, nulls []classfil
 // warnElemsAt is warnElems of the type of target, a parameter j or the
 // result, whose type annotations are among nulls.
 func (t *classTable) warnElemsAt(pt types.Type, w types.WarnNull, nulls []classfile.TypeNull, target byte, j int, scopes []jsr305Scope, sig *sigStar) *types.Type {
-	if pt.K != types.Class || pt.A == nil || pt.IsFunc() || !t.warnAsArg(nil, scopes, "PARAMETER") {
+	if pt.K != types.Class || pt.A == nil || pt.IsFunc() {
 		return nil
 	}
-	u := typeUse{marked: true}
+	// In code null-marked for warnings, the types inside it no
+	// annotation is on are not null; elsewhere only a type annotation
+	// kotlinc warns by inside it, as the warn-level @Nullable of a type
+	// argument, gives them their nullability for warnings, with those it
+	// always reads beside it, a List<@WarnNullable List<@Nullable
+	// String>> (errorArgumentOfWarningAfter.kt).
+	marked := t.warnAsArg(nil, scopes, "PARAMETER")
+	u := typeUse{marked: marked}
+	warned := false
 	for _, n := range nulls {
 		if n.Target == target && n.Index == j && len(n.Path) > 0 && t.nullabilityDesc(n.Desc) {
 			d := warnTypeNullDesc(n.Desc)
 			if d == "" {
 				return nil // one this doesn't read inside types
 			}
+			warned = warned || d != n.Desc
 			u.add(n.Path, d, false)
 		}
+	}
+	if !marked && !warned {
+		return nil
 	}
 	e := t.keepForcedStars(pt, u.apply(pt, nil, true), sig)
 	if e.A == pt.A {

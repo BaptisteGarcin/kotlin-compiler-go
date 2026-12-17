@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/codegen"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -336,9 +337,87 @@ func (m annotMatcher) alias(ec *Checker, e *syntax.ClassDecl, a *syntax.TypeAlia
 	d, ok := target.Decl.(*syntax.ClassDecl)
 	if !ok {
 		target.Ensure()
-		return m.classFile(ec.resolveAnnotationsQuietly(e.Annotations, nil), nil, target.Annotations)
+		es := ec.resolveAnnotationsQuietly(e.Annotations, nil)
+		if msg := m.classFile(es, nil, target.Annotations); msg != "" {
+			return msg
+		}
+		return m.classFileArgs(es, m.c.classAnnotationValues(target))
 	}
 	return m.deep(ec, e, d, false)
+}
+
+// classAnnotationValues returns the arguments of the annotations of cls,
+// a Java class: a Java source's as javasrc computes them, a class file's
+// as it holds them.
+func (c *Checker) classAnnotationValues(cls *types.ClassSym) []classfile.Annotation {
+	if cls.AnnotationValues != nil || cls.Source || c.u.ext == nil || c.u.ext.cp == nil || !c.u.ext.cp.Has(cls.Name) {
+		return cls.AnnotationValues
+	}
+	b, err := c.u.ext.cp.Bytes(cls.Name)
+	if err != nil {
+		return nil
+	}
+	a, err := classfile.ParseAnnotated(b)
+	if err != nil {
+		return nil
+	}
+	return a.Class
+}
+
+// classFileArgs returns how an annotation of es, an expect declaration's,
+// has other arguments than the one of its class among as, a Java class's,
+// or "". Arguments that aren't known on either side are the same.
+func (m annotMatcher) classFileArgs(es []resolvedAnnotation, as []classfile.Annotation) string {
+	for _, e := range es {
+		if e.cls == nil || skippedAnnotation(e.cls) || targetGroup(e.a) != "" || !e.known {
+			continue
+		}
+		i := slices.IndexFunc(as, func(a classfile.Annotation) bool { return a.Type == "L"+e.cls.Name+";" })
+		if i < 0 {
+			continue
+		}
+		ev, ok := valueKeys(e.values)
+		if !ok {
+			continue
+		}
+		av, ok := elementPairKeys(as[i].Values)
+		if !ok {
+			continue
+		}
+		same := len(ev) == len(av)
+		for name, ks := range ev {
+			if !slices.Equal(ks, av[name]) {
+				same = false
+			}
+		}
+		if !same {
+			return fmt.Sprintf("Annotation `%s` has different arguments on actual declaration", renderAnnotation(e.a))
+		}
+	}
+	return ""
+}
+
+// elementPairKeys returns the values vs of a class file's annotation by
+// name, as valueKeys does a Kotlin one's: an array's by its elements, a
+// single value as an array of one, which Java writes for an array too.
+func elementPairKeys(vs []classfile.ElementPair) (map[string][]string, bool) {
+	out := map[string][]string{}
+	for _, v := range vs {
+		elems := []classfile.ElementValue{v.Value}
+		if v.Value.Tag == '[' {
+			elems = v.Value.Elems
+		}
+		keys := []string{}
+		for _, el := range elems {
+			k, ok := elementKeys(el)
+			if !ok {
+				return nil, false
+			}
+			keys = append(keys, k)
+		}
+		out[v.Name] = keys
+	}
+	return out, true
 }
 
 // deep compares expect class e with class a of the program, which isn't

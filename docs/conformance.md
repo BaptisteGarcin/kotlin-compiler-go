@@ -521,18 +521,17 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 `kc` agrees with `kotlinc` on every diagnostics test it runs: none
 that `kotlinc` rejects compiles, and none that it compiles is
-rejected. It misses 3 expected errors on their lines
-([diagnostics-missed.tsv](../bench/results/diagnostics-missed.tsv)):
-2 of the test environment, and 1 that a difference
-[unsupported.md](unsupported.md) describes accounts for.
+rejected. It misses 2 expected errors on their lines
+([diagnostics-missed.tsv](../bench/results/diagnostics-missed.tsv)),
+both of the test environment.
 
-It reports 30,152 of the 30,155 expected errors (100.0%) on their
-lines, 29,778 of them (98.7%) under the names `kotlinc` gives them (the
+It reports 30,153 of the 30,155 expected errors (100.0%) on their
+lines, 29,975 of them (99.4%) under the names `kotlinc` gives them (the
 rest is the backlog in
 [diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
-and 5,891 of the 5,900 expected warnings (99.8%), with 2 warnings on
+and 5,899 of the 5,900 expected warnings (100.0%), with 2 warnings on
 lines that expect none (see [unsupported.md](unsupported.md)). It
-reports 9 errors on lines that expect none
+reports 8 errors on lines that expect none
 ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)), all
 of them differences [unsupported.md](unsupported.md) describes.
 Those don't count kc's errors that stand for a failure of `kotlinc`'s

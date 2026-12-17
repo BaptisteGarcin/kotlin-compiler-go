@@ -707,6 +707,14 @@ func (c *Checker) spreadExpr(x *syntax.Spread, want types.Type, sink *system) ty
 	} else {
 		t = c.value(x.X, want)
 	}
+	if t.IsIntersection() {
+		// An array of an intersection, which a reference's parameter
+		// may be, is its array's: IntArray of Array<Int> & IntArray for
+		// a reference to f(vararg xs: Int).
+		if a, ok := c.intersectionArray(t, want); ok {
+			t = a
+		}
+	}
 	switch {
 	case t.K == types.Invalid:
 		if !t.D && slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool { return e.Name == "UNRESOLVED_REFERENCE" }) {
@@ -724,6 +732,20 @@ func (c *Checker) spreadExpr(x *syntax.Spread, want types.Type, sink *system) ty
 		// Array<String>? args and bar(x: Int, vararg s: String).
 	}
 	return t.Flex()
+}
+
+// intersectionArray returns the array part of intersection t that
+// fits want, an array type or no type, if any.
+func (c *Checker) intersectionArray(t, want types.Type) (types.Type, bool) {
+	for _, b := range t.Param().Bounds {
+		if !b.IsArray() && !(b.K == types.Class && types.IsUnsignedArray(b.C)) {
+			continue
+		}
+		if want.K == types.Invalid || want.HasVars() || c.subtype(b, want) {
+			return b, true
+		}
+	}
+	return types.InvalidType, false
 }
 
 // libraryCallable reports whether a simple name can call a function or

@@ -178,6 +178,9 @@ func (r *resolver) classAnnotations(info *classfile.Info, as []*Annotation) {
 			}
 		default:
 			info.Visible = append(info.Visible, d)
+			if len(a.toks) > 0 {
+				info.AnnotationValues = append(info.AnnotationValues, classfile.Annotation{Type: d, Values: r.s.annotationValues(r.c, a)})
+			}
 		}
 	}
 }

@@ -152,14 +152,14 @@ own tests.
     Java fields, and `val`s and the file's properties initialized with
     them without a declared type; not implicit receivers (in `with`,
     context arguments), destructuring, delegates, a generic callee's
-    parameter of a type parameter, or a value `kc` smart casts; nor a
-    value whose warn-level nullability a type argument gives inside one
-    whose annotation is strict (`list.get(0)` of a `@NonNull
-    List<@WarnNullable List<…>>`,
-    `foreignAnnotationsTests/tests/errorArgumentOfWarningAfter.kt`), or
-    that a type argument inferred from a lambda's result gives
-    (`mapped[0]` of `val mapped = c.map { it.method() }`,
-    `jsr305/nullabilityWarnings/fromPlatformTypes/kt6829.kt`). A Java
+    parameter of a type parameter, or a value `kc` smart casts. A type
+    argument's warn-level nullability, inside or around one whose
+    annotation is strict, is judged of a value read from it through a
+    member whose result is the class's type parameter, `list.get(0)`,
+    `list[0]` and `e!!.get(0)`, of a call, a Java field or a `val`
+    initialized with them. A type argument inferred from a lambda's result is judged only where a
+    `val` is initialized with the call, `mapped[0]` of `val mapped =
+    c.map { it.method() }`, and only by the lambda's last expression. A Java
     method that overrides another keeps such nullability only where the
     methods it overrides have the same, as `kotlinc` merges theirs; the
     warn-level nullability a Java method inherits from those it
@@ -323,11 +323,7 @@ own tests.
     type argument that `kc` infers as an intersection, or that only
     upper constraints and its declared bounds give, of a delegated
     property's `getValue`, and of a lambda's last call after a bare
-    `return`, with Unit; not of a reference to a vararg function whose
-    parameter's type is a type variable with only upper constraints,
-    `myMap2(myInString, ::ofString)` of `In<T>` and `(T) -> Unit`: `kc`
-    fixes the variable first and adapts the vararg to an element, where
-    K2 resolves the reference first, with the vararg's array type.
+    `return`, with Unit.
   - `DSL_MARKER_APPLIED_TO_WRONG_TARGET` not on a lambda.
   - `REDUNDANT_EXPLICIT_BACKING_FIELD` not of a field the property
     can't have.
@@ -575,9 +571,11 @@ own tests.
   common code, compiled by either compiler, resolves it. It differs from `kotlinc`'s in
   these shapes (the conformance tests' gaps are listed in
   `bench/results/`):
-  - `ACTUAL_ANNOTATIONS_NOT_MATCH_EXPECT` doesn't compare the arguments
-    of an annotation on a Java class that an actual typealias expands
-    to (`typealiasToJavaWithAnnotationArgument`).
+  - `ACTUAL_ANNOTATIONS_NOT_MATCH_EXPECT` compares the arguments of an
+    annotation on a Java source class that an actual typealias expands
+    to only where they are integral, `Boolean`, `Char` or `String`
+    constants, or arrays of them, not floating-point numbers, enum
+    entries, class literals or annotations.
   - An actual property or class `@Deprecated(level = HIDDEN)` hides the
     expect one from common code too; an actual function doesn't
     (`deprecatedAnnotationOnlyOnActual_useInCommon`).
@@ -719,9 +717,10 @@ own tests.
     contradicts the builder's variable's equality constraint,
     `consumeBuildeeReceiver()` of a `Buildee<TargetType>` after
     `setTypeVariable(DifferentType())`, is reported at the call as a
-    wrong receiver and leaves the variable `DifferentType`, where K2
-    infers it as `TargetType` from the receiver and also reports
-    `ARGUMENT_TYPE_MISMATCH` twice at the call (KT-59426).
+    wrong receiver, with one `ARGUMENT_TYPE_MISMATCH` where K2 reports
+    it twice, and the builder's call is inferred with the receiver's
+    type, `TargetType`, as in K2 (KT-59426); the lambda's own tree keeps
+    the type the other calls gave it.
   - A builder's variable whose only bound is a top-level `Any?`, as of
     `consumeNullableAny(getTypeVariable())`, isn't inferred, where K2
     infers `Any?` (but not after `this as DerivedBuildee<*>`,
@@ -1138,12 +1137,11 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   setter's, takes `Nothing` for an invariant argument that a star or an
   `in` projection captures (`setW(w)` of a `KC<in String>`); a Kotlin
   property's assignment keeps the projection, as K2 approximates it.
-  A call's result is approximated too where it is the receiver of
-  another call, where K2 keeps its captures: `mapper.get().bar(out)` of
-  a `Mapper.Impl<*, *>`, whose `get()` is a `Foo<Out<I>>`, takes any
-  `Out<*>`, where K2's `bar` takes only an `Out` of the capture of `I`
-  (`tests/renderingOfTypesWithSameName.kt`); stored in a `val` first,
-  K2 takes it too.
+  A call's result that is the receiver of another call keeps its
+  captures, as in K2, only where the call is a member's whose result is
+  its class's type parameter: `mapper.get().bar(out)` of a
+  `Mapper.Impl<*, *>`, whose `get()` is a `Foo<Out<I>>`, takes only an
+  `Out` of the capture of `I`.
 - Of K2's captured types, `kc` has only those of reading an explicit
   backing field through a stable receiver whose type projects the
   field's type parameters, `o.num` for an `o: C<*>`: the receiver is
@@ -1302,12 +1300,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `String?` for Java's `String` (KT-50850), but only where neither
   class nor the member is generic: otherwise it has the Kotlin
   member's, which `kc` rejects the `String?` for.
-- A call whose type variables a Java method's flexible result links to
-  a self-bounded one, `funA(JavaHelper.createInterfaceA(), defaultB())`
-  where `defaultB`'s `E2 : Enum<E2>`, reports them uninferred
-  (`CANNOT_INFER_PARAMETER_TYPE`), where K2 approximates the captured
-  type and reports the contradiction as `TYPE_MISMATCH` (KT-73434,
-  `incorporation/insideOtherConstraintsWithFlexibleTypes.kt`).
 - A few diagnostics `kc` reports as the `kotlinc` command line does,
   where Kotlin's diagnostics tests expect otherwise:
   - `EXTENDING_AN_ANNOTATION_CLASS_ERROR` on each class that inherits

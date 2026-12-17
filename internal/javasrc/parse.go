@@ -67,6 +67,8 @@ type Annotation struct {
 	Args []string // the identifiers among its arguments
 	// Strings are the string literals among its arguments, decoded.
 	Strings []string
+	// toks are the tokens of its arguments, without the parentheses.
+	toks []token
 }
 
 // Class is a class, interface, enum, record or annotation type.
@@ -409,6 +411,7 @@ func (p *parser) annotation() *Annotation {
 	if p.is("(") {
 		start := p.pos
 		p.skipBalanced()
+		a.toks = p.toks[start+1 : p.pos-1]
 		for _, t := range p.toks[start:p.pos] {
 			switch t.kind {
 			case tIdent:

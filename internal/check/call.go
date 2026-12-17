@@ -6011,6 +6011,11 @@ func (c *Checker) argAssignable(from, want types.Type, x *syntax.Call, cl *calle
 		c.assignableExpr(from, want, a, syntax.StartPos(x), "TYPE_MISMATCH")
 		return
 	}
+	if w, ok := c.callRecvCapture(x, cl, i); ok {
+		// K2 keeps the captures of a call's result that is a receiver.
+		c.assignableExpr(from, w, a, syntax.StartPos(a), "ARGUMENT_TYPE_MISMATCH")
+		return
+	}
 	if c.unstableFits(a, from, want) {
 		return
 	}

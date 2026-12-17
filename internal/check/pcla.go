@@ -311,6 +311,7 @@ func (c *Checker) pclaCommit(s *system, r *stubRun, l *syntax.Lambda, w lambdaWa
 	// R by the L of the listOf(it) in its lambda, completes after it,
 	// with what its completion inferred.
 	pending := slices.Clone(k.postponed)
+	completed := len(c.errs)
 	for len(pending) > 0 {
 		waits := func(q *system) bool {
 			theirs := func(u types.Type) bool {
@@ -346,6 +347,12 @@ func (c *Checker) pclaCommit(s *system, r *stubRun, l *syntax.Lambda, w lambdaWa
 				sub[tv.v] = a
 			}
 		}
+	}
+	if len(r.recvEq) > 0 {
+		// The calls whose constraints the receiver's contradicts keep
+		// what they gave, as in K2, which reports the contradiction at
+		// the receiver's call only.
+		c.errs = c.errs[:completed]
 	}
 	c.pclaSub, c.pclaLive = savedSub, savedLive
 	pclaWrite(l, sub)
@@ -1234,7 +1241,35 @@ func (c *Checker) pclaRecvMismatch(x *syntax.Call, ext, want types.Type, n int) 
 		if m, ok := x.Fun.(*syntax.Member); ok {
 			p = syntax.StartPos(m.X)
 		}
-		c.errorf(p, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is '%s', but '%s' was expected.", a, b)
+		actual := a
+		if thisRecv(x) && e.A.Get(i).V == types.Inv && w.A.Get(i).V == types.Inv {
+			// The invariant argument of the lambda's receiver, this or
+			// an implicit one, ties the variable to b, which K2 infers
+			// the builder's call with, reporting the contradiction here
+			// only (KT-59426): Buildee<TargetType> of build { }. The
+			// lambda keeps what the other calls give it.
+			r := c.pclaRun()
+			if trial, _ := r.fixAll(); trial.ok {
+				if v := trial.vals[a.Param()].T; !v.HasVars() && v.K != types.Invalid {
+					actual = v
+					// The wrong receiver's type, as the other calls
+					// give it: Buildee<DifferentType>.
+					c.pclaReword(c.errs[n:n+1], types.Subst{a.Param(): {T: v}})
+				}
+			}
+			r.recvEq = append(r.recvEq, [2]types.Type{a, b})
+		}
+		c.errorf(p, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is '%s', but '%s' was expected.", actual, b)
 		return
 	}
+}
+
+// thisRecv reports whether call x is on this, written or implicit.
+func thisRecv(x *syntax.Call) bool {
+	m, ok := x.Fun.(*syntax.Member)
+	if !ok {
+		return true
+	}
+	_, ok = unchecked(m.X).(*syntax.This)
+	return ok
 }

@@ -49,3 +49,15 @@ fun takeAny(a: Any?) {}
 
 @Suppress("RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS")
 fun suppressed(j: J) = j.maybe().length
+
+// A lambda's result gives the type argument it infers the nullability it
+// warns by (jsr305/nullabilityWarnings/fromPlatformTypes/kt6829.kt).
+fun mapped(js: Collection<J>) {
+    val mapped = js.map { it.maybe() }
+    mapped[0].length // WARNING RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS
+    mapped.get(0).length // WARNING RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS
+    val never = js.map { it.never() }
+    never[0].length
+    val plain = js.map { it.plain() }
+    plain[0].length
+}

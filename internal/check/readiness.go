@@ -132,11 +132,12 @@ func (s *system) dependsOnOthers(tv *tvar) func(types.Type) bool {
 
 // safeResult returns whether a lower constraint of tv is another unfixed
 // variable made nullable, the result of a safe call: K2 completes a safe
-// call's selector on its own, before the call it is an argument of.
+// call's selector on its own, before the call it is an argument of. Not
+// a flexible one, E1! of a Java method's InterfaceA<E1>.
 func (s *system) safeResult(tv *tvar) func(types.Type) bool {
 	return func(t types.Type) bool {
 		t = s.apply(t)
-		if t.K != types.TypeVar || !t.N || t.Param() == tv.v {
+		if t.K != types.TypeVar || !t.N || t.P || t.Param() == tv.v {
 			return false
 		}
 		o := s.byVar[t.Param()]

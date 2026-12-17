@@ -266,3 +266,141 @@ func (c *Checker) sameCaptureGenericArg(x *syntax.Call, cl *callee, i int) bool 
 	}
 	return false
 }
+
+// capturedWithBounds returns rt with its star and out projections
+// replaced by fresh type parameters, which stand for their captures, as
+// capturedType does, each bounded by its projection's type and its type
+// parameter's bounds, of the captures: Impl<Captured(*)#1,
+// Captured(*)#2> of an Impl<*, *> for Impl<out I, F : Foo<Out<I>>>,
+// whose second capture is a Foo<Out<Captured(*)#1>>. It returns nil
+// captures if rt has none.
+func capturedWithBounds(rt types.Type) (types.Type, []*types.TypeParamSym) {
+	if rt.K != types.Class || rt.A == nil || len(rt.C.TypeParams) != rt.A.Len() {
+		return rt, nil
+	}
+	tps := rt.C.TypeParams
+	args := slices.Clone(rt.A.List)
+	var capts []*types.TypeParamSym
+	sub := types.Subst{}
+	for k, a := range args {
+		if a.V == types.Star || a.V == types.Out {
+			p := &types.TypeParamSym{Name: "Captured(" + a.String() + ")", Var: types.Inv}
+			capts = append(capts, p)
+			args[k] = types.Arg{T: types.ParamType(p)}
+		}
+		sub[tps[k]] = args[k]
+	}
+	for k, a := range rt.A.List {
+		if a.V != types.Star && a.V != types.Out {
+			continue
+		}
+		p := args[k].T.Param()
+		if a.V == types.Out {
+			p.Bounds = append(p.Bounds, a.T)
+		}
+		for _, b := range tps[k].Bounds {
+			p.Bounds = append(p.Bounds, sub.Apply(b))
+		}
+	}
+	return types.GenericType(rt.C, args), capts
+}
+
+// callRecvCapture returns the type K2 expects for argument i of the
+// member call x whose receiver is another member call whose result is
+// its class's type parameter, which the projections of that call's
+// receiver capture: mapper.get().bar(out) for a Mapper.Impl<*, *> mapper
+// whose get() is an E, the Impl's F : Foo<Out<I>>, takes an
+// Out<Captured(*)>, where kc approximates get()'s result to a
+// Foo<Out<*>> (see docs/unsupported.md). Not an argument that reads the
+// same receiver, whose captures K2 shares: mapper.get().bar(mapper.get().arg).
+func (c *Checker) callRecvCapture(x *syntax.Call, cl *callee, i int) (types.Type, bool) {
+	if cl == nil || cl.f == nil || cl.f.Owner == nil || len(cl.f.Owner.TypeParams) == 0 || i >= len(x.Args) || x.Ctor != nil {
+		return types.InvalidType, false
+	}
+	p := cl.param(i)
+	if p == nil || p.Vararg || isSpread(x.Args[i]) {
+		return types.InvalidType, false
+	}
+	m, ok := x.Fun.(*syntax.Member)
+	if !ok || m.Safe {
+		return types.InvalidType, false
+	}
+	inner, ok := m.X.(*syntax.Call)
+	if !ok || inner.Sym == nil || inner.Sym.Owner == nil || len(inner.Sym.TypeParams) > 0 || inner.Ctor != nil {
+		return types.InvalidType, false
+	}
+	im, ok := inner.Fun.(*syntax.Member)
+	if !ok || im.Safe {
+		return types.InvalidType, false
+	}
+	ret := inner.Sym.Ret
+	if !ret.IsParam() || ret.N || ret.P || !slices.Contains(inner.Sym.Owner.TypeParams, ret.Param()) {
+		return types.InvalidType, false
+	}
+	capt, capts := capturedWithBounds(im.X.Type().NonNull())
+	if len(capts) == 0 {
+		return types.InvalidType, false
+	}
+	sup, ok := c.asSuper(capt, inner.Sym.Owner)
+	if !ok {
+		return types.InvalidType, false
+	}
+	res := classSubst(sup)[ret.Param()].T
+	if !res.IsParam() || !slices.Contains(capts, res.Param()) {
+		return types.InvalidType, false
+	}
+	sub := c.memberSubst(res, cl.f.Owner)
+	if sub == nil {
+		return types.InvalidType, false
+	}
+	want := sub.ApplyIn(p.Type)
+	if !mentionsAny(want, capts) {
+		return types.InvalidType, false
+	}
+	if r := rootSym(im.X); r != nil && mentionsSym(x.Args[i], r) {
+		return types.InvalidType, false
+	}
+	return want, true
+}
+
+// mentionsAny reports whether t has one of the type parameters ps.
+func mentionsAny(t types.Type, ps []*types.TypeParamSym) bool {
+	if t.IsParam() {
+		return slices.Contains(ps, t.Param())
+	}
+	if t.A == nil {
+		return false
+	}
+	return slices.ContainsFunc(t.A.List, func(a types.Arg) bool { return a.V != types.Star && mentionsAny(a.T, ps) })
+}
+
+// rootSym returns the variable a chain of member reads and calls, x.a.b(),
+// starts from, if any.
+func rootSym(x syntax.Expr) *types.VarSym {
+	for {
+		switch y := x.(type) {
+		case *syntax.Ident:
+			return y.Sym
+		case *syntax.Member:
+			x = y.X
+		case *syntax.Call:
+			x = y.Fun
+		case *syntax.Index:
+			x = y.X
+		default:
+			return nil
+		}
+	}
+}
+
+// mentionsSym reports whether x refers to v.
+func mentionsSym(x syntax.Expr, v *types.VarSym) bool {
+	found := false
+	syntax.Inspect(x, func(n any) bool {
+		if id, ok := n.(*syntax.Ident); ok && id.Sym == v {
+			found = true
+		}
+		return !found
+	})
+	return found
+}

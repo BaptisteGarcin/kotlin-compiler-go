@@ -1106,8 +1106,15 @@ func (s *system) addUpper(tv *tvar, t types.Type) {
 	}
 	// Below another variable, it is below that one's declared bound too,
 	// as in Kotlin: X of f<X>(g<Y : Any>()) for f's G<X> and g's G<Y> is
-	// Any.
-	if w := s.unfixedVar(t); w != nil && w != tv {
+	// Any. Below a flexible one too, E! of a Java method's <E extends
+	// InterfaceC>.
+	w := s.unfixedVar(t)
+	if a := s.apply(t); w == nil && a.K == types.TypeVar && a.P {
+		if o := s.byVar[a.Param()]; o != nil && !o.fixed {
+			w = o
+		}
+	}
+	if w != nil && w != tv {
 		for _, b := range w.v.Bounds {
 			if b = s.apply(b); !b.HasVars() && !(b.K == types.Any && b.N) {
 				if !slices.Contains(tv.upper, b) {
@@ -1644,6 +1651,7 @@ func (s *system) fix(tv *tvar) {
 		if len(selfStar) > 1 {
 			val = c.intersect(selfStar)
 		}
+		s.flexSelfStar(tv)
 	case tv.synth:
 		val = types.InvalidType
 	case tv.selectUp && len(tv.v.Bounds) > 0:
@@ -1842,6 +1850,44 @@ func (s *system) fix(tv *tvar) {
 			s.errs = append(s.errs, inferError{tv.pos, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: inferred type " +
 				val.String() + " of type parameter '" + tv.v.Name + "' is not a subtype of " + b.String()})
 		}
+	}
+}
+
+// flexSelfStar reports, as K2 does, that a variable of an argument's
+// call fixed to the captured star of its self type, E2 of defaultB() for
+// <E2 : Enum<E2>>, that is equal to a flexible variable, E1! of a Java
+// method's InterfaceA<E1>, contradicts its bound: K2 checks the fixed
+// Captured(*) & Any against Enum<Captured(*)!>! and finds the outer
+// call's system contradictory, TYPE_MISMATCH (KT-73434,
+// funA(JavaHelper.createInterfaceA(), defaultB()) for fun <R>
+// funA(InterfaceA<R>, InterfaceB<R>)).
+func (s *system) flexSelfStar(tv *tvar) {
+	if tv.call == nil || s.call == nil || tv.call == s.call {
+		return
+	}
+	flex := func(t types.Type) bool {
+		if t.K != types.TypeVar || !t.P {
+			return false
+		}
+		w := s.byVar[t.Param()]
+		return w != nil && w != tv && !w.fixed
+	}
+	if !slices.ContainsFunc(tv.lower, flex) && !slices.ContainsFunc(tv.upper, flex) {
+		return
+	}
+	pos := s.call.Fun.Pos()
+	if slices.ContainsFunc(s.errs, func(e inferError) bool { return e.pos == pos && e.name == "TYPE_MISMATCH" }) {
+		return
+	}
+	capt := types.ParamType(&types.TypeParamSym{Name: "Captured(*)", Var: types.Inv})
+	capt.N, capt.P = true, true
+	for _, b := range tv.v.Bounds {
+		if b.K != types.Class || b.A == nil || !b.Has(func(u types.Type) bool { return u.IsParam() && u.Param() == tv.v }) {
+			continue
+		}
+		want := (types.Subst{tv.v: {T: capt}}).Apply(b)
+		s.errs = append(s.errs, inferError{pos, "TYPE_MISMATCH", "type mismatch: inferred type is Captured(*) & Any but " + want.String() + "! was expected"})
+		return
 	}
 }
 

@@ -117,3 +117,54 @@ func splitElements(toks []token) [][]token {
 	}
 	return out
 }
+
+// annotationValues returns the arguments of annotation a, of a
+// declaration of class c, as its class file's annotation would hold them:
+// by name, value for one that is written without. A value is computed
+// without the element's type, which the annotation's class, Kotlin's or
+// another library's, may give: an integral, Boolean or Char constant, a
+// String, or an array of them. Another, a floating-point number whose
+// type the element decides, an enum entry, a class literal or an
+// annotation, is an element value of no kind, which says that there is
+// one.
+func (s *Set) annotationValues(c *Class, a *Annotation) []classfile.ElementPair {
+	var out []classfile.ElementPair
+	for _, part := range splitElements(a.toks) {
+		name := "value"
+		if len(part) > 2 && part[0].kind == tIdent && part[1].kind == tPunct && part[1].text == "=" {
+			name, part = part[0].text, part[2:]
+		}
+		out = append(out, classfile.ElementPair{Name: name, Value: s.untypedValue(c, part, 0)})
+	}
+	return out
+}
+
+// untypedValue returns the value of toks, an annotation's argument, as
+// annotationValues computes it.
+func (s *Set) untypedValue(c *Class, toks []token, depth int) classfile.ElementValue {
+	if len(toks) == 0 || depth > 4 {
+		return classfile.ElementValue{}
+	}
+	if toks[0].kind == tPunct && toks[0].text == "{" {
+		if last := toks[len(toks)-1]; last.kind != tPunct || last.text != "}" {
+			return classfile.ElementValue{}
+		}
+		v := classfile.ElementValue{Tag: '['}
+		for _, part := range splitElements(toks[1 : len(toks)-1]) {
+			v.Elems = append(v.Elems, s.untypedValue(c, part, depth+1))
+		}
+		return v
+	}
+	e := &evaluator{s: s, r: &resolver{s: s, c: c}, toks: joinOps(toks), seen: map[*Field]bool{}, kotlin: &[]string{}}
+	cv, ok := e.expr()
+	if !ok || e.pos != len(e.toks) {
+		return classfile.ElementValue{}
+	}
+	switch cv.k {
+	case 'T':
+		return classfile.ElementValue{Tag: 's', Const: cv.s}
+	case 'Z', 'C', 'B', 'S', 'I', 'J':
+		return classfile.ElementValue{Tag: cv.k, Const: cv.i}
+	}
+	return classfile.ElementValue{}
+}

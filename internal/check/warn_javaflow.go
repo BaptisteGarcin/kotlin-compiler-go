@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -220,7 +221,7 @@ func (c *Checker) receiverArg(x *syntax.Call, tp *types.TypeParamSym) (arg types
 		return types.Arg{}, false, false
 	}
 	platform = rt.P
-	if w := warnTypeOfExpr(m.X); w != nil && w.C == rt.C {
+	if w := c.warnTypeOfExpr(m.X); w != nil && w.C == rt.C {
 		// A Java method's result whose type arguments null-marked code
 		// makes not null for warnings, Box<String> of a Box<String>.
 		rt, platform = *w, false
@@ -238,12 +239,25 @@ func (c *Checker) receiverArg(x *syntax.Call, tp *types.TypeParamSym) (arg types
 
 // warnTypeOfExpr returns the type, for warnings, of the value of e, a
 // call of a Java method or a read of a Java field that has one
-// (types.FunSym.WarnRetType, types.VarSym.WarnElems), or nil.
-func warnTypeOfExpr(e syntax.Expr) *types.Type {
+// (types.FunSym.WarnRetType, types.VarSym.WarnElems), or of a val that
+// has one (warnTypes), or nil.
+func (c *Checker) warnTypeOfExpr(e syntax.Expr) *types.Type {
 	switch x := unchecked(e).(type) {
 	case *syntax.Call:
-		if x.Sym != nil && !x.Invoke && x.Value == nil && x.T.P {
+		if x.Sym != nil && !x.Invoke && x.Value == nil && x.T.P && x.Sym.WarnRetType != nil {
 			return x.Sym.WarnRetType
+		}
+		if x.Sym != nil && !x.Invoke && x.Value == nil && x.Sym.Ret.K == types.TypeParam && !x.Sym.Ret.N {
+			return c.warnTypeOfArgRet(x)
+		}
+	case *syntax.Index:
+		if x.Call != nil {
+			return c.warnTypeOfExpr(x.Call)
+		}
+	case *syntax.NotNull:
+		if w := c.warnTypeOfExpr(x.X); w != nil {
+			t := w.NonNull()
+			return &t
 		}
 	case *syntax.Member:
 		if x.Field != nil && !x.Safe && x.T.P {
@@ -251,10 +265,122 @@ func warnTypeOfExpr(e syntax.Expr) *types.Type {
 		}
 	case *syntax.Ident:
 		if x.Member != nil {
-			return warnTypeOfExpr(x.Member)
+			return c.warnTypeOfExpr(x.Member)
+		}
+		if x.Sym != nil && x.Getter == nil {
+			if t, ok := c.warnTypes[x.Sym]; ok {
+				return &t
+			}
 		}
 	}
 	return nil
+}
+
+// warnTypeOfArgRet returns the type, for warnings, of the result of call
+// x of a member whose result type is its class's type parameter T: the
+// type argument for T of the type, for warnings, of the call's explicit
+// receiver, List<String?>? of list.get(0) for a list whose type for
+// warnings is a List<List<String?>?>, or nil.
+func (c *Checker) warnTypeOfArgRet(x *syntax.Call) *types.Type {
+	tp := x.Sym.Ret.Param()
+	cls, isClass := tp.Owner.(*types.ClassSym)
+	m, isMember := x.Fun.(*syntax.Member)
+	if !isClass || !isMember || m.Safe || m.X == nil || m.Static != nil {
+		return nil
+	}
+	w := c.warnTypeOfExpr(m.X)
+	if w == nil || w.K != types.Class {
+		return nil
+	}
+	sup, found := c.asSuper(w.NonNull(), cls)
+	if !found || sup.A == nil || tp.Index >= sup.A.Len() {
+		return nil
+	}
+	a := sup.A.List[tp.Index]
+	if a.V != types.Inv || a.Raw || a.T.K != types.Class || a.T.HasVars() || hasInvalid(a.T, 0) {
+		return nil
+	}
+	if rt := x.Type(); rt.K != types.Class || rt.C != a.T.C {
+		return nil
+	}
+	return &a.T
+}
+
+// lambdaWarnType returns the type, for warnings, of the value of x, a
+// call of a generic function whose result has its type parameter R that
+// only its lambda argument's result gives, as map's List<R>, where that
+// result is a value that Java annotations kotlinc only warns by make
+// nullable: x's type with R's arguments nullable, as K2 infers R with
+// their attribute (collection.map { it.method() } of a @Nullable
+// method()). Else nil.
+func (c *Checker) lambdaWarnType(x syntax.Expr) *types.Type {
+	call, ok := unchecked(x).(*syntax.Call)
+	if !ok || call.Sym == nil || call.Invoke || call.Value != nil || len(call.TypeArgs) > 0 || call.T.K != types.Class {
+		return nil
+	}
+	var lambda *syntax.Lambda
+	for _, a := range call.Args {
+		if l, ok := unchecked(a).(*syntax.Lambda); ok {
+			if lambda != nil {
+				return nil
+			}
+			lambda = l
+		}
+	}
+	if lambda == nil || lambda.Body == nil || len(lambda.Body.Stmts) == 0 {
+		return nil
+	}
+	var r *types.TypeParamSym
+	for _, p := range call.Sym.Params {
+		if _, ret, ok := funcParts(p.Type); ok && ret.K == types.TypeParam && !ret.N && slices.Contains(call.Sym.TypeParams, ret.Param()) {
+			if r != nil {
+				return nil
+			}
+			r = ret.Param()
+		}
+	}
+	if r == nil {
+		return nil
+	}
+	last, ok := lambda.Body.Stmts[len(lambda.Body.Stmts)-1].(*syntax.ExprStmt)
+	if !ok || c.warnOfExpr(last.X) != types.WarnNullable {
+		return nil
+	}
+	t, changed := nullableAt(call.Sym.Ret, call.T, r)
+	if !changed {
+		return nil
+	}
+	return &t
+}
+
+// nullableAt returns t, a type that decl is substituted to, with the
+// types that stand for type parameter r in decl's type arguments
+// nullable, and not platform types, and whether there are any.
+func nullableAt(decl, t types.Type, r *types.TypeParamSym) (types.Type, bool) {
+	if decl.K != types.Class || t.K != types.Class || decl.C != t.C || decl.A.Len() != t.A.Len() {
+		return t, false
+	}
+	args := slices.Clone(t.A.List)
+	changed := false
+	for i, da := range decl.A.List {
+		a := args[i]
+		if a.V == types.Star || da.V == types.Star {
+			continue
+		}
+		if da.T.K == types.TypeParam && da.T.Param() == r && !da.T.N {
+			a.T.N, a.T.P = true, false
+			args[i], changed = a, true
+			continue
+		}
+		if at, ok := nullableAt(da.T, a.T, r); ok {
+			a.T = at
+			args[i], changed = a, true
+		}
+	}
+	if changed {
+		t.A = types.MakeArgs(args)
+	}
+	return t, changed
 }
 
 // capturedName returns how kotlinc names the type it captures of

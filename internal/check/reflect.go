@@ -1013,7 +1013,15 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			// As in K2, the array is the vararg's whole value: the
 			// parameters after it are the function's after the vararg,
 			// not more of its elements, ::f for (Array<String>, String).
-			if pt := w.params[i].NonNull(); (pt.IsArray() || pt.K == types.Class && types.IsUnsignedArray(pt.C)) && (!known || i == pos && len(w.params)-1-i <= after) {
+			pt := w.params[i].NonNull()
+			if pt.IsIntersection() {
+				// Array<Int> & IntArray, of a variable an In<Array<Int>>
+				// gives besides the reference's array.
+				if a, ok := c.intersectionArray(pt, types.InvalidType); ok {
+					pt = a
+				}
+			}
+			if (pt.IsArray() || pt.K == types.Class && types.IsUnsignedArray(pt.C)) && (!known || i == pos && len(w.params)-1-i <= after) {
 				spreads = append(spreads, refForm{params: last.params, suspend: last.suspend, composable: last.composable, body: func() syntax.Expr {
 					spread = i
 					defer func() { spread = -1 }()

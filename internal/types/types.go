@@ -1320,6 +1320,9 @@ type ClassSym struct {
 	// annotation class's parameters, by name: their methods'
 	// AnnotationDefault.
 	AnnotationDefaults map[string]*classfile.ElementValue
+	// AnnotationValues are the arguments of a Java source class's own
+	// annotations, as javasrc computes them (classfile.Info's).
+	AnnotationValues []classfile.Annotation
 	// AnnotationOrder are the names of a Java annotation interface's
 	// elements, in the order its class file declares them, which its
 	// instances' toString follows.

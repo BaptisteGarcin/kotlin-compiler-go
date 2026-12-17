@@ -3994,7 +3994,14 @@ func (c *Checker) stubInference(s *system, l *syntax.Lambda, params []types.Type
 	}
 	if ok {
 		for _, k := range useful {
+			if slices.ContainsFunc(r.recvEq, func(eq [2]types.Type) bool { return k[0] == eq[0] || k[1] == eq[0] }) {
+				continue
+			}
 			s.sub(k[0], k[1])
+		}
+		for _, eq := range r.recvEq {
+			s.sub(eq[0], eq[1])
+			s.sub(eq[1], eq[0])
 		}
 		for _, v := range vars {
 			if tv := s.byVar[v]; tv != nil {
@@ -4267,6 +4274,11 @@ type stubRun struct {
 	// checking are the lambdas whose check with the variables unfixed is
 	// under way.
 	checking []*syntax.Lambda
+	// recvEq are the variables that an extension called on the lambda's
+	// receiver ties by an invariant argument of the receiver's type to a
+	// type the other calls' constraints contradict, with that type: K2
+	// infers the builder's call with it (see pclaRecvMismatch).
+	recvEq [][2]types.Type
 }
 
 // joinRun returns the run that s, a call's system about to complete in a

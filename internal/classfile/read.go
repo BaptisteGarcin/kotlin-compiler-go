@@ -68,6 +68,10 @@ type Info struct {
 	// Visible those of the others but @Metadata and the annotations of
 	// annotation classes this records otherwise.
 	Invisible, Visible []string
+	// AnnotationValues are the arguments of a Java source class's
+	// annotations that have any, as javasrc computes them (a class
+	// file's aren't read here: see ParseAnnotated).
+	AnnotationValues []Annotation
 	// StabilityInferred is the parameters argument of the class's
 	// @androidx.compose.runtime.internal.StabilityInferred, which
 	// Compose's compiler plugin writes, or -1 without one.

@@ -727,6 +727,11 @@ type warnNotes struct {
 	// types whose initializers are nullable or not null by Java
 	// annotations kotlinc only warns by: see noteWarnVar.
 	warnVars map[*types.VarSym]types.WarnNull
+	// warnTypes are the types, for warnings, of the vals and the file's
+	// properties without declared types whose initializers' type
+	// arguments Java annotations kotlinc only warns by make nullable, as
+	// a lambda's result infers them (noteWarnVar).
+	warnTypes map[*types.VarSym]types.Type
 	// callTypeArgs are the explicit type arguments of the calls that
 	// have them, as written, for the warnings of warn_javaflow.go.
 	callTypeArgs map[*syntax.Call][]types.Type
