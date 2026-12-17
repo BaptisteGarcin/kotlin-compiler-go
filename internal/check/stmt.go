@@ -1489,6 +1489,14 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 				}
 				c.errorf(x.P, "VARIABLE_EXPECTED", "variable expected")
 				return c.qualifierTarget(obj), false
+			case c.builtinCompanion(x.Name) != nil || c.aliasCompanion(x) != nil:
+				// Char = v: Char is Char.Companion, an object.
+				obj := c.builtinCompanion(x.Name)
+				if obj == nil {
+					obj = c.aliasCompanion(x)
+				}
+				c.errorf(x.P, "VARIABLE_EXPECTED", "variable expected")
+				return c.qualifierTarget(obj), false
 			default:
 				c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 			}
@@ -2179,6 +2187,9 @@ func (c *Checker) assign(s *syntax.Assign) {
 				// value is checked against its type: run { print() } = 1
 				// assigns an Int to a Unit.
 				tt = c.expr(s.Target, noWant)
+				if r := missingSelectorRecv(s.Target); r != nil && r.Type().K != 0 {
+					tt = r.Type() // A.else = 42: A's
+				}
 			}
 			break
 		}
@@ -2487,8 +2498,11 @@ func (c *Checker) namesObject(x syntax.Expr) bool {
 	if _, _, _, found := c.lookupVar(id.Name); found {
 		return false
 	}
-	cls := c.lookupClass(id.Name)
-	return cls != nil && objectOf(cls) != nil
+	if cls := c.lookupClass(id.Name); cls != nil {
+		return objectOf(cls) != nil
+	}
+	// Int, Int.Companion, or S of typealias S = String.
+	return c.builtinCompanion(id.Name) != nil || c.aliasCompanion(id) != nil
 }
 
 // arithOf returns the arithmetic operator of a compound assignment.
@@ -2644,12 +2658,35 @@ func (c *Checker) incDec(u *syntax.Unary, value bool) types.Type {
 	c.rewrite(&u.X, c.objectTarget(c.staticTarget(c.thisJavaTarget(c.importTarget(c.recvTarget(u.X))))))
 	n := len(c.errs)
 	t, mutable := c.lvalue(u.X)
-	if th, ok := u.X.(*syntax.This); ok && t.K == types.Invalid && len(c.errs) == n+1 && c.errs[n].Name == "VARIABLE_EXPECTED" {
-		// this++: as K2, which still resolves this.inc(), whose
-		// absence it reports too.
-		if tt := c.value(th, noWant); tt.K != types.Invalid && !builtinIncDec(tt) && !c.hasFun(tt.NonNull(), opNames[u.Op], &syntax.Call{}) {
+	if t.K == types.Invalid && len(c.errs) == n+1 && c.errs[n].Name == "VARIABLE_EXPECTED" {
+		// this++, ++"a", or ++s. of a selector a syntax error left out:
+		// as K2, which still resolves inc() on the value, the receiver
+		// of the missing selector's, whose absence it reports too.
+		var tt types.Type
+		switch x := u.X.(type) {
+		case *syntax.This:
+			tt = c.value(x, noWant)
+		case *syntax.StringLit:
+			tt = c.value(x, noWant)
+		case *syntax.As:
+			if r := missingSelectorRecv(x); r != nil {
+				c.value(x, noWant)
+				if r.Type().K != 0 {
+					tt = r.Type()
+				}
+			}
+		case *syntax.Ident:
+			if c.namesObject(x) {
+				tt = c.value(x, noWant) // Obj++: Obj.inc()
+			}
+		default:
+			if constLit(x) {
+				tt = c.value(x, noWant)
+			}
+		}
+		if tt.K != 0 && tt.K != types.Invalid && !builtinIncDec(tt) && !c.hasFun(tt.NonNull(), opNames[u.Op], &syntax.Call{}) {
 			c.errorf(u.P, "UNRESOLVED_REFERENCE", "operator '%s' cannot be applied to %s", u.Op, tt)
-		} else if tt.K != types.Invalid && !builtinIncDec(tt) && c.state.fn != nil && c.state.fn.Name == opNames[u.Op] {
+		} else if th, ok := u.X.(*syntax.This); ok && tt.K != types.Invalid && !builtinIncDec(tt) && c.state.fn != nil && c.state.fn.Name == opNames[u.Op] {
 			// The inline inc() that this++ is in calls itself
 			// (RECURSION_IN_INLINE).
 			c.opCall(u.P, checked(th, tt), opNames[u.Op], nil, noWant)
@@ -2935,4 +2972,22 @@ func (c *Checker) numericStub(t types.Type) bool {
 	}
 	val, ok := r.semiFix(t.Flex().Param())
 	return ok && (val.NonNull().IsNumeric() || val.NonNull() == types.CharType)
+}
+
+// missingSelectorRecv returns the receiver of x if x is what recovery
+// lowers a qualified expression whose selector a syntax error left out
+// to, s. or A.else: the receiver without a type (see lower's qualified),
+// which K2 types as the receiver where the expression is assigned to or
+// incremented.
+func missingSelectorRecv(x syntax.Expr) syntax.Expr {
+	as, ok := x.(*syntax.As)
+	if !ok || as.Ref == nil || as.Ref.Known == nil || as.Ref.Known.K != types.Invalid {
+		return nil
+	}
+	switch as.X.(type) {
+	case *syntax.Lambda, *syntax.NullLit:
+		// The stand-ins for a lambda or a missing initializer.
+		return nil
+	}
+	return as.X
 }

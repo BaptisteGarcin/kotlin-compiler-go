@@ -747,9 +747,11 @@ func (c *Checker) binaryOperator(x *syntax.Binary, want types.Type) types.Type {
 	}
 	// A builder's element is its type, which may be a built-in one:
 	// get(0) + "y" in buildList { add("x") } (see fixedStub).
+	nx := len(c.errs)
 	xt := c.fixedStub(c.value(x.X, opWant)).Flex()
 	x.X, xt = c.opBound(x.X, xt, binaryOpName(x.Op))
 	x.X, xt = builtinBound(x.X, xt)
+	recursive := xt.K == types.Invalid && binaryOpName(x.Op) != "" && c.recursiveRecv(nx, x.X)
 	if !builtinOperand(xt) {
 		switch x.Op {
 		case syntax.PLUS, syntax.MINUS, syntax.STAR, syntax.SLASH, syntax.PERCENT,
@@ -777,6 +779,13 @@ func (c *Checker) binaryOperator(x *syntax.Binary, want types.Type) types.Type {
 	}
 	yt := c.fixedStub(c.value(x.Y, yWant)).Flex() // 1 + get(0), as get(0) + 1
 	x.Y, yt = builtinBound(x.Y, yt)
+	if recursive && len(c.errorRecvExts(binaryOpName(x.Op), nil, xt)) == 0 {
+		// fact(n - 1) * n in fact's own body: as K2, whose error type of
+		// the recursive call has no times, an unresolved operator, unless
+		// an extension takes it, as the standard library's
+		// BigInteger.times does.
+		c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", binaryOpName(x.Op))
+	}
 	if xt.K == types.Invalid || yt.K == types.Invalid {
 		return types.InvalidType
 	}

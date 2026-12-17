@@ -128,6 +128,39 @@ package p
 package p
 fun f() = 1 +
 `, []string{"1:INAPPLICABLE_TARGET_ON_PROPERTY", "1:WRONG_ANNOTATION_TARGET_WITH_USE_SITE_TARGET"}},
+		// ++s. and A.else = 42 without a selector: the receiver, which
+		// isn't a variable, and is the type inc() and the value are
+		// resolved against (LValueAssignment,
+		// exceptions/assignmentWithIncorrectLValue).
+		{"increment of a missing selector", `fun f() {
+    val s = "s"
+    ++s.
+}
+`, []string{"3:UNRESOLVED_REFERENCE", "3:VARIABLE_EXPECTED"}},
+		{"assignment to a keyword selector", `object A
+fun f() {
+    A.else = 42
+}
+`, []string{"3:VARIABLE_EXPECTED", "3:ASSIGNMENT_TYPE_MISMATCH"}},
+		// A function type without its -> or a parameter's type: kept
+		// with error types (incompleteCode/diagnosticWithSyntaxError,
+		// syntax/complicatedLTGT).
+		{"function type supertype without ->", `class A : (name: ) {
+}
+`, []string{"1:ABSTRACT_MEMBER_NOT_IMPLEMENTED", "1:UNSUPPORTED"}},
+		{"function type with a keyword for a parameter type", `fun test(x: Int, y: Int) {
+    if (x < (if (y > 115) 1 else 2)) {
+        Unit
+    }
+}
+`, []string{"2:CONDITION_TYPE_MISMATCH", "2:EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS", "2:UNRESOLVED_REFERENCE"}},
+		// { left, right } without ->: its parameters are kept, but not
+		// counted (problems/forEachOnZip).
+		{"lambda without ->", `fun f(l: List<String>) {
+    l.zip(l).forEach { left, right
+    }
+}
+`, []string{"2:CANNOT_INFER_VALUE_PARAMETER_TYPE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "a.kt")

@@ -685,7 +685,9 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 	case x.Arrow:
 		count := !w.known || len(x.Params) == len(params)
 		if !count {
-			c.errorf(x.P, c.lambdaMismatch(x), "expected %s, but %d were declared", paramsString(params), len(x.Params))
+			if !x.NoArrow {
+				c.errorf(x.P, c.lambdaMismatch(x), "expected %s, but %d were declared", paramsString(params), len(x.Params))
+			}
 			ok, shape = false, true
 		}
 		for i, p := range x.Params {
@@ -728,7 +730,16 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 				// (see markRecvParam): x of takeLambda1 { x -> "x" } for a
 				// String.() -> String.
 				name := c.untypedParamName(x, w.known)
-				c.errorf(p.P, name, "cannot infer a type for this parameter. Please specify it explicitly.")
+				if name == "CANNOT_INFER_VALUE_PARAMETER_TYPE" && p.Names != nil {
+					// { (c, d) -> }: K2's destructured parameter has no
+					// name of its own, which it reports as an implicit it.
+					name = "CANNOT_INFER_IT_PARAMETER_TYPE"
+				}
+				msg := "cannot infer a type for this parameter. Please specify it explicitly."
+				if name == "CANNOT_INFER_IT_PARAMETER_TYPE" {
+					msg = "cannot infer type for implicit value parameter 'it'. Specify it explicitly."
+				}
+				c.errorf(p.P, name, "%s", msg)
 				pclaResult := name == "VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE" && c.pclaRun() != nil && c.initExpr != syntax.Expr(x) && resultRootsAt(x, p.Name)
 				if pclaResult && !c.hasErrorAt(x.P, "cannot infer type for lambda parameter") {
 					c.errorf(x.P, "CANNOT_INFER_IT_PARAMETER_TYPE", "cannot infer type for lambda parameter. Specify it explicitly.")
@@ -2081,6 +2092,9 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 			c.errorf(x.Fun.Pos(), "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "cannot access '<this>' before the instance has been initialized")
 		} else if id, ok := x.Fun.(*syntax.Ident); ok && c.wrongInvokeReceiver(id.P, ft) {
 			// Only invoke functions of other receivers.
+		} else if constLit(x.Fun) && c.wrongInvokeReceiver(x.Fun.Pos(), ft) {
+			// 1(1) with a String.invoke(Int), as K2, which resolves the
+			// call of a constant to its invoke as it does a name's.
 		} else if ok {
 			// K2 resolves a name called as a function among functions
 			// and the invoke of variables: one with no invoke is
@@ -2131,6 +2145,15 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 	rt := ft.NonNull()
 	if x.Recv && !rt.IsExtFunc() {
 		c.errorf(x.P, "NO_RECEIVER_ALLOWED", "no receiver can be passed to a value of type %s", ft)
+		if rt.Contexts() == 0 && x.Names == nil {
+			// As K2, which passes the receiver as invoke's first
+			// argument all the same: each argument past its parameters
+			// is TOO_MANY_ARGUMENTS, the 2 of 2.(f)(2) for an f: (Int) ->
+			// Int.
+			for i := rt.A.Len() - 1; i < len(x.Args); i++ {
+				c.errorf(x.Args[i].Pos(), "TOO_MANY_ARGUMENTS", "too many arguments for 'invoke'")
+			}
+		}
 		c.args(x, nil)
 		return types.InvalidType
 	}
@@ -2146,8 +2169,12 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 		// Unit, is invoked with its receiver passed: a.foo(b), not the
 		// implicit B, which (a.foo)() passes.
 		c.implicitContexts(x, rt.Flex())
-	} else {
-		c.implicitArg(x, rt.Flex())
+	} else if c.implicitArg(x, rt.Flex()) {
+		c.args(x, nil)
+		if r := rt.A.List[rt.A.Len()-1].T; !r.HasParams() && !r.HasVars() {
+			return r
+		}
+		return types.InvalidType
 	}
 	x.Invoke = true
 	c.useArity(rt.A.Len() - 1)
@@ -5902,8 +5929,8 @@ func (c *Checker) untypedParamName(x *syntax.Lambda, known bool) string {
 
 // argLambda reports whether lambda x is analyzed as part of a call in
 // the file, as K2 does: an argument of a call, the value of a branch of
-// an if, a when or a try, which are K2's synthetic calls, or the result
-// of a lambda argument. It is only asked of lambdas with errors, so the
+// an if, a when or a try, or the operand of !!, which are K2's synthetic
+// calls, or the result of a lambda argument. It is only asked of lambdas with errors, so the
 // file's lambdas are found once, when first asked.
 func (c *Checker) argLambda(x *syntax.Lambda) bool {
 	if c.argLambdas == nil {
@@ -5927,6 +5954,12 @@ func (c *Checker) argLambda(x *syntax.Lambda) bool {
 						c.argLambdas[l] = true
 						mark(l.Body)
 					}
+				}
+			case *syntax.NotNull:
+				// {}!!, K2's synthetic checkNotNull({}).
+				if l, ok := n.X.(*syntax.Lambda); ok {
+					c.argLambdas[l] = true
+					mark(l.Body)
 				}
 			case *syntax.If:
 				mark(n.Then)
@@ -5960,6 +5993,17 @@ func (c *Checker) argLambda(x *syntax.Lambda) bool {
 // NO_VALUE_FOR_PARAMETER. It reports whether those are missing, which
 // the call can't be resolved without.
 func (c *Checker) funTypeNamedArgs(x *syntax.Call, names []string, nparams int) bool {
+	// As K2, a parameter the type doesn't name has the name of
+	// FunctionN.invoke's: p1 for the first, the receiver's if it has one.
+	names = slices.Clone(names)
+	for j := range nparams {
+		if j >= len(names) {
+			names = append(names, "")
+		}
+		if names[j] == "" {
+			names[j] = fmt.Sprintf("p%d", j+1)
+		}
+	}
 	used := make([]bool, nparams)
 	pi, notFound := 0, false
 	for i := range x.Args {
@@ -5982,6 +6026,13 @@ func (c *Checker) funTypeNamedArgs(x *syntax.Call, names []string, nparams int) 
 				notFound = true
 				continue
 			}
+			if used[j] {
+				// 4.f(p1 = "") of an f: Int.(String) -> Unit, whose
+				// receiver is passed for p1.
+				c.errorf(x.Args[i].Pos(), "ARGUMENT_PASSED_TWICE", "an argument is already passed for this parameter: %s", name)
+				notFound = true
+				continue
+			}
 			used[j] = true
 			if j == pi {
 				pi++
@@ -5994,11 +6045,7 @@ func (c *Checker) funTypeNamedArgs(x *syntax.Call, names []string, nparams int) 
 	missing := false
 	for j, u := range used {
 		if !u {
-			name := fmt.Sprintf("p%d", j+1)
-			if j < len(names) && names[j] != "" {
-				name = names[j]
-			}
-			c.errorf(calleePos(x), "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", name)
+			c.errorf(calleePos(x), "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", names[j])
 			missing = true
 		}
 	}
@@ -6082,6 +6129,16 @@ func nestedRecv(params []types.Type, k types.Kind) bool {
 	r := params[0].Param()
 	is := func(u types.Type) bool { return u.K == k && u.Param() == r }
 	return slices.ContainsFunc(params[1:], func(t types.Type) bool { return !is(t) && t.Has(is) })
+}
+
+// constLit reports whether x is a literal of a number, a character or a
+// Boolean.
+func constLit(x syntax.Expr) bool {
+	switch x.(type) {
+	case *syntax.IntLit, *syntax.DoubleLit, *syntax.FloatLit, *syntax.CharLit, *syntax.BoolLit:
+		return true
+	}
+	return false
 }
 
 // invokeReceiver reports whether K2 reports the call of fun, of a type

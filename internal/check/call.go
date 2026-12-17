@@ -509,6 +509,16 @@ func javaNamed(f *types.FunSym) bool {
 	return o != nil && o.External && o.KotlinName == "" && !f.KotlinNames
 }
 
+// javaNamedNotAllowed reports each named argument of call x of a Java
+// function, NAMED_ARGUMENTS_NOT_ALLOWED, where K2 does: at the argument.
+func (c *Checker) javaNamedNotAllowed(x *syntax.Call) {
+	for i, a := range x.Args {
+		if x.Name(i) != "" {
+			c.errorf(a.Pos(), "NAMED_ARGUMENTS_NOT_ALLOWED", "named arguments are not allowed for non-Kotlin functions")
+		}
+	}
+}
+
 func paramIndex(ps []*types.VarSym, name string) int {
 	for j, p := range ps {
 		if p.Name == name {
@@ -528,6 +538,20 @@ func (c *Checker) namedArgError(x *syntax.Call, cands []callee) bool {
 			names = funTypeNames(m.X)
 		}
 		c.funTypeNamedArgs(x, names, len(cands[0].f.Params))
+		return true
+	}
+	var visible []callee
+	for _, cl := range cands {
+		if !cl.f.Hidden {
+			visible = append(visible, cl)
+		}
+	}
+	if len(visible) > 1 && !slices.ContainsFunc(visible, func(cl callee) bool { return !javaNamed(cl.f) }) {
+		// Java overloads, which a named argument makes all inapplicable:
+		// as K2, NONE_APPLICABLE, and the NAMED_ARGUMENTS_NOT_ALLOWED
+		// every one of them has.
+		c.errorf(calleePos(x), "NONE_APPLICABLE", "none of the %d candidates for '%s' is applicable: named arguments are not allowed for non-Kotlin functions", len(visible), visible[0].f.Name)
+		c.javaNamedNotAllowed(x)
 		return true
 	}
 	for _, cl := range cands {

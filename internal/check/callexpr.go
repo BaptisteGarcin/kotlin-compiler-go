@@ -715,6 +715,15 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 		return c.construct(x, cls, fn.P, want, sink) // java.util.Random(1)
 	}
 	if pkg != nil {
+		if v := pkg.Vars[fn.Name]; v != nil && len(x.TypeArgs) == 0 {
+			// my.xx() of a property of package my: its value's invoke,
+			// as xx() is.
+			if t := c.value(fn, noWant); t.K != types.Invalid {
+				return c.invokeValue(x, t, want, sink)
+			}
+			c.args(x, nil)
+			return types.InvalidType
+		}
 		c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
 		c.unresolvedArgs(x)
 		return types.InvalidType
@@ -923,7 +932,19 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 	}
 	if types.MayBeNull(rt) && !rt.P && !fn.Safe && nullExts == nil {
 		// Any?.toString(): String.valueOf(x), "null" for null.
-		if len(x.Args) != 0 {
+		if len(x.Args) != 0 && fn.Name == "toString" && (c.knownNull(fn.X) || !slices.ContainsFunc(c.extCallees(fn.Name, rt.NonNull()), func(cl callee) bool { return len(cl.f.Params) > 0 })) {
+			// x.toString("") of an x: T?, or one known null, whose
+			// type is Nothing?: as K2, none of Any's member and Any?'s
+			// extension takes an argument, and the member needs x
+			// non-null.
+			c.errorf(fn.P, "NONE_APPLICABLE", "none of the candidates for '%s' is applicable: wrong number of arguments", fn.Name)
+			nt := rt.String()
+			if c.knownNull(fn.X) {
+				nt = "Nothing?"
+			}
+			c.errorf(fn.P, "UNSAFE_CALL", "unsafe call on a receiver of nullable type '%s'", nt)
+			c.args(x, nil)
+		} else if len(x.Args) != 0 {
 			c.errorf(x.P, "UNSAFE_CALL", "wrong number of arguments for %s", fn.Name)
 			c.args(x, nil)
 		}

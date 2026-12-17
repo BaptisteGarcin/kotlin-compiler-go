@@ -704,8 +704,15 @@ func (l *lowerer) contextParams(n psi.NodeRef) []*syntax.Param {
 // where a type or the last name of a qualified type is missing: A. or
 // List<@A(x)>, which the lowering of a type leaves out as FIR does.
 func missingType(e psi.NodeRef) bool {
-	if e.NumericKind() != psi.KindERROR_ELEMENT || first(e).Valid() || next(e).Valid() {
+	if e.NumericKind() != psi.KindERROR_ELEMENT || next(e).Valid() {
 		return false
+	}
+	if f := first(e); f.Valid() {
+		// (if) -> y: a keyword for a function type's parameter type,
+		// an error type to FIR.
+		p := e.Parent()
+		return f.IsLeaf() && strings.HasSuffix(f.Kind(), "_KEYWORD") && !next(f).Valid() && !prev(e).Valid() &&
+			p.NumericKind() == psi.KindTYPE_REFERENCE && funTypeParam(p.Parent())
 	}
 	switch p := e.Parent(); p.NumericKind() {
 	case psi.KindUSER_TYPE:
@@ -721,13 +728,48 @@ func missingType(e psi.NodeRef) bool {
 				// A<, A< at the end of the file: an error type argument.
 				return !prev(q).Valid() || prev(q).NumericKind() == psi.KindLT || prev(q).NumericKind() == psi.KindCOMMA
 			case psi.KindVALUE_PARAMETER:
-				return q.Parent().Parent().NumericKind() == psi.KindFUNCTION_TYPE
+				return funTypeParam(q)
+			case psi.KindFUNCTION_TYPE:
+				// (a: A) {: the return type after a missing ->.
+				return true
 			}
 		}
 		return prev(e).NumericKind() == psi.KindMODIFIER_LIST
 	case psi.KindTYPE_ARGUMENT_LIST:
 		// A<B with no '>': FIR keeps its arguments.
 		return prev(e).NumericKind() == psi.KindTYPE_PROJECTION && !has(p, psi.KindGT)
+	}
+	return false
+}
+
+// funTypeParam reports whether n is a function type's parameter.
+func funTypeParam(n psi.NodeRef) bool {
+	return n.NumericKind() == psi.KindVALUE_PARAMETER && n.Parent().NumericKind() == psi.KindVALUE_PARAMETER_LIST &&
+		n.Parent().Parent().NumericKind() == psi.KindFUNCTION_TYPE
+}
+
+// brokenFunType reports whether the psi error element e is where a
+// function type misses its -> or the end of its parameters, (a: A b, or
+// (a: A fun) R, whose parameters and return type FIR keeps, with the
+// tokens in e left out.
+func brokenFunType(e psi.NodeRef) bool {
+	if e.NumericKind() != psi.KindERROR_ELEMENT {
+		return false
+	}
+	switch p := e.Parent(); p.NumericKind() {
+	case psi.KindFUNCTION_TYPE:
+		return !first(e).Valid() && prev(e).NumericKind() == psi.KindVALUE_PARAMETER_LIST && next(e).NumericKind() == psi.KindTYPE_REFERENCE
+	case psi.KindVALUE_PARAMETER_LIST:
+		if p.Parent().NumericKind() != psi.KindFUNCTION_TYPE {
+			return false
+		}
+		// Only tokens: no expression or declaration FIR would check.
+		for c := e.FirstChild(); c.Valid(); c = c.NextSibling() {
+			if !c.IsLeaf() {
+				return false
+			}
+		}
+		return true
 	}
 	return false
 }

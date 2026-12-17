@@ -323,8 +323,11 @@ own tests.
     type argument that `kc` infers as an intersection, or that only
     upper constraints and its declared bounds give, of a delegated
     property's `getValue`, and of a lambda's last call after a bare
-    `return`, with Unit; not of a callable reference's vararg
-    adaptation.
+    `return`, with Unit; not of a reference to a vararg function whose
+    parameter's type is a type variable with only upper constraints,
+    `myMap2(myInString, ::ofString)` of `In<T>` and `(T) -> Unit`: `kc`
+    fixes the variable first and adapts the vararg to an element, where
+    K2 resolves the reference first, with the vararg's array type.
   - `DSL_MARKER_APPLIED_TO_WRONG_TARGET` not on a lambda.
   - `REDUNDANT_EXPLICIT_BACKING_FIELD` not of a field the property
     can't have.

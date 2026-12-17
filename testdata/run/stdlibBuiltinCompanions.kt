@@ -36,4 +36,13 @@ fun main() {
     println(Int.max())
     println(Long.Companion.min())
     println(Int.Companion === Int)
+
+    // The companions as values.
+    val i = Int
+    println(i.MAX_VALUE)
+    val c: Any = Char
+    println(c === Char.Companion)
+    val s = String
+    println(s === String.Companion)
+    println(listOf(Byte, Short).map { it === Byte })
 }

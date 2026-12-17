@@ -391,7 +391,7 @@ func (l *lowerer) syntaxError(n psi.NodeRef) {
 	i := sort.Search(len(l.errorIDs), func(i int) bool { return l.errorIDs[i] >= lo })
 	for ; i < len(l.errorIDs) && l.errorIDs[i] < hi; i++ {
 		e := l.s.Node(l.errorIDs[i])
-		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || emptyParens(e) || unnamedReturnLabel(e) || missingOperand(e) || whenEntryError(e) || missingTargetColon(e) || missingFileTarget(e) || emptyIndex(e) || emptySelector(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || destructuringClose(e) || brokenDestructuring(e) || aliasNameTail(e) || emptyBody(e) || missingIfRParen(e) || missingIfCond(e) || missingComma(e) || namelessTypeParam(e) || typeParamListTail(e) || accessorExpected(e) || argTypeSpec(e) || missingType(e) || annotatedNothing(e) || bareAt(e) || missingInitError(e) || missingDelegationCallee(e) || superTypeError(e) || badSuperTypeEntry(e) || refError(e) || objectExprName(e) || namelessRef(e) || namelessFun(e.Parent()) && (!prev(e).Valid() || prev(e).NumericKind() == psi.KindMODIFIER_LIST) && !first(e).Valid()) {
+		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || emptyParens(e) || unnamedReturnLabel(e) || missingOperand(e) || whenEntryError(e) || missingTargetColon(e) || missingFileTarget(e) || emptyIndex(e) || emptySelector(e) || brokenFunType(e) || missingLambdaArrow(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || destructuringClose(e) || brokenDestructuring(e) || aliasNameTail(e) || emptyBody(e) || missingIfRParen(e) || missingIfCond(e) || missingComma(e) || namelessTypeParam(e) || typeParamListTail(e) || accessorExpected(e) || argTypeSpec(e) || missingType(e) || annotatedNothing(e) || bareAt(e) || missingInitError(e) || missingDelegationCallee(e) || superTypeError(e) || badSuperTypeEntry(e) || refError(e) || objectExprName(e) || namelessRef(e) || namelessFun(e.Parent()) && (!prev(e).Valid() || prev(e).NumericKind() == psi.KindMODIFIER_LIST) && !first(e).Valid()) {
 			continue
 		}
 		l.failSyntax(e)
@@ -842,6 +842,16 @@ func namelessFun(n psi.NodeRef) bool {
 		next(e).NumericKind() == psi.KindBLOCK && !next(next(e)).Valid()
 }
 
+// missingLambdaArrow reports whether the psi error element e is where a
+// lambda's -> is missing after its parameters, { a, b }, which FIR keeps,
+// as a lambda without an explicit parameter list (see Lambda.Arrow).
+func missingLambdaArrow(e psi.NodeRef) bool {
+	p := e.Parent()
+	return e.NumericKind() == psi.KindERROR_ELEMENT && !first(e).Valid() && !next(e).Valid() &&
+		p.NumericKind() == psi.KindVALUE_PARAMETER_LIST && p.Parent().NumericKind() == psi.KindFUNCTION_LITERAL &&
+		prev(e).NumericKind() == psi.KindVALUE_PARAMETER
+}
+
 // emptySelector reports whether the psi node e is the empty error element
 // of a qualified expression without its selector, f()., whose lowering
 // keeps the receiver as FIR does. FIR resolves a receiver of names only,
@@ -849,7 +859,12 @@ func namelessFun(n psi.NodeRef) bool {
 // package is an error there too.
 func emptySelector(e psi.NodeRef) bool {
 	p := e.Parent()
-	if e.NumericKind() != psi.KindERROR_ELEMENT || first(e).Valid() || next(e).Valid() ||
+	if f := first(e); f.Valid() && !(f.IsLeaf() && strings.HasSuffix(f.Kind(), "_KEYWORD") && !next(f).Valid()) {
+		// A.else = 42: a keyword where the name is expected is no
+		// selector either.
+		return false
+	}
+	if e.NumericKind() != psi.KindERROR_ELEMENT || next(e).Valid() ||
 		p.NumericKind() != psi.KindDOT_QUALIFIED_EXPRESSION && p.NumericKind() != psi.KindSAFE_ACCESS_EXPRESSION {
 		return false
 	}

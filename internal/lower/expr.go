@@ -1134,7 +1134,10 @@ func (l *lowerer) lambda(n psi.NodeRef) *syntax.Lambda {
 		l.missingBrace(n)
 	}
 	body := &syntax.Block{}
-	if arrow := child(fl, psi.KindARROW); arrow.Valid() {
+	if ps := child(fl, psi.KindVALUE_PARAMETER_LIST); l.recovering && len(lam.Params) > 0 && !child(fl, psi.KindARROW).Valid() && missingLambdaArrow(child(ps, psi.KindERROR_ELEMENT)) {
+		lam.Arrow, lam.NoArrow = true, true
+		body.P = l.pos(block)
+	} else if arrow := child(fl, psi.KindARROW); arrow.Valid() {
 		lam.Arrow = true
 		// The body starts at the token after the arrow, or at the end of
 		// the line.

@@ -135,7 +135,11 @@ func programAny(t types.Type) bool {
 func (c *Checker) operatorReturn(d *syntax.FunDecl, owner *types.ClassSym) {
 	ret := d.Sym.Ret.Flex()
 	if ret.K == types.Invalid {
-		return
+		// As K2, a written return type that doesn't resolve is not the
+		// Int, Boolean or Unit the operator must return.
+		if d.Ret == nil || !reportedError(ret) || d.Name != "compareTo" && d.Name != "contains" && d.Name != "hasNext" && !strings.HasSuffix(d.Name, "Assign") {
+			return
+		}
 	}
 	switch {
 	case d.Name == "compareTo" && ret != types.IntType:

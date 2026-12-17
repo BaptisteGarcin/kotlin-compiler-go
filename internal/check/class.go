@@ -138,6 +138,29 @@ func (c *Checker) resolveSupertypes() {
 	c.lookupCls = nil
 }
 
+// errorFuncSuper returns plain function type ref, written as a
+// supertype, whose parameter or return types don't resolve, with Any? for
+// those, or the error type if ref is another type or has more wrong with
+// it. It reports nothing: resolveType did.
+func (c *Checker) errorFuncSuper(ref *syntax.TypeRef) types.Type {
+	if ref.Ret == nil || ref.Nullable || ref.Suspend || ref.Composable || ref.Recv != nil || len(ref.Contexts) > 0 || len(ref.Params) > types.MaxArity {
+		return types.InvalidType
+	}
+	n := len(c.errs)
+	defer func() { c.errs = c.errs[:n] }()
+	part := func(r *syntax.TypeRef) types.Type {
+		if t := c.resolveType(r); t.K != types.Invalid && !isPlaceholder(t) {
+			return t
+		}
+		return types.AnyType.Nullable()
+	}
+	ps := make([]types.Type, len(ref.Params))
+	for i, p := range ref.Params {
+		ps[i] = part(p)
+	}
+	return c.u.ext.funcs.Type(ps, part(ref.Ret))
+}
+
 // supertype resolves and checks one supertype of a class. As K2's
 // FirSupertypesChecker, it checks each rule on its own: a supertype can
 // appear twice, be a class after another, a class of an interface and
@@ -145,6 +168,20 @@ func (c *Checker) resolveSupertypes() {
 // Any and annotation classes too) came before it in the list.
 func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map[*types.ClassSym]bool, classSeen *bool) types.Type {
 	t := c.resolveType(st.Type)
+	if t.K == types.Invalid {
+		if ft := c.errorFuncSuper(st.Type); ft.K != types.Invalid {
+			// (c: Unknown) -> main of unresolved types is still a
+			// function type to K2, which has a constructor no more than
+			// another and whose invoke the class must implement: with
+			// Any? for the parts that are errors, as kc has no error
+			// type argument. The error keeps the class from code.
+			if c.errorSupers == nil {
+				c.errorSupers = map[*syntax.ClassDecl]bool{}
+			}
+			c.errorSupers[cd] = true
+			t = ft
+		}
+	}
 	c.richErrorSuper(cd, st, t)
 	if cd.Interface && st.Call != nil {
 		// As in K2, besides what is wrong with the supertype itself.
@@ -250,7 +287,10 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 				return t
 			}
 			c.errorf(st.Call.P, "NO_CONSTRUCTOR", "this type has no constructor, and thus must not be called")
-			return types.InvalidType
+			// As K2, the interface is a supertype all the same, whose
+			// abstract members the class must implement.
+			st.Call = nil
+			return t
 		}
 		return t
 	case st.Delegate != nil:

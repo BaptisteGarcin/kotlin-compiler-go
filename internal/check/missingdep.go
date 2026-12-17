@@ -1,6 +1,7 @@
 package check
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -376,6 +377,11 @@ func (c *Checker) missingDependencies() {
 			if x.Ctor != nil && !x.Invoke {
 				ctorSuper(x)
 			}
+			if m, ok := x.Fun.(*syntax.Member); ok && f == nil && x.Ctor == nil && !x.Invoke && m.X != nil && c.unresolvedAt(m.P) {
+				// a.foo() of a foo no class of a's has: as K2, which
+				// looks for it in a's supertypes, one is missing.
+				superclass(m.P, classOf(m.X.Type()))
+			}
 			if f == nil || x.Ctor != nil || x.Invoke || f.Name == "<init>" {
 				return true
 			}
@@ -441,6 +447,18 @@ func (c *Checker) missingDependencies() {
 				samSuper(p, x.T)
 			}
 		case *syntax.Lambda:
+			if r := x.Ref; r != nil && r.Type == nil {
+				if id, ok := r.X.(*syntax.Ident); ok {
+					// A::foo of a foo A doesn't have, as a.foo(), where
+					// kc reports it, at the name or at ::.
+					for _, p := range []syntax.Pos{r.NameP, x.P} {
+						if c.unresolvedAt(p) {
+							superclass(p, c.lookupClass(id.Name))
+							break
+						}
+					}
+				}
+			}
 			if x.SAM != nil && !samArgs[x] {
 				p := x.P
 				if x.Ref != nil {
@@ -606,4 +624,10 @@ func ownerClass(v *types.VarSym) *types.ClassSym {
 		return nil
 	}
 	return v.Owner
+}
+
+// unresolvedAt reports whether the file has an UNRESOLVED_REFERENCE
+// error at p.
+func (c *Checker) unresolvedAt(p syntax.Pos) bool {
+	return slices.ContainsFunc(c.errs, func(e *syntax.Error) bool { return e.Pos == p && e.Name == "UNRESOLVED_REFERENCE" })
 }

@@ -1,6 +1,7 @@
 package check
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
@@ -40,6 +41,12 @@ func (c *Checker) index(x *syntax.Index, name string, args []syntax.Expr, want t
 	if c.incDecIndex == 0 {
 		c.noIndexMethod(n, x.P, name)
 	}
+	if name == "get" && c.unresolvedRecv(n, x.X) && !slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool { return e.Pos == x.P }) && len(c.errorRecvExts(name, nil, types.InvalidType)) == 0 {
+		// foo[i] of a name that doesn't resolve, or [][0] of a literal:
+		// as K2, whose get of the error type is NO_GET_METHOD too, unless
+		// an extension takes it, as the standard library's have.
+		c.errorf(x.P, "NO_GET_METHOD", "no get method providing array access")
+	}
 	if f := call.Sym; f != nil && !f.Operator {
 		c.errorf(x.P, "OPERATOR_MODIFIER_REQUIRED", "'operator' modifier is required on '%s' in '%s'", name, f.Owner.DisplayName())
 	}
@@ -54,6 +61,22 @@ func (c *Checker) index(x *syntax.Index, name string, args []syntax.Expr, want t
 		return types.InvalidType
 	}
 	return t
+}
+
+// unresolvedRecv reports whether receiver x, a name or a collection
+// literal, is reported unresolved among the errors from n on.
+func (c *Checker) unresolvedRecv(n int, x syntax.Expr) bool {
+	switch x := x.(type) {
+	case *syntax.Ident:
+	case *syntax.Call:
+		if !x.Literal && !x.CL {
+			return false
+		}
+	default:
+		return false
+	}
+	p := x.Pos()
+	return slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool { return e.Pos == p && e.Name == "UNRESOLVED_REFERENCE" })
 }
 
 // noIndexMethod renames the errors from n on that say an index operator's

@@ -1295,12 +1295,14 @@ func stringExtBuiltin(name string) bool {
 // implicitArg passes the implicit receiver to a call of a function value
 // with a receiver that leaves it out: block() for block: A.() -> R, in a
 // lambda whose receiver is an A, is block(this). It passes the context
-// arguments of a context function type that leaves them out too.
-func (c *Checker) implicitArg(x *syntax.Call, ft types.Type) {
+// arguments of a context function type that leaves them out too. It
+// reports whether the only receiver that fits is an outer class's that a
+// nested class cuts off, which it reports as K2 does.
+func (c *Checker) implicitArg(x *syntax.Call, ft types.Type) bool {
 	defer c.implicitContexts(x, ft)
 	k := ft.Contexts()
 	if !ft.IsExtFunc() || len(x.Args) != ft.A.Len()-2-k {
-		return
+		return false
 	}
 	recv := ft.A.Get(k).T
 	for i := len(c.recvs) - 1; i >= 0; i-- {
@@ -1311,7 +1313,7 @@ func (c *Checker) implicitArg(x *syntax.Call, ft types.Type) {
 				x.Names = append([]string{""}, x.Names...)
 			}
 			c.dslInvoke(x, r.sym)
-			return
+			return false
 		}
 	}
 	if c.cls != nil && c.subtype(c.cls.This(), recv) {
@@ -1322,7 +1324,19 @@ func (c *Checker) implicitArg(x *syntax.Call, ft types.Type) {
 			x.Names = append([]string{""}, x.Names...)
 		}
 		c.dslInvoke(x, nil)
+		return false
 	}
+	if _, ok := x.Fun.(*syntax.Ident); ok && !recv.HasParams() && !recv.HasVars() {
+		// callback() in a nested class of an Outer.() -> Unit callback:
+		// the Outer it would take is cut off.
+		for _, o := range c.inaccessibleOuters() {
+			if c.subtype(o.This(), recv) {
+				c.errorf(x.Fun.Pos(), "INACCESSIBLE_OUTER_CLASS_RECEIVER", "outer class '%s' of non-inner class cannot be used as receiver", o.DisplayName())
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // memberExtFirst reports whether x.f() calls a member of x, or a function

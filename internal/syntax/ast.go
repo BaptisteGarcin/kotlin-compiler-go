@@ -2222,8 +2222,12 @@ type Lambda struct {
 	exprBase
 	Params []*LambdaParam
 	Arrow  bool // -> was written, so Params are all there are (no `it`)
-	Body   *Block
-	Label  string // its label, lit@{ }, or the name of the function it is passed to, for return@label
+	// NoArrow is set, with Arrow, on a lambda whose -> a syntax error
+	// left out, { a, b }: as FIR, it has its parameters, but their
+	// number isn't checked against the expected type's.
+	NoArrow bool
+	Body    *Block
+	Label   string // its label, lit@{ }, or the name of the function it is passed to, for return@label
 	// SuspendMod is set on a lambda written with the suspend modifier,
 	// suspend { x: Int -> x }, a suspend lambda whatever its expected type.
 	SuspendMod bool
