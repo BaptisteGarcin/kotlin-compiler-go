@@ -137,7 +137,7 @@ func (g *gen) composeSingletons() *composeSingletons {
 	if p := g.file.Package; p != "" {
 		name = strings.ReplaceAll(p, ".", "/") + "/" + name
 	}
-	c := cf.NewClass(cf.AccPublic|cf.AccFinal|cf.AccSuper, name, "java/lang/Object")
+	c := g.newClass(cf.AccPublic|cf.AccFinal|cf.AccSuper, name, "java/lang/Object")
 	c.SourceFile = filepath.Base(g.file.Path)
 	c.AddField(cf.AccPublic|cf.AccStatic|cf.AccFinal, "INSTANCE", "L"+name+";")
 	c.LastField().Annotate(cf.Annotation{Type: notNull}, false)

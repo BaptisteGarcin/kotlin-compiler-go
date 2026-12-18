@@ -577,7 +577,7 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 	if adapted {
 		access = cf.AccSynthetic
 	}
-	c := cf.NewClass(access|cf.AccFinal|cf.AccSuper, name, super)
+	c := g.newClass(access|cf.AccFinal|cf.AccSuper, name, super)
 	if kprop == nil {
 		c.Interfaces = []string{iface}
 	}

@@ -4,6 +4,7 @@ package codegen
 import (
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime/debug"
 	"slices"
@@ -324,9 +325,32 @@ func ProgramClasses(files []*syntax.File) map[string]*syntax.ClassDecl {
 // use.
 type Cache struct {
 	methods sync.Map // *types.ClassSym -> map[string]bool: see jvmMethods
+	private sync.Map // class name -> bool: see hidden
 }
 
 func (g *gen) cache() *Cache { return g.shared.opts.Cache }
+
+// hidden reports whether the file's classes can't name class name: a
+// class of the class path that isn't public, of another package.
+func (g *gen) hidden(name string) bool {
+	if strings.ReplaceAll(g.file.Package, ".", "/") == path.Dir(name) || g.shared.opts.ClassFile == nil {
+		return false
+	}
+	if p, ok := g.cache().private.Load(name); ok {
+		return p.(bool)
+	}
+	info, err := g.shared.opts.ClassFile(name)
+	p := err == nil && info.Access&cf.AccPublic == 0
+	g.cache().private.Store(name, p)
+	return p
+}
+
+// newClass is cf.NewClass for a class of the file.
+func (g *gen) newClass(access uint16, name, super string) *cf.Class {
+	c := cf.NewClass(access, name, super)
+	c.Hidden = g.hidden
+	return c
+}
 
 // GenerateFile generates the facade class (if the file has top-level
 // functions or properties) and one class per class declaration.
@@ -624,7 +648,7 @@ func (g *gen) nestedEntry(name string) (cf.InnerClassEntry, bool) {
 // whose abstract methods are its parameters, with their defaults.
 func (g *gen) annotationClass(cd *syntax.ClassDecl) *cf.Class {
 	cls := cd.Sym
-	c := cf.NewClass(annotationAccess, cls.Name, "java/lang/Object")
+	c := g.newClass(annotationAccess, cls.Name, "java/lang/Object")
 	c.Interfaces = []string{"java/lang/annotation/Annotation"}
 	c.SourceFile = filepath.Base(g.file.Path)
 	c.Signature = classSignature(cls, "java/lang/Object", c.Interfaces)
@@ -839,7 +863,7 @@ func (g *gen) facade() *cf.Class {
 		// A part of a multi-file class, which its facade calls.
 		access = cf.AccFinal | cf.AccSuper | cf.AccSynthetic
 	}
-	c := cf.NewClass(access, g.file.Class(), "java/lang/Object")
+	c := g.newClass(access, g.file.Class(), "java/lang/Object")
 	c.SourceFile = filepath.Base(g.file.Path)
 	g.cls, g.owner = c, nil
 	writeAnnotations(c.Annotate, g.file.Annotations, site("file"))
@@ -1363,7 +1387,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 	if cls.Super != nil {
 		super = cls.Super.Name
 	}
-	c := cf.NewClass(classAccess(cd), cls.Name, super)
+	c := g.newClass(classAccess(cd), cls.Name, super)
 	// As with kotlinc, the Java interfaces of Kotlin's collection types
 	// come first, then their marker, then the other interfaces.
 	for _, i := range cls.Interfaces {
