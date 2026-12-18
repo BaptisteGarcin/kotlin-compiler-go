@@ -458,11 +458,15 @@ func (s *system) pclaComplete(sub types.Subst) {
 		a, ok := sub[t.Param()]
 		return ok && a.T.K == types.Invalid
 	}
+	// A bound that mentions one: List<R> as well as R. As K2, the
+	// variable that a type of it bounds, T of it.extension() for an
+	// it: List<R>, can't be inferred either.
+	mentions := func(t types.Type) bool { return t.Has(uninferred) }
 	for _, tv := range s.vars {
 		// A variable that only a builder's variable that nothing
 		// inferred bounds isn't inferred either.
-		if !tv.fixed && len(tv.lits) == 0 && (slices.ContainsFunc(tv.lower, uninferred) || slices.ContainsFunc(tv.upper, uninferred)) &&
-			!slices.ContainsFunc(tv.lower, func(l types.Type) bool { return !uninferred(l) && s.proper(l) }) {
+		if !tv.fixed && len(tv.lits) == 0 && (slices.ContainsFunc(tv.lower, mentions) || slices.ContainsFunc(tv.upper, mentions)) &&
+			!slices.ContainsFunc(tv.lower, func(l types.Type) bool { return !mentions(l) && s.proper(l) }) {
 			tv.fixed = true
 			s.vals[tv.v] = types.Arg{T: types.InvalidType}
 			if msg := "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."; !slices.Contains(s.errs, inferError{tv.pos, "CANNOT_INFER_PARAMETER_TYPE", msg}) {
@@ -1067,7 +1071,10 @@ func (c *Checker) unfixedReceiver(x syntax.Expr, t types.Type, name string, p sy
 		return false
 	}
 	switch {
-	case name == "hashCode" || name == "toString" || name == "equals" || c.extCallees(name, t) != nil:
+	case name == "hashCode" || name == "toString" || name == "equals" || c.extCallees(name, t) != nil || len(c.extCalleesFor(name, types.NothingType, nil)) > 0:
+		// So is one where only extensions of other receivers have the
+		// name, TargetType.ext(), which K2 tries with the variable
+		// unfixed (see stubRecvTypeParam).
 		c.errorf(syntax.StartPos(x), "BUILDER_INFERENCE_STUB_RECEIVER", "the type of a receiver hasn't been inferred yet. Specify type argument for generic parameter '%s' explicitly.", t.Flex().Param().Name)
 	default:
 		c.errorf(p, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
@@ -1081,6 +1088,11 @@ func (c *Checker) unfixedReceiver(x syntax.Expr, t types.Type, name string, p sy
 // this.get(0).extension() for fun <T> T.extension().
 func (c *Checker) stubRecvTypeParam(fn *syntax.Member, t types.Type) {
 	cs := c.extCallees(fn.Name, t)
+	if len(cs) == 0 && !anyMember[fn.Name] && len(c.extCalleesFor(fn.Name, types.NothingType, nil)) > 1 {
+		// Several extensions of the name, none of whose receivers
+		// takes the variable: as K2, none applies.
+		c.errorf(fn.P, "NONE_APPLICABLE", "none of the extensions '%s' takes a receiver whose type isn't inferred yet", fn.Name)
+	}
 	if len(cs) != 1 {
 		return
 	}

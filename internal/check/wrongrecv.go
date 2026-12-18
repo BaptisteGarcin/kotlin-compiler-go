@@ -225,11 +225,12 @@ func (c *Checker) wrongReceiver1(p syntax.Pos, name string, bare bool, cands fun
 		return false
 	}
 	fs := cands(name)
-	c.wrongRecvRet = types.InvalidType
+	c.wrongRecvRet, c.wrongRecvRecv = types.InvalidType, types.InvalidType
 	switch len(fs) {
 	case 0:
 		return false
 	case 1:
+		c.wrongRecvRecv = fs[0].Recv
 		if f := fs[0]; !f.Ret.Has(func(u types.Type) bool { return u.IsParam() && slices.Contains(f.TypeParams, u.Param()) }) {
 			c.wrongRecvRet = f.Ret
 		}

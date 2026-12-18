@@ -842,6 +842,7 @@ func (c *Checker) varStmt(s *syntax.VarStmt) {
 		nerrs := len(c.errs)
 		t = types.ApproxFlexNothing(c.value(s.Init, noWant))
 		c.elvisFull = nil
+		c.pclaInitLambda(s.Init)
 		uninferred = c.uninferredValue(s.Init, t, nerrs)
 		if d, ok := c.smartCastFrom(s.Init, t); ok && s.Mutable {
 			// As kotlinc's, var x = y, for a y smart cast, is of y's
@@ -1557,6 +1558,9 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 		c.assignTarget = x
 		t := c.member(x)
 		c.assignTarget = nil
+		if ft, ok := c.funTarget(x, t, n); ok {
+			return ft, false
+		}
 		x.T = t
 		c.dslTarget(x)
 		if x.Getter != nil && x.Setter == nil {
@@ -1617,6 +1621,11 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 			return t.Flex(), true
 		}
 		if x.Prop == nil {
+			if t.K != types.Invalid && x.Builtin != 0 && namesObject(x) == nil {
+				// A built-in val, s.length = 2: as K2, a val reassigned.
+				c.errorf(x.P, "VAL_REASSIGNMENT", "val cannot be reassigned")
+				return t, false
+			}
 			if t.K != types.Invalid {
 				c.errorf(x.P, "VARIABLE_EXPECTED", "variable expected")
 				return c.qualifierTarget(namesObject(x)), false
@@ -1654,6 +1663,29 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 	}
 	c.errorf(x.Pos(), "VARIABLE_EXPECTED", "variable expected")
 	return types.InvalidType, false
+}
+
+// funTarget follows K2 where x, a plain assignment's target read as t
+// with the errors from n on, names a function of its receiver and no
+// property: K2 resolves it as the call x.f() it reads as, with that call's
+// errors (an unsafe call, a parameter given no value), reports the
+// function call expected and a variable expected, and checks the value
+// against the call's type. ok is false for any other target.
+func (c *Checker) funTarget(x *syntax.Member, t types.Type, n int) (types.Type, bool) {
+	if !c.plainAssign || t.K != types.Invalid || x.Prop != nil || x.Getter != nil || x.Field != nil || len(c.errs) != n+1 {
+		return types.InvalidType, false
+	}
+	if e := c.errs[n]; e.Pos != x.P || e.Name != "UNRESOLVED_REFERENCE" && e.Name != "UNSAFE_CALL" {
+		return types.InvalidType, false
+	}
+	rt := x.X.Type()
+	if rt.K == types.Invalid || c.classRef(x.X) != nil || !c.hasNamedFun(rt.NonNull(), x.Name) {
+		return types.InvalidType, false
+	}
+	c.errs = c.errs[:n]
+	ft := c.callWithoutArgs(x)
+	c.errorf(x.P, "VARIABLE_EXPECTED", "variable expected")
+	return ft, true
 }
 
 // qualifierTarget is the type K2 checks the value of a plain assignment
@@ -2147,6 +2179,7 @@ func (c *Checker) assign(s *syntax.Assign) {
 		}
 	}
 	c.noteWrittenTarget(s, s.Target)
+	illegal := c.file.IllegalSelectors[s.Target]
 	c.rewrite(&s.Target, c.objectTarget(c.staticTarget(c.thisJavaTarget(c.importTarget(c.recvTarget(s.Target))))))
 	n := len(c.errs)
 	var tt types.Type
@@ -2198,6 +2231,12 @@ func (c *Checker) assign(s *syntax.Assign) {
 		// ktor's this += bytes in an extension of its Digest.
 		tt = c.expr(s.Target, noWant)
 		notVar = true
+	}
+	if illegal && s.Op == syntax.ASSIGN && !slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool { return e.Name == "VARIABLE_EXPECTED" }) {
+		// a.(b) = v: as K2, the illegal selector, b in parentheses,
+		// stands for the access a.(b), which isn't a variable.
+		c.errorf(syntax.StartPos(s.Target), "VARIABLE_EXPECTED", "variable expected")
+		mutable = false
 	}
 	if mutable && c.contextWrite(s) {
 		return

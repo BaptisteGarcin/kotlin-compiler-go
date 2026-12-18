@@ -84,6 +84,7 @@ func (c *Checker) pclaFailedCall(x *syntax.Call, t types.Type) types.Type {
 					case q != f.Recv:
 					case j == 0 && ft.IsExtFunc():
 						c.errorf(l.P, "CANNOT_INFER_RECEIVER_PARAMETER_TYPE", "cannot infer type for receiver parameter. Specify it explicitly.")
+						c.pclaFailedThis(l)
 					default:
 						cannot(l.P, q.Param())
 					}
@@ -92,6 +93,10 @@ func (c *Checker) pclaFailedCall(x *syntax.Call, t types.Type) types.Type {
 			if t.K == types.Invalid && f.Ret.K == types.TypeParam {
 				// As K2, the call's type is the parameter that
 				// nothing inferred: no member of it resolves.
+				if c.pclaRigid == nil {
+					c.pclaRigid = map[*types.TypeParamSym]bool{}
+				}
+				c.pclaRigid[f.Ret.Param()] = true
 				return rigid(f, f.Ret)
 			}
 			return t
@@ -449,4 +454,103 @@ func lambdaGiven(x *syntax.Call, f *types.FunSym) map[*types.TypeParamSym]bool {
 		}
 	})
 	return given
+}
+
+// pclaInitLambda records x, the initializer of a local declared without
+// a type in a builder's lambda, if it is a lambda that declares no
+// parameters, for pclaItErrors.
+func (c *Checker) pclaInitLambda(x syntax.Expr) {
+	l, ok := x.(*syntax.Lambda)
+	r := c.pclaRun()
+	if !ok || l.Anon || l.Arrow || len(l.Params) > 0 || l.Body == nil || r == nil || len(r.checking) == 0 {
+		return
+	}
+	if r.initLambdas == nil {
+		r.initLambdas = map[*syntax.Lambda][]*syntax.Lambda{}
+	}
+	outer := r.checking[len(r.checking)-1]
+	r.initLambdas[outer] = append(r.initLambdas[outer], l)
+}
+
+// pclaItErrors follows K2 where a lambda that pclaInitLambda recorded in
+// l, a lambda of run r whose errors its commit settled, can't infer a
+// call's type argument in its body, val foo = { first() } in
+// buildList { }: K2 postpones the lambda with the builder's variables,
+// whose parameters, an implicit it or none, it then can't infer either.
+func (c *Checker) pclaItErrors(r *stubRun, l *syntax.Lambda) {
+	for _, x := range r.initLambdas[l] {
+		in := func(e *syntax.Error) bool {
+			return e.Name == "CANNOT_INFER_PARAMETER_TYPE" && posBefore(x.P, e.Pos) && posBefore(e.Pos, x.Body.End)
+		}
+		if msg := "cannot infer type for implicit value parameter 'it'. Specify it explicitly."; slices.ContainsFunc(c.errs, in) && !c.hasErrorAt(x.P, msg) {
+			c.errorf(x.P, "CANNOT_INFER_IT_PARAMETER_TYPE", "%s", msg)
+		}
+	}
+	delete(r.initLambdas, l)
+}
+
+// pclaFixRigid follows K2 where the call of a function that takes
+// another receiver, recv, is on x, a local variable whose type is the
+// type parameter that the call that failed a builder's shared system
+// gave it (see pclaFailedCall): K2 fixes the variable to recv, so the
+// uses after it are of recv's members: references[1] of a
+// MatchGroupCollection.get makes references a MatchGroupCollection, on
+// which references[1] = v has no set.
+func (c *Checker) pclaFixRigid(x syntax.Expr, recv types.Type) {
+	id, ok := x.(*syntax.Ident)
+	if !ok || id.Sym == nil || id.Sym.Kind != types.Local || recv.K != types.Class || recv.HasVars() ||
+		recv.Has(func(u types.Type) bool { return u.IsParam() }) {
+		return
+	}
+	if t := id.Sym.Type; t.K == types.TypeParam && !t.N && c.pclaRigid[t.Param()] {
+		id.Sym.Type = recv
+	}
+}
+
+// pclaFailedThis follows K2 in l, the lambda of the call that failed a
+// builder's shared system, whose receiver it can't infer: each explicit
+// this of l's receiver that a call is on is that receiver's error too,
+// and the call's arguments aren't checked against a candidate's
+// parameters. An index read, this[1], also leaves its V uninferred, of
+// the Map<out K, V>.get that K2 resolves it to.
+func (c *Checker) pclaFailedThis(l *syntax.Lambda) {
+	if l.Recv == nil || l.Body == nil {
+		return
+	}
+	ours := func(x syntax.Expr) (*syntax.This, bool) {
+		t, ok := x.(*syntax.This)
+		return t, ok && t.Recv == l.Recv && !t.Implicit
+	}
+	recvErr := func(t *syntax.This) {
+		c.errorf(t.P, "CANNOT_INFER_RECEIVER_PARAMETER_TYPE", "cannot infer type for receiver parameter. Specify it explicitly.")
+	}
+	unchecked := func(xs ...syntax.Expr) {
+		c.errs = slices.DeleteFunc(c.errs, func(e *syntax.Error) bool {
+			return e.Name == "ARGUMENT_TYPE_MISMATCH" && slices.ContainsFunc(xs, func(x syntax.Expr) bool { return x != nil && syntax.StartPos(x) == e.Pos })
+		})
+	}
+	set := map[*syntax.Index]bool{}
+	syntax.Inspect(l.Body, func(n any) bool {
+		switch n := n.(type) {
+		case *syntax.Assign:
+			if ix, ok := n.Target.(*syntax.Index); ok && n.Op == syntax.ASSIGN {
+				if t, ok := ours(ix.X); ok {
+					set[ix] = true
+					recvErr(t)
+					unchecked(append(slices.Clone(ix.Args), n.Value)...)
+				}
+			}
+		case *syntax.Index:
+			if t, ok := ours(n.X); ok && !set[n] {
+				recvErr(t)
+				c.errorf(t.P, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter 'V'. Specify it explicitly.")
+				unchecked(n.Args...)
+			}
+		case *syntax.Member:
+			if t, ok := ours(n.X); ok {
+				recvErr(t)
+			}
+		}
+		return true
+	})
 }

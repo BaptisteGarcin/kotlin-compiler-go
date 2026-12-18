@@ -660,6 +660,10 @@ func (l *lowerer) qualified(n psi.NodeRef) syntax.Expr {
 			// C().f does, a call without arguments.
 			v.Grouped, v.Written, v.Paren = false, true, false
 		}
+		if l.illegalSels == nil {
+			l.illegalSels = map[syntax.Expr]bool{}
+		}
+		l.illegalSels[v] = true
 		return v
 	}
 	l.fail(sel, "expected a name")

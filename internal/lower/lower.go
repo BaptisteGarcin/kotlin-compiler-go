@@ -119,7 +119,9 @@ type lowerer struct {
 	qualTypeArgs map[syntax.Expr]syntax.Pos
 	// missingOps are File.MissingOperands.
 	missingOps map[syntax.Expr]bool
-	anonFuns   int
+	// illegalSels are File.IllegalSelectors.
+	illegalSels map[syntax.Expr]bool
+	anonFuns    int
 
 	// hoisted are the ANNOTATED_EXPRESSIONs whose annotations were
 	// lowered as their statement's.
@@ -265,6 +267,7 @@ func lowerFile(s *psi.Snapshot, recovering, signatures bool) (*syntax.File, *Pro
 	f.PropTypeArgLists = l.propTypeArgLists
 	f.QualifierTypeArgs = l.qualTypeArgs
 	f.MissingOperands = l.missingOps
+	f.IllegalSelectors = l.illegalSels
 	syntax.ResolveReturnLabels(f, l.deadLabels)
 	syntax.FinishFile(f, l.path)
 	return f, &Provenance{l.prov, l.annots, l.negated}, l.errs

@@ -198,6 +198,14 @@ fun main() {
     class C : I
 }
 `, []string{"3:ILLEGAL_SELECTOR", "3:FUNCTION_CALL_EXPECTED", "3:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "3:CANNOT_INFER_PARAMETER_TYPE"}},
+		// The assignment of a selector in parentheses after a dot, x.(a)
+		// = v: as K2, the access isn't a variable, even where the name
+		// is one (testsWithStdLib/pcla/unsafeAssignment.kt).
+		{"assignment of a selector in parentheses", `class Foo { var a: Int? = null }
+fun f(foo: Foo) {
+    with(foo) { this.(a) = 57 }
+}
+`, []string{"3:ILLEGAL_SELECTOR", "3:VARIABLE_EXPECTED"}},
 		// An infix call of a function without parameters, its operand
 		// missing: the call's one candidate, as K2 resolves it.
 		{"infix call without its operand", `class C { fun <T> f() {} }

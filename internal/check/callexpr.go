@@ -891,6 +891,7 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 			// Of the one candidate a value of a type parameter's
 			// type would have been passed to: r[1] of a T? is
 			// MatchGroupCollection.get's MatchGroup?.
+			c.pclaFixRigid(fn.X, c.wrongRecvRecv)
 			return c.wrongRecvRet
 		}
 		return c.unsafeCallResult(x, rt, fn.Name)

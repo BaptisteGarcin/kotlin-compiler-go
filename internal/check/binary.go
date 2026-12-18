@@ -539,7 +539,14 @@ func (c *Checker) binaryRange(x *syntax.Binary, want types.Type, allowRange bool
 	if x.Op != syntax.STEP {
 		// a..b on other types than Int and Char: a.rangeTo(b), and the
 		// standard library's a until b and a downTo b for UInt.
+		n := len(c.errs)
 		xt = c.value(x.X, types.IntType)
+		if x.Op == syntax.RANGE && xt.K == types.Invalid && c.noneApplicableOp(x.X, n) {
+			// As K2, whose type for the operator's call that none of
+			// its candidates applies to stands for a Double's in a
+			// rangeTo: r + 1 .. k of an r: R is Double.rangeTo(k).
+			xt = types.DoubleType
+		}
 		x.X, xt = c.opBound(x.X, xt, map[syntax.Kind]string{syntax.RANGE: "rangeTo", syntax.RANGE_LT: "rangeUntil"}[x.Op])
 		x.X, xt = builtinBound(x.X, xt)
 		if xt.Flex().K == types.Nothing {
@@ -951,4 +958,20 @@ func (c *Checker) wantType(x syntax.Expr, t, w types.Type) {
 	if t = t.Flex(); t != w && t.K != types.Invalid && w.K != types.Invalid {
 		c.errorf(x.Pos(), "ARGUMENT_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", t, w)
 	}
+}
+
+// noneApplicableOp reports whether x is the call of an arithmetic
+// operator that none of its candidates applies to, reported since the
+// n-th error.
+func (c *Checker) noneApplicableOp(x syntax.Expr, n int) bool {
+	b, ok := x.(*syntax.Binary)
+	if !ok {
+		return false
+	}
+	switch b.Op {
+	case syntax.PLUS, syntax.MINUS, syntax.STAR, syntax.SLASH, syntax.PERCENT:
+	default:
+		return false
+	}
+	return slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool { return e.Name == "NONE_APPLICABLE" && e.Pos == b.P })
 }

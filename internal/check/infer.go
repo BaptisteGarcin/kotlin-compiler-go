@@ -321,6 +321,11 @@ type system struct {
 	// of an elvis and the type its right side gives it, where nothing
 	// else is expected (see elvisHint).
 	elvisRet, elvisWant types.Type
+	// stubOut is the type parameter whose variable captures an out
+	// projection of a builder's variable, which can't be inferred (see
+	// sub): the argument of that type doesn't fit either (see
+	// stubOutArgs).
+	stubOut *types.TypeParamSym
 }
 
 // fork is K2's fork point: an intersection below a class type through
@@ -843,6 +848,7 @@ func (s *system) subArgs(sup, b types.Type) {
 							if msg := "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."; !slices.Contains(s.errs, inferError{tv.pos, "CANNOT_INFER_PARAMETER_TYPE", msg}) {
 								s.errs = append(s.errs, inferError{tv.pos, "CANNOT_INFER_PARAMETER_TYPE", msg})
 							}
+							s.stubOut = tv.v.Origin
 						}
 					}
 					tv.proj = true

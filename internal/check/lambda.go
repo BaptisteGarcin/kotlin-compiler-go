@@ -713,9 +713,10 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 						// As K2, a mismatch of a @NoInfer type is the
 						// call's (see noInferMismatch).
 						c.errorf(call, "TYPE_MISMATCH", "expected parameter of type %s", params[i])
-					} else if c.initExpr == syntax.Expr(x) || params[i].K == types.Nothing || c.subtype(t, params[i]) {
-						// As K2, an initializer's, or one whose declared
-						// type is narrower than the expected one, is a
+					} else if c.initExpr == syntax.Expr(x) || c.valueExpr == syntax.Expr(x) || params[i].K == types.Nothing || c.subtype(t, params[i]) {
+						// As K2, an initializer's, a result's or an
+						// assigned value's, or one whose declared type
+						// is narrower than the expected one, is a
 						// mismatch of the whole function type:
 						// foo(fun(t: Sub) = s) for a (Trait) -> Trait.
 						c.errorf(x.P, c.lambdaMismatch(x), "expected parameter of type %s", params[i])
@@ -4245,6 +4246,10 @@ type stubRun struct {
 	demanded bool
 	// fixed are the variables fixed on demand so far.
 	fixed map[*types.TypeParamSym]bool
+	// initLambdas are the lambdas of the run's lambdas that initialize
+	// locals declared without a type, by the run's lambda they are in
+	// (see pclaInitLambda).
+	initLambdas map[*syntax.Lambda][]*syntax.Lambda
 	// depth is the number of runs r is nested in.
 	depth int
 	// forks are the system's forks over r's variables alone (see
@@ -5264,6 +5269,7 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 	committed := false
 	if run != nil {
 		bt, committed = c.pclaCommit(s, run, l, w, r, params)
+		c.pclaItErrors(run, l)
 	}
 	if committed {
 		// The check with the variables unfixed is the lambda's.

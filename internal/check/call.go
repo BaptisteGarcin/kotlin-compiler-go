@@ -2768,7 +2768,29 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	sys.finish()
 	c.ambiguousRefArgs(x, n)
 	c.uninferredLambdaRecv(x, &best.callee, n)
+	if sys.stubOut != nil {
+		c.stubOutArgs(x, best.f, sys.stubOut)
+	}
 	return c.unitResult(f.Ret, sys.final(ret))
+}
+
+// stubOutArgs reports each argument of call x to f whose parameter's
+// type has v, a type parameter whose variable captured an out
+// projection of a builder's variable, as a type argument: as K2, which
+// can't approximate the capture, the argument doesn't fit its parameter
+// either, Inv<out R> of capture(getOut()) for a capture(x: Inv<K>).
+func (c *Checker) stubOutArgs(x *syntax.Call, f *types.FunSym, v *types.TypeParamSym) {
+	if len(x.Args) != len(f.Params) || x.Names != nil {
+		return
+	}
+	for i, a := range x.Args {
+		pt := f.Params[i].Type
+		if pt.K != types.Class || pt.A == nil ||
+			!slices.ContainsFunc(pt.A.List, func(ta types.Arg) bool { return ta.V == types.Inv && ta.T.K == types.TypeParam && ta.T.Param() == v }) {
+			continue
+		}
+		c.errorf(syntax.StartPos(a), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is '%s', which the parameter's type %s can't capture", a.Type(), pt)
+	}
 }
 
 // uninferredLambdaRecv reports, as kotlinc does, each lambda argument of

@@ -55,3 +55,48 @@ fun g6(k: Int) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// TestFailedSystemFixation checks the values of a builder's shared
+// system that a call failed: as K2, an explicit this of the failed
+// call's lambda is a receiver nothing infers, the failed call's variable
+// is fixed to the receiver type of the first candidate that doesn't
+// take its value, MatchGroupCollection of references[1], whose uses
+// after it resolve on it, and a failed operator's call is a Double in a
+// rangeTo (tests/inference/pcla/regresssions/exponentialErrorsInCSInitial.kt).
+func TestFailedSystemFixation(t *testing.T) {
+	got := checkErrorNames(t, `fun <R> g(r: R, k: Int) { for (t in r - 1 .. k) {} }
+fun f(k: Int) {
+    sequence {
+        val references = MutableList234(k) { it }.apply {
+            this[1] = k + 1
+            val q = this[1]
+        }
+        fun mark(): Int {
+            val index = references[1]
+            references[1] = 2
+            return 0
+        }
+        yield(1)
+    }
+}
+`)
+	want := []string{
+		"10:NO_SET_METHOD",
+		"13:ARGUMENT_TYPE_MISMATCH",
+		"1:ARGUMENT_TYPE_MISMATCH",
+		"1:ITERATOR_MISSING",
+		"1:NONE_APPLICABLE",
+		"3:CANNOT_INFER_PARAMETER_TYPE",
+		"4:CANNOT_INFER_PARAMETER_TYPE", // apply's T, which K2 doesn't report
+		"4:CANNOT_INFER_RECEIVER_PARAMETER_TYPE",
+		"4:UNRESOLVED_REFERENCE",
+		"4:UNRESOLVED_REFERENCE",
+		"5:CANNOT_INFER_RECEIVER_PARAMETER_TYPE",
+		"6:CANNOT_INFER_PARAMETER_TYPE",
+		"6:CANNOT_INFER_RECEIVER_PARAMETER_TYPE",
+		"9:UNRESOLVED_REFERENCE_WRONG_RECEIVER",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

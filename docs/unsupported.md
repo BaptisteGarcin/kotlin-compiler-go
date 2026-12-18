@@ -734,8 +734,8 @@ own tests.
   - A fork of the constraint system over a builder's variables waits
     for its lambda's constraints. A call's variable that captures an
     `out` projection of a builder's variable is reported as uninferred,
-    as K2 reports it, but kc infers its other captures of builders'
-    variables, which K2 may not.
+    and its argument as a mismatch, as K2 reports them, but kc infers
+    its other captures of builders' variables, which K2 may not.
   - An `if` or `when` whose branches mention a builder's variable joins
     them into its inference. A branch's generic call that only the
     builder's variable, not yet bounded, gives a type to, as
@@ -752,6 +752,19 @@ own tests.
     variables before that call's lambda is analyzed, as K2's `K` of
     `elvis(x: K?, y: K)` does, only in the initializer of a local
     declared without a type: `val x = find { it.length } ?: ""`.
+  - A call with two lambdas whose first returns a builder's call,
+    `b(first = { buildList { add("") } }, second = { it.myExt() })`,
+    infers the builder's variable before it checks the second lambda,
+    so an extension on its parameter there is only a wrong receiver;
+    K2 analyzes the second with the variable open and also reports its
+    receiver's argument type mismatch (`pcla/multiLambdaRestriction.kt`).
+  - In the lambda of `b { }` for a `b(lambda: R.(List<R>) -> Unit)`,
+    whose `R` kc fixes to the error type before it checks the lambda,
+    `it.extension()` of a `fun <T> T.extension()` infers `T` as
+    `List` of the error type, where K2 reports `T` uninferred; and
+    `this()` of a local `operator fun <T> T.invoke()` on its receiver
+    lacks K2's `NO_VALUE_FOR_PARAMETER`
+    (`pcla/stubTypes/stubTypeReceiverRestriction.kt`).
 
 ## Without the standard library
 
@@ -995,10 +1008,22 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   and the built-in `String?.plus` among them, and of the one candidate's
   type, as in K2: `r[1]` of a `T` is `MatchGroupCollection.get`'s,
   a `MatchGroup?`. In a builder's lambda whose system a call failed,
-  `Unresolved().apply { }` also reports `apply`'s `T` uninferred, and
-  `references[1] = v` of its value is a wrong receiver of
-  `StringBuilder.set`, where K2 reports `NO_SET_METHOD`
+  `Unresolved().apply { }` also reports `apply`'s `T` uninferred, which
+  K2 doesn't. As in K2, the first wrong receiver on a local of that
+  value, `references[1]`, fixes its type to the candidate's receiver
+  (`MatchGroupCollection`), on which the uses after it resolve; and
+  K2's `Double` that stands for an arithmetic operator's call that no
+  candidate applies to is followed only as the left side of `..`
   (`pcla/regresssions/exponentialErrorsInCSInitial.kt`).
+- `x in c` takes the standard library's `contains` extensions as
+  candidates beside the member: a lambda, `{1} in setOf({1f})`, which
+  K2 passes to the member `contains` and checks against its parameter
+  (`RETURN_TYPE_MISMATCH`), is `TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR`
+  of `Iterable<T>.contains`; `c.contains({1})` is K2's. A constructor
+  reference that can't infer its class's type argument, `::Foo7 in
+  setOf(foo7())`, lacks K2's `TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR`
+  (`pcla/specialCallsWithLambdas.kt`,
+  `pcla/specialCallsWithCallableReferences.kt`).
 - `dynamic`, which only Kotlin/JS has, is `UNSUPPORTED` as in
   `kotlinc`'s JVM compiler. Of the calls on such a receiver, K2 checks
   only those of a simple name in an extension on `dynamic`, as `kc`

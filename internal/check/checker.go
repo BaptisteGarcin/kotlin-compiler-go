@@ -849,6 +849,14 @@ type checking struct {
 	// despite the receiver, and checks what uses it. InvalidType
 	// otherwise.
 	wrongRecvRet types.Type
+	// wrongRecvRecv is the receiver type of the function wrongReceiver
+	// last reported, if it reported one.
+	wrongRecvRecv types.Type
+	// pclaRigid are the type parameters that the call that failed a
+	// builder's shared system gave its type (see pclaFailedCall): K2
+	// fixes such a variable to the receiver type of the first candidate
+	// that doesn't take its value (see pclaFixRigid).
+	pclaRigid map[*types.TypeParamSym]bool
 	// inferring is the symbol of the innermost declaration whose omitted
 	// type the checker is inferring, a *types.FunSym or *types.VarSym.
 	inferring any

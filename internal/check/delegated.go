@@ -501,9 +501,19 @@ func (c *Checker) delegateErrors(x *syntax.Call, n int) {
 	errs := c.errs[:n]
 	// Nothing, as of by TODO(), has no operators: K2 finds none, where
 	// kc finds them all.
-	nothing := x.Fun.(*syntax.Member).X.Type().K == types.Nothing
+	fn := x.Fun.(*syntax.Member)
+	rt := fn.X.Type()
+	nothing := rt.K == types.Nothing
+	// A delegate of a type parameter's type, or of a builder's variable,
+	// isn't one of the receivers of the library's operators, which K2
+	// finds all the same: none of them applies.
+	wrongRecv := (rt.Flex().NonNull().K == types.TypeParam || c.hasStub(rt)) && len(c.extCalleesFor(fn.Name, types.NothingType, nil)) > 1
 	for _, e := range c.errs[n:] {
 		if name, ok := delegateNames[e.Name]; ok && e.Pos == x.P {
+			if name == "DELEGATE_SPECIAL_FUNCTION_MISSING" && wrongRecv {
+				name = "DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE"
+				e.Msg = fmt.Sprintf("property delegate must have a '%s' method: none of those of its name takes a receiver of type %s", fn.Name, rt)
+			}
 			if nothing {
 				name = "DELEGATE_SPECIAL_FUNCTION_MISSING"
 				e.Msg = fmt.Sprintf("property delegate of type Nothing has no '%s' method", x.Fun.(*syntax.Member).Name)

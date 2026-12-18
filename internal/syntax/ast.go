@@ -111,6 +111,11 @@ type File struct {
 	// expression of no type (see Invalid): as kotlinc, an operator whose
 	// left operand is missing is unresolved.
 	MissingOperands map[Expr]bool
+	// IllegalSelectors are, in a file with syntax errors, the
+	// expressions written after a dot that can't be selectors, b of
+	// a.(b), which stand for the access: as kotlinc, a.(b) = v doesn't
+	// assign a variable.
+	IllegalSelectors map[Expr]bool
 	// Arities is set by the checker: bit n is set if the file uses
 	// function types with n parameters.
 	Arities uint32
