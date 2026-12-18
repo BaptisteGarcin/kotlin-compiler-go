@@ -599,7 +599,7 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 	if serial && !g.publicInline {
 		access = 0 // as kotlinc's
 	}
-	c := cf.NewClass(access|cf.AccFinal|cf.AccSuper, name, super)
+	c := g.newClass(access|cf.AccFinal|cf.AccSuper, name, super)
 	if kprop == nil {
 		c.Interfaces = []string{iface}
 	}

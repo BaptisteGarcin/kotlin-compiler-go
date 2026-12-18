@@ -516,7 +516,7 @@ func (g *gen) continuationClass(sm *stateMachine) {
 	if sm.public {
 		access = cf.AccPublic
 	}
-	c := cf.NewClass(access|cf.AccFinal|cf.AccSuper, sm.cls, continuationImpl)
+	c := g.newClass(access|cf.AccFinal|cf.AccSuper, sm.cls, continuationImpl)
 	for _, f := range sm.fields {
 		c.AddField(0, f, fieldDesc(f))
 	}
@@ -641,7 +641,7 @@ func (g *gen) suspendMain(fd *syntax.FunDecl) {
 	mainDesc := funDesc(fd.Sym)
 	const argsDesc = "[Ljava/lang/String;"
 	args := len(fd.Params) == 1
-	c := cf.NewClass(cf.AccFinal|cf.AccSuper|cf.AccSynthetic, name, "kotlin/jvm/internal/Lambda")
+	c := g.newClass(cf.AccFinal|cf.AccSuper|cf.AccSynthetic, name, "kotlin/jvm/internal/Lambda")
 	c.Interfaces = []string{"kotlin/jvm/functions/Function1"}
 	if args {
 		c.AddField(cf.AccPrivate|cf.AccSynthetic, "args", argsDesc)

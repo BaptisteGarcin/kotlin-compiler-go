@@ -493,6 +493,11 @@ type Class struct {
 	// file needs them to tell a nested class's name from a top-level one
 	// with $ in it, as in an annotation of a nested annotation class.
 	Nested func(name string) (InnerClassEntry, bool)
+	// Hidden, if set, reports the classes the class's code can't name, a
+	// package-private class of another package: its methods leave a value
+	// of one uncast, create its arrays as Object arrays and declare its
+	// locals as Objects, as kotlinc does where Kotlin infers such a type.
+	Hidden func(name string) bool
 	// Enclosing is set on a local or anonymous class declared in a
 	// method: the EnclosingMethod attribute's class, method name and
 	// descriptor.
@@ -565,6 +570,7 @@ func (c *Class) FieldSignature(name string) string {
 // NewMethod adds a method and returns its code buffer.
 func (c *Class) NewMethod(access uint16, name, desc string) *Code {
 	code := newCode(&c.Pool, c.Name, access, name, desc)
+	code.hidden = c.Hidden
 	c.methods = append(c.methods, &member{access: access, name: c.Utf8(name), nameStr: name, desc: c.Utf8(desc), descriptor: desc, code: code})
 	return code
 }

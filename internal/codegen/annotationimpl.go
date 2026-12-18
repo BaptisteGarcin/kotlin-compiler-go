@@ -106,7 +106,7 @@ func (g *gen) annotationClassImpl(name, outer string, ann *types.ClassSym, param
 	if cd, ok := ann.Decl.(*syntax.ClassDecl); ok {
 		defaults = cd.CtorParams
 	}
-	c := cf.NewClass(cf.AccPublic|cf.AccFinal|cf.AccSuper|cf.AccSynthetic, name, "java/lang/Object")
+	c := g.newClass(cf.AccPublic|cf.AccFinal|cf.AccSuper|cf.AccSynthetic, name, "java/lang/Object")
 	c.Interfaces = []string{ann.Name}
 	c.SourceFile = g.file.Path[strings.LastIndexByte(g.file.Path, '/')+1:]
 	c.Line = line

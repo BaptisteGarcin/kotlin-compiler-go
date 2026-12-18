@@ -102,7 +102,7 @@ func (g *gen) suspendSAM(x *syntax.Lambda) bool {
 	if g.publicInline {
 		access = cf.AccPublic // as lambdaClass's
 	}
-	c := cf.NewClass(access|cf.AccFinal|cf.AccSuper, name, "java/lang/Object")
+	c := g.newClass(access|cf.AccFinal|cf.AccSuper, name, "java/lang/Object")
 	c.Interfaces = []string{samIface(x)}
 	if x.KFun != nil {
 		c.Interfaces = append(c.Interfaces, adapter)
@@ -403,7 +403,7 @@ func (g *gen) suspendLambdaClass(x *syntax.Lambda) bool {
 	if g.publicInline {
 		access = cf.AccPublic // as lambdaClass's
 	}
-	c := cf.NewClass(access|cf.AccFinal|cf.AccSuper, name, super)
+	c := g.newClass(access|cf.AccFinal|cf.AccSuper, name, super)
 	arity := len(params) + 1
 	c.Interfaces = []string{types.KotlinFunctionPackage + "Function" + strconv.Itoa(arity)}
 	spread := arity > types.MaxArity // FunctionN, whose invoke takes an array

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 )
 
 // Opcodes used by the code generator.
@@ -243,6 +244,8 @@ type Code struct {
 	name       string   // the method's name
 	desc       string   // and descriptor
 	afterCall  func()   // see OnCall
+	// hidden is Class.Hidden.
+	hidden func(name string) bool
 	// Liveness (see live.go): the trace of the code, the locals live at
 	// each traced instruction, and the temporaries known to be dead.
 	tracing bool
@@ -351,6 +354,9 @@ func (c *Code) AllocLocal(desc string) int {
 		return slot // a Unit value takes no slot
 	}
 	t := typeOf(desc)
+	if t.tag == tObject {
+		t.name = c.visible(t.name)
+	}
 	n := t.size()
 	for len(c.descs) < slot+n {
 		c.descs = append(c.descs, "")
@@ -1234,11 +1240,35 @@ func (c *Code) NewArray(atype byte) {
 		TInt: "[I", TLong: "[J"}[atype]))
 }
 
+// visible returns class, a class name or an array descriptor, with
+// java/lang/Object for a class the code can't name: see Class.Hidden.
+func (c *Code) visible(class string) string {
+	if c.hidden == nil {
+		return class
+	}
+	dims := strings.LastIndexByte(class, '[') + 1
+	name := class[dims:]
+	if dims > 0 {
+		if name[0] != 'L' {
+			return class
+		}
+		name = name[1 : len(name)-1]
+	}
+	if !c.hidden(name) {
+		return class
+	}
+	if dims == 0 {
+		return "java/lang/Object"
+	}
+	return class[:dims] + "Ljava/lang/Object;"
+}
+
 // ANewArray creates an array of class elements; the length is on the stack.
 func (c *Code) ANewArray(class string) {
 	if !c.reachable {
 		return
 	}
+	class = c.visible(class)
 	c.op2(ANEWARRAY, c.pool.Class(class))
 	c.pop()
 	if class[0] == '[' {
@@ -1254,6 +1284,7 @@ func (c *Code) MultiANewArray(desc string, dims int) {
 	if !c.reachable {
 		return
 	}
+	desc = c.visible(desc)
 	c.op2(MULTIANEWARRAY, c.pool.Class(desc))
 	c.buf = append(c.buf, byte(dims))
 	c.popN(dims)
@@ -1274,6 +1305,12 @@ func (c *Code) InstanceOf(class string) {
 func (c *Code) Checkcast(class string) {
 	if !c.reachable {
 		return
+	}
+	if v := c.visible(class); v != class {
+		if class[0] != '[' {
+			return
+		}
+		class = v
 	}
 	c.op2(CHECKCAST, c.pool.Class(class))
 	c.pop()

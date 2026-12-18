@@ -502,7 +502,7 @@ func (g *gen) implsOf(cls *types.ClassSym, iface *cf.Class) *cf.Class {
 	if c := g.shared.begun[cls]; c != nil {
 		return c
 	}
-	c := cf.NewClass(cf.AccPublic|cf.AccFinal|cf.AccSuper, cls.Name+"$DefaultImpls", "java/lang/Object")
+	c := g.newClass(cf.AccPublic|cf.AccFinal|cf.AccSuper, cls.Name+"$DefaultImpls", "java/lang/Object")
 	c.SourceFile = iface.SourceFile
 	g.shared.begun[cls] = c
 	return c

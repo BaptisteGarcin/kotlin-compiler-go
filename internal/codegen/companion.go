@@ -187,7 +187,7 @@ func (g *gen) blockMembers(cd *syntax.ClassDecl, c *cf.Class) {
 		}
 		h := holders[p.Part]
 		if h == nil {
-			h = cf.NewClass(cf.AccFinal|cf.AccSuper|cf.AccSynthetic, p.Part, "java/lang/Object")
+			h = g.newClass(cf.AccFinal|cf.AccSuper|cf.AccSynthetic, p.Part, "java/lang/Object")
 			h.SourceFile = c.SourceFile
 			holders[p.Part] = h
 			order = append(order, p.Part)

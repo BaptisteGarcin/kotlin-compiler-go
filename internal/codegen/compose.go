@@ -1110,7 +1110,7 @@ func (g *gen) composeImpls() *cf.Class {
 	if c := g.shared.classes[name]; c != nil {
 		return c
 	}
-	c := cf.NewClass(cf.AccPublic|cf.AccFinal|cf.AccSuper, name, "java/lang/Object")
+	c := g.newClass(cf.AccPublic|cf.AccFinal|cf.AccSuper, name, "java/lang/Object")
 	c.SourceFile = g.cls.SourceFile
 	g.shared.classes[name] = c
 	return c

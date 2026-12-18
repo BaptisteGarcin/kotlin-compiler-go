@@ -688,7 +688,7 @@ func (g *gen) writeWhenMappings(out []Output) []Output {
 			continue
 		}
 		name := owner + "$WhenMappings"
-		c := cf.NewClass(cf.AccPublic|cf.AccFinal|cf.AccSuper|cf.AccSynthetic, name, "java/lang/Object")
+		c := g.newClass(cf.AccPublic|cf.AccFinal|cf.AccSuper|cf.AccSynthetic, name, "java/lang/Object")
 		c.SourceFile = g.file.Path[strings.LastIndexByte(g.file.Path, '/')+1:]
 		sg := &gen{file: g.file, shared: g.shared, noLines: 1, cls: c}
 		for i := range m.enums {

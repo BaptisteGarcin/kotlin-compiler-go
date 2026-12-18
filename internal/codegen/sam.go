@@ -93,7 +93,7 @@ func (g *gen) samWrapperClass(name, outer string, iface *types.ClassSym, m *type
 	if g.publicInline {
 		access = cf.AccPublic
 	}
-	c := cf.NewClass(access|cf.AccFinal|cf.AccSuper|cf.AccSynthetic, name, "java/lang/Object")
+	c := g.newClass(access|cf.AccFinal|cf.AccSuper|cf.AccSynthetic, name, "java/lang/Object")
 	c.Interfaces = []string{iface.Name, adapter}
 	c.SourceFile = g.file.Path[strings.LastIndexByte(g.file.Path, '/')+1:]
 	g.cls = c
