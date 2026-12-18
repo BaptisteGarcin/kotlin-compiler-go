@@ -20,10 +20,27 @@ import (
 // writes the call into the literal's Fun, and codegen generates it as any
 // call.
 
-// clOn reports whether collection literals are on.
+// clOn reports whether collection literals are resolved as such outside
+// annotations: with CollectionLiterals, and with
+// CollectionLiteralsBasedAnnotationResolution alone too, where kotlinc
+// resolves them as with it, each reported as an unsupported feature (see
+// clUnsupported; clBasedAnnotationResolveEnabled.kt).
 func (c *Checker) clOn() bool {
-	return c.u.features.On(langfeat.CollectionLiterals)
+	return c.clAnnotationResolution()
 }
+
+// clUnsupported reports collection literal x, resolved as one without
+// CollectionLiterals (see clOn), as an unsupported feature.
+func (c *Checker) clUnsupported(x *syntax.Call) {
+	if c.u.features.On(langfeat.CollectionLiterals) || c.hasErrorAt(x.P, unsupportedCLMsg) {
+		return
+	}
+	c.errorf(x.P, "UNSUPPORTED_FEATURE", "%s", unsupportedCLMsg)
+}
+
+// unsupportedCLMsg is kotlinc's message of a collection literal without
+// CollectionLiterals.
+const unsupportedCLMsg = "the feature \"collection literals\" is experimental and should be enabled explicitly. This can be done by supplying the compiler argument '-Xcollection-literals', but note that no stability guarantees are provided"
 
 // clStdlibFactories are the stdlib's factories that a collection literal
 // of each of its collection types calls, by its Kotlin class id.
@@ -329,10 +346,23 @@ func (c *Checker) clElementMismatches(x *syntax.Call, want types.Type, n int) bo
 	c.errs = c.errs[:n]
 	for i, a := range x.Args {
 		want := pts[i]
-		if c.clArg(a) == nil && !c.subtype(a.Type(), pts[i]) {
+		if l, ok := a.(*syntax.Lambda); ok && l.Ref == nil && !l.Anon && pts[i].K == types.Class && pts[i].C.Fun {
+			// A lambda for a fun interface, whose result is checked by
+			// its method's: RETURN_TYPE_MISMATCH of [{ 42L }] for a
+			// MyGenericSam<Int> (samType.kt).
+			c.value(a, want)
+			continue
+		} else if c.clArg(a) == nil && !c.subtype(a.Type(), pts[i]) {
 			// As the argument of the call whose expected type kotlinc
 			// adds last: runLike { 42 } is an Int, not a String.
 			want = noWant
+		}
+		if l, ok := a.(*syntax.Lambda); ok && l.Ref != nil && pts[i].K != types.Invalid && pts[i].K != types.TypeVar && !pts[i].IsFunc() && !(pts[i].K == types.Class && pts[i].C.Fun) {
+			// A reference, String::twice, for an element that isn't a
+			// function: K2's inapplicable reference
+			// (collectionLiteralsWithNestedExpressionsInside.kt).
+			c.assignable(c.value(a, want), pts[i], l.Ref.NameP, "INAPPLICABLE_CANDIDATE")
+			continue
 		}
 		c.assignable(c.value(a, want), pts[i], syntax.StartPos(a), "ARGUMENT_TYPE_MISMATCH")
 	}
@@ -546,6 +576,15 @@ func (c *Checker) clUnresolved(x *syntax.Call) types.Type {
 		c.value(a, noWant)
 	}
 	return types.InvalidType
+}
+
+// clUnresolvedAt reports whether e is a collection literal that resolves
+// to nothing (see clUnresolved): kotlinc's unresolved call of listOf,
+// whose operators, as an unresolved call's, are missing
+// (fallbackWithoutStdlib.kt).
+func (c *Checker) clUnresolvedAt(e syntax.Expr) bool {
+	x, ok := e.(*syntax.Call)
+	return ok && x.CL && c.hasErrorAt(x.P, "unresolved reference: kotlin")
 }
 
 // clCallee returns the callee of a stdlib factory's call, by its
@@ -820,36 +859,13 @@ func (c *Checker) clRecheck(cd *candidate, x *syntax.Call) {
 }
 
 // clOuterFailed checks the collection literals of call x, x.Args[i] for
-// i in args, which no candidate of cs, or several, take: as kotlinc, a
-// literal that a candidate's class resolves through its operator of
-// resolves to nothing, and the others as without an expected type.
-func (c *Checker) clOuterFailed(x *syntax.Call, cs []*candidate, args []int) {
+// i in args, which no candidate, or several, take: as kotlinc, each
+// resolves as without an expected type, to the fallback listOf, which
+// without the stdlib is unresolved (overloadsByDifferentCollections.kt,
+// nestedInCollectionLiteral.kt).
+func (c *Checker) clOuterFailed(x *syntax.Call, args []int) {
 	for _, i := range args {
-		lit := x.Args[i].(*syntax.Call)
-		// Not one whose lambdas are left to its operator of, the only
-		// one: it resolves without an expected type then.
-		lambdas := slices.ContainsFunc(lit.Args, func(a syntax.Expr) bool { _, ok := a.(*syntax.Lambda); return ok })
-		companion := false
-		for _, cd := range cs {
-			if p := cd.params[i]; !clDeferred(p) {
-				if k := c.clClass(p.NonNull()); k != nil {
-					if comp, static := c.clCompanion(k); comp != nil {
-						ofs := comp.Methods["of"]
-						if static {
-							ofs = comp.Statics["of"]
-						}
-						companion = companion || !lambdas || len(ofs) > 1
-					}
-				}
-			}
-		}
-		if companion {
-			lit.CL, lit.Literal, lit.Sym = true, false, nil
-			c.errorf(lit.P, "UNRESOLVED_REFERENCE", "unresolved reference: of")
-			c.clUnresolved(lit)
-			continue
-		}
-		c.value(lit, noWant)
+		c.value(x.Args[i], noWant)
 	}
 }
 
@@ -863,12 +879,14 @@ func (c *Checker) clOuterFailed(x *syntax.Call, cs []*candidate, args []int) {
 func (s *system) resolveCLAtoms() { s.resolveCLAtomsIf(nil) }
 
 // resolveCLAtomsBeforeLambdas resolves the collection literals of s whose
-// class is known, by their parameter's type or its variable's bounds,
-// and whose variable the parameter types of a lambda pending in s
-// mention, before the lambda runs, as kotlinc analyzes a ready literal's
-// postponed atom before a lambda whose input types it constrains: the T
-// of foo([""]) { x -> x.impl() }, for foo(x: T, y: (T) -> Unit) and an
-// expected MyList<CharSequence>, is the literal's MyList<String> (KT-80500).
+// variable the parameter types of a lambda pending in s mention, before
+// the lambda runs, as kotlinc analyzes a literal's postponed atom before
+// a lambda whose input types it constrains: the T of foo([""]) { x ->
+// x.impl() }, for foo(x: T, y: (T) -> Unit) and an expected
+// MyList<CharSequence>, is the literal's MyList<String> (KT-80500). One
+// whose variable's bounds give several classes is ambiguous then, as
+// [1] of dubRun([1], mutableSetOf(2)) { 42 }, for <T : Set<*>> dubRun(x:
+// T, y: T, b: (T) -> R) (nestedCallWithCLMustResolveFully.kt).
 func (s *system) resolveCLAtomsBeforeLambdas() {
 	if len(s.clAtoms) == 0 || len(s.lambdas) == 0 {
 		return
@@ -879,7 +897,7 @@ func (s *system) resolveCLAtomsBeforeLambdas() {
 	}
 	s.resolveCLAtomsIf(func(a clAtom, rank int) bool {
 		tv := s.unfixedVar(s.apply(a.p).NonNull())
-		if rank > 2 || tv == nil {
+		if tv == nil {
 			return false
 		}
 		return slices.ContainsFunc(inputs, func(in types.Type) bool {
@@ -912,18 +930,56 @@ func (s *system) resolveCLAtomsIf(ok func(a clAtom, rank int) bool) {
 		}
 		a := s.clAtoms[at]
 		s.clAtoms = slices.Delete(slices.Clone(s.clAtoms), at, at+1)
-		inner := newSystem(c)
 		saved := c.state
-		c.state = a.at
-		c.clPlan, c.sink = &plan, inner
-		t := c.value(a.x, noWant)
-		c.state = saved
-		// The literal's call writes its results before the calls it is
-		// an argument of check it.
-		fixups := s.fixups
-		s.fixups = nil
-		s.merge(inner)
-		s.fixups = append(s.fixups, fixups...)
+		// A non-empty literal whose variable's declared bound is of its
+		// class may be resolved again by the bound (see clBoundWant).
+		bound := types.InvalidType
+		if len(a.x.Args) > 0 {
+			bound = s.clBoundWant(a, plan)
+		}
+		var before, inner, own *system
+		n, nw := len(c.errs), len(c.warns)
+		if bound.K != types.Invalid {
+			before = s.clone()
+		}
+		resolve := func(want types.Type) types.Type {
+			inner = newSystem(c)
+			p := plan
+			c.state = a.at
+			c.clPlan, c.sink = &p, inner
+			if want.K != types.Invalid {
+				// Of a known type, as one passed for it, its call
+				// completes on its own.
+				c.clPlan, c.sink = nil, nil
+			}
+			t := c.value(a.x, want)
+			c.state = saved
+			if before != nil {
+				own = inner.clone()
+			}
+			// The literal's call writes its results before the calls it
+			// is an argument of check it.
+			fixups := s.fixups
+			s.fixups = nil
+			s.merge(inner)
+			s.fixups = append(s.fixups, fixups...)
+			return t
+		}
+		t := resolve(noWant)
+		if t.K != types.Invalid && before != nil && !own.clFitsBound(t, bound) {
+			// Its type out of its variable's bound, the bound is its
+			// expected type, as kotlinc resolves the literal with its
+			// type a subtype of the variable, whose bound gives its
+			// elements': [null] of <Z : MyList<String>> f(z: Z) is the
+			// null's error (testsWithId.kt, declaredUpperBounds.kt).
+			c.errs = c.errs[:n]
+			for _, w := range c.warns[nw:] {
+				delete(c.warned, warnKey{w.Pos, w.Name, w.Msg})
+			}
+			c.warns = c.warns[:nw]
+			*s = *before
+			t = resolve(bound)
+		}
 		if t.K != types.Invalid {
 			trial := s.clone()
 			if trial.sub(t, a.p); trial.ok {
@@ -944,6 +1000,44 @@ func (s *system) resolveCLAtomsIf(ok func(a clAtom, rank int) bool) {
 			c.state = saved
 		}
 	}
+}
+
+// clBoundWant returns the declared bound of the variable that collection
+// literal atom a, resolved by plan through a class, is passed for, which
+// is of the class and has no variables, or the invalid type if it has
+// none or several.
+func (s *system) clBoundWant(a clAtom, plan clPlan) types.Type {
+	c := s.c
+	tv := s.unfixedVar(s.apply(a.p).NonNull())
+	if tv == nil || !plan.tv || plan.cls == nil {
+		return types.InvalidType
+	}
+	want := types.InvalidType
+	for _, b := range tv.v.Bounds {
+		b = s.apply(b)
+		if b.HasVars() || c.clClass(b.NonNull()) != plan.cls {
+			continue
+		}
+		if want.K != types.Invalid && !c.sameType(want, b) {
+			return types.InvalidType
+		}
+		want = b
+	}
+	return want
+}
+
+// clFitsBound reports whether the type t of a collection literal, whose
+// call's own system is s, can be a subtype of bound once s is complete.
+func (s *system) clFitsBound(t, bound types.Type) bool {
+	c := s.c
+	n := len(c.errs)
+	defer func() { c.errs = c.errs[:n] }()
+	trial := s.clone()
+	if trial.sub(t, bound); !trial.ok {
+		return false
+	}
+	trial.complete()
+	return trial.ok && len(trial.errs) == 0
 }
 
 // clState returns how collection literal atom a resolves in s, and how

@@ -525,6 +525,7 @@ func (c *Checker) binaryExpr(x *syntax.Binary, want types.Type, allowRange bool,
 // callExpr checks a call, a collection or array literal too.
 func (c *Checker) callExpr(x *syntax.Call, want types.Type, sink *system) types.Type {
 	if (x.Literal || x.CL) && c.clOn() && !c.annotDefault && c.annotArgs == 0 {
+		c.clUnsupported(x)
 		return c.collectionLiteral(x, want, sink)
 	}
 	c.arrayLiteralOutsideAnnotation(x)

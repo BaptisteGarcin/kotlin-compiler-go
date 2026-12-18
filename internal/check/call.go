@@ -2297,7 +2297,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 					names[i] = "when"
 				}
 			}
-			c.clOuterFailed(x, cs, clArgs)
+			c.clOuterFailed(x, clArgs)
 			uninferred := c.clBranchFallback(x, clBranches)
 			if c.finishUninformedPartials(partials) {
 				// As K2, which doesn't report a call none or several of

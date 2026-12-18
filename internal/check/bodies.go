@@ -341,7 +341,10 @@ func (c *Checker) checkDefaults(params []*syntax.Param, cls *types.ClassSym, f *
 			unresolved := slices.ContainsFunc(c.errs[before:], func(e *syntax.Error) bool {
 				return e.Name == "UNRESOLVED_COLLECTION_LITERAL" && (!lit || e.Pos == p.Default.Pos())
 			})
-			if ctor && cls != nil && cls.Annotation && (len(c.errs) == before || mismatch) && (unresolved || c.nonConst(p.Default) != nil) {
+			// A this, [this] or this.toString(), whose instance isn't
+			// there yet, is never constant (defaultValuesWithConstantsInAnnotation.kt).
+			this := slices.ContainsFunc(c.errs[before:], func(e *syntax.Error) bool { return e.Name == "INSTANCE_ACCESS_BEFORE_SUPER_CALL" })
+			if ctor && cls != nil && cls.Annotation && (len(c.errs) == before || mismatch || this) && (unresolved || this || c.nonConst(p.Default) != nil) {
 				c.errorf(p.Default.Pos(), "ANNOTATION_PARAMETER_DEFAULT_VALUE_MUST_BE_CONSTANT", "default value of annotation parameter must be a compile-time constant")
 			}
 			c.uninitParams = outerUninit

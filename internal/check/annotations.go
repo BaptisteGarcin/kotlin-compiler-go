@@ -661,6 +661,7 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 				elems = syntax.FlattenSpreads(elems) // *arrayOf(a, b)
 			}
 			var nonConstSpreads []syntax.Expr
+			var arrayFuncs []types.Type // see legacyFunctionElem
 			nonConst := false
 			for _, x := range elems {
 				n := len(c.errs)
@@ -702,6 +703,9 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 					}
 					eok = false
 				}
+				if _, spread := spreadFrom[x]; !c.clAnnotationResolution() && val.Array && c.legacyFunctionElem(x, elem, n, spread, array, &arrayFuncs) {
+					eok = false
+				}
 				ok = ok && eok
 				val.Elems = append(val.Elems, e)
 				bad := false
@@ -723,6 +727,14 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 				} else {
 					nonConst = true
 				}
+			}
+			if len(arrayFuncs) > 0 {
+				// As kotlinc's arrayOf, of the functions' type.
+				et := arrayFuncs[0]
+				for _, f := range arrayFuncs[1:] {
+					et = c.lub(et, f)
+				}
+				c.errorf(array, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is %s but %s was expected", types.ArrayOf(et), t)
 			}
 			if c.nestedAnnots > 0 {
 				// As kotlinc, only the array of the annotation's own
@@ -777,6 +789,21 @@ func (c *Checker) unresolvedAnnotationLiteral(p syntax.Pos, t types.Type) {
 	c.errorf(p, "UNRESOLVED_COLLECTION_LITERAL", "collection literal cannot be resolved: no operator 'of' in '%s', and 'List' is not its subtype", t)
 }
 
+// clOfUnresolved checks literal e, an element of an annotation's literal
+// that doesn't resolve, as kotlinc does: a collection literal of no
+// expected type, outside the annotation, listOf of its elements, [] of
+// none an uninferred one (inVarargsInAnnotations.kt), not reported as
+// unsupported without CollectionLiterals.
+func (c *Checker) clOfUnresolved(e syntax.Expr) {
+	saved, savedDefault := c.annotArgs, c.annotDefault
+	c.annotArgs, c.annotDefault = 0, false
+	defer func() { c.annotArgs, c.annotDefault = saved, savedDefault }()
+	n := len(c.errs)
+	c.value(e, noWant)
+	errs := slices.DeleteFunc(c.errs[n:], func(e *syntax.Error) bool { return e.Name == "UNSUPPORTED_FEATURE" && e.Msg == unsupportedCLMsg })
+	c.errs = c.errs[:n+len(errs)]
+}
+
 // literalForNonArray reports the literal at p of elements elems, the
 // argument of an annotation's parameter of type t: one that isn't an
 // array if top is set, else an array of elements that aren't, with
@@ -791,6 +818,8 @@ func (c *Checker) literalForNonArray(p syntax.Pos, t types.Type, elems []syntax.
 				c.annotArgs++
 				c.value(e, noWant)
 				c.annotArgs--
+			} else {
+				c.clOfUnresolved(e)
 			}
 		}
 		return
@@ -1063,6 +1092,11 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 		// [a] for an element that isn't an array: Bar([[]]) of Bar(arr:
 		// Array<Anno>).
 		c.unresolvedAnnotationLiteral(x.Pos(), t)
+		for _, a := range x.(*syntax.Call).Args {
+			if isArrayLiteral(a) {
+				c.clOfUnresolved(a)
+			}
+		}
 		return syntax.AnnotationElem{}, false
 	}
 	if lit, ok := x.(*syntax.Call); ok && lit.Literal && t.IsArray() && c.clAnnotationResolution() && !slices.ContainsFunc(lit.Args, isSpread) {

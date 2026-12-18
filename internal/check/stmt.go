@@ -1823,7 +1823,8 @@ func (c *Checker) forIterator(s *syntax.For, t types.Type) types.Type {
 		if call, ok := name.(*syntax.Call); ok && !call.Literal {
 			name = call.Fun
 		}
-		if id, ok := name.(*syntax.Ident); ok && c.hasErrorAt(id.P, "unresolved reference: "+id.Name) {
+		if id, ok := name.(*syntax.Ident); ok && c.hasErrorAt(id.P, "unresolved reference: "+id.Name) ||
+			c.clUnresolvedAt(s.Range) {
 			c.errorf(syntax.StartPos(s.Range), "ITERATOR_MISSING", "for-loop range must have an 'iterator()' method")
 		}
 		return t

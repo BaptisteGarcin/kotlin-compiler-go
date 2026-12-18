@@ -5258,11 +5258,20 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 		// An anonymous function's result is its declared type, or Unit
 		// for a block body: run(fun () { return 42 }) returns Unit, and
 		// its return is reported.
+		want := w.ret
 		switch {
 		case l.AnonRet != nil:
 			w.ret, w.check = c.resolveType(l.AnonRet), true
 		case l.AnonUnit:
 			w.ret, w.check = types.UnitType, true
+		}
+		if p.K == types.TypeVar && want.K != types.Invalid && want.K != types.Unit && !want.HasVars() && (l.AnonRet != nil || l.AnonUnit) &&
+			w.ret.K != types.Invalid && !c.subtype(w.ret, want) {
+			// Passed for a variable that the expected type has made a
+			// function type, whose result the declared one isn't: as
+			// K2, the argument's mismatch, of the results, arrayOf(fun()
+			// {}) for an Array<() -> Int> (kt81777/inAnnotationDefaults.disabled.kt).
+			c.errorf(l.P, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is '%s', but '%s' was expected", w.ret, want)
 		}
 	}
 	var bt types.Type

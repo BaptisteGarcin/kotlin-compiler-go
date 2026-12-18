@@ -1,9 +1,11 @@
 package check
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
-	"strings"
 )
 
 // arrayLiteralOutsideAnnotation reports collection literal x, [a, b],
@@ -142,6 +144,49 @@ func (c *Checker) resolvesAlone(id *syntax.Ident) bool {
 		if e.Name == "UNRESOLVED_REFERENCE" {
 			return false
 		}
+	}
+	return true
+}
+
+// legacyFunctionElem checks x again, an element of an annotation's array
+// argument checked for element type elem with its errors from c.errs[n:],
+// with neither CollectionLiterals nor
+// CollectionLiteralsBasedAnnotationResolution, if it is a lambda, an
+// anonymous function or a callable reference that doesn't fit, as
+// kotlinc's arrayOf checks it (kt81777/inAnnotations.disabled.kt). Spread
+// into a vararg, *[::f], its mismatch is its own, and it isn't reported
+// as not constant. In an array, [::f] at array, an anonymous function or
+// a reference is typed on its own, its function type added to funcs: the
+// array's type is the mismatch, and a reference isn't reported as not
+// constant, an anonymous function is; a lambda takes the element type,
+// and is left as it is. It reports whether x was such an element.
+func (c *Checker) legacyFunctionElem(x syntax.Expr, elem types.Type, n int, spread bool, array syntax.Pos, funcs *[]types.Type) bool {
+	l, ok := x.(*syntax.Lambda)
+	if !ok || elem.K == types.Invalid {
+		return false
+	}
+	mismatch := func(e *syntax.Error) bool { return e.Name == "ARGUMENT_TYPE_MISMATCH" && e.Pos == x.Pos() }
+	failed := slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool {
+		return mismatch(e) || e.Name == "CANNOT_INFER_PARAMETER_TYPE"
+	})
+	ref := l.Ref != nil
+	if !failed || !spread && (array.Line == 0 || !ref && !l.Anon) {
+		// A function passed for the vararg itself, @Target({}), keeps
+		// its names (invalidTargetCrashesCompiler.kt).
+		return false
+	}
+	nonConst := func(e *syntax.Error) bool { return e.Msg == nonConstArgMsg || nonConstArgNames[e.Name] }
+	errs := c.errs[n:]
+	if !spread && array.Line > 0 {
+		*funcs = append(*funcs, x.Type())
+		errs = slices.DeleteFunc(errs, func(e *syntax.Error) bool { return mismatch(e) || ref && nonConst(e) })
+		c.errs = c.errs[:n+len(errs)]
+		return true
+	}
+	errs = slices.DeleteFunc(errs, nonConst)
+	c.errs = c.errs[:n+len(errs)]
+	if !slices.ContainsFunc(c.errs[n:], mismatch) {
+		c.errorf(x.Pos(), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is %s but %s was expected", x.Type(), elem)
 	}
 	return true
 }

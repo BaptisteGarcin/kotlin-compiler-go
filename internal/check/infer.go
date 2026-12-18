@@ -1725,6 +1725,15 @@ func (s *system) fix(tv *tvar) {
 		// it.checkType { } for a lambda that takes a capture.
 		val = approxCaptures(val)
 	}
+	if !tv.uninferred && s.errorLambdaArg(tv, val) {
+		// A lambda passed for it whose result is an error, id {
+		// undefined() } or id { [] } without a listOf, is K2's lambda of
+		// an unknown return type, which leaves the variable uninferred
+		// (kt85842NoStdlib.kt).
+		s.errs = append(s.errs, inferError{tv.pos, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."})
+		tv.uninferred = true
+		val = types.InvalidType
+	}
 	if !s.onlyInputOK(tv, val) {
 		s.errs = append(s.errs, inferError{tv.pos, "TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR", "type inference failed. The value of the type parameter '" + tv.v.Name +
 			"' must be mentioned in input types (argument types, receiver type, or expected type). Try to specify it explicitly."})
@@ -2760,4 +2769,42 @@ func (c *Checker) finishUninformedPartials(partials []*system) bool {
 		s.finish()
 	}
 	return true
+}
+
+// errorLambdaArg reports whether tv, to be fixed to val, a function type
+// whose result is of the error type, is the type of a parameter that a
+// lambda or an anonymous function with that result is passed for
+// directly, or that such a call's variable is passed for, id(id {
+// undefined() }), and nothing but its declared bounds, the error type
+// or an outer call's variables bound it from above: K2 can't infer it
+// then. Where an expected type bounds it, the lambda is that type's
+// mismatch.
+func (s *system) errorLambdaArg(tv *tvar, val types.Type) bool {
+	if !val.IsFunc() || val.A.Get(val.A.Len()-1).T.K != types.Invalid {
+		return false
+	}
+	return s.errorLambdaVar(tv, map[*tvar]bool{})
+}
+
+func (s *system) errorLambdaVar(tv *tvar, seen map[*tvar]bool) bool {
+	if seen[tv] {
+		return false
+	}
+	seen[tv] = true
+	invalid := func(t types.Type) bool { return t.K == types.Invalid }
+	if slices.ContainsFunc(tv.upper, func(u types.Type) bool {
+		u = s.apply(u)
+		return !slices.Contains(tv.declUp, u) && !u.HasVars() && !u.Has(invalid)
+	}) {
+		return false
+	}
+	if slices.ContainsFunc(tv.args, func(a syntax.Expr) bool { l, ok := a.(*syntax.Lambda); return ok && l.Ref == nil }) {
+		return true
+	}
+	for _, l := range tv.lower {
+		if o := s.unfixedVar(l); o != nil && o != tv && s.errorLambdaVar(o, seen) {
+			return true
+		}
+	}
+	return false
 }
