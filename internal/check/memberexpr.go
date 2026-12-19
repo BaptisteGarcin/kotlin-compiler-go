@@ -716,8 +716,11 @@ func (c *Checker) member(x *syntax.Member) types.Type {
 	if len(c.errs) > n {
 		if e := c.errs[n]; e.Name == "UNRESOLVED_REFERENCE" && e.Pos == x.P && strings.HasPrefix(e.Msg, "unresolved reference: ") {
 			if cls := c.classRef(x); cls != nil && !cls.Object {
-				// A.B, of a class B without a companion, as K2 has it.
+				// A.B, of a class B without a companion, as K2 has it,
+				// and INVISIBLE_REFERENCE too if the code can't see it:
+				// foo.PrivateBar (visibility/privateSealedNested.kt).
 				e.Name, e.Msg = "NO_COMPANION_OBJECT", "class '"+cls.DisplayName()+"' cannot be used as a value"
+				c.checkClassVisible(cls, c.invisibleQualifierPos(x, cls))
 				if c.dotRecv == nil || c.dotRecv.X != syntax.Expr(x) {
 					return c.qualifierAsValue(x)
 				}
@@ -732,6 +735,33 @@ func (c *Checker) member(x *syntax.Member) types.Type {
 		}
 	}
 	return t
+}
+
+// invisibleQualifierPos returns where K2 reports the class of x, cls,
+// that the code can't see: at the qualifier that names the invisible
+// class it is nested in, Some.Private of Some.Private.Public, or at x.
+func (c *Checker) invisibleQualifierPos(x *syntax.Member, cls *types.ClassSym) syntax.Pos {
+	k := c.invisibleOuter(cls)
+	if k == nil || k == cls {
+		return x.P
+	}
+	for q := x.X; q != nil; {
+		switch m := q.(type) {
+		case *syntax.Member:
+			if c.classRef(m) == k {
+				return m.P
+			}
+			q = m.X
+		case *syntax.Ident:
+			if c.classRef(m) == k {
+				return m.P
+			}
+			return x.P
+		default:
+			return x.P
+		}
+	}
+	return x.P
 }
 
 func (c *Checker) member1(x *syntax.Member) types.Type {

@@ -463,6 +463,11 @@ func (c *Checker) unresolvedIdent(x *syntax.Ident, want types.Type) types.Type {
 		}
 	} else if cls != nil || x.Name == "Nothing" && c.lookupTypeParam(x.Name) == nil {
 		// Nothing too is a class without a companion object to K2.
+		if cls != nil {
+			// A class the code can't see is INVISIBLE_REFERENCE too, as K2
+			// resolves the name to it (visibility/privateSealedNested.kt).
+			c.checkClassVisible(cls, x.P)
+		}
 		c.errorf(x.P, "NO_COMPANION_OBJECT", "class '%s' cannot be used as a value", x.Name)
 		if c.classValues == nil {
 			c.classValues = map[syntax.Expr]bool{}

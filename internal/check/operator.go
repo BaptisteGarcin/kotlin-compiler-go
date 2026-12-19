@@ -424,6 +424,18 @@ func (c *Checker) invokeOp(x *syntax.Call, ft, want types.Type, sink *system) (t
 	if ft.K == types.Class && ft.C.Func || !c.hasFun(ft, "invoke", x) && !c.hasMemberInvoke(ft) {
 		return types.InvalidType, false
 	}
+	if cls := c.classOf(ft.Flex()); cls != nil && c.invisibleLibraryClass(cls) && c.extCalleesFor("invoke", ft, x) == nil {
+		// The invoke of a class the code can't see, a library's internal
+		// HasInvoke1, isn't a candidate, so K2 reports the variable
+		// unresolved, of an error type (KSP's internalOfFriends).
+		name := "invoke"
+		if id, ok := x.Fun.(*syntax.Ident); ok {
+			name = id.Name
+		}
+		c.errorf(x.Fun.Pos(), "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
+		c.args(x, nil)
+		return types.InvalidType, true
+	}
 	m := &syntax.Member{X: checked(x.Fun, ft), Name: "invoke"}
 	m.P = x.Fun.Pos()
 	x.Fun, x.Operator = m, true

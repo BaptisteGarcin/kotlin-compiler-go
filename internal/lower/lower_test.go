@@ -293,7 +293,8 @@ func TestLost(t *testing.T) {
 		{"contract", "fun f() {\n    contract { }\n    if\n}\n", true, ""},
 		{"expression body", "fun f() = run {\n    if\n}\n", true, ""},
 		{"initializer", "val p by lazy {\n    if\n}\n", true, ""},
-		{"declaration", "fun f( {\n}\nfun g() {}\n", true, ""},
+		// A parameter list without ')' keeps its function, as in K2.
+		{"declaration", "fun f( {\n}\nfun g() {}\n", false, ""},
 		{"import", "import a.\nfun f() {}\n", true, ""},
 		{"stray brace", "fun f() {}\n}\n", false, ""},
 	} {

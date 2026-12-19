@@ -327,7 +327,7 @@ func classEffVis(cls *types.ClassSym) effVis {
 		if cls.PackagePrivate {
 			return effVis{k: evPackagePrivate}
 		}
-		outer := cmp.Or(cls.Outer, cls.JavaOuter)
+		outer := cmp.Or(cls.Outer, cls.JavaOuter, cls.SourceOuter)
 		switch {
 		case outer == nil || outer == cls:
 		case cls.ProtectedNested:
@@ -336,6 +336,11 @@ func classEffVis(cls *types.ClassSym) effVis {
 			return effVis{evProtected, outer}.lowerBound(classEffVis(outer))
 		case cls.Private:
 			return effVis{k: evPrivateInClass} // a private nested Java class
+		default:
+			// A public nested class is as visible as its outer class: a
+			// package-private Java class's, Foo.Nested of
+			// javac/imports/PackagePrivateAndPublicNested.kt.
+			return classEffVis(outer)
 		}
 		return effVis{k: evPublic}
 	case cls.Local || cls.Anonymous:

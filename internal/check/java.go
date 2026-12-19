@@ -752,6 +752,12 @@ func (t *classTable) load(cls *types.ClassSym) {
 			// A static field of the program's Java sources deprecated
 			// with level HIDDEN, which isn't a candidate: J.field is
 			// unresolved, as its static methods are.
+			if fd.Access&classfile.AccStatic != 0 {
+				if cls.HiddenStaticFields == nil {
+					cls.HiddenStaticFields = map[string]bool{}
+				}
+				cls.HiddenStaticFields[fd.Name] = true
+			}
 			continue
 		}
 		ft, ok := t.fieldType(fd.Desc)
@@ -2237,7 +2243,7 @@ func (c *Checker) extCallees(name string, rt types.Type) []callee {
 func (c *Checker) extLevels(name string, rt types.Type) [][]*types.FunSym {
 	fits := func(r types.Type) bool { return c.recvFits(rt, r) }
 	rn := rt.NonNull()
-	if rn.K == types.TypeParam || rn.K == types.TypeVar {
+	if rn.K == types.TypeParam || rn.K == types.TypeVar || c.errorRecv {
 		return c.funLevels(name, true, fits)
 	}
 	k := levelKey{name, rn.K, rn.C, rn.A != nil, types.MayBeNull(rt) && !rt.P}
@@ -2479,6 +2485,8 @@ func (c *Checker) recvFits(rt, r types.Type) bool {
 	switch {
 	case r.K == types.Invalid:
 		return false
+	case rt.K == types.Invalid && c.errorRecv:
+		return true
 	case types.MayBeNull(rt) && !rt.P && !types.MayBeNull(r):
 		return false
 	case r.IsParam():
@@ -3194,6 +3202,19 @@ func (c *Checker) usable(cls *types.ClassSym, p syntax.Pos) bool {
 		return true
 	}
 	return false
+}
+
+// invisibleLibraryClass reports whether cls is a class of the class path
+// or of the Java sources that the code can't see (see usable): one that
+// isn't public, as a package-private class of another package, or nested
+// in one.
+func (c *Checker) invisibleLibraryClass(cls *types.ClassSym) bool {
+	if !cls.External {
+		return false
+	}
+	cls.Ensure()
+	return !cls.Missing && cls.Private && !(cls.Internal && c.file.SuppressInvisible) && !(cls.PackagePrivate && c.samePackage(cls)) ||
+		c.invisibleJavaOuter(cls) != nil
 }
 
 // invisibleJavaOuter returns the Java class that Java class cls is nested
@@ -5063,6 +5084,12 @@ func (c *Checker) namesJavaItself(x syntax.Expr, java *types.ClassSym) bool {
 // javaCall checks a method call on a Java object.
 func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, want types.Type, sink *system) types.Type {
 	cls := c.classOf(rt)
+	if cls != nil && (fn.Name == "toString" || fn.Name == "hashCode") && len(x.Args) == 0 && c.invisibleLibraryClass(cls) {
+		// toString() and hashCode() of a class the code can't see, of a
+		// library's internal class, are Any's, which it can, to K2 (not
+		// equals, which K2 reports).
+		return c.javaCall(x, fn, types.AnyType, want, sink)
+	}
 	if cls == nil || isMissingDep(cls) || !c.usable(cls, fn.P) {
 		// A class that isn't there has no members, to K2 too.
 		if cls == nil || isMissingDep(cls) {
@@ -5241,7 +5268,14 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 		if x.Operator || !hasLambda(x.Args) {
 			// Resolving checks the arguments; lambdas are checked once.
 			n := len(c.errs)
-			if t := c.resolve(x, cands, want, sink); len(c.errs) == n {
+			if t := c.resolve(x, cands, want, sink); len(c.errs) == n || x.Operator && inLambdaBodies(x, c.errs[n:]) {
+				// An operator's lambda's body doesn't make the member
+				// inapplicable, as in K2: {1} in setOf({1f}) is
+				// Set.contains', the lambda's RETURN_TYPE_MISMATCH, not
+				// the @OnlyInputTypes extension's
+				// (pcla/specialCallsWithLambdas.kt). Its declared
+				// parameters' types do: { x: String -> "" } in a
+				// List<(Int) -> String>.
 				return c.mapGet(x, fn, cls, t)
 			}
 			c.errs = c.errs[:n]
@@ -5259,6 +5293,32 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 		}
 	}
 	return c.mapGet(x, fn, cls, c.resolve(x, cands, want, sink))
+}
+
+// inLambdaBodies reports whether each of errs is in the body of one of
+// call x's lambda arguments, after its parameters.
+func inLambdaBodies(x *syntax.Call, errs []*syntax.Error) bool {
+	for _, e := range errs {
+		in := false
+		for _, a := range x.Args {
+			l, ok := a.(*syntax.Lambda)
+			if !ok || l.Ref != nil || l.Body == nil || len(l.Body.Stmts) == 0 || l.Body.End == (syntax.Pos{}) {
+				continue
+			}
+			start := syntax.StmtPos(l.Body.Stmts[0])
+			if es, ok := l.Body.Stmts[0].(*syntax.ExprStmt); ok {
+				start = syntax.StartPos(es.X)
+			}
+			if !e.Pos.Before(start) && e.Pos.Before(l.Body.End) {
+				in = true
+				break
+			}
+		}
+		if !in {
+			return false
+		}
+	}
+	return true
 }
 
 // platformDependentExt reports whether f is one of the standard library's
@@ -5575,7 +5635,10 @@ func (c *Checker) javaProperty1(x *syntax.Member, rt types.Type, all bool) (type
 		return true
 	})
 	for _, f := range c.accessible(cls, c.javaMethods(cls, setterName)) {
-		if c.javaAccessorIn(cls, f) && len(f.Params) == 1 && !f.Unsupported && len(f.TypeParams) == 0 && c.pairedSetter(cls, f, getters) {
+		// Not of a vararg parameter, setSomething5(int... value), as K2
+		// has it: the property is a val
+		// (syntheticExtensions/javaProperties/FalseSetters.kt).
+		if c.javaAccessorIn(cls, f) && len(f.Params) == 1 && !f.Params[0].Vararg && !f.Unsupported && len(f.TypeParams) == 0 && c.pairedSetter(cls, f, getters) {
 			x.Setter = f
 		}
 	}

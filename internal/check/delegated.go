@@ -197,6 +197,17 @@ func (c *Checker) inferDelegate(x syntax.Expr, pt, owner, this types.Type, mutab
 			c.errorf(pos, "DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE", "property delegate must have a 'setValue' method: the delegate's type isn't inferred")
 		}
 	}
+	if call, ok := x.(*syntax.Call); ok && !call.Operator && slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool {
+		return e.Name == "UNRESOLVED_REFERENCE" && slices.ContainsFunc(call.TypeArgs, func(ta *syntax.TypeArg) bool { return ta.Type != nil && ta.Type.P == e.Pos })
+	}) {
+		// A delegate call with an explicit type argument that doesn't
+		// resolve, by Delegate<T>() in val <T> a6 (a local variable's
+		// type parameter isn't in scope): K2's getValue, inferred with
+		// the call, then takes nothing, though its setValue is still
+		// found (localVariablesWithTypeParameters_1_4.kt). Not one in
+		// an argument's own arguments, Delegate<List<T>>().
+		c.errorf(pos, "DELEGATE_SPECIAL_FUNCTION_NONE_APPLICABLE", "property delegate must have a 'getValue' method: the delegate's type argument doesn't resolve")
+	}
 	if provided.K != types.Invalid {
 		provided = s.final(provided)
 	}

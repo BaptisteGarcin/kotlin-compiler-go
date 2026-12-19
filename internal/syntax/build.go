@@ -443,10 +443,16 @@ func NoInitModifiers(m Modifiers, r Reporter) {
 }
 
 // NoContexts reports context parameters on a declaration that Kotlin
-// doesn't allow them on, what, as kotlinc does, and drops them.
+// doesn't allow them on, what, as kotlinc does, and drops them. Those of
+// a class or a constructor are kept as DroppedContexts, whose types K2
+// still resolves: context(c: Unresolved) constructor(s: String) is
+// UNRESOLVED_REFERENCE too (contextParameterOnPrimaryConstructor.kt).
 func NoContexts(m *Modifiers, what string, r Reporter) {
 	if m.Contexts != nil {
 		r.Later(m.ContextP, "context parameters on %s are unsupported", what)
+		if what == "classes" || what == "primary constructors" || what == "constructors" {
+			m.DroppedContexts = m.Contexts
+		}
 		m.Contexts = nil
 	}
 }

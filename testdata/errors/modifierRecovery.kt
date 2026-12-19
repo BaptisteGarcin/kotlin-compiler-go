@@ -4,7 +4,7 @@
 // an enum class written without its class keyword.
 
 fun broken(x: Int { // ERROR Expecting comma or ')'
-    return x
+    return x // ERROR type mismatch: inferred type is Int but Unit was expected
 }
 
 class A(

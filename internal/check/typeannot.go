@@ -9,6 +9,7 @@ package check
 // check them last, once, in the class around the type.
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
@@ -280,4 +281,17 @@ func (c *Checker) danglingContexts(ps []*syntax.Param, owner *types.ClassSym) {
 		}
 	}
 	c.paramTypeAnnotations(owner, ps)
+}
+
+// droppedContexts resolves ps, the context parameters of class cls or of
+// its constructor, which are reported and dropped, as K2 still resolves
+// them, with cls's type parameters in scope (see syntax.NoContexts).
+func (c *Checker) droppedContexts(ps []*syntax.Param, cls *types.ClassSym) {
+	if len(ps) == 0 {
+		return
+	}
+	saved := c.tparams
+	c.tparams = append(slices.Clone(cls.TypeParams), saved...) // innermost first
+	c.danglingContexts(ps, cls)
+	c.tparams = saved
 }

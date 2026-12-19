@@ -91,6 +91,19 @@ func (c *Checker) resolveAlias(a *types.AliasSym) {
 	if !a.Resolved { // not already invalid as part of a cycle
 		a.Type, a.Resolved = t, true
 	}
+	// Its parameters' bounds, BOUND_ON_TYPE_ALIAS_PARAMETER_NOT_ALLOWED,
+	// are still resolved, as in K2, once the alias is: R<T : List<R>> is
+	// WRONG_NUMBER_OF_TYPE_ARGUMENTS of R too (boundsViolationRecursive.kt).
+	if slices.ContainsFunc(d.TypeParams, func(p *syntax.TypeParam) bool { return len(p.Bounds) > 0 }) {
+		savedParams, savedCls, savedChecks := c.tparams, c.lookupCls, c.noBoundChecks
+		c.tparams, c.lookupCls, c.noBoundChecks = a.TypeParams, a.Outer, true
+		for _, p := range d.TypeParams {
+			for _, b := range p.Bounds {
+				c.resolveType(b)
+			}
+		}
+		c.tparams, c.lookupCls, c.noBoundChecks = savedParams, savedCls, savedChecks
+	}
 }
 
 // onlyArgErrors reports whether errs, those of resolving type ref, are

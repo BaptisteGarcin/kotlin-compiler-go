@@ -710,6 +710,9 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 		c.aliasCtors[x] = a // for its deprecation
 		return types.StringType
 	}
+	if t, ok := c.javaNestedOrStatic(x, fn, want, sink); ok {
+		return t
+	}
 	if cls := c.classRef(fn); cls != nil && !c.companionFunBeatsInner(cls, fn) {
 		if name := c.qualifiedName(fn); name != "" {
 			if a := c.lookupAlias(name); a != nil {
@@ -1321,6 +1324,59 @@ func (c *Checker) companionFunBeatsInner(cls *types.ClassSym, fn *syntax.Member)
 		return false
 	}
 	return len(c.javaMethods(cls.Outer.Companion, fn.Name)) > 0
+}
+
+// javaNestedOrStatic resolves Q.N(args) of a Java class Q with both a
+// nested class N and static methods named N, which K2 finds at one level:
+// of a constructor and a method that both take the arguments with the
+// same parameter types, neither is more specific, and the call is
+// OVERLOAD_RESOLUTION_AMBIGUITY, W.E() of javaQualifier.kt; of only
+// methods that take them, a method's. It reports false for other calls,
+// which are constructions.
+func (c *Checker) javaNestedOrStatic(x *syntax.Call, fn *syntax.Member, want types.Type, sink *system) (types.Type, bool) {
+	q := c.classRef(fn.X)
+	if q == nil || !q.External || q.KotlinName != "" || q.Java != nil {
+		return types.InvalidType, false
+	}
+	n := c.classRef(fn)
+	if n == nil || !n.External || n.Object || n.Interface || !constructible(n) {
+		return types.InvalidType, false
+	}
+	ms := javaStatics(q, fn.Name)
+	if len(ms) == 0 {
+		return types.InvalidType, false
+	}
+	ts := c.argTypes(x)
+	fit := func(fs []*types.FunSym) []*types.FunSym {
+		var out []*types.FunSym
+		for _, f := range fs {
+			if c.takeTypes([]*types.FunSym{f}, x, ts) {
+				out = append(out, f)
+			}
+		}
+		return out
+	}
+	ctors, statics := fit(n.Ctors), fit(ms)
+	switch {
+	case len(ctors) > 0 && len(statics) > 0:
+		all := append(slices.Clone(ctors), statics...)
+		for _, g := range all[1:] {
+			if len(g.Params) != len(all[0].Params) {
+				return types.InvalidType, false
+			}
+			for i, p := range g.Params {
+				if !c.sameType(p.Type, all[0].Params[i].Type) {
+					return types.InvalidType, false
+				}
+			}
+		}
+		c.errorf(fn.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s is the constructor of %s and its static method", fn.Name, n.DisplayName())
+		c.args(x, nil)
+		return errorNotNull, true // whose members are unresolved: W.E().length
+	case len(statics) > 0:
+		return c.staticCall(x, fn, q, want, sink), true // W.F(""), of a static F(String) and a class F(int)
+	}
+	return types.InvalidType, false
 }
 
 // ctorsTakeOnly reports whether a class's constructors may take call x and

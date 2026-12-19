@@ -575,6 +575,24 @@ func (c *Checker) stmt(s syntax.Stmt, valueUsed bool, want types.Type) types.Typ
 			c.errorf(s.OuterLabelP, "", multipleLoopLabelsMsg)
 		}
 		c.localAnnotations(s.Annotations, localVarSite)
+		if len(s.Names) > 0 && s.Var == "" && s.NoRange {
+			// A loop without a range, for ((a, b) x) {}: as in K2, its
+			// entries are of no type, without componentN calls.
+			var vs []syntax.Stmt
+			for i, name := range s.Names {
+				if name == "_" {
+					continue
+				}
+				p := s.P
+				if i < len(s.NamesP) {
+					p = s.NamesP[i]
+				}
+				vs = append(vs, &syntax.VarStmt{P: p, NameP: p, Name: name, Type: &syntax.TypeRef{P: p, Known: &types.InvalidType}, Init: syntax.Invalid(p)})
+			}
+			s.Var, s.Names = "_", nil
+			s.Unnamed = true
+			s.Body.Stmts = append(vs, s.Body.Stmts...)
+		}
 		if len(s.Names) > 0 && s.Var == "" {
 			// for ((k, v) in m) is for (e in m) { val (k, v) = e }.
 			c.temps++
@@ -1284,6 +1302,23 @@ func (c *Checker) stubComponent(s *syntax.Destructure, vs *syntax.VarStmt, call 
 		if c.paramDestructs[s] {
 			pos = s.P
 		}
+		// As iterator() on an error type (errorRangeIterator), every
+		// operator extension componentN in scope takes it: the standard
+		// library's are ambiguous. Without an initializer, val (a, b),
+		// K2 reports only that.
+		switch n := c.errorRecvOperators(component); {
+		case s.NoInit:
+			vs.Init = checked(call, types.InvalidType)
+			return true
+		case n == 0:
+		case n == 1:
+			vs.Init = checked(call, types.InvalidType)
+			return true
+		default:
+			c.errorf(pos, "COMPONENT_FUNCTION_AMBIGUITY", "operator call '%s()' is ambiguous for destructuring", component)
+			vs.Init = checked(call, types.InvalidType)
+			return true
+		}
 	default:
 		return false
 	}
@@ -1630,6 +1665,16 @@ func (c *Checker) lvalue(x syntax.Expr) (types.Type, bool) {
 				c.errorf(x.P, "VARIABLE_EXPECTED", "variable expected")
 				return c.qualifierTarget(namesObject(x)), false
 			}
+			if len(c.errs) == n+1 && c.errs[n].Pos == x.P && c.errs[n].Name == "UNRESOLVED_REFERENCE" {
+				if cls := c.classRef(x.X); cls != nil && cls.HiddenStaticFields[x.Name] {
+					// J.field = v, of a static field deprecated with
+					// level HIDDEN: K2 finds the field, which it doesn't
+					// take as a variable either
+					// (j+k/deprecations/javaWithHiddenDeprecation.kt).
+					c.errorf(x.P, "VARIABLE_EXPECTED", "variable expected")
+					return types.InvalidType, false
+				}
+			}
 			if len(c.errs) == n+1 && c.errs[n].Pos == x.P && (c.errs[n].Name == "NO_COMPANION_OBJECT" || c.errs[n].Name == "EXPRESSION_EXPECTED_PACKAGE_FOUND") {
 				// p.C = v, a class without a companion or a package.
 				c.errorf(x.P, "VARIABLE_EXPECTED", "variable expected")
@@ -1824,8 +1869,8 @@ func (c *Checker) forIterator(s *syntax.For, t types.Type) types.Type {
 			name = call.Fun
 		}
 		if id, ok := name.(*syntax.Ident); ok && c.hasErrorAt(id.P, "unresolved reference: "+id.Name) ||
-			c.clUnresolvedAt(s.Range) {
-			c.errorf(syntax.StartPos(s.Range), "ITERATOR_MISSING", "for-loop range must have an 'iterator()' method")
+			c.clUnresolvedAt(s.Range) || s.NoRange {
+			c.errorRangeIterator(s)
 		}
 		return t
 	}
@@ -1906,6 +1951,42 @@ func (c *Checker) forIterator(s *syntax.For, t types.Type) types.Type {
 		}
 	}
 	return elem
+}
+
+// errorRangeIterator reports the iterator() of loop s over a range of an
+// error type: an unresolved name, or a range that is missing, for (i) {}.
+// As in K2, every operator extension iterator() in scope takes the error
+// type, so that the first level of scope that has one is the call's: with
+// the standard library's six, ITERATOR_AMBIGUITY, without any,
+// ITERATOR_MISSING (forInStringWithIndexNameBasedDestructuringFullForm.kt,
+// Unresolved.kt). A missing range's is reported at the loop.
+func (c *Checker) errorRangeIterator(s *syntax.For) {
+	p := syntax.StartPos(s.Range)
+	if s.NoRange {
+		p = s.P
+	}
+	switch c.errorRecvOperators("iterator") {
+	case 0:
+		c.errorf(p, "ITERATOR_MISSING", "for-loop range must have an 'iterator()' method")
+	case 1:
+	default:
+		c.errorf(p, "ITERATOR_AMBIGUITY", "method 'iterator()' is ambiguous for this expression")
+	}
+}
+
+// errorRecvOperators returns the number of operator extension functions
+// named name that a receiver of an error type may call: those of the
+// first level of scope that has one.
+func (c *Checker) errorRecvOperators(name string) int {
+	c.errorRecv = true
+	defer func() { c.errorRecv = false }()
+	n := 0
+	for _, cl := range c.extCallees(name, types.InvalidType) {
+		if cl.f.Operator {
+			n++
+		}
+	}
+	return n
 }
 
 // primitiveIterators are the standard library's iterators of primitive
@@ -2073,7 +2154,10 @@ func (c *Checker) thisJavaTarget(x syntax.Expr) syntax.Expr {
 	if _, _, _, found := c.lookupVar(id.Name); found {
 		return x
 	}
-	this := &syntax.This{}
+	// The class's this, which a lambda's receiver doesn't hide: z = v
+	// in 123.run { } of a class Some, with a val Some.z, is this@Some.z,
+	// and so VAL_REASSIGNMENT in K2 (reassignOfNonMemberProperty_lateInitialization.kt).
+	this := &syntax.This{Class: true}
 	this.P = id.P
 	m := &syntax.Member{X: this, Name: id.Name}
 	m.P = id.P

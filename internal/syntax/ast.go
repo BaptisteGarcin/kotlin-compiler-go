@@ -391,6 +391,10 @@ type Modifiers struct {
 	// context, if it is written.
 	Contexts []*Param
 	ContextP Pos
+	// DroppedContexts are the context parameters of a class or a
+	// constructor, which Kotlin doesn't take (see NoContexts), but whose
+	// types kotlinc still resolves.
+	DroppedContexts []*Param
 	// Written are the modifier keywords as written, in order, repeats
 	// included, which the checker checks the targets and combinations of.
 	Written []Mod
@@ -1476,6 +1480,10 @@ type For struct {
 	Sym         *types.VarSym
 	Range       Expr // *Binary with RANGE, RANGE_LT, UNTIL, DOWN_TO or STEP, or a collection
 	Body        *Block
+	// NoRange is set on a loop whose range is missing, for (x) or
+	// for (x in ), which recovery from the syntax error keeps with a
+	// Range of no type, as FIR does.
+	NoRange bool
 
 	// A loop over a collection calls Range's iterator(), and the
 	// iterator's hasNext() and next(). Iter is nil for a range, and for

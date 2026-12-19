@@ -130,6 +130,12 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 			// backticks.
 			c.errorf(ref.P, "UNDERSCORE_USAGE_WITHOUT_BACKTICKS", "names _, __, ___, ..., can be used only in back-ticks (`_`, `__`, `___`, ...)")
 		}
+		if c.redeclaredTypeParam(tp) {
+			// T of fun <T, T> f(x: T): either one, as K2 has it
+			// (redeclarations/RedeclaredTypeParameters.kt).
+			c.errorf(ref.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: type parameter %s is declared twice", ref.Name)
+			return types.InvalidType
+		}
 		t = types.ParamType(tp)
 	} else {
 		name := ref.Name
@@ -199,12 +205,19 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 				// unresolved: c.isInstance(x) for a c: j.Class<T>.
 				return errorNotNull
 			}
+			if (cls.External && c.invisibleLibraryClass(cls) || !cls.External && !c.classVisible(cls)) && c.invisibleStarsOnly(ref.Name) {
+				c.errorf(ref.P, "NONE_APPLICABLE", "none of the following candidates is applicable: every classifier named %s that the star imports give is invisible", ref.Name)
+				return errorNotNull
+			}
 			if !c.usable(cls, ref.P) {
-				if cls.Missing || !cls.PackagePrivate {
+				if cls.Missing || !cls.PackagePrivate && !cls.Internal && c.invisibleJavaOuter(cls) == nil {
 					return types.InvalidType
 				}
-				// A package-private Java class: reported, but its type
-				// stays, as in FIR.
+				// A package-private Java class, a public class nested in
+				// one, or a library's internal class: reported, but its
+				// type stays, as in FIR, and a declaration exposes it
+				// (javac/imports/PackagePrivateAndPublicNested.kt,
+				// testsWithStdLib/InaccessibleInternalClass.kt).
 			} else {
 				c.checkClassVisible(cls, ref.P)
 			}
@@ -604,9 +617,11 @@ func (c *Checker) defNotNull(ref *syntax.TypeRef) types.Type {
 	t := c.resolveType(&left)
 	and := c.resolveType(ref.And)
 	// As K2, each part is checked on its own; an intersection is neither
-	// a type parameter nor Any.
+	// a type parameter nor Any, and nor is an error type on the left:
+	// List & Any, of a List without its type argument
+	// (explicitDefinitelyNotNullableViaIntersection/bareTypes.kt).
 	badRight := ref.And.And != nil || and.K != types.Invalid && and != types.AnyType
-	badLeft := ref.Left != nil || t.K != types.Invalid && (!t.IsParam() || t.N || t.D || !t.Param().NullableBound())
+	badLeft := ref.Left != nil || !t.IsParam() || t.N || t.D || !t.Param().NullableBound()
 	if badRight {
 		c.errorf(ref.And.P, "INCORRECT_RIGHT_COMPONENT_OF_INTERSECTION", "intersection types are supported only for definitely non-nullable types: right part must be non-nullable 'Any'")
 	}

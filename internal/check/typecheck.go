@@ -395,6 +395,15 @@ func (c *Checker) checkTarget(ref *syntax.TypeRef, subject types.Type, known []t
 	c.csrKnown = known
 	t := c.resolveType(ref)
 	c.bareRef, c.isRef = nil, nil
+	if c.bareErrs[ref] {
+		// NO_TYPE_ARGUMENTS_ON_RHS: K2's type is an error type, which
+		// neither smart casts the subject nor is ambiguous with a sealed
+		// class's nested class of its name: is Left of an interface
+		// Left<T> leaves its z unresolved
+		// (regularlyResolvedNoGenericArgument.kt).
+		c.csrKnown = savedKnown
+		return types.InvalidType
+	}
 	c.csrTypeAmbiguity(ref, t, subject)
 	c.csrKnown = savedKnown
 	subject = c.bareSubject // with a builder's variable fixed (see bareType)

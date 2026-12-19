@@ -49,13 +49,13 @@ func (c *Checker) starNearest(name string) []classifier {
 	}
 	ks, ok := c.starCache[name]
 	if !ok {
-		ks = c.starClassifiers1(name)
+		ks = c.starClassifiers1(name, true)
 		c.starCache[name] = ks
 	}
 	return ks
 }
 
-func (c *Checker) starClassifiers1(name string) []classifier {
+func (c *Checker) starClassifiers1(name string, visibleOnly bool) []classifier {
 	if cls, ok := c.pkg.Classes[name]; ok && !c.privateElsewhere(classifier{cls: cls}) {
 		return nil
 	}
@@ -72,7 +72,7 @@ func (c *Checker) starClassifiers1(name string) []classifier {
 	var out []classifier
 	var targets []any // what each of out is, a typealias's class
 	add := func(k classifier) {
-		if !c.starVisible(k) {
+		if visibleOnly && !c.starVisible(k) {
 			return
 		}
 		var t any = k.cls
@@ -116,6 +116,27 @@ func (c *Checker) starClassifiers1(name string) []classifier {
 	return out
 }
 
+// invisibleStarsOnly reports whether simple name name is a classifier of
+// several of the file's star imports, none of which the file can see,
+// and of no nearer scope: a type of the name is K2's NONE_APPLICABLE,
+// not the INVISIBLE_REFERENCE of one of them
+// (contextSensitiveResolutionUsingExpectedType/typePosition/ambiguouslyImportedInvisible.kt).
+func (c *Checker) invisibleStarsOnly(name string) bool {
+	if c.starFallback || kotlinTypes[name] || builtinClasses[name] || len(c.starNearest(name)) > 0 {
+		return false
+	}
+	if strings.Contains(name, ".") || c.scope != nil && c.scope.findClass(name) != nil || c.nestedClassifier(name) != (classifier{}) {
+		return false
+	}
+	if _, ok := c.imports[name]; ok {
+		return false
+	}
+	if _, ok := c.aliasImports[name]; ok {
+		return false
+	}
+	return len(c.starClassifiers1(name, false)) > 1
+}
+
 // starAmbiguity reports a simple name of a type that two of the file's
 // star imports give, and true if it did.
 func (c *Checker) starAmbiguity(name string, p syntax.Pos) bool {
@@ -145,7 +166,9 @@ func (c *Checker) ambiguousCtor(name string) bool {
 	if c.scope != nil && c.scope.findClass(name) != nil || c.nestedClassifier(name) != (classifier{}) {
 		return false
 	}
-	return (c.conflictingImports[name] || !c.starFallback && len(c.starClassifiers(name)) > 1) && !c.defaultClassifier(name)
+	// So of several none of which the file can see: Left() of
+	// import a.*, import b.*, each with a private class Left.
+	return (c.conflictingImports[name] || !c.starFallback && len(c.starClassifiers(name)) > 1 || c.invisibleStarsOnly(name)) && !c.defaultClassifier(name)
 }
 
 // starQualifierAmbiguity reports a simple name that qualifies a member,
@@ -289,7 +312,7 @@ func (c *Checker) hiddenOnly(name string, cls *types.ClassSym) bool {
 	}
 	add(c.imports[name])
 	add(c.pkg.Classes[name])
-	for _, k := range c.starClassifiers1(name) {
+	for _, k := range c.starClassifiers1(name, true) {
 		add(k.cls)
 	}
 	return len(seen) > 1

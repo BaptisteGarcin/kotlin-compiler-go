@@ -63,6 +63,9 @@ func (l *lowerer) expr(n psi.NodeRef) syntax.Expr {
 	if l.recovering && missingOperand(n) {
 		return l.missingOperandExpr(n)
 	}
+	if k := n.NumericKind(); l.recovering && (k == psi.KindWHILE || k == psi.KindDO_WHILE || k == psi.KindFOR) {
+		return l.loopExpr(n)
+	}
 	x := l.expr1(n)
 	if _, ok := l.prov[x]; !ok {
 		l.prov[x] = n.ID()
@@ -92,6 +95,23 @@ func (l *lowerer) assignExpr(n psi.NodeRef) syntax.Expr {
 	lam := &syntax.Lambda{Body: &syntax.Block{P: p, Stmts: []syntax.Stmt{st}}}
 	lam.P = p
 	return &syntax.As{P: p, X: lam, Ref: &syntax.TypeRef{P: p, Known: &types.InvalidType}}
+}
+
+// loopExpr lowers a loop where an expression is expected, fun f() =
+// for (i in 10) {}, which TreeErrors reports. Recovering, it is kept as
+// FIR keeps it, so that the loop is checked: ITERATOR_MISSING on 10 in K2
+// (ForbidStatementAsDirectFunctionBody.kt). FIR's for is a block, of type
+// Unit (val s: String = for ... is INITIALIZER_TYPE_MISMATCH), and its
+// while and do-while loops are of no type: a when with only an else
+// branch, which runs in place, cast to no type for these.
+func (l *lowerer) loopExpr(n psi.NodeRef) syntax.Expr {
+	p := l.pos(n)
+	w := &syntax.When{Branches: []*syntax.WhenBranch{{P: p, Else: true, Body: &syntax.Block{P: p, Stmts: []syntax.Stmt{l.stmt(n)}}}}}
+	w.P = p
+	if n.NumericKind() == psi.KindFOR {
+		return w
+	}
+	return &syntax.As{P: p, X: w, Ref: &syntax.TypeRef{P: p, Known: &types.InvalidType}}
 }
 
 // declExpr lowers a class or object declaration where an expression is

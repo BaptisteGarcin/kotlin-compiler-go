@@ -1,6 +1,7 @@
 // A @NoInfer parameter's argument adds no constraint: it is checked
 // against the type the other arguments infer. A @NoInfer result type
-// isn't constrained by the expected type.
+// isn't inferred from the expected type, but a lambda's result that
+// contradicts it is a mismatch, and leaves T uninferred, as in K2.
 
 interface In<in U>
 interface Base
@@ -17,7 +18,7 @@ fun test(x: In<Base>, base: Base, derived: Derived) {
     pick(x, base, derived) // ERROR type mismatch: inferred type is Base but Derived was expected
     val u: Unit = make { }
     val i: Int = make { 42 }
-    val v: Unit = make { 42 } // ERROR type mismatch: inferred type is Int but Unit was expected
+    val v: Unit = make { 42 } // ERROR return type mismatch: expected 'Unit', actual 'Int'
 }
 
 // Nor does a @NoInfer receiver, nor the types a @NoInfer parameter's

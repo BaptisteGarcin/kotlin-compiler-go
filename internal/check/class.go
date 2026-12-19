@@ -204,7 +204,17 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 		c.errorSupers[cd] = true
 		return t
 	case t.K == types.Any:
-		manyClasses()
+		many := manyClasses()
+		if c.writtenAny == nil {
+			c.writtenAny = map[*syntax.SuperType]bool{}
+		}
+		c.writtenAny[st] = true
+		if cd.Enum && !many {
+			// Only the list's first class, as K2: a later one is only
+			// MANY_CLASSES_IN_SUPERTYPE_LIST.
+			c.errorf(st.Type.P, "CLASS_IN_SUPERTYPE_FOR_ENUM", "an enum class cannot inherit from a class")
+			return types.InvalidType
+		}
 		if cd.Sym != nil && cd.Sym.FullValue {
 			// Any, written, is an identity class to kotlinc.
 			c.errorf(st.Type.P, "VALUE_CLASS_CANNOT_EXTEND_IDENTITY_CLASSES", "value class cannot extend identity classes")
@@ -212,6 +222,18 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 		if cd.Interface {
 			c.errorf(st.Type.P, "INTERFACE_WITH_SUPERCLASS", "an interface cannot inherit from a class")
 			c.interfaceSuper(cd, c.u.ext.class("java/lang/Object"))
+		} else if !cd.Annotation {
+			// Any, written, is a class with a constructor to K2, as
+			// any other superclass: class G(val x: Int) : Any is
+			// SUPERTYPE_NOT_INITIALIZED, and Any by a
+			// DELEGATION_NOT_TO_INTERFACE
+			// (testsWithJava17/fullValueClasses/javaRecord.kt).
+			if st.Delegate != nil {
+				c.errorf(st.Type.P, "DELEGATION_NOT_TO_INTERFACE", "delegation is supported only for interfaces")
+			}
+			if obj := c.u.ext.class("java/lang/Object"); obj != nil {
+				c.superNotInitialized(cd, st, obj)
+			}
 		}
 		return types.InvalidType // the default superclass
 	case t.N && !st.Type.Nullable:
@@ -271,7 +293,8 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 			}
 			c.delegatedTwice[st] = t
 		}
-	case cd.Enum && class:
+	case cd.Enum && class && !many:
+		// Of the list's first class only, as K2.
 		c.errorf(st.Type.P, "CLASS_IN_SUPERTYPE_FOR_ENUM", "an enum class cannot inherit from a class")
 	case sc.Name == "java/lang/Enum" && !cd.Interface:
 		// Only an enum class extends kotlin.Enum. As in FIR, the class
@@ -301,6 +324,13 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 		c.delegatedClasses[st] = t
 		if !cd.Interface {
 			c.superNotInitialized(cd, st, sc)
+			// K2 still delegates the class's abstract members, and those
+			// package-private in another package can't be overridden:
+			// CANNOT_OVERRIDE_INVISIBLE_MEMBER on the class, one for each
+			// (delegation/kt40510.kt).
+			for _, g := range invisibleAbstractJava(sc, packageOf(cd.Sym)) {
+				c.errorf(cd.P, "CANNOT_OVERRIDE_INVISIBLE_MEMBER", "'%s' has no access to '%s', so it cannot override it", g.Name, g.Name)
+			}
 		}
 	case cd.Interface:
 		// As in FIR, the interface is still a subtype of the class:
@@ -783,6 +813,47 @@ func (c *Checker) sameArgs(t, u types.Type) bool {
 		}
 	}
 	return true
+}
+
+// invisibleAbstractJava returns the abstract methods of sc and its
+// superclasses that are package-private to a package other than pkg and
+// that no class on the way overrides: a class of pkg can neither see nor
+// implement them.
+func invisibleAbstractJava(sc *types.ClassSym, pkg string) []*types.FunSym {
+	var out []*types.FunSym
+	seen := map[string]bool{}
+	for s := sc; s != nil; s = s.Super {
+		s.Ensure()
+		for _, name := range slices.Sorted(maps.Keys(s.Methods)) {
+			for _, g := range s.Methods[name] {
+				if g.Static || g.Owner != s || seen[name+g.Desc] {
+					continue
+				}
+				seen[name+g.Desc] = true
+				if g.Abstract && g.PackagePrivate && packageOf(s) != pkg {
+					out = append(out, g)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// invisiblePackagePrivateFun reports whether a superclass of cls has a
+// method like f that is package-private to another package, which an
+// override of f can't override: K2's CANNOT_OVERRIDE_INVISIBLE_MEMBER,
+// not NOTHING_TO_OVERRIDE.
+func (c *Checker) invisiblePackagePrivateFun(cls *types.ClassSym, f *types.FunSym) bool {
+	this := cls.This()
+	for s := cls.Super; s != nil; s = s.Super {
+		s.Ensure()
+		for _, g := range s.Methods[f.Name] {
+			if !g.Static && g.Owner == s && g.PackagePrivate && packageOf(s) != packageOf(cls) && c.sameParams(this, f, g) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // packageOf returns the JVM package of a class: its internal name up to
@@ -1475,6 +1546,13 @@ func delegatedOver(cls *types.ClassSym, over []*types.FunSym, o *types.FunSym) b
 	})
 }
 
+// privateOverride reports whether f, a private function, is declared
+// 'override'.
+func privateOverride(f *types.FunSym) bool {
+	d, ok := f.Decl.(*syntax.FunDecl)
+	return ok && d.Override
+}
+
 // memberOf is a member, as a member of a class: see overridden.
 type memberOf struct {
 	cls *types.ClassSym
@@ -1512,7 +1590,10 @@ func (c *Checker) overridden1(cls *types.ClassSym, f *types.FunSym) []*types.Fun
 			// overridden by nothing.
 			// Nor is a Java member that is package-private in another
 			// package.
-			if !g.Static && !g.Private && !f.Private && !(g.PackagePrivate && packageOf(g.Owner) != packageOf(cls)) && c.sameParams(this, f, g) {
+			// A private member declared 'override', which is
+			// INCOMPATIBLE_MODIFIERS, still overrides to K2, which then
+			// reports CANNOT_WEAKEN_ACCESS_PRIVILEGE (kt151.kt).
+			if !g.Static && !g.Private && (!f.Private || privateOverride(f)) && !(g.PackagePrivate && packageOf(g.Owner) != packageOf(cls)) && c.sameParams(this, f, g) {
 				out = append(out, g)
 			}
 		}
@@ -1773,7 +1854,7 @@ func (c *Checker) checkInheritance(d *syntax.ClassDecl) {
 				if o.Final {
 					c.errorf(fd.P, "OVERRIDING_FINAL_MEMBER", "'%s' in '%s' is final and cannot be overridden", f.Name, o.Owner.DisplayName())
 				}
-			} else if invisibleSuperMember(cls, f.Name+"/"+strconv.Itoa(len(f.Params))) {
+			} else if invisibleSuperMember(cls, f.Name+"/"+strconv.Itoa(len(f.Params))) || c.invisiblePackagePrivateFun(cls, f) {
 				c.errorf(fd.P, "CANNOT_OVERRIDE_INVISIBLE_MEMBER", "'%s' has no access to '%s', so it cannot override it", f.Name, f.Name)
 			} else if !c.errorSupers[d] && (c.u.ext.class("java/lang/Object") != nil || !anyMember[f.Name]) {
 				c.errorf(fd.P, "NOTHING_TO_OVERRIDE", "'%s' overrides nothing", f.Name)
@@ -2347,6 +2428,19 @@ invisible:
 								what = "object '" + cls.DisplayName() + "'"
 							}
 							c.errorf(d.P, "INVISIBLE_ABSTRACT_MEMBER_FROM_SUPER_ERROR", "%s inherits invisible abstract member '%s' of %s, which it can't implement", what, name, g.Owner.DisplayName())
+						}
+						continue
+					}
+					if g.PackagePrivate && packageOf(g.Owner) != packageOf(cls) && !d.Enum {
+						// A Java method package-private to another package,
+						// which the class can't see nor implement: K2's
+						// INVISIBLE_ABSTRACT_MEMBER_FROM_SUPER, one error
+						// that lists them, besides the error that lists
+						// the visible members it doesn't implement
+						// (visibility/abstractInvisibleMemberFromJava.kt).
+						if !reported[name] {
+							reported[name] = true
+							report(d.P, "INVISIBLE_ABSTRACT_MEMBER_FROM_SUPER_ERROR", "'%s' inherits invisible abstract member '%s'", cls.DisplayName(), name)
 						}
 						continue
 					}

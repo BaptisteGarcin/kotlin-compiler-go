@@ -27,13 +27,26 @@ func (c *Checker) lookupTypeParam(name string) *types.TypeParamSym {
 	return nil
 }
 
+// redeclaredTypeParam reports whether type parameter tp, in scope, has a
+// name that another type parameter of its declaration has too.
+func (c *Checker) redeclaredTypeParam(tp *types.TypeParamSym) bool {
+	for _, p := range c.tparams {
+		if p != tp && p.Name == tp.Name && p.Owner == tp.Owner {
+			return true
+		}
+	}
+	return false
+}
+
 // declareTypeParams creates the symbols for declared type parameters.
 func (c *Checker) declareTypeParams(decls []*syntax.TypeParam, owner any, allowVariance bool) []*types.TypeParamSym {
 	var out []*types.TypeParamSym
 	for i, d := range decls {
-		for _, e := range decls[:i] {
-			if e.Name == d.Name {
+		// Each of them, as K2 reports them.
+		for j, e := range decls {
+			if j != i && e.Name == d.Name {
 				c.errorf(d.P, "REDECLARATION", "conflicting declarations: %s", d.Name)
+				break
 			}
 		}
 		if d.Variance != types.Inv && !allowVariance {

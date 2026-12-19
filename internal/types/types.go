@@ -1407,6 +1407,10 @@ type ClassSym struct {
 	// class, which Kotlin sees as properties: JvmField ones, read and
 	// written as fields.
 	JavaFields map[string]*VarSym
+	// HiddenStaticFields are the static fields of a Java source class
+	// deprecated with level HIDDEN, which aren't candidates: J.field is
+	// unresolved, and not a variable to assign.
+	HiddenStaticFields map[string]bool
 	// JavaHidden is set on a class of the program's Java sources: the
 	// members Kotlin can't use, which the Analysis API lists all the same.
 	JavaHidden *JavaHidden

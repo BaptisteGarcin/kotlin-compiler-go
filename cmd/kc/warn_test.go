@@ -190,8 +190,7 @@ fun h(x: Any, s: String) {
     s?.length
     1 is Int
 }
-fun broken( {
-}
+val = 1
 `},
 			want: []string{"a.kt:3:5 USELESS_IS_CHECK"},
 		},
@@ -202,7 +201,7 @@ fun broken( {
 		},
 		{
 			name:  "other file, declaration",
-			files: []string{"fun broken( {\n}\n", "fun h(s: String) {\n    s?.length\n}\n"},
+			files: []string{"val = 1\n", "fun h(s: String) {\n    s?.length\n}\n"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -132,6 +132,9 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 	}
 	forwardInlinable(checkers)
 	for _, c := range checkers {
+		c.importInheritedStars()
+	}
+	for _, c := range checkers {
 		c.checkMemberImports()
 		c.platformClassImports()
 	}

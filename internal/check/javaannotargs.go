@@ -75,6 +75,11 @@ func (c *Checker) javaPositional(cls *types.ClassSym, args []javaArg, warn func(
 				c.errorf(arg.p, "POSITIONED_VALUE_ARGUMENT_FOR_JAVA_ANNOTATION", "only named arguments are available for Java annotations")
 			}
 		case len(ps) > 0 && ps[0].Name == "value" && (i == 0 || ps[0].Vararg):
+		case i >= len(ps) && (len(ps) == 0 || !ps[len(ps)-1].Vararg):
+			// One past the elements is only TOO_MANY_ARGUMENTS to K2:
+			// @Retention(RUNTIME, 1), or @java.lang.Deprecated(x) of a
+			// JDK whose Deprecated has none
+			// (AmbigiousAnnotationConstructor.kt).
 		case warn():
 			c.warnf(arg.p, "POSITIONED_VALUE_ARGUMENT_FOR_JAVA_ANNOTATION_WARNING", "only named arguments are available for Java annotations. This will become an error in language version 2.6. See: https://youtrack.jetbrains.com/issue/KTLC-418")
 		default:

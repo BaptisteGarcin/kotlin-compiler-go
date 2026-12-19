@@ -205,6 +205,9 @@ type fileImports struct {
 	// star-imported: import E.*.
 	starOwners []*types.ClassSym
 	aliasStars []aliasStar // import p.Alias.*, resolved after the typealiases
+	// objectStars are the star imports of the program's objects, whose
+	// inherited members importInheritedStars imports.
+	objectStars []aliasStar
 	// Imports of the program's own declarations.
 	userFuns map[string][]*types.FunSym
 	userVars map[string]*types.VarSym
@@ -279,6 +282,9 @@ type classShape struct {
 	// delegate to (DELEGATION_NOT_TO_INTERFACE), which aren't supertypes
 	// but in which findCycles finds cycles as kotlinc does.
 	delegatedClasses map[*syntax.SuperType]types.Type
+	// writtenAny are the supertypes that name Any, which kotlinc checks
+	// as a class's, though the class's superclass is the default one.
+	writtenAny map[*syntax.SuperType]bool
 	// delegatedTwice are the interfaces that supertypes appearing twice
 	// (SUPERTYPE_APPEARS_TWICE) delegate to, against which K2 still
 	// checks the delegates: TYPE_MISMATCH of I by a, I by b.
@@ -364,6 +370,9 @@ type annotState struct {
 	// annotNested is the class whose annotations, or whose supertypes',
 	// are checked, which checkAnnotations makes the state's annotCls.
 	annotNested *types.ClassSym
+	// annotTParams are the type parameters that the arguments of the
+	// annotations being checked see (see declTParams).
+	annotTParams []*types.TypeParamSym
 }
 
 // flowVars holds the smart casts of local variables and stable values,
@@ -1075,6 +1084,10 @@ type checking struct {
 	// lambda's value while it is checked, return@build { arg -> }: see
 	// lambdaParams.
 	returnedLambda *syntax.Lambda
+	// untypedBranch is the lambda that a branch of an if or a when ends
+	// with, completed without types for its parameters: see
+	// branchLambda.
+	untypedBranch *syntax.Lambda
 	// bareRef is the type of an is or as being resolved, whose class's type
 	// arguments may be left out, and bareSubject the type checked.
 	bareRef     *syntax.TypeRef
@@ -1094,6 +1107,9 @@ type checking struct {
 	// noCapture is an implicit receiver that a lookup tries, which this
 	// mustn't capture unless the lookup finds the name: see recvMember.
 	noCapture *types.VarSym
+	// errorRecv is set while errorRecvOperators looks up the extensions
+	// that a receiver of an error type may call: all of them fit it.
+	errorRecv bool
 }
 
 type state struct {
@@ -1156,6 +1172,9 @@ type state struct {
 	// class's, whose arguments don't see its outer class's instance
 	// (see headerInaccessibleOuters).
 	annotCls *types.ClassSym
+	// fileAnnot is set while the arguments of a file's annotations are
+	// checked, where K2 reports no return as RETURN_NOT_ALLOWED.
+	fileAnnot bool
 	// nestedAlias is the typealias nested in a class whose right side is
 	// being resolved, which its class's type parameters aren't in scope
 	// of (see aliasCaptures).

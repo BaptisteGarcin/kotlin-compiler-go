@@ -91,6 +91,18 @@ func (c *Checker) blockExt(cls *types.ClassSym, name string) {
 	c.u.blockExts[cls][name] = true
 }
 
+// blockExtReceiver resolves the receiver type of an extension member of
+// a companion block, which isn't declared, for its errors: K2 still
+// resolves it, so val MyColor.Companion.EXT in a companion block, which
+// is no companion object, is UNRESOLVED_REFERENCE too
+// (extensionInCompanionBlock.kt). One of a generic member, whose type
+// parameters aren't declared either, is left alone.
+func (c *Checker) blockExtReceiver(tps []*syntax.TypeParam, recv *syntax.TypeRef) {
+	if len(tps) == 0 {
+		c.resolveType(recv)
+	}
+}
+
 // resolveBlockMember declares member m of a companion block of class
 // cls.
 func (c *Checker) resolveBlockMember(cls *types.ClassSym, m syntax.Decl) {
@@ -104,6 +116,7 @@ func (c *Checker) resolveBlockMember(cls *types.ClassSym, m syntax.Decl) {
 			// context parameters' too.
 			c.errorf(m.Start(m.P), "COMPANION_BLOCK_MEMBER_EXTENSION", "extension members are not allowed in companion blocks")
 			c.blockExt(cls, m.Name)
+			c.blockExtReceiver(m.TypeParams, m.Recv)
 			return
 		}
 		c.inBlock = true
@@ -116,6 +129,7 @@ func (c *Checker) resolveBlockMember(cls *types.ClassSym, m syntax.Decl) {
 		if m.Recv != nil {
 			c.errorf(m.Start(m.P), "COMPANION_BLOCK_MEMBER_EXTENSION", "extension members are not allowed in companion blocks")
 			c.blockExt(cls, m.Name)
+			c.blockExtReceiver(m.TypeParams, m.Recv)
 			if m.Init != nil {
 				// Not declared, but its initializer is an error anyway.
 				if len(m.Contexts) > 0 {

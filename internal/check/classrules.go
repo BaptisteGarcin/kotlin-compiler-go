@@ -167,7 +167,7 @@ func (c *Checker) jvmRecord(d *syntax.ClassDecl, a *syntax.Annotation) {
 		// Any, too, written as a supertype: not the one a class has
 		// without.
 		st := d.Supers[0]
-		if st.Type != nil && (st.Call != nil || st.T.K == types.Any || st.T.K == types.Class && st.T.C != nil && !st.T.C.Interface && !st.T.C.Object) {
+		if st.Type != nil && (st.Call != nil || c.writtenAny[st] || st.T.K == types.Class && st.T.C != nil && !st.T.C.Interface && !st.T.C.Object) {
 			c.errorf(d.P, "JVM_RECORD_EXTENDS_CLASS", "record cannot extend a class")
 		}
 	}

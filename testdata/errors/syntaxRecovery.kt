@@ -4,7 +4,7 @@
 fun ok(): Int = 1
 
 fun broken(x: Int { // ERROR Expecting comma or ')'
-    return x
+    return x // ERROR type mismatch: inferred type is Int but Unit was expected
 }
 
 fun typeError(): Int = "a" // ERROR type mismatch: inferred type is String but Int was expected

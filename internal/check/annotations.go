@@ -304,7 +304,7 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 			continue
 		}
 		saved, savedLookup := c.state, c.lookupCls
-		c.state = state{scope: &scope{}, staticCls: annotationStatics(owner, site), annotCls: c.annotNested}
+		c.state = state{scope: &scope{}, staticCls: annotationStatics(owner, site), annotCls: c.annotNested, fileAnnot: site.kind == siteFile, tparams: c.annotTParams}
 		if site.header && site.kind != siteCtor {
 			for _, p := range c.headerParams {
 				c.scope.declare(p)
@@ -470,9 +470,39 @@ func (c *Checker) kclassOfJava(t types.Type) types.Type {
 // unmappedAnnotationArg resolves an annotation argument that maps to no
 // parameter, as kotlinc still does: @A(first) of an A without parameters,
 // where first is unresolved, reports both.
+//
+// K2's constant checker still runs on it, so an argument that isn't
+// constant is reported too: @Anno(Lorem, sit-amet) of a one-parameter
+// Anno is TOO_MANY_ARGUMENTS and ANNOTATION_ARGUMENT_MUST_BE_CONST
+// (kt25876.kt), @A(1, nc) of a val nc also
+// NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION. A class literal of a class
+// that doesn't resolve is only that.
 func (c *Checker) unmappedAnnotationArg(arg annotArg) {
+	nonConst := func(from int) bool {
+		return slices.ContainsFunc(c.errs[from:], func(e *syntax.Error) bool {
+			return e.Msg == nonConstArgMsg || nonConstArgNames[e.Name]
+		})
+	}
+	start := len(c.errs)
 	for _, x := range arg.elems {
-		c.expr(x, noWant)
+		if sp, ok := x.(*syntax.Spread); ok {
+			c.expr(sp.X, noWant)
+			continue
+		}
+		before := len(c.errs)
+		c.annotArgs++
+		c.value(x, noWant)
+		c.annotArgs--
+		inner, unresolved := c.innerArgErrors(x, before)
+		c.constArgErrors(x, before, inner, unresolved)
+		if _, isArr := syntax.ArrayElems(x); isArr && nonConst(before) {
+			// As kotlinc, the array isn't constant either:
+			// intArrayOf(nc, 2).
+			c.errorf(syntax.StartPos(x), "NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "only 'const val' can be used in constant expressions")
+		}
+	}
+	if arg.array && nonConst(start) {
+		c.errorf(arg.pos, "NON_CONST_VAL_USED_IN_CONSTANT_EXPRESSION", "only 'const val' can be used in constant expressions") // [nc]
 	}
 }
 
@@ -1156,12 +1186,40 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 	c.annotArgs++
 	vt := c.value(x, t)
 	c.annotArgs--
+	inner, unresolved := c.innerArgErrors(x, before)
+	c.assignable(vt, t, x.Pos(), "ARGUMENT_TYPE_MISMATCH")
+	if !c.constArgErrors(x, before, inner, unresolved) {
+		if lit, ok := x.(*syntax.ClassLit); ok && vt.K == types.Invalid && !c.namesAlias(lit) {
+			// A::class of a class that doesn't resolve: kotlinc has no
+			// class to write. Not of a typealias of one, whose error is
+			// the alias's, as kotlinc's command line.
+			p := lit.P
+			if lit.Ref != nil {
+				p = lit.Ref.P
+			} else if lit.X != nil {
+				p = syntax.StartPos(lit.X)
+			}
+			// But not where its name is itself an error, of the classes
+			// star imports give (see starClassLit).
+			if !slices.ContainsFunc(c.errs[before:], func(e *syntax.Error) bool {
+				return e.Pos == p && (e.Name == "NONE_APPLICABLE" || e.Name == "OVERLOAD_RESOLUTION_AMBIGUITY")
+			}) {
+				c.errorf(p, "ANNOTATION_ARGUMENT_MUST_BE_CONST", nonConstArgMsg)
+			}
+		}
+	}
+	return syntax.AnnotationElem{X: x}, len(c.errs) == before
+}
+
+// innerArgErrors reports whether annotation argument x, checked with the
+// errors from before on, has errors inside it, and whether one is
+// UNRESOLVED_REFERENCE.
+func (c *Checker) innerArgErrors(x syntax.Expr, before int) (inner, unresolved bool) {
 	// An error inside x, after its start, hides its constness, but not
 	// one of a class literal's class, nor a read of a property that
 	// resolves but can't be read there: "$prop" of the class whose member
 	// the annotation is on, or of the outer class of a nested class's,
 	// which kotlinc reports isn't const too.
-	inner, unresolved := false, false
 	if _, lit := x.(*syntax.ClassLit); !lit && !isFunLiteral(x) {
 		// A lambda's errors don't: it is never constant. Nor does a
 		// reference that no function takes (see lambda).
@@ -1172,7 +1230,41 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 			}
 		}
 	}
-	c.assignable(vt, t, x.Pos(), "ARGUMENT_TYPE_MISMATCH")
+	return inner, unresolved
+}
+
+// constArgErrors reports annotation argument x, checked with the errors
+// from before on, which innerArgErrors found inner and unresolved, where
+// it isn't constant, and its arguments' warnings. It reports whether x
+// had inner errors or a part that isn't constant, else annotationElem
+// goes on to its class literal.
+func (c *Checker) constArgErrors(x syntax.Expr, before int, inner, unresolved bool) bool {
+	// A function's name read as a value, FUNCTION_CALL_EXPECTED, resolves
+	// to K2's error reference, which isn't constant either, reported at
+	// the start of the access: "Deprecated in Java".abc of a fun
+	// String.abc() (intrinsicConstOnIncorrectProperty.kt), or foo of
+	// "x" + foo.
+	for _, e := range c.errs[before:] {
+		if e.Name != "FUNCTION_CALL_EXPECTED" {
+			continue
+		}
+		syntax.Inspect(x, func(n any) bool {
+			switch n := n.(type) {
+			case *syntax.Lambda:
+				return false // never constant, as a whole
+			case *syntax.Member:
+				if n.P == e.Pos {
+					c.errorf(syntax.StartPos(n), "ANNOTATION_ARGUMENT_MUST_BE_CONST", nonConstArgMsg)
+					return false
+				}
+			case *syntax.Ident:
+				if n.P == e.Pos {
+					c.errorf(n.P, "ANNOTATION_ARGUMENT_MUST_BE_CONST", nonConstArgMsg)
+				}
+			}
+			return true
+		})
+	}
 	// The post-pass over the code doesn't enter annotations: their
 	// arguments' warnings, which don't depend on smart casts, are
 	// reported here, with an error too, as kotlinc does. trimMargin's
@@ -1195,33 +1287,24 @@ func (c *Checker) annotationElem(x syntax.Expr, t types.Type) (syntax.Annotation
 		// at the argument's start: "a" open "b", -foo, 1.plus(foo).
 		c.errorf(syntax.StartPos(x), "ANNOTATION_ARGUMENT_MUST_BE_CONST", nonConstArgMsg)
 	}
-	if !inner {
-		if bad := c.nonConst(x); bad != nil {
-			if c.rules().blankTrimMargin(bad) {
-				c.warnf(syntax.StartPos(bad), "TRIM_MARGIN_BLANK_PREFIX", "'trimMargin' call with a blank margin prefix throws an exception")
-			}
-			name, msg := c.rules().nonConstArgError(bad)
-			c.errorf(syntax.StartPos(bad), name, "%s", msg) // at its first line, as kotlinc
-		} else if lit, ok := x.(*syntax.ClassLit); ok && vt.K == types.Invalid && !c.namesAlias(lit) {
-			// A::class of a class that doesn't resolve: kotlinc has no
-			// class to write. Not of a typealias of one, whose error is
-			// the alias's, as kotlinc's command line.
-			p := lit.P
-			if lit.Ref != nil {
-				p = lit.Ref.P
-			} else if lit.X != nil {
-				p = syntax.StartPos(lit.X)
-			}
-			// But not where its name is itself an error, of the classes
-			// star imports give (see starClassLit).
-			if !slices.ContainsFunc(c.errs[before:], func(e *syntax.Error) bool {
-				return e.Pos == p && (e.Name == "NONE_APPLICABLE" || e.Name == "OVERLOAD_RESOLUTION_AMBIGUITY")
-			}) {
-				c.errorf(p, "ANNOTATION_ARGUMENT_MUST_BE_CONST", nonConstArgMsg)
-			}
-		}
+	if j, ok := x.(*syntax.Jump); ok && (j.Kind == syntax.RETURN || j.Kind == syntax.THROW) {
+		// Of type Nothing, which K2's constant checker takes for no
+		// constant: @file:Some(return x) (annotationWithReturn.kt).
+		c.errorf(syntax.StartPos(x), "ANNOTATION_ARGUMENT_MUST_BE_CONST", nonConstArgMsg)
+		return true
 	}
-	return syntax.AnnotationElem{X: x}, len(c.errs) == before
+	if inner {
+		return true
+	}
+	if bad := c.nonConst(x); bad != nil {
+		if c.rules().blankTrimMargin(bad) {
+			c.warnf(syntax.StartPos(bad), "TRIM_MARGIN_BLANK_PREFIX", "'trimMargin' call with a blank margin prefix throws an exception")
+		}
+		name, msg := c.rules().nonConstArgError(bad)
+		c.errorf(syntax.StartPos(bad), name, "%s", msg) // at its first line, as kotlinc
+		return true
+	}
+	return false
 }
 
 // namedAnonArgs checks the anonymous functions with names among elems,
@@ -1348,6 +1431,9 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 		params(f.Params)
 	}
 	c.jvmMemberAnnotations(d, owner)
+	savedTParams := c.annotTParams
+	defer func() { c.annotTParams = savedTParams }()
+	c.annotTParams = declTParams(d, owner)
 	switch d := d.(type) {
 	case *syntax.FunDecl:
 		c.noAllTarget(d.Annotations, "elements other than properties")
@@ -1403,12 +1489,17 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 		c.noAllTarget(d.Annotations, "elements other than properties")
 		c.noFileTarget(d.Annotations)
 		// An inner one, reported, sees the class's instance members, as
-		// in kotlinc: @Anno(CONST) inner typealias B, for a member CONST.
+		// in kotlinc: @Anno(CONST) inner typealias B, for a member CONST,
+		// and so do the annotations of the type it stands for: inner
+		// typealias B = @Anno(CONST) String
+		// (annotationArgumentScopeForNestedTypeAlias.kt).
 		site := typealiasSite
 		site.outerThis = d.Inner
 		c.annotations(d.Annotations, owner, site)
 		c.typeParamAnnotations(d.TypeParams, owner)
-		c.signatureTypeAnnotations(owner, d.Type)
+		rhs := typeSite
+		rhs.outerThis = d.Inner
+		c.typeAnnotationsAt(owner, rhs, d.Type)
 	case *syntax.ClassDecl:
 		cls := d.Sym
 		if d.Annotation {
@@ -1423,14 +1514,24 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 		c.noFileTarget(d.CtorMods.Annotations)
 		c.publishedApi(&d.Modifiers)
 		c.publishedApi(&d.CtorMods)
+		// A class's own annotations see the type parameters of its outer
+		// class if it is inner, not its own; its constructor's, its own.
+		c.annotTParams = nil
+		if cls.Inner {
+			c.annotTParams = instanceTParams(cls.Outer)
+		}
 		c.annotNested = cls
 		c.annotations(d.Annotations, cls, classSite(d))
 		c.annotNested = nil
+		c.annotTParams = instanceTParams(cls)
 		if d.Annotation {
 			c.repeatableContainer(d)
 		}
 		c.annotations(d.CtorMods.Annotations, cls, ctorSite)
+		c.droppedContexts(d.DroppedContexts, cls)
+		c.droppedContexts(d.CtorMods.DroppedContexts, cls)
 		if !c.done[localHeader{d}] {
+			c.annotTParams = nil // as before: the header's
 			c.typeParamAnnotations(d.TypeParams, cls)
 			superSite := typeSite
 			superSite.outerThis = cls.Inner
@@ -1446,6 +1547,7 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 				c.typeAnnotationsAt(cls.Outer, superSite, s.Type) // outside it, as its annotations
 			}
 			c.annotNested = nil
+			c.annotTParams = instanceTParams(cls)
 		}
 		for _, cp := range d.CtorParams {
 			c.signatureTypeAnnotations(cls, cp.Type)
@@ -1525,6 +1627,7 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 				c.noFileTarget(m.Annotations)
 				c.publishedApi(&m.Modifiers)
 				c.annotations(m.Annotations, cls, ctorSite)
+				c.droppedContexts(m.DroppedContexts, cls)
 				c.jvmMemberAnnotations(m, cls)
 				if m.Sym != nil {
 					c.headerParams = m.Sym.Params
@@ -1540,6 +1643,44 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 			}
 		}
 	}
+}
+
+// declTParams returns the type parameters that the arguments of the
+// annotations of declaration d, a member of owner or top-level, see, as
+// K2 resolves them: a function's own, and those of owner and the classes
+// whose instances it sees, as an inner class does its outer class's.
+// @EqualityBound(T::class) on a parameter of a member of A<T> is
+// TYPE_PARAMETER_AS_REIFIED, not UNRESOLVED_REFERENCE
+// (typeParameterInEqualityBound.kt).
+func declTParams(d syntax.Decl, owner *types.ClassSym) []*types.TypeParamSym {
+	switch d := d.(type) {
+	case *syntax.FunDecl:
+		var out []*types.TypeParamSym
+		if d.Sym != nil {
+			out = append(out, d.Sym.TypeParams...)
+		}
+		return append(out, instanceTParams(owner)...)
+	case *syntax.PropDecl:
+		return instanceTParams(owner)
+	case *syntax.TypeAliasDecl:
+		if d.Inner {
+			return instanceTParams(owner)
+		}
+	}
+	return nil
+}
+
+// instanceTParams returns the type parameters of class cls and, if it is
+// inner, those of its outer classes, innermost first.
+func instanceTParams(cls *types.ClassSym) []*types.TypeParamSym {
+	var out []*types.TypeParamSym
+	for k := cls; k != nil; k = k.Outer {
+		out = append(out, k.TypeParams...)
+		if !k.Inner {
+			break
+		}
+	}
+	return out
 }
 
 // setOnImmutable reports the annotations among as of a val with the

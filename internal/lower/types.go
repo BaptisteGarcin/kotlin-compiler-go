@@ -739,7 +739,9 @@ func missingType(e psi.NodeRef) bool {
 				// A<, A< at the end of the file: an error type argument.
 				return !prev(q).Valid() || prev(q).NumericKind() == psi.KindLT || prev(q).NumericKind() == psi.KindCOMMA
 			case psi.KindVALUE_PARAMETER:
-				return funTypeParam(q)
+				// Or a function's parameter, fun map(f : ) = 1, which FIR
+				// keeps of an error type: map(1) takes it.
+				return funTypeParam(q) || q.Parent().Parent().NumericKind() == psi.KindFUN
 			case psi.KindFUNCTION_TYPE:
 				// (a: A) {: the return type after a missing ->.
 				return true

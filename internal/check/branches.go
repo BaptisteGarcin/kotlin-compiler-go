@@ -194,8 +194,75 @@ func (c *Checker) ifExpr(x *syntax.If, want types.Type, valueUsed bool) types.Ty
 	t = c.completeBranches(pending, t, want, true, jumps)
 	if want.K == types.Invalid {
 		c.noteBranchJoin(x, t)
+		c.refLambdaBranches(pending, x.Then, x.Else)
 	}
 	return t
+}
+
+// refLambdaBranches renames the errors of the branches of an if or a
+// when without an expected type, of which pending are those left to be
+// completed, as K2 reports them where lambdas without their parameters'
+// types and callable references of several functions are branches: a
+// lambda's function type with variables for its parameters' types is
+// the one expected of the references, which none of their candidates
+// fits (NONE_APPLICABLE, not OVERLOAD_RESOLUTION_AMBIGUITY), and each
+// parameter of the lambdas that has no type is also an
+// EXPECTED_PARAMETER_TYPE_MISMATCH: ResultSet::getString and
+// { rs, column -> ... } in callableReferenceHangsInFixationFinder.kt.
+// A lambda without parameters leaves the ambiguity, and so does one of
+// an if or a when nested in a branch, K2's synthetic call of its own.
+func (c *Checker) refLambdaBranches(pending []pendingBranch, bodies ...*syntax.Block) {
+	params := map[syntax.Pos]bool{}
+	for _, p := range pending {
+		if !p.lambda || p.sunk {
+			continue
+		}
+		for _, q := range lastExpr(p.body).(*syntax.Lambda).Params {
+			if q.Type == nil {
+				params[q.P] = true
+			}
+		}
+	}
+	if len(params) == 0 {
+		return
+	}
+	refs := map[syntax.Pos]bool{}
+	for _, b := range bodies {
+		if l, ok := lastExpr(b).(*syntax.Lambda); ok && l.Ref != nil {
+			refs[l.P] = true
+		}
+	}
+	if len(refs) == 0 {
+		return
+	}
+	var mismatches []syntax.Pos
+	renamed := false
+	for _, e := range c.errs {
+		switch {
+		case e.Name == "OVERLOAD_RESOLUTION_AMBIGUITY" && refs[e.Pos]:
+			e.Name, renamed = "NONE_APPLICABLE", true
+			e.Msg = "none of the candidates is applicable: the lambda of the other branch gives no types to the parameters they take"
+		case e.Name == "CANNOT_INFER_VALUE_PARAMETER_TYPE" && params[e.Pos]:
+			mismatches = append(mismatches, e.Pos)
+		}
+	}
+	if !renamed {
+		return // a reference of one function, whose type is the lambda's
+	}
+	for _, p := range mismatches {
+		c.errorf(p, "EXPECTED_PARAMETER_TYPE_MISMATCH", "parameter type mismatch: its type is unknown, as the type expected of it")
+	}
+}
+
+// lastExpr returns the expression that block b ends with, or nil.
+func lastExpr(b *syntax.Block) syntax.Expr {
+	if b == nil || len(b.Stmts) == 0 {
+		return nil
+	}
+	if es, ok := b.Stmts[len(b.Stmts)-1].(*syntax.ExprStmt); ok {
+		return es.X
+	}
+	return nil
 }
 
 // starArgs reports whether t is a class type with a star projection
@@ -427,9 +494,16 @@ func (c *Checker) branchLambda(p pendingBranch, result, want types.Type) types.T
 	if !target.Flex().IsFunc() || target.HasVars() {
 		target = want
 	}
-	saved := c.scope
+	saved, savedLambda := c.scope, c.untypedBranch
 	c.scope = p.scope
-	defer func() { c.scope = saved }()
+	if target.K == types.Invalid {
+		// Its parameters' types are unknown for good, which K2's are
+		// error types of: their members are unresolved, rs.getTimestamp
+		// of { rs, column -> rs.getTimestamp(column) } in
+		// callableReferenceHangsInFixationFinder.kt.
+		c.untypedBranch, _ = lastExpr(p.body).(*syntax.Lambda)
+	}
+	defer func() { c.scope, c.untypedBranch = saved, savedLambda }()
 	return c.block(p.body, target, true)
 }
 

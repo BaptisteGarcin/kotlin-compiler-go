@@ -78,6 +78,12 @@ func (c *Checker) suspendUse(p syntax.Pos, f *types.FunSym, prop bool) {
 	if f == nil || !f.Suspend {
 		return
 	}
+	if prop && c.refProp != nil {
+		// A reference to a suspend property, ::coroutineContext, which
+		// K2 doesn't support, in a suspend function too (property.kt).
+		c.errorf(p, "UNSUPPORTED", "callable reference to suspend property is unsupported")
+		return
+	}
 	l, ok, critical, monitor, front := c.suspendScope1()
 	switch {
 	case ok && front:

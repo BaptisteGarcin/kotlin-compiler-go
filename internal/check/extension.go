@@ -531,7 +531,16 @@ func (c *Checker) thisExtProp(x *syntax.Ident) (types.Type, bool) {
 // INCORRECT_TYPE_PARAMETER_OF_PROPERTY: a read couldn't infer them. A
 // property without a receiver has only its context parameters.
 func (c *Checker) unusedPropTypeParams(d *syntax.PropDecl, recv types.Type, ctxs []*types.VarSym) {
-	if len(d.TypeParams) == 0 || d.Recv != nil && recv.K == types.Invalid {
+	// But for a receiver that names a type parameter declared twice,
+	// T of val <T, T> T.foo, which is either one, and neither is used
+	// (redeclarations/RedeclaredTypeParameters.kt).
+	redeclared := false
+	for i, p := range d.TypeParams {
+		for _, q := range d.TypeParams[:i] {
+			redeclared = redeclared || p.Name == q.Name
+		}
+	}
+	if len(d.TypeParams) == 0 || d.Recv != nil && recv.K == types.Invalid && !redeclared {
 		return
 	}
 	used := map[*types.TypeParamSym]bool{}

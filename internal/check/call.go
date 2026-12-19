@@ -1041,8 +1041,7 @@ func (c *Checker) capturable(f *types.FunSym, ext types.Type, nothing func(param
 			continue
 		}
 		tp := ra.T.Param()
-		if pa.V == types.Star && (tp.Reified || !c.starWithin(a.C, i, tp)) {
-			// A capture can't be a reified type argument either.
+		if pa.V == types.Star && !c.starWithin(a.C, i, tp) {
 			return a, false
 		}
 		is := func(u types.Type) bool { return u.K == types.TypeParam && u.Param() == tp }
@@ -1374,12 +1373,31 @@ func (c *Checker) typeArgBounds(x *syntax.Call, cd *candidate, targs []types.Typ
 		return // reported at the receiver
 	}
 	if violated && len(x.Args) > 0 {
-		// K2 doesn't apply the candidate to the arguments either.
-		p := x.Fun.Pos()
-		if m, ok := x.Fun.(*syntax.Member); ok {
-			p = m.P
+		// K2 doesn't apply the candidate to the arguments either. Its
+		// lambdas, and anonymous functions, are then each an
+		// ARGUMENT_TYPE_MISMATCH instead, and its callable references
+		// inapplicable candidates too: Comparator.comparing<String?,
+		// Boolean?> { it != "" } in
+		// comparingWithWrongNullabilityWithoutWrtHack.kt.
+		lambdas := false
+		for _, a := range x.Args {
+			if l, ok := unchecked(a).(*syntax.Lambda); ok && l.Ref == nil {
+				lambdas = true
+				c.errorf(l.P, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: the candidate's type arguments aren't within their bounds")
+			}
 		}
-		c.errorf(p, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s", why)
+		if !lambdas {
+			p := x.Fun.Pos()
+			if m, ok := x.Fun.(*syntax.Member); ok {
+				p = m.P
+			}
+			c.errorf(p, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s", why)
+			for _, a := range x.Args {
+				if l, ok := unchecked(a).(*syntax.Lambda); ok && l.Ref != nil && !slices.ContainsFunc(c.errs, func(e *syntax.Error) bool { return e.Pos == l.P && e.Name == "INAPPLICABLE_CANDIDATE" }) {
+					c.errorf(l.P, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s, for a call whose type arguments aren't within their bounds", refString(l.Ref))
+				}
+			}
+		}
 		c.uninferredArgs(x)
 	}
 }
@@ -1701,6 +1719,54 @@ func (c *Checker) checkTopVar(v *types.VarSym, p syntax.Pos) {
 	}
 }
 
+// passedTwiceCands reports whether a candidate of cands other than f
+// takes the arguments of call x, but for a named argument of a parameter
+// that a positional one is passed for, which K2's ARGUMENT_PASSED_TWICE
+// makes inapplicable as a type mismatch does, not as the other errors of
+// the arguments' mapping: f, the one candidate that takes them, isn't
+// the call's only candidate then. Not where a callable reference is an
+// argument, which, unresolved, makes the candidate it is passed to the
+// worse in K2: overloadedFunction("a", "b", func = ::unresolved) is the
+// other's ARGUMENT_PASSED_TWICE.
+func (c *Checker) passedTwiceCands(x *syntax.Call, cands []callee, f *types.FunSym) bool {
+	if slices.ContainsFunc(x.Args, func(a syntax.Expr) bool { l, ok := a.(*syntax.Lambda); return ok && l.Ref != nil }) {
+		return false
+	}
+	return slices.ContainsFunc(cands, func(cl callee) bool {
+		if cl.f.Hidden || cl.f == f || slices.ContainsFunc(x.Args, isSpread) {
+			return false
+		}
+		m := mapFIR(c.ctxView(cl.f, x), x)
+		return len(m.errs) > 0 && len(m.missing) == 0 && !slices.ContainsFunc(m.errs, func(e argErr) bool { return e.diag != "ARGUMENT_PASSED_TWICE" })
+	})
+}
+
+// noneForTwice reports call x, whose one candidate that takes its
+// arguments doesn't fit them, as K2 does where another candidate takes
+// a named argument twice (see passedTwiceCands): the mismatches of its
+// arguments, since the checker had n errors, are NONE_APPLICABLE, of
+// overloadedFunction("a", "b", func = f) for a vararg args: Int and an
+// args: Iterable<Int> in kt53910.kt.
+func (c *Checker) noneForTwice(x *syntax.Call, n int) {
+	at := map[syntax.Pos]bool{}
+	for _, a := range x.Args {
+		at[syntax.StartPos(a)] = true
+	}
+	errs, found := c.errs[:n], false
+	for _, e := range c.errs[n:] {
+		if at[e.Pos] && (e.Name == "ARGUMENT_TYPE_MISMATCH" || e.Name == "NULL_FOR_NONNULL_TYPE") {
+			found = true
+			continue
+		}
+		errs = append(errs, e)
+	}
+	if !found {
+		return
+	}
+	c.errs = errs
+	c.errorf(calleePos(x), "NONE_APPLICABLE", "none of the candidates is applicable: one takes an argument twice, the other doesn't fit them")
+}
+
 func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink *system) types.Type {
 	if x.Dropped != nil && !c.hasErrorAt(x.Dropped.Pos(), "unexpected trailing lambda") {
 		c.errorf(x.Dropped.Pos(), "UNEXPECTED_TRAILING_LAMBDA_ON_A_NEW_LINE", "unexpected trailing lambda on a new line")
@@ -1745,6 +1811,10 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 		// before its arguments are looked at: foo2(42) is then the other
 		// foo2(String)'s, a type mismatch.
 		byArity = append(byArity[:0], amb...)
+	}
+	if len(byArity) == 1 && x.Names != nil && c.passedTwiceCands(x, cands, byArity[0].f) {
+		n := len(c.errs)
+		defer c.noneForTwice(x, n)
 	}
 	if len(byArity) == 0 {
 		noContext := func() (types.Type, bool) {
@@ -2747,6 +2817,11 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				if c.typeArgStrict {
 					trial.strictArgs++
 				}
+				// A parameter's type that explicit type arguments give is
+				// a parameter's all the same: consume<Foo<String>>(Foo {
+				// "" }) of fun <T> Foo(value: () -> T): T is the call's
+				// mismatch, as K2 reports it (samConstructorVsFunction.kt).
+				trial.argCall = x
 			}
 			if c.argWant == syntax.Expr(x) {
 				trial.argParams++
@@ -2757,6 +2832,16 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			if trial.ok {
 				sys = trial
 			}
+		}
+		if tv := sys.unfixedVar(ret); tv != nil && f.NoInferRet && want.K != types.Invalid && !want.HasVars() && !slices.ContainsFunc(tv.lower, func(l types.Type) bool {
+			return sys.proper(l) && !c.subtype(sys.apply(l), want)
+		}) && (len(tv.lits) == 0 || litsFit(tv.lits, want)) {
+			// As K2 adds the constraint of a @NoInfer type, T <: Unit of
+			// val x: Unit = fooTakingLambda { 42 } for a @NoInfer T result,
+			// it doesn't infer T, but contradicts a lambda's result
+			// (noInferUnit.kt). Unless the arguments' bounds of T already
+			// contradict it: the call's mismatch with the expected type.
+			tv.noInferUp = append(tv.noInferUp, want)
 		}
 		savedSunk := c.lambdasSunk
 		c.lambdasSunk = false
@@ -6082,6 +6167,9 @@ func (c *Checker) argAssignable(from, want types.Type, x *syntax.Call, cl *calle
 		// K2's inapplicable candidate: takeS(::callable) for a String.
 		// Not an element of an array literal: [::skip] for an IntArray.
 		name = "INAPPLICABLE_CANDIDATE"
+		if l.KProp != nil && !c.subtype(from, want) {
+			name = c.propRefMismatch(l, from)
+		}
 	}
 	c.assignableExpr(from, want, a, syntax.StartPos(a), name)
 	if len(x.TypeArgs) > 0 && strictJavaTypeParam(cl.argType(i, x.Args), cl.tparams) {
@@ -6113,10 +6201,13 @@ func noInferMismatch(a syntax.Expr, cl *callee, i int) bool {
 // noInferInit reports, as K2 does, a TYPE_MISMATCH on an initializer
 // that is a call whose generic result is annotated @NoInfer, besides the
 // INITIALIZER_TYPE_MISMATCH reported since the checker had n errors:
-// val x: In<String> = id(y) for an In<@NoInfer E>.
+// val x: In<String> = id(y) for an In<@NoInfer E>. Only where the
+// expected type gives the type parameters lower bounds alone, which K2
+// checks once they are fixed: for a @NoInfer E, Out<E> or Inv<E> it gives
+// an upper bound, a contradiction of the call's mismatch alone.
 func (c *Checker) noInferInit(init syntax.Expr, n int) {
 	ic, ok := init.(*syntax.Call)
-	if !ok || ic.Sym == nil || !ic.Sym.NoInferRet || !ic.Sym.Ret.HasParams() {
+	if !ok || ic.Sym == nil || !ic.Sym.NoInferRet || !ic.Sym.Ret.HasParams() || !onlyContravariantParams(ic.Sym.Ret) {
 		return
 	}
 	for _, e := range c.errs[n:] {
@@ -6125,6 +6216,40 @@ func (c *Checker) noInferInit(init syntax.Expr, n int) {
 			return
 		}
 	}
+}
+
+// onlyContravariantParams reports whether t mentions type parameters, and
+// each in a contravariant position only: E of In<E>, not of E, Out<E> or
+// Inv<E>.
+func onlyContravariantParams(t types.Type) bool {
+	found, ok := false, true
+	var walk func(t types.Type, pol int)
+	walk = func(t types.Type, pol int) {
+		if t.IsParam() {
+			found, ok = true, ok && pol < 0
+			return
+		}
+		if t.K != types.Class || t.A == nil {
+			return
+		}
+		for i, a := range t.A.List {
+			v := a.V
+			if v == types.Inv && i < len(t.C.TypeParams) {
+				v = t.C.TypeParams[i].Var
+			}
+			switch v {
+			case types.Star:
+			case types.Out:
+				walk(a.T, pol)
+			case types.In:
+				walk(a.T, -pol)
+			default:
+				walk(a.T, 0)
+			}
+		}
+	}
+	walk(t, 1)
+	return found && ok
 }
 
 func projectedOut(x *syntax.Call, cl *callee, i int, want types.Type) string {
@@ -6316,7 +6441,14 @@ func (c *Checker) uninferredDNNArgs(x *syntax.Call, best *candidate, ts []types.
 		}
 		p := x.Args[i].Pos()
 		if nullAt(t, best.params[i]) && !slices.ContainsFunc(c.errs, func(e *syntax.Error) bool { return e.Pos == p }) {
-			c.errorf(p, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is %s, but %s was expected", t, best.params[i])
+			name := "ARGUMENT_TYPE_MISMATCH"
+			if isNullLit(x.Args[i]) && best.params[i].K == types.TypeVar {
+				// null itself for the variable, K2's null for a non-null
+				// type: x.foo(null) of Java's <T> foo(@NotNull T a) in
+				// typeFromGenericFunWithAnnotationWithoutWrtHack.kt.
+				name = "NULL_FOR_NONNULL_TYPE"
+			}
+			c.errorf(p, name, "argument type mismatch: actual type is %s, but %s was expected", t, best.params[i])
 		}
 	}
 }

@@ -356,7 +356,10 @@ func (c *Checker) scopeObjects() []*types.ClassSym {
 		if k != c.cls && k.Object {
 			out = append(out, k)
 		}
-		if k.Companion != nil && k.Companion != c.cls {
+		// Nor is a companion in scope in its own header's annotations:
+		// companion object : @Anno(inner) Super() of its const val inner
+		// is unresolved to K2 (annotationArgumentOnCompanionResolvesToInner.kt).
+		if k.Companion != nil && k.Companion != c.cls && k.Companion != c.annotCls {
 			out = append(out, k.Companion)
 		}
 		// The companions of its superclasses, as Kotlin's static scope

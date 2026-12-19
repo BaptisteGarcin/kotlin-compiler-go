@@ -23,6 +23,7 @@ func (c *Checker) delegations() {
 		// The members each delegation supplies, by name and parameters,
 		// to report one that two supply.
 		from := map[string]*syntax.SuperType{}
+		fromFun := map[string]*types.FunSym{} // the member of from's
 		n := 0
 		for _, st := range d.Supers {
 			if t, ok := c.delegatedTwice[st]; ok && st.Delegate != nil {
@@ -61,10 +62,18 @@ func (c *Checker) delegations() {
 					key = "ext " + key + " " + g.Recv.String()
 				}
 				if other := from[key]; other != nil && other != st {
-					c.errorf(d.P, "MANY_IMPL_MEMBER_NOT_IMPLEMENTED", "class '%s' must override '%s' because it inherits multiple implementations for it", cls.DisplayName(), g.Name)
-					continue
+					if og := fromFun[key]; og == nil || c.sameParams(this, g, og) {
+						c.errorf(d.P, "MANY_IMPL_MEMBER_NOT_IMPLEMENTED", "class '%s' must override '%s' because it inherits multiple implementations for it", cls.DisplayName(), g.Name)
+						continue
+					}
+					// Of other parameter types, as the class sees them,
+					// foo(List<String>) of Foo<String> by f and
+					// foo(List<Int>) of Bar<Int> by b: two members to K2,
+					// which both delegate, and clash on the JVM
+					// (jvm/duplicateJvmSignature/erasure/delegateToTwoTraits.kt).
+				} else {
+					from[key], fromFun[key] = st, g
 				}
-				from[key] = st
 				f := c.delegatedFun(d, st, g, "")
 				if f.Ext {
 					if cls.ExtMethods == nil {

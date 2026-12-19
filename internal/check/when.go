@@ -625,6 +625,11 @@ func (c *Checker) whenExpr(x *syntax.When, want types.Type, valueUsed bool) type
 	result = c.completeBranches(pending, result, want, true, anyJump)
 	if want.K == types.Invalid {
 		c.noteBranchJoin(x, result)
+		bodies := make([]*syntax.Block, len(x.Branches))
+		for i, br := range x.Branches {
+			bodies[i] = br.Body
+		}
+		c.refLambdaBranches(pending, bodies...)
 	}
 	return result
 }
@@ -699,7 +704,9 @@ func (c *Checker) joinIs(conds []syntax.WhenCond) (types.Type, bool) {
 			continue
 		}
 		j, ok := c.join(t, cond.Target)
-		if !ok || j.K != types.Class {
+		// Not to a supertype the code can't see, as x is A || x is B
+		// (see eitherNarrows).
+		if !ok || j.K != types.Class || c.invisibleSmartCast(j) {
 			return types.InvalidType, false
 		}
 		t = j
@@ -774,6 +781,13 @@ func (c *Checker) jump(x *syntax.Jump) {
 			return
 		}
 		switch {
+		case c.fn == nil && c.fileAnnot:
+			// In a file annotation's argument, which K2 resolves with
+			// no declaration around it: only not a constant
+			// (annotationWithReturn.kt).
+			if x.X != nil {
+				c.value(x.X, noWant)
+			}
 		case c.fn == nil:
 			c.errorf(x.P, "RETURN_NOT_ALLOWED", "'return' is not allowed here")
 			c.notAllowedReturn(x)

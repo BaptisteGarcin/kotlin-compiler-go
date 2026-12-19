@@ -581,6 +581,15 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		recvType = c.classLitType(r.Type, true)
 		if recvType.K == types.Invalid {
 			c.refWrongArity(r, n)
+		} else if recvType.K == types.Class && recvType.C.Object && !r.Type.Nullable && len(c.errs) > n && !slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool {
+			return e.Name != "TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED"
+		}) {
+			// An object nested in a generic class, written with the
+			// outer class's arguments: K2 resolves Outer<Int>.Nested as
+			// a type, as Obj<Int>::f, whose members it can't find
+			// (nestedObjectWithTypeArgumentsInCallableReferenceLHS.kt).
+			c.errorf(r.NameP, "UNRESOLVED_REFERENCE", "unresolved reference: %s", r.Name)
+			return nil, types.InvalidType, false
 		}
 		if recvType.K == types.Class && isJavaClass(recvType.C) {
 			static = recvType.C // JavaClass<*>::method, which may be static
@@ -683,6 +692,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 	// The forms the reference can take, tried in order: a property, then
 	// a function (a Java class's static method last).
 	var forms []refForm
+	classCands := 0 // see the companion's binding below
 	propForm := func(ps []types.Type) refForm {
 		return refForm{params: ps, body: func() syntax.Expr {
 			switch {
@@ -822,6 +832,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 				// has the name: as K2, a member of the class's alone is
 				// inapplicable, foo1(C::bar) of a C.bar(x: CharSequence)
 				// for a (String) -> Int.
+				classCands = len(c.refFuns(r, recvType, static, false))
 				c.bindRef(r, c.value(r.X, noWant))
 				recv = func() syntax.Expr { return ident(r.Bound.Name) }
 				unbound = false
@@ -856,10 +867,12 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			// it, and of several, none applicable: take(B::foo) of an
 			// A.foo() for an (A) -> Unit (callableReference/function/
 			// extensionToSupertype.kt).
-			k := len(c.refFuns(r, recvType, static, false))
-			if cls := c.classOf(recvType); cls != nil && c.memberProp(cls, r.Name) != nil {
-				k++
-			}
+			// The candidates count the extensions that take the receiver,
+			// Any?.toString() too, and a builtin's members, overloaded for
+			// a number's operators: g(D::toString) for an Int.() -> String
+			// is NONE_APPLICABLE, k(Double::div) for an Int.(Int) -> Int
+			// too.
+			k := c.refRecvCands(r, recvType, static)
 			if c.hasExtProp(r.Name, recvType) {
 				k++
 			}
@@ -1111,7 +1124,23 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		}
 		c.refBody, c.refRet, c.refSys, c.refNoneFit, c.refWritten = savedBody, savedRet, savedSys, savedNone, savedWritten
 		if ok && len(c.errs) == n && samConvertedArg(x) {
-			c.errorf(p, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s takes a fun interface, which a callable reference's parameter isn't converted to", refString(r))
+			// As K2, an argument's inapplicable candidate, and else the
+			// mismatch of the initializer, the assignment or the
+			// function's result with the reference's own type, whose
+			// function's type parameters nothing infers then:
+			// val m: ((String) -> String) -> Inv<String> = inv::map of
+			// Java's <R> Inv<R> map(JSam<? super T, ? extends R>) in
+			// referenceToSamFunctionAgainstExpectedType.kt.
+			name, what := c.refMismatch(x), "inapplicable candidate"
+			if name != "INAPPLICABLE_CANDIDATE" {
+				what = "type mismatch"
+			}
+			c.errorf(p, name, "%s: %s takes a fun interface, which a callable reference's parameter isn't converted to", what, refString(r))
+			if f := refCallee(x); name != "INAPPLICABLE_CANDIDATE" && f != nil {
+				for _, tp := range f.TypeParams {
+					c.errorf(p, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", tp.Name)
+				}
+			}
 		}
 		if len(c.errs) == n || i == len(forms)-1 {
 			if tail != nil {
@@ -1125,6 +1154,14 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 				if ok && w.ret.K == types.Unit {
 					c.unitRefVar(x, p)
 				}
+			} else if onlyRecursion(c.errs[n:]) && c.memberExtRef(x) {
+				// A member extension whose return type is being inferred,
+				// this::contains in Foo.contains's own body: K2 rejects
+				// the candidate before it needs the type
+				// (kt52503.kt).
+				ext := c.errs[len(c.errs)-1]
+				c.errs = append(c.errs[:n], ext)
+				return nil, types.InvalidType, false
 			} else if blockOnly && expected {
 				// None of the forms of a member without a receiver takes
 				// the expected type's parameters: K2's one candidate.
@@ -1139,7 +1176,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 					c.errs = append(c.errs[:n], propErrs...)
 				}
 				c.inapplicableRef(n, p, r.Bound)
-				k := len(c.refFuns(r, recvType, static, recv != nil))
+				k := len(c.refFuns(r, recvType, static, recv != nil)) + classCands
 				if r.X == nil && r.Type == nil && recv == nil && recvType.K == types.Invalid {
 					k = c.unqualifiedRefCands(r, k)
 				}
@@ -1296,6 +1333,14 @@ func (c *Checker) unitRefVar(x *syntax.Lambda, p syntax.Pos) {
 		return
 	}
 	c.errorf(p, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", call.Sym.Ret.Param().Name)
+}
+
+// onlyRecursion reports whether errs are all
+// TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM.
+func onlyRecursion(errs []*syntax.Error) bool {
+	return len(errs) > 0 && !slices.ContainsFunc(errs, func(e *syntax.Error) bool {
+		return e.Name != "TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM"
+	})
 }
 
 // memberExtRef reports, if the checked body of reference x calls or reads
@@ -2052,6 +2097,42 @@ func (c *Checker) kpropRef(x *syntax.Lambda, want types.Type) types.Type {
 	return c.kpropType(x, ps, rt)
 }
 
+// propRefMismatch returns the name of the error of property reference x,
+// of type t, passed for a parameter whose type it doesn't fit, as K2
+// names it: the reference's INAPPLICABLE_CANDIDATE, or NONE_APPLICABLE
+// where its name has other candidates, which the expected type rejects
+// as well: the functions of the name that the receiver takes, or an
+// extension property of it besides a member. p0(B::three) for a
+// KProperty0<Int>, of B's val three and a val <T> T.three,
+// Map.Entry<K, *>::key in kt35887_simple.kt; not of a val String.three.
+func (c *Checker) propRefMismatch(x *syntax.Lambda, t types.Type) string {
+	k, r := x.KProp, x.Ref
+	if k == nil || r == nil {
+		return "INAPPLICABLE_CANDIDATE"
+	}
+	n := len(c.errs)
+	defer func() { c.errs = c.errs[:n] }()
+	var recv types.Type
+	bound := k.Bound && r.Bound != nil
+	if bound {
+		recv = r.Bound.Type
+	} else if t = t.Flex().NonNull(); t.K == types.Class && strings.HasSuffix(t.C.Name, "Property1") && t.A.Len() == 2 {
+		recv = t.A.Get(0).T
+	}
+	cands := 1 + len(c.refFuns(r, recv, nil, bound))
+	if bound {
+		recv = r.Bound.Type
+	}
+	member := k.Prop != nil && k.Prop.Kind == types.Prop || k.Getter != nil && !k.Getter.Ext
+	if member && recv.K != types.Invalid && c.hasExtProp(r.Name, recv) {
+		cands++
+	}
+	if cands > 1 {
+		return "NONE_APPLICABLE"
+	}
+	return "INAPPLICABLE_CANDIDATE"
+}
+
 // kpropType returns the type of property reference x, whose lambda takes
 // ps and returns rt.
 func (c *Checker) kpropType(x *syntax.Lambda, ps []types.Type, rt types.Type) types.Type {
@@ -2483,6 +2564,42 @@ func (c *Checker) refNested(outer, name string) *types.ClassSym {
 
 // javaSAMIface reports whether cls is a Java SAM interface, which, unlike
 // a Kotlin fun interface, has no constructor a reference can name.
+// refRecvCands returns the number of the candidates K2 finds for
+// unbound reference r, of a receiver of type recvType, where none takes
+// the expected type's receiver: the class's functions of the name and
+// its property, a builtin's members, and the extensions that take the
+// receiver, which K2 reports with the members. Double::toString is
+// Double's and Any?'s, Double::plus overloaded, Boolean::not one.
+func (c *Checker) refRecvCands(r *syntax.CallableRef, recvType types.Type, static *types.ClassSym) int {
+	n := len(c.errs)
+	defer func() { c.errs = c.errs[:n] }()
+	seen := map[*types.FunSym]bool{}
+	for _, f := range slices.Concat(c.refFuns(r, recvType, static, false), calleeFuns(c.extCallees(r.Name, recvType))) {
+		seen[f] = true
+	}
+	k := len(seen)
+	if r.Name == "toString" && !slices.ContainsFunc(slices.Collect(maps.Keys(seen)), func(f *types.FunSym) bool { return f.Ext && f.Recv.K == types.Any && f.Recv.N }) {
+		k++ // Any?.toString(), which kc builds in
+	}
+	if recvType.K == types.Class && c.hasProp(recvType.C, r.Name) {
+		k++
+	}
+	if _, ok := builtinRefParams(recvType, r.Name); ok {
+		k++
+	} else if builtinFun(recvType, r.Name, 1) {
+		k += 2 // the numbers' operators are overloaded
+	}
+	return k
+}
+
+// companionNames reports whether companion object comp has a callable
+// named name, or an extension of it does: a reference bound to it may
+// name that.
+func (c *Checker) companionNames(comp *types.ClassSym, name string) bool {
+	t := ensured(comp).This()
+	return c.hasCallable(comp, name) || c.hasInner(comp, name) || len(c.extCallees(name, t)) > 0 || c.hasExtProp(name, t)
+}
+
 func (c *Checker) javaSAMIface(cls *types.ClassSym) bool {
 	return cls != nil && !cls.Fun && !isAnnotationClass(cls) && cls.KotlinName == "" && c.sam(cls) != nil
 }

@@ -71,6 +71,11 @@ type tvar struct {
 	// type, which is then known whatever variables the variable is equal
 	// to; not for the parameters of a delegate's operators.
 	starArg bool
+	// selfStarArg is set when the variable is the capture of a star
+	// projection of an argument's type, not within a type argument, for a
+	// type parameter with a self type for its bound: B of Box<*> for
+	// Box<B : Parent<B>>, whose value kc approximates (see captured).
+	selfStarArg bool
 	// proj is set when it stands for a captured out or in projection, as
 	// T in Array<T> for an Array<out Enum<*>>: the capture is within T's
 	// bounds, even where its approximation isn't.
@@ -80,8 +85,11 @@ type tvar struct {
 	// fixed to: of an argument's call, such a variable out of its bound
 	// makes the outer call K2's TYPE_MISMATCH, and its own call is only
 	// warned of, with outerBound the bound (see fix).
-	call       *syntax.Call
-	viaFix     bool
+	call   *syntax.Call
+	viaFix bool
+	// ownLower is set once a lower bound is added other than by fixing
+	// another variable.
+	ownLower   bool
 	outerBound types.Type
 	// captBound is set if the variable's bound is a captured type, of out
 	// X or *, only Nothing is a subtype of.
@@ -170,6 +178,11 @@ type tvar struct {
 	// result that contradicts them is reported against (see
 	// postponedLambda).
 	wantUp []types.Type
+	// noInferUp is the type expected of a call whose result, the
+	// variable, is annotated @NoInfer: as K2's constraint of a @NoInfer
+	// type, it infers nothing, but a lambda's result that contradicts it
+	// is reported against it (see postponedLambda).
+	noInferUp []types.Type
 	// wantArg is set when one of wantUp is a type argument's, T of a
 	// Supplier<T> for a Supplier<String>: K2's equality constraint,
 	// which a lambda's result can't make T otherwise.
@@ -435,6 +448,7 @@ func (s *system) clone() *system {
 		bounds = append(bounds, tv.upper...)
 		c.upper = bounds[start:len(bounds):len(bounds)]
 		c.wantUp = slices.Clip(tv.wantUp)
+		c.noInferUp = slices.Clip(tv.noInferUp)
 		c.tailLow = slices.Clip(tv.tailLow)
 		c.typeArgUp = slices.Clip(tv.typeArgUp)
 		c.flexLower = slices.Clip(tv.flexLower)
@@ -571,7 +585,20 @@ func (s *system) proper(t types.Type) bool { return !s.apply(t).HasVars() }
 
 // sub adds the constraint a <: b.
 func (s *system) sub(a, b types.Type) {
-	if !s.ok || a.K == types.Invalid || b.K == types.Invalid {
+	if !s.ok {
+		return
+	}
+	if a.K == types.Invalid || b.K == types.Invalid {
+		// An error type constrains nothing, but K2's constraint system
+		// doesn't take it as a type argument for one of its variables:
+		// List<Err> <: List<T> is a contradiction, ARGUMENT_TYPE_MISMATCH
+		// (and T uninferred if nothing else constrains it), where a List<Err>
+		// <: List<Int> or an argument Err <: T is not
+		// (commonSuperTypeOfErrorTypes.kt, reportingImprovements/
+		// ErrorTypeAsGenericParameter.kt for an Err-returning lambda).
+		if s.nest > 0 && (s.unfixedVar(a.Flex().NonNull()) != nil || s.unfixedVar(b.Flex().NonNull()) != nil) {
+			s.ok = false
+		}
 		return
 	}
 	a, b = s.apply(a), s.apply(b)
@@ -816,10 +843,13 @@ func (s *system) subArgs(sup, b types.Type) {
 				// an Array<out X> is X's capture, which kc approximates
 				// by its bound. A Java method's T! is the variable too.
 				tv := s.unfixedVar(ba.T.Flex())
-				if tv == nil || s.nest > 0 && s.argParams > 0 && ta.V != types.Star && !ta.T.HasVars() {
+				if tv == nil || s.nest > 0 && s.argParams > 0 && (ta.V == types.Star || !ta.T.HasVars()) {
 					// Nor is one within a type argument, which isn't
 					// captured: T of foo(Array<Array<T>>) for an
-					// Array<Array<out Int>>.
+					// Array<Array<out Int>>. Nor a star, which then gives T
+					// no bound: R of choose3(c: Inv<Inv<R>>) for an
+					// Inv<Inv<*>> is uninferred too
+					// (constraintFromVariantTypeWithNestedProjection.kt).
 					s.ok = false
 					return
 				}
@@ -871,6 +901,9 @@ func (s *system) subArgs(sup, b types.Type) {
 						// argument's supertype takes too: Fu<F> for a CF<*>.
 						// A self type's is the variable's own star.
 						tv.capt = types.Arg{V: types.Out, T: starArgBound(sup, i)}
+					}
+					if s.nest == 0 && !ba.T.D && selfBounded(sup.C, i) {
+						tv.selfStarArg = true
 					}
 				}
 				continue
@@ -939,6 +972,8 @@ func (s *system) unfixedVar(t types.Type) *tvar {
 func (s *system) addLower(tv *tvar, t types.Type) {
 	if s.fixing != nil && s.fixing != tv {
 		tv.viaFix = true
+	} else {
+		tv.ownLower = true
 	}
 	if s.inArgs > 0 && s.nest == 0 {
 		if !slices.Contains(tv.lower, t) {
@@ -1367,6 +1402,53 @@ func (s *system) lambdaInput(tv *tvar) bool {
 	return false
 }
 
+// signedUnsignedLits reports variable tv, being fixed, below which are
+// an integer literal and an unsigned one without L, as K2 does: their
+// integer literal types have no common supertype it takes, and nothing
+// above the variable decides it, select(1, 1u) for <K> select(x: K,
+// y: K) is a TYPE_MISMATCH (inferenceForSignedAndUnsignedTypes.kt), and
+// so is id(select(1, 1u)), but not that of an expected Any, nor with an
+// argument other than such literals and null. kc infers
+// the variable as before.
+func (s *system) signedUnsignedLits(tv *tvar) {
+	if len(tv.lits) == 0 {
+		return
+	}
+	// Only where all the variable's arguments are such literals, or
+	// null: any other, a String, a Long or a Double, gives the literals
+	// a common supertype, as listOf("abc", 1, 5u) has (static_list.kt).
+	var signed, unsigned *syntax.IntLit
+	for _, a := range tv.args {
+		switch lit := uncheck(a).(type) {
+		case *syntax.IntLit:
+			if lit.Long {
+				return
+			}
+			if lit.Unsigned && unsigned == nil {
+				unsigned = lit
+			} else if !lit.Unsigned && signed == nil {
+				signed = lit
+			}
+		case *syntax.NullLit:
+		default:
+			return
+		}
+	}
+	if signed == nil || unsigned == nil {
+		return
+	}
+	for _, u := range tv.upper {
+		if u = s.apply(u); !u.HasVars() && u.K != types.Invalid && !(u.K == types.Any && u.N) {
+			return
+		}
+	}
+	actual, expected := "Int", "UInt"
+	if unsigned.P.Before(signed.P) {
+		actual, expected = expected, actual
+	}
+	s.errs = append(s.errs, inferError{tv.pos, "TYPE_MISMATCH", "type mismatch: inferred type is " + actual + " but " + expected + " was expected"})
+}
+
 func (s *system) fix(tv *tvar) {
 	if len(s.forks) > 0 {
 		s.resolveForks()
@@ -1385,6 +1467,7 @@ func (s *system) fix(tv *tvar) {
 			}
 		}
 	}
+	s.signedUnsignedLits(tv)
 	c := s.c
 	var lowers, uppers []types.Type
 	var stubs []types.Type
@@ -1795,7 +1878,13 @@ func (s *system) fix(tv *tvar) {
 				s.errs = append(s.errs, inferError{tv.pos, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."})
 				tv.argOut = true
 				for _, a := range tv.args {
-					s.errs = append(s.errs, inferError{a.Pos(), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is " + val.String() + ", but " + b.String() + " was expected"})
+					name := "ARGUMENT_TYPE_MISMATCH"
+					if isNullLit(a) {
+						// K2's null for a non-null type: foo7(null) of
+						// <T : Any> foo7(a: T).
+						name = "NULL_FOR_NONNULL_TYPE"
+					}
+					s.errs = append(s.errs, inferError{a.Pos(), name, "argument type mismatch: actual type is " + val.String() + ", but " + b.String() + " was expected"})
 				}
 				break
 			}
@@ -1826,6 +1915,18 @@ func (s *system) fix(tv *tvar) {
 			}
 			tv.boundErr = true
 			if tv.recvOut {
+				break
+			}
+			if tv.viaFix && !tv.ownLower && len(tv.lits) == 0 && !tv.v.Bounds[i].HasVars() && !val.HasVars() && !s.pcla {
+				// Below it only by the value another variable is fixed to,
+				// T by S := Out<Any> of foo { x: Out<Any> -> } for <S :
+				// Out<T>, T : CharSequence> foo(x: (S) -> Unit): K2 checks
+				// the bound once T is fixed, UPPER_BOUND_VIOLATED and the
+				// fixation's TYPE_MISMATCH
+				// (upperBoundViolatedOnVariableDependentOnLambdaParameter.kt).
+				s.errs = append(s.errs, inferError{tv.pos, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: type parameter '" + tv.v.Name +
+					"' must be subtype of '" + b.String() + "', but actual: '" + val.String() + "'"},
+					inferError{tv.pos, "TYPE_MISMATCH", "type mismatch: inferred type is " + val.String() + " but " + b.String() + " was expected"})
 				break
 			}
 			if !tv.v.Bounds[i].HasVars() && !val.HasVars() && !s.pcla {
@@ -2579,6 +2680,12 @@ func (s *system) withinBounds() bool {
 func (s *system) captured(a types.Arg) bool {
 	if a.T.K != types.TypeVar {
 		return false
+	}
+	if tv := s.byVar[a.T.Param()]; tv != nil && tv.selfStarArg {
+		// The capture of an argument's star projection of a self type,
+		// which kc approximates: B of a Box<*> for Box<B : Parent<B>>
+		// (starProjectionOfRecursiveTypeParameterAsReifiedTypeArgument.kt).
+		return true
 	}
 	v := s.vals[a.T.Param()]
 	return v.V == types.Out || v.V == types.In // a star is a variable's own

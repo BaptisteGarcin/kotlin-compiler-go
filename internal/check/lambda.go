@@ -778,7 +778,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 					// A placeholder, of (unresolved) -> Float, as the
 					// implicit it's: its members are unresolved.
 					t = params[i]
-				} else if w.known || pclaResult || w.noFunc && name == "CANNOT_INFER_VALUE_PARAMETER_TYPE" {
+				} else if w.known || pclaResult || w.noFunc && name == "CANNOT_INFER_VALUE_PARAMETER_TYPE" || c.untypedBranch == x {
 					t = errorNotNull
 				}
 			}
@@ -5004,10 +5004,33 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 		l.T = lt
 		switch {
 		case lt.K == types.Invalid:
+		case pt.HasVars() && s.ok:
+			// Of a type that no type arguments make the parameter's, a
+			// KProperty1 for a KProperty0<T>, it is K2's inapplicable
+			// reference, which leaves T to the other arguments:
+			// property0(Map.Entry<K, *>::key) in kt35887_simple.kt.
+			trial := s.clone()
+			if trial.sub(lt, pt); trial.ok {
+				s.sub(lt, pt)
+			} else {
+				c.errorf(l.P, c.propRefMismatch(l, lt), "inapplicable candidate: %s is a %s, which doesn't fit %s", refString(l.Ref), lt, pt)
+			}
 		case pt.HasVars():
+			// K2 resolves the reference against the parameter's type, as
+			// a candidate of the call's system: a property that doesn't
+			// fit it is the reference's INAPPLICABLE_CANDIDATE, which
+			// constrains nothing, its variables uninferred then. bar10(::x1)
+			// for a KProperty1<K, String> in Int's extension, where ::x1
+			// is a KProperty0 (kt39220.kt).
+			trial := s.clone()
+			if trial.sub(lt, pt); !trial.ok && s.ok {
+				c.errorf(l.P, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: %s is a %s, which doesn't fit the expected %s", refString(l.Ref), lt, pt)
+				l.T = types.InvalidType
+				return
+			}
 			s.sub(lt, pt)
 		default:
-			c.assignable(lt, pt, l.P, "INAPPLICABLE_CANDIDATE")
+			c.assignable(lt, pt, l.P, c.propRefMismatch(l, lt))
 		}
 		return
 	}
@@ -5436,6 +5459,19 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 			}
 		}
 	}
+	noInferBad := false
+	if tv := s.unfixedVar(r); tv != nil && !contradicts && bt.K != types.Invalid && !bt.HasVars() && !r.N {
+		for _, u := range tv.noInferUp {
+			if !c.subtype(bt, u) {
+				// A result that contradicts the @NoInfer result's expected
+				// type is reported where it is, and gives the variable
+				// nothing (see tvar.noInferUp).
+				c.errorf(resultPos(l), "RETURN_TYPE_MISMATCH", "return type mismatch: expected '%s', actual '%s'", u, bt)
+				contradicts, noInferBad = true, true
+				break
+			}
+		}
+	}
 	if r.HasVars() && bt.K != types.Invalid && (bt.K != types.Unit || r.K == types.TypeVar) && !contradicts {
 		trial := s.clone()
 		if trial.sub(bt, r); trial.ok || !declared {
@@ -5453,7 +5489,7 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 	}
 	s.fixups = append(s.fixups, func(s *system) {
 		rr := c.nullableUnit(ret, s.final(ret))
-		if r.HasVars() && rr.K != types.Unit && rr.K != types.Invalid {
+		if r.HasVars() && rr.K != types.Unit && rr.K != types.Invalid && !noInferBad {
 			bt := s.final(bt) // the call it ends with may have been inferred with s
 			if argCall != nil {
 				c.assignable(bt, captured(bt, ret, rr), syntax.StartPos(argCall), "ARGUMENT_TYPE_MISMATCH")

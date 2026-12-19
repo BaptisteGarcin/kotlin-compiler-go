@@ -517,9 +517,8 @@ func (l *lowerer) stmt1(n psi.NodeRef) syntax.Stmt {
 		}
 		if r := child(n, psi.KindLOOP_RANGE); l.recovering && (!r.Valid() || first(r).NumericKind() == psi.KindERROR_ELEMENT) {
 			// for (x) or for (x in ): as kotlinc, a range of no type,
-			// which has no iterator().
-			l.errorLater(l.pos(n), "for-loop range must have an 'iterator()' method")
-			f.Range = syntax.Invalid(l.pos(n))
+			// whose iterator() the checker reports.
+			f.Range, f.NoRange = syntax.Invalid(l.pos(n)), true
 		} else {
 			f.Range = l.expr(exprChild(r))
 		}

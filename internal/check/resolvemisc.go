@@ -59,7 +59,7 @@ func (c *Checker) joinIsNarrowed(subj types.Type, conds []syntax.WhenCond) (type
 			continue
 		}
 		j, ok := c.join(t, n)
-		if !ok || j.K == types.Invalid {
+		if !ok || j.K == types.Invalid || c.invisibleSmartCast(j) {
 			return types.InvalidType, false
 		}
 		t = j

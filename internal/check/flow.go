@@ -2036,8 +2036,9 @@ func (c *Checker) eitherNarrows(first, ctx, second []narrow) []narrow {
 			j, ok := c.join(t, u)
 			// x is A || x is B doesn't smart cast x to their common
 			// supertype where it can't be seen: a private interface of
-			// another file.
-			if !ok || j.K == types.Invalid || j.K == types.Class && j.C != nil && !c.classVisible(j.C) {
+			// another file, a package-private Java interface of another
+			// package (smartCasts/smartcastToInvisibleType_java.kt).
+			if !ok || j.K == types.Invalid || c.invisibleSmartCast(j) {
 				typed = false
 			}
 			t = j
@@ -2056,6 +2057,15 @@ func (c *Checker) eitherNarrows(first, ctx, second []narrow) []narrow {
 		out = append(out, narrow{recv: n.recv, sym: n.sym, t: t, not: not})
 	}
 	return out
+}
+
+// invisibleSmartCast reports whether t, the common supertype of the
+// types a value is smart cast to on two paths, is of a class the code
+// can't see, which K2 doesn't smart cast to: a private interface of
+// another file, a package-private Java interface of another package
+// (smartCasts/smartcastToInvisibleType_java.kt).
+func (c *Checker) invisibleSmartCast(t types.Type) bool {
+	return t.K == types.Class && t.C != nil && (!c.classVisible(t.C) || c.invisibleLibraryClass(t.C))
 }
 
 // findNot returns the values that the last smart cast in ns of the value

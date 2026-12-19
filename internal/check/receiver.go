@@ -461,6 +461,20 @@ func (c *Checker) recvCall(x *syntax.Call, id *syntax.Ident) bool {
 				continue
 			}
 		}
+		if inner == nil && i > 0 && !c.memberFun(t, id.Name, x) && !c.hasFunProp(t, id.Name, x) {
+			if ts == nil {
+				ts = c.argTypes(x)
+			}
+			if !c.extensionsTake(t, id.Name, x, ts) {
+				// Its extensions can't take the arguments either, with
+				// the type arguments its type fixes: yield2(1) for
+				// RestrictedController<T>.yield2(x: T) in a
+				// RestrictedController<String>'s lambda in an
+				// RestrictedController<Int>'s is the outer one's.
+				inner = m
+				continue
+			}
+		}
 		if c.extensionsGiveWayToClass(t, id.Name, x) || c.wrongRecvExtsGiveWay(t, id.Name, x) {
 			continue
 		}
@@ -636,6 +650,68 @@ func (c *Checker) membersTake(t types.Type, name string, x *syntax.Call, ts []ty
 		}
 	}
 	return false
+}
+
+// extensionsTake reports whether an extension function named name of a
+// receiver of type t may take call x's arguments of types ts, as argTypes
+// returns them, with the type parameters the receiver's type fixes
+// replaced: T of fun <T> C<T>.f(x: T) is String for a C<String>, which
+// an invariant type argument of the receiver's class fixes; of fun <T>
+// T.f(x: T) nothing is, as T may be a supertype of t.
+func (c *Checker) extensionsTake(t types.Type, name string, x *syntax.Call, ts []types.Type) bool {
+	if types.MayBeNull(t.Flex()) {
+		return true
+	}
+	var fs []*types.FunSym
+	for _, cl := range c.extCalleesFor(name, t.Flex(), x) {
+		if !c.mayTake(cl.f, x) {
+			continue
+		}
+		f := cl.f
+		if sub := c.fixedRecvTypeArgs(f, t.Flex()); len(sub) > 0 {
+			cp := *f
+			cp.Params = make([]*types.VarSym, len(f.Params))
+			for i, p := range f.Params {
+				v := *p
+				v.Type = sub.Apply(p.Type)
+				cp.Params[i] = &v
+			}
+			f = &cp
+		}
+		fs = append(fs, f)
+	}
+	return len(fs) == 0 || c.takeTypes(fs, x, ts)
+}
+
+// fixedRecvTypeArgs returns the type parameters of extension f that a
+// receiver of type rt fixes: those that are invariant type arguments of
+// f's receiver's class, where rt's class's supertype has an invariant
+// type argument.
+func (c *Checker) fixedRecvTypeArgs(f *types.FunSym, rt types.Type) types.Subst {
+	recv := f.Recv
+	if !f.Ext || recv.K != types.Class || recv.A == nil || rt.K == types.Invalid {
+		return nil
+	}
+	sup, ok := c.asSuper(rt.NonNull(), recv.C)
+	if !ok || sup.A == nil || sup.A.Len() != recv.A.Len() {
+		return nil
+	}
+	recv.C.Ensure()
+	sub := types.Subst{}
+	for i := range recv.A.Len() {
+		a, b := recv.A.Get(i), sup.A.Get(i)
+		if a.T.K != types.TypeParam || !slices.Contains(f.TypeParams, a.T.Param()) || a.V != types.Inv || b.V != types.Inv || b.T.K == types.Invalid || b.T.HasVars() {
+			continue
+		}
+		if i >= len(recv.C.TypeParams) || recv.C.TypeParams[i].Var != types.Inv {
+			continue
+		}
+		if _, dup := sub[a.T.Param()]; dup {
+			return nil
+		}
+		sub[a.T.Param()] = b
+	}
+	return sub
 }
 
 // extensionsGiveWay reports whether a lambda receiver of type t, whose

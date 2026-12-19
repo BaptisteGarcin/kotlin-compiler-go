@@ -255,7 +255,8 @@ func (c *Checker) valueParam(d *syntax.ClassDecl) {
 	if !cp.IsProp || cp.Mutable || cp.Open || cp.Param.Vararg {
 		c.errorf(cp.P, "VALUE_CLASS_CONSTRUCTOR_NOT_FINAL_READ_ONLY_PARAMETER", "value class primary constructor must only have final read-only ('val') property parameters")
 	}
-	if cls.Super != nil && cls.Super.Name != "java/lang/Object" {
+	// Any, written, too, as K2 has it.
+	if cls.Super != nil && cls.Super.Name != "java/lang/Object" || slices.ContainsFunc(d.Supers, func(st *syntax.SuperType) bool { return c.writtenAny[st] }) {
 		c.errorf(d.P, "VALUE_CLASS_CANNOT_EXTEND_CLASSES", "value class cannot extend classes")
 	}
 	if c.isSubclassOfJava(cls, "java/lang/Cloneable") {

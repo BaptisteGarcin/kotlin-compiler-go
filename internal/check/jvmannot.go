@@ -316,17 +316,25 @@ func (c *Checker) overloads(m *syntax.Modifiers, owner *types.ClassSym, defaults
 	}
 }
 
-// accessorOverloads warns of the @get:JvmOverloads and @set:JvmOverloads
-// of a property of owner with modifiers m, which add no overloads: an
-// accessor's parameters have no default values. As kotlinc's
-// FirJvmOverloadsChecker, which checks accessors as functions, only where
-// none of its errors comes first.
+// accessorOverloads checks the @get:JvmOverloads and @set:JvmOverloads
+// of a property of owner with modifiers m, as kotlinc's
+// FirJvmOverloadsChecker, which checks accessors as functions: those of
+// an interface's, an abstract or a local class's property are its errors
+// (annotationsOnUseSiteTargets.kt), with the annotation's target's;
+// others add no overloads, as an accessor's parameters have no default
+// values.
 func (c *Checker) accessorOverloads(m *syntax.Modifiers, owner *types.ClassSym) {
-	if owner != nil && (owner.Interface || localClass(owner)) || m.Abstract {
-		return
-	}
 	for _, target := range []string{"get", "set"} {
-		if a := m.Find(target, "JvmOverloads"); a != nil {
+		a := m.Find(target, "JvmOverloads")
+		switch {
+		case a == nil:
+		case owner != nil && owner.Interface:
+			c.errorf(a.P, "OVERLOADS_INTERFACE", "'@JvmOverloads' annotation cannot be used on interface methods")
+		case m.Abstract:
+			c.errorf(a.P, "OVERLOADS_ABSTRACT", "'@JvmOverloads' annotation cannot be used on abstract methods")
+		case owner != nil && localClass(owner):
+			c.errorf(a.P, "OVERLOADS_LOCAL", "'@JvmOverloads' annotation cannot be used on local declarations")
+		default:
 			c.uselessOverloads(a, m, false)
 		}
 	}

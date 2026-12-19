@@ -994,7 +994,12 @@ func (s *Set) Info(name string) (*classfile.Info, error) {
 			if access&classfile.AccPrivate == 0 {
 				access |= classfile.AccPublic
 			}
-			if !m.Body && access&classfile.AccStatic == 0 && !m.Default {
+			// Abstract unless default, static or private, as Kotlin's
+			// Java model has it, a body or not: an interface method with
+			// a body without default, which javac rejects, still makes
+			// the interface a SAM type
+			// (platformTypes/noAnnotationInClassPath.kt).
+			if access&(classfile.AccStatic|classfile.AccPrivate) == 0 && !m.Default {
 				access |= classfile.AccAbstract
 			}
 		}

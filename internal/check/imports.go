@@ -333,21 +333,25 @@ var builtinFuns = map[string]bool{
 	"toString": true, "plus": true,
 }
 
+// addStarMember records a member, named name, that import X.* of owner
+// imports.
+func (c *Checker) addStarMember(owner *types.ClassSym, imp *syntax.Import, name string) {
+	mi := memberImport{owner: owner, name: name, p: imp.P, path: imp.Path + "." + name, star: true}
+	if first, ok := c.memberImports[name]; !ok {
+		c.memberImports[name] = mi
+	} else if first.star && first.owner != owner {
+		// Another class's, which importAmbiguity finds.
+		c.moreMemberImports[name] = append(c.moreMemberImports[name], mi)
+	}
+}
+
 // importMembers imports the members of owner that import X.* imports: a
 // Java class's statics, enum entries too, after the explicit imports, or
 // a program's enum's entries, and the nested classes of either.
 func (c *Checker) importMembers(owner *types.ClassSym, imp *syntax.Import) {
 	owner.Ensure()
 	c.starOwners = append(c.starOwners, owner)
-	add := func(name string) {
-		mi := memberImport{owner: owner, name: name, p: imp.P, path: imp.Path + "." + name, star: true}
-		if first, ok := c.memberImports[name]; !ok {
-			c.memberImports[name] = mi
-		} else if first.star && first.owner != owner {
-			// Another class's, which importAmbiguity finds.
-			c.moreMemberImports[name] = append(c.moreMemberImports[name], mi)
-		}
-	}
+	add := func(name string) { c.addStarMember(owner, imp, name) }
 	if !owner.External {
 		for _, name := range owner.Entries {
 			add(name)
@@ -358,7 +362,9 @@ func (c *Checker) importMembers(owner *types.ClassSym, imp *syntax.Import) {
 		}
 		if d, ok := owner.Decl.(*syntax.ClassDecl); ok && owner.Object {
 			// An object's members, which a star import of it, reported,
-			// imports all the same, as K2 does.
+			// imports all the same, as K2 does; those it inherits once
+			// its supertypes are resolved (see importInheritedStars).
+			c.objectStars = append(c.objectStars, aliasStar{imp: imp, obj: owner})
 			for _, m := range d.Members {
 				switch m := m.(type) {
 				case *syntax.FunDecl:
@@ -379,10 +385,47 @@ func (c *Checker) importMembers(owner *types.ClassSym, imp *syntax.Import) {
 }
 
 // aliasStar is an import of the members of the class a typealias stands
-// for: import p.Alias.*.
+// for: import p.Alias.*, or, with obj, of a program's object: import
+// p.Obj.*.
 type aliasStar struct {
 	alias *types.AliasSym
+	obj   *types.ClassSym
 	imp   *syntax.Import
+}
+
+// importInheritedStars imports the members that the objects of star
+// imports inherit, once their supertypes and signatures are resolved:
+// K2's star import of an object, an error, still imports its fake
+// overrides, as foo of object MyObject : MyInterface<Int> under import
+// MyObject.* (requiredAnnotationWithStarFakeOverrideAsImportedArgument.kt).
+// A supertype's private members are left out: they aren't the object's.
+func (c *Checker) importInheritedStars() {
+	for _, s := range c.objectStars {
+		var names []string
+		s.obj.Supertypes(func(sup *types.ClassSym) bool {
+			if sup == s.obj {
+				return true
+			}
+			for _, p := range sup.Props {
+				names = append(names, p.Name)
+			}
+			for name, fs := range sup.Methods {
+				if slices.ContainsFunc(fs, func(f *types.FunSym) bool { return !f.Private && !f.PackagePrivate }) {
+					names = append(names, name)
+				}
+			}
+			for name := range sup.KProps {
+				names = append(names, name)
+			}
+			return true
+		})
+		slices.Sort(names)
+		for _, name := range slices.Compact(names) {
+			if c.objectHas(s.obj, name) && c.inheritedPrivate(s.obj, name) == nil {
+				c.addStarMember(s.obj, s.imp, name)
+			}
+		}
+	}
 }
 
 // importedAlias returns the program's typealias a qualified name names,
