@@ -669,6 +669,12 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 			name = "$this$" + x.Label
 		}
 		x.Recv = &types.VarSym{Name: name, Type: params[0], Kind: types.Param}
+		if isPlaceholder(params[0]) && w.known && !w.recover && !x.Anon && len(x.Params) == 0 {
+			// foo<unresolved.() -> Float> { ... }: K2 can't infer the
+			// receiver's type, which it reports as the implicit
+			// parameter's (kt49438.kt).
+			c.errorf(x.P, "CANNOT_INFER_IT_PARAMETER_TYPE", "cannot infer type for implicit value parameter 'it'. Specify it explicitly.")
+		}
 		if x.Anon && x.AnonRecv != nil && w.known {
 			// fun String.() {} for an Int.() -> Unit: as a parameter's
 			// type, the receiver's may be a supertype of the expected one.
@@ -730,6 +736,14 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 				t = params[i]
 				if t == cyclicParamType && !w.recover && ok && len(c.errs) == errs0 {
 					c.errorf(p.P, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer a type for this parameter. Please specify it explicitly.")
+				}
+			case w.known && i < len(params) && params[i] == declUnresolvedParam:
+				// bar { a -> } for a bar(f: (A) -> Unit) whose A is
+				// unresolved: K2's parameter has the declared error type,
+				// whose error it reports there.
+				t = params[i]
+				if !w.recover {
+					c.errorf(p.P, "UNRESOLVED_REFERENCE", "unresolved reference: the type of parameter '%s'", p.Name)
 				}
 			case !w.recover && (ok || !count && i >= len(params)):
 				// Also one past those expected: x and y of foo { x, y -> }
@@ -1829,12 +1843,38 @@ func (c *Checker) invoke(x *syntax.Call, want types.Type, sink *system) types.Ty
 		// look for.)
 		c.errs[n].Name, c.errs[n].Msg = "UNRESOLVED_REFERENCE", "unresolved reference: "+id.Name
 	}
+	if id, ok := x.Fun.(*syntax.Ident); ok && ft.K == types.Invalid && len(c.errs) == n+1 && c.errs[n].Name == "UNRESOLVED_REFERENCE_WRONG_RECEIVER" && c.errs[n].Pos == id.P {
+		if t, ok := c.wrongRecvInvoked(); ok {
+			ft = t
+			x.Recv = false // a of a.(foo)() is an argument, invoke's first
+		}
+	}
 	if id, ok := x.Fun.(*syntax.Ident); ok && types.MayBeNull(ft) && !ft.P {
 		if t, ok := c.outerInvokeValue(id, n); ok {
 			ft = t
 		}
 	}
 	return c.invokeValue(x, ft, want, sink)
+}
+
+// wrongRecvInvoked returns the type K2 invokes the value of a property
+// that wrongReceiver last reported as, called: (foo)() of a val A.foo:
+// B.() -> Unit with no A but a B among the implicit receivers, which is
+// the receiver, is () -> Unit, and a.(foo)() one argument too many.
+func (c *Checker) wrongRecvInvoked() (types.Type, bool) {
+	ft := c.wrongRecvRet.Flex()
+	if !ft.IsExtFunc() || ft.N || ft.Contexts() > 0 || ft.IsSuspendFunc() || ft.IsComposableFunc() || ft.A.Len() < 2 {
+		return types.InvalidType, false
+	}
+	recv := ft.A.Get(0).T
+	if !slices.ContainsFunc(c.implicitRecvTypes(), func(t types.Type) bool { return c.subtype(t, recv) }) {
+		return types.InvalidType, false
+	}
+	var ps []types.Type
+	for i := 1; i < ft.A.Len()-1; i++ {
+		ps = append(ps, ft.A.Get(i).T)
+	}
+	return c.u.ext.funcs.Type(ps, ft.A.Get(ft.A.Len()-1).T), true
 }
 
 // inProgressVar reports whether id names a property whose type's
@@ -2131,6 +2171,10 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 			// and the invoke of variables: one with no invoke is
 			// unresolved. a.p() is FUNCTION_EXPECTED.
 			c.errorf(id.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s (of type %s, which cannot be invoked as a function)", id.Name, ft)
+		} else if m, ok := x.Fun.(*syntax.Member); ok && m == c.propCall {
+			// (b.foo)() of a b.foo K2 resolves as b.foo(): its result's
+			// invoke, unresolved.
+			c.errorf(syntax.StartPos(m), "UNRESOLVED_REFERENCE", "unresolved reference 'invoke' on receiver of type '%s'", ft)
 		} else if p, ok := invokeReceiver(x.Fun); ok {
 			// K2 resolves the call of an expression that is not a name
 			// or a constant to its invoke, unresolved.
@@ -2701,10 +2745,35 @@ func (c *Checker) samArgs(x *syntax.Call, ts []types.Type, param func(int) types
 		if _, ok := a.(*syntax.Lambda); ok || i >= len(ts) {
 			continue
 		}
+		if uninferredLambdaResult(a, ts[i]) {
+			// select(if (b) null else { x -> }, null) for a Ticker?: K2
+			// fixes select's variable to the fun interface, which the
+			// lambda, a function type whose parameters it can't infer,
+			// isn't (TypeVariablesInWrappedSamCall.kt). Not converted, so
+			// it is the argument's mismatch.
+			continue
+		}
 		if m, ok := c.samValue(ts[i], param(i)); ok {
 			x.Args[i] = c.samConverted(a, m, param(i))
 		}
 	}
+}
+
+// uninferredLambdaResult reports whether argument a, of type t, is a
+// call whose generic result is a function type with a parameter of an
+// error type: a lambda passed for its type variable whose parameters it
+// couldn't infer.
+func uninferredLambdaResult(a syntax.Expr, t types.Type) bool {
+	call, ok := a.(*syntax.Call)
+	if !ok || call.Sym == nil || !call.Sym.Ret.IsParam() {
+		return false
+	}
+	ft := t.NonNull()
+	if !ft.IsFunc() {
+		return false
+	}
+	ps, _, _ := funcParts(ft)
+	return slices.ContainsFunc(ps, func(p types.Type) bool { return p.K == types.Invalid })
 }
 
 // argValue checks argument *arg for a parameter of type p of f (nil: no
@@ -3496,6 +3565,23 @@ func (c *Checker) lambdaResultOpen(s *system, pl pendingLambda) bool {
 	return ok && r.K == types.TypeVar && s.upperHint(r).K == types.Invalid
 }
 
+// lambdaShaped reports whether lower bound t of a variable a lambda is
+// passed for may give the lambda its type: a function type, a fun interface or
+// a type parameter, not Int or Any, which the lambda's own type joins.
+func (c *Checker) lambdaShaped(t types.Type) bool {
+	u := t.Flex().NonNull()
+	switch {
+	case u.K == types.TypeParam || u.K == types.TypeVar || u.K == types.Invalid:
+		return true
+	case u.K != types.Class || u.C == nil:
+		return false
+	case u.IsFunc() || u.C.Func:
+		return true
+	}
+	m, _ := c.samTarget(u)
+	return m != nil
+}
+
 // runLambdas checks the lambdas pending in s. If readyOnly, it leaves
 // those whose parameter types are not known yet.
 func (c *Checker) runLambdas(s *system, readyOnly bool) {
@@ -3527,7 +3613,12 @@ func (c *Checker) runLambdas(s *system, readyOnly bool) {
 		// Not by Nothing alone, which null's Nothing? gives E of
 		// f(arg: E?, fn: E) in f(null) { "" }: K2 builds the lambda's
 		// function type, E := () -> String.
-		if tv := s.unfixedVar(s.apply(pl.p)); tv != nil && slices.ContainsFunc(append(tv.lower[:len(tv.lower):len(tv.lower)], tv.upper...), func(t types.Type) bool { return s.proper(t) && t.K != types.Nothing }) && !ownLambda(s, tv, pl.l) {
+		// Nor by lower bounds no function type is, which the lambda's
+		// own type joins: T of arrayOf<Int>().indexOf { } is Any, as in
+		// K2. (An upper bound but Any, as an expected String, is its
+		// type.)
+		if tv := s.unfixedVar(s.apply(pl.p)); tv != nil && (slices.ContainsFunc(tv.lower, func(t types.Type) bool { return s.proper(t) && t.K != types.Nothing && c.lambdaShaped(t) }) ||
+			slices.ContainsFunc(tv.upper, func(t types.Type) bool { return s.proper(t) && t.K != types.Nothing && t.Flex().K != types.Any })) && !ownLambda(s, tv, pl.l) {
 			// A lambda passed for a variable takes its type once known:
 			// list += { a, b -> } for MutableCollection<in T>'s T.
 			if u, ok := s.refShape(tv, pl.l); ok {

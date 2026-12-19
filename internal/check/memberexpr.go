@@ -980,7 +980,11 @@ func (c *Checker) memberOn(x *syntax.Member, xt types.Type) types.Type {
 			if t, found = c.extProp(x, rt); found {
 				break
 			}
-			c.invisibleProp(x.P, p)
+			if c.redeclaredInvisible(p) {
+				c.errorf(x.P, "NONE_APPLICABLE", "none of the candidates for '%s' is applicable", x.Name)
+			} else {
+				c.invisibleProp(x.P, p)
+			}
 			x.Prop, found = p, true
 		} else if ensureVar(p); p.PrivateToThis {
 			c.checkPrivateToThis(x.X, x.Name, p.Owner, x.P)
@@ -1071,6 +1075,10 @@ func (c *Checker) memberOn(x *syntax.Member, xt types.Type) types.Type {
 				c.wrongReceiver1(x.P, x.Name, false, c.wrongRecvFuns)
 				return types.InvalidType
 			}
+			if c.assignTarget != x && c.nameBasedRead != x && (x.Written || x.Grouped) && !x.Safe && c.implicitPropInvoked(x, rt) {
+				c.propCall = x
+				return c.callWithoutArgs(x)
+			}
 			c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", x.Name)
 		}
 	}
@@ -1083,6 +1091,32 @@ func (c *Checker) memberOn(x *syntax.Member, xt types.Type) types.Type {
 		t = t.Nullable()
 	}
 	return t
+}
+
+// implicitPropInvoked reports whether x, r.f read on a receiver of type
+// rt that has no f, is the call r.f() K2 resolves it to: of the value of
+// a member property f of an implicit receiver, of a function type whose
+// receiver takes rt, b.foo in with(a) for an A's val foo: B.() -> Unit.
+func (c *Checker) implicitPropInvoked(x *syntax.Member, rt types.Type) bool {
+	if rt.K == types.Invalid {
+		return false
+	}
+	for _, it := range c.implicitRecvTypes() {
+		it = it.Flex().NonNull()
+		if it.K != types.Class || it.C == nil {
+			continue
+		}
+		p := c.memberProp(it.C, x.Name)
+		if p == nil || p.InProgress || p.Private || p.Owner == nil {
+			continue
+		}
+		ensureVar(p)
+		ft := c.memberSubst(it, p.Owner).Apply(p.Type).Flex()
+		if ft.IsExtFunc() && !ft.N && ft.Contexts() == 0 && ft.A.Len() >= 2 && c.subtype(rt, ft.A.Get(0).T) {
+			return true
+		}
+	}
+	return false
 }
 
 // callWithoutArgs reports FUNCTION_CALL_EXPECTED of x, a function's name

@@ -21,6 +21,10 @@ func (c *Checker) backingFieldDecl(d *syntax.PropDecl, owner *types.ClassSym) {
 	}
 	bf.Checked = true
 	for _, m := range bf.Mods {
+		if m.Name == "lateinit" && bf.Type != nil && types.MayBeNull(c.resolveTypeQuiet(bf.Type)) {
+			// As K2, which judges the modifier before it rejects it.
+			c.errorf(m.P, "LATEINIT_NULLABLE_BACKING_FIELD", "'lateinit' modifier is prohibited on backing fields of a type with nullable upper bound")
+		}
 		// As in kotlinc, the field is kept: private field = 1.
 		c.errorf(m.P, "WRONG_MODIFIER_TARGET", "modifier '%s' is not applicable to 'backing field'", m.Name)
 	}
@@ -80,7 +84,7 @@ func (c *Checker) backingFieldDecl(d *syntax.PropDecl, owner *types.ClassSym) {
 		c.errorf(d.P, "INCONSISTENT_BACKING_FIELD_TYPE", "the type of the backing field must be a subtype of the property's type")
 		c.errorf(bf.P, "PROPERTY_FIELD_DECLARATION_MISSING_INITIALIZER", "an explicit backing field must have a type or an initializer")
 	}
-	if bf.Init == nil && d.Init == nil && (owner == nil || !owner.Interface && (d.Getter != nil || d.Setter != nil)) {
+	if bf.Init == nil && d.Init == nil && !lateinitField(bf) && (owner == nil || !owner.Interface && (d.Getter != nil || d.Setter != nil)) {
 		// A class's is checked by definite assignment, but for one with
 		// accessors, which the constructors can't assign.
 		c.errorf(bf.P, "EXPLICIT_FIELD_MUST_BE_INITIALIZED", "an explicit backing field must be initialized")
@@ -89,6 +93,13 @@ func (c *Checker) backingFieldDecl(d *syntax.PropDecl, owner *types.ClassSym) {
 	if d.Init == nil && d.Field == nil && d.Getter == nil && !d.Abstract && (owner == nil || !owner.Interface) {
 		d.Init = bf.Init // checked as the property's, if the field isn't allowed
 	}
+}
+
+// lateinitField reports whether backing field bf is written lateinit,
+// which K2 rejects (WRONG_MODIFIER_TARGET) but takes as needing no
+// initializer: lateinit field: String.
+func lateinitField(bf *syntax.BackingField) bool {
+	return slices.ContainsFunc(bf.Mods, func(m syntax.Mod) bool { return m.Name == "lateinit" })
 }
 
 // backingFieldType gives property d, once resolved, the type of its

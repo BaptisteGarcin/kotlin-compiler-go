@@ -42,6 +42,14 @@ func (c *Checker) varByInheritedVal(d *syntax.ClassDecl, p, v *types.VarSym) {
 	}
 	c.errorf(d.P, "VAR_IMPLEMENTED_BY_INHERITED_VAL_ERROR", "%s overrides 'var' property '%s' of %s with inherited 'val' property '%s' of %s",
 		what, p.Name, p.Owner.DisplayName(), v.Name, v.Owner.DisplayName())
+	// As K2, the val's type is judged as a var's too, which must be the
+	// same: val y: Any for a var y: Number
+	// (explicitBackingFieldAndMultipleIntersectionWithVar.kt).
+	this := d.Sym.This()
+	pt, vt := c.memberSubst(this, p.Owner).Apply(p.Type), c.memberSubst(this, v.Owner).Apply(v.Type)
+	if pt.K != types.Invalid && vt.K != types.Invalid && pt != vt && !(c.subtype(pt, vt) && c.subtype(vt, pt)) {
+		c.errorf(d.P, "VAR_TYPE_MISMATCH_ON_INHERITANCE", "the types of the inherited var '%s' of %s and %s don't match: %s and %s", p.Name, p.Owner.Name, v.Owner.Name, pt, vt)
+	}
 }
 
 // inheritedVal returns the val of a superclass of cls that isn't

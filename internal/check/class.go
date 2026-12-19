@@ -332,6 +332,12 @@ func (c *Checker) supertype(cd *syntax.ClassDecl, st *syntax.SuperType, seen map
 				break
 			}
 		}
+		if t.K == types.Class && !t.C.Interface && !t.C.Object {
+			if c.noPrimaryCalls == nil {
+				c.noPrimaryCalls = map[*syntax.ClassDecl]*syntax.Call{}
+			}
+			c.noPrimaryCalls[cd] = st.Call
+		}
 		st.Call = nil
 		return t
 	case st.Call == nil && cd.HasPrimary:
@@ -2812,6 +2818,19 @@ func (c *Checker) errorSuperArgs(d *syntax.ClassDecl) {
 	}
 }
 
+// noPrimarySuperArgs checks class d's call of its superclass, which d
+// without a primary constructor can't make, as K2 still resolves it: x
+// of class B : A(x) is unresolved, "" of B : A("") a mismatch.
+func (c *Checker) noPrimarySuperArgs(d *syntax.ClassDecl) {
+	x := c.noPrimaryCalls[d]
+	if x == nil || d.SuperCall != nil || d.Sym.Super == nil {
+		return
+	}
+	d.SuperCall = x
+	c.superCtor(d)
+	d.SuperCall = nil
+}
+
 // superViaAlias reports whether class d's superclass call x names a
 // typealias.
 func (c *Checker) superViaAlias(d *syntax.ClassDecl, x *syntax.Call) bool {
@@ -2843,6 +2862,10 @@ func (c *Checker) superOuterArgs(cls *types.ClassSym, x *syntax.Call) bool {
 		}
 		for i := range sc.OuterParams {
 			if t.A.Get(own+i) != os.A.Get(i) {
+				if t.A.Get(own+i).V != types.Inv && c.outerProjection(cls, x, t) {
+					c.args(x, nil)
+					return false
+				}
 				c.errorf(x.P, "INNER_CLASS_CONSTRUCTOR_NO_RECEIVER", "constructor of inner class %s can be called only with receiver of containing class", sc.DisplayName())
 				c.args(x, nil)
 				return false
@@ -2850,6 +2873,36 @@ func (c *Checker) superOuterArgs(cls *types.ClassSym, x *syntax.Call) bool {
 		}
 	}
 	return true
+}
+
+// outerProjection reports the projected outer class type argument of
+// the inner superclass t that class cls's call x constructs, as K2 does: the
+// projection's own error at a written one, inner class Test : Generic<*>.
+// Inner(), else the typealias's, for typealias GIStar = Generic<*>.Inner.
+// It reports whether it did.
+func (c *Checker) outerProjection(cls *types.ClassSym, x *syntax.Call, t types.Type) bool {
+	cd, _ := cls.Decl.(*syntax.ClassDecl)
+	if cd == nil {
+		return false
+	}
+	for _, st := range cd.Supers {
+		if st.Call != x || st.Type == nil {
+			continue
+		}
+		for r := st.Type.Outer; r != nil; r = r.Outer {
+			for _, a := range r.Args {
+				if a.Variance != types.Inv {
+					c.errorf(a.P, "PROJECTION_IN_IMMEDIATE_ARGUMENT_TO_SUPERTYPE", "projections are not allowed for immediate arguments of a supertype")
+					return true
+				}
+			}
+		}
+		if st.Type.Name != "" && c.lookupAlias(st.Type.Name) != nil {
+			c.errorf(st.Type.P, "CONSTRUCTOR_OR_SUPERTYPE_ON_TYPEALIAS_WITH_TYPE_PROJECTION_ERROR", "type alias with projections in its expansion can't be used as a constructor or a supertype: %s", t)
+			return true
+		}
+	}
+	return false
 }
 
 // declaresMember reports whether class cls of the program declares a

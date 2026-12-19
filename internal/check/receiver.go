@@ -168,6 +168,11 @@ func (c *Checker) thisExpr(x *syntax.This) types.Type {
 				}
 				c.uninferredThis[l] = append(c.uninferredThis[l], e)
 			}
+			if isPlaceholder(r.sym.Type) && !x.Implicit {
+				// foo<unresolved.() -> Float> { this }: K2's receiver of
+				// the placeholder's type it can't infer (kt49438.kt).
+				c.errorf(x.P, "CANNOT_INFER_RECEIVER_PARAMETER_TYPE", "cannot infer type for receiver parameter. Specify it explicitly.")
+			}
 		}
 		x.Recv = r.sym
 		if r.sym != c.noCapture {

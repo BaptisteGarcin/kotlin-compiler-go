@@ -258,6 +258,9 @@ type classShape struct {
 	// kotlinc's class still has a primary constructor without
 	// parameters, a candidate of this() in its secondary ones.
 	superCallNoPrimary map[*syntax.ClassDecl]bool
+	// noPrimaryCalls are those classes' dropped superclass calls, whose
+	// arguments K2 still resolves (see noPrimarySuperArgs).
+	noPrimaryCalls map[*syntax.ClassDecl]*syntax.Call
 	// boundRefs are, for the type parameters with a bound that doesn't
 	// resolve, the bounds that do, as Sym.Bounds has their types.
 	boundRefs map[*syntax.TypeParam][]*syntax.TypeRef
@@ -735,6 +738,11 @@ type warnNotes struct {
 	// callTypeArgs are the explicit type arguments of the calls that
 	// have them, as written, for the warnings of warn_javaflow.go.
 	callTypeArgs map[*syntax.Call][]types.Type
+	// inTypeArgs is set while a call's explicit type arguments are
+	// resolved (see typeArgs): an unresolved parameter type of a function
+	// type there is a placeholder that K2's lambda can't infer, not the
+	// declared one whose own error it reports (see declUnresolvedParam).
+	inTypeArgs bool
 	// javaSamLambdas are the lambdas passed to the SAM constructors of
 	// Java interfaces without explicit type arguments, Supplier { s },
 	// whose results K2's FirJavaSamConstructorNullabilityChecker checks
@@ -945,6 +953,10 @@ type checking struct {
 	// takes arguments, whose call without them has an error type: K2
 	// reports an infix call on it as unresolved, x?.let l { }.
 	noArgsCall syntax.Expr
+	// propCall is the last read x.f that K2 resolves as the call x.f()
+	// of the value of an implicit receiver's property (see
+	// implicitPropInvoked): invoking it is invoking the call's result.
+	propCall *syntax.Member
 	// resultChecked is the lambda last checked to choose a call's
 	// candidate by its result (see byLambdaResult).
 	resultChecked *syntax.Lambda

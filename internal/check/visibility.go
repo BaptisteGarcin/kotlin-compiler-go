@@ -378,6 +378,25 @@ func (c *Checker) invisibleProp(p syntax.Pos, v *types.VarSym) {
 	c.errorf(p, "INVISIBLE_REFERENCE", "cannot access '%s': it is %s", v.Name, visibilityOf(vis, v.Owner))
 }
 
+// redeclaredInvisible reports whether property p is one of several of
+// its class's of the name, conflicting declarations none of which the
+// code can see: K2 reports neither as invisible (invokeOnRedeclaredProperty.kt).
+func (c *Checker) redeclaredInvisible(p *types.VarSym) bool {
+	if p.Owner == nil || p.Owner.External {
+		return false
+	}
+	n := 0
+	for _, q := range p.Owner.Props {
+		if q.Name == p.Name {
+			if c.propVisible(q) {
+				return false
+			}
+			n++
+		}
+	}
+	return n > 1
+}
+
 // invisibleMemberProp checks x.Name, which no property of x.X's type rt
 // that the code can see takes, as the one it can't see, if rt's class has
 // one, as K2 does: the INVISIBLE_REFERENCE of a supertype's private

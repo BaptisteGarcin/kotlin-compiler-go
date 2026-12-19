@@ -361,7 +361,7 @@ func (c *Checker) javaAnnotationConstruct(x *syntax.Call, cls *types.ClassSym, p
 	if x.Sym == f && c.u.ext.kotlin {
 		args := make([]javaArg, 0, len(x.Args))
 		for i, a := range x.Args {
-			args = append(args, javaArg{named: x.Name(i) != "", p: argStartPos(a)})
+			args = append(args, javaArg{named: x.Name(i) != "", value: x.Name(i) == "value", p: argStartPos(a)})
 		}
 		// A positional argument after a named one is the call's error.
 		for i := range args {

@@ -394,7 +394,7 @@ func (l *lowerer) syntaxError(n psi.NodeRef) {
 	i := sort.Search(len(l.errorIDs), func(i int) bool { return l.errorIDs[i] >= lo })
 	for ; i < len(l.errorIDs) && l.errorIDs[i] < hi; i++ {
 		e := l.s.Node(l.errorIDs[i])
-		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || emptyParens(e) || unnamedReturnLabel(e) || missingOperand(e) || whenEntryError(e) || emptyWhenCond(e) || missingTargetColon(e) || strayTargetColon(e) || missingFileTarget(e) || emptyIndex(e) || emptySelector(e) || brokenFunType(e) || missingLambdaArrow(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || destructuringClose(e) || brokenDestructuring(e) || aliasNameTail(e) || emptyBody(e) || missingIfRParen(e) || missingIfCond(e) || missingComma(e) || namelessTypeParam(e) || typeParamListTail(e) || accessorExpected(e) || argTypeSpec(e) || missingType(e) || annotatedNothing(e) || bareAt(e) || missingInitError(e) || missingDelegationCallee(e) || superTypeError(e) || badSuperTypeEntry(e) || refError(e) || objectExprName(e) || namelessRef(e) || missingFunParams(e) || namelessFun(e.Parent()) && (!prev(e).Valid() || prev(e).NumericKind() == psi.KindMODIFIER_LIST) && !first(e).Valid()) {
+		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || missingCtorKeyword(e) || emptyArgument(e) || emptyParens(e) || unnamedReturnLabel(e) || missingOperand(e) || whenEntryError(e) || emptyWhenCond(e) || missingTargetColon(e) || strayTargetColon(e) || missingFileTarget(e) || emptyIndex(e) || emptySelector(e) || brokenFunType(e) || missingLambdaArrow(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || destructuringClose(e) || brokenDestructuring(e) || aliasNameTail(e) || emptyBody(e) || missingIfRParen(e) || missingIfCond(e) || missingComma(e) || namelessTypeParam(e) || typeParamListTail(e) || accessorExpected(e) || fieldTail(e) || argTypeSpec(e) || missingType(e) || annotatedNothing(e) || bareAt(e) || missingInitError(e) || missingDelegationCallee(e) || superTypeError(e) || badSuperTypeEntry(e) || refError(e) || objectExprName(e) || namelessRef(e) || missingFunParams(e) || namelessFun(e.Parent()) && (!prev(e).Valid() || prev(e).NumericKind() == psi.KindMODIFIER_LIST) && !first(e).Valid()) {
 			continue
 		}
 		l.failSyntax(e)
@@ -631,6 +631,23 @@ func accessorExpected(e psi.NodeRef) bool {
 	p := e.Parent()
 	return e.NumericKind() == psi.KindERROR_ELEMENT && !first(e).Valid() && !next(e).Valid() &&
 		p.NumericKind() == psi.KindPROPERTY && has(p, psi.KindEQ) && prev(e).Valid() && prev(e).NumericKind() != psi.KindEQ
+}
+
+// fieldTail reports whether the psi error element e is the names that
+// end a property after its explicit backing field, field: T by lazy,
+// which FIR leaves out, keeping the field
+// (explicitBackingFieldsWithDelegates.kt).
+func fieldTail(e psi.NodeRef) bool {
+	if e.NumericKind() != psi.KindERROR_ELEMENT || next(e).Valid() || e.Parent().NumericKind() != psi.KindPROPERTY || prev(e).NumericKind() != psi.KindBACKING_FIELD {
+		return false
+	}
+	c := first(e)
+	for ; c.Valid(); c = next(c) {
+		if c.NumericKind() != psi.KindIDENTIFIER {
+			return false
+		}
+	}
+	return first(e).Valid()
 }
 
 // argTypeSpec reports whether the psi error element e is a type after an

@@ -290,6 +290,12 @@ func (c *Checker) resolveFuncType(ref *syntax.TypeRef) types.Type {
 		ps[i] = c.resolveType(p)
 		if ps[i] == errorNotNull && p.Ret == nil && len(p.Args) == 0 && !p.Nullable {
 			ps[i] = placeholderType
+			if !p.Placeholder && !c.inTypeArgs {
+				// Written in a declaration, bar(f: (A) -> Unit): K2's
+				// lambda takes the parameter's type as it is, with the
+				// type's own error (see declUnresolvedParam).
+				ps[i] = declUnresolvedParam
+			}
 		}
 		if ps[i].K == types.Invalid && !p.Placeholder && !isPlaceholder(ps[i]) {
 			return types.InvalidType
@@ -307,7 +313,13 @@ func (c *Checker) resolveFuncType(ref *syntax.TypeRef) types.Type {
 	if ref.Recv != nil {
 		// R.(A) -> T is (R, A) -> T, marked as having a receiver.
 		recv := c.resolveType(ref.Recv)
-		if recv.K == types.Invalid {
+		if recv == errorNotNull && c.inTypeArgs && ref.Recv.Ret == nil && len(ref.Recv.Args) == 0 && !ref.Recv.Nullable && !ref.Recv.Placeholder {
+			// foo<unresolved.() -> Float> { this }: as a parameter's, the
+			// receiver's error type is a placeholder that K2's lambda
+			// can't infer (kt49438.kt).
+			recv = placeholderType
+		}
+		if recv.K == types.Invalid && !isPlaceholder(recv) {
 			return types.InvalidType
 		}
 		ps = append([]types.Type{recv}, ps...)

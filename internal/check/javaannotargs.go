@@ -21,7 +21,7 @@ func (c *Checker) javaPositionalArgs(a *syntax.Annotation, cls *types.ClassSym, 
 	args := make([]javaArg, len(a.Args))
 	for i := range a.Args {
 		arg := &a.Args[i]
-		args[i] = javaArg{named: arg.Name != "", p: a.P}
+		args[i] = javaArg{named: arg.Name != "", value: arg.Name == "value", p: a.P}
 		if len(arg.Toks) > 0 {
 			args[i].p = arg.Toks[0].Pos
 		}
@@ -45,6 +45,7 @@ func (c *Checker) javaPositionalArgs(a *syntax.Annotation, cls *types.ClassSym, 
 // an instantiation: whether it is named, and where it is.
 type javaArg struct {
 	named bool
+	value bool // named value
 	p     syntax.Pos
 }
 
@@ -53,17 +54,26 @@ type javaArg struct {
 // so, which it is asked only once there is one.
 func (c *Checker) javaPositional(cls *types.ClassSym, args []javaArg, warn func() bool) {
 	ps := c.annotationParams(cls)
-	named := false
+	named, valueNamed := false, false
 	for i, arg := range args {
 		if arg.named {
 			named = true
+			valueNamed = valueNamed || arg.value
 			continue
 		}
 		switch {
+		case i >= len(ps) && !(len(ps) > 0 && ps[0].Name == "value" && ps[0].Vararg):
+			// One past the parameters is TOO_MANY_ARGUMENTS alone, as in
+			// K2: @Retention(RUNTIME, x), @Retention(value = RUNTIME, x).
 		case named:
 			// A Java annotation's parameters have no order for a
 			// positional argument after a named one to follow.
 			c.errorf(arg.p, "MIXING_NAMED_AND_POSITIONAL_ARGUMENTS", "mixing named and positional arguments is not allowed")
+			if valueNamed && !warn() {
+				// As K2, one that value, named already, can't take is
+				// also not its value's (valueArrayAndOtherDefault.kt).
+				c.errorf(arg.p, "POSITIONED_VALUE_ARGUMENT_FOR_JAVA_ANNOTATION", "only named arguments are available for Java annotations")
+			}
 		case len(ps) > 0 && ps[0].Name == "value" && (i == 0 || ps[0].Vararg):
 		case warn():
 			c.warnf(arg.p, "POSITIONED_VALUE_ARGUMENT_FOR_JAVA_ANNOTATION_WARNING", "only named arguments are available for Java annotations. This will become an error in language version 2.6. See: https://youtrack.jetbrains.com/issue/KTLC-418")

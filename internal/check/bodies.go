@@ -237,6 +237,9 @@ func (c *Checker) checkClass(d *syntax.ClassDecl) {
 		if d.SuperCall == nil && d.HasPrimary && c.errorSupers[d] {
 			c.errorSuperArgs(d)
 		}
+		if c.noPrimaryCalls[d] != nil {
+			c.noPrimarySuperArgs(d)
+		}
 		if d.SuperCall != nil {
 			c.superCtor(d)
 		}

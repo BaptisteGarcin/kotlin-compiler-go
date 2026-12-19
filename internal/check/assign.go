@@ -546,7 +546,7 @@ func (c *Checker) classAssignment(d *syntax.ClassDecl) {
 				// kotlinc's EXPLICIT_FIELD_MUST_BE_INITIALIZED, at the
 				// field, unless it has an initializer that what else
 				// the property has keeps from being its own.
-				if bf.Init == nil && pd.Getter == nil && pd.Setter == nil {
+				if bf.Init == nil && pd.Getter == nil && pd.Setter == nil && !lateinitField(bf) {
 					c.errorf(bf.P, "EXPLICIT_FIELD_MUST_BE_INITIALIZED", "an explicit backing field must be initialized")
 				}
 				continue

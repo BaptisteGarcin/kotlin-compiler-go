@@ -520,6 +520,12 @@ func (c *Checker) javaNamedNotAllowed(x *syntax.Call) {
 }
 
 func paramIndex(ps []*types.VarSym, name string) int {
+	if name == noName {
+		// A parameter recovery left without a name, fun f(a: Int, , c:
+		// Char), has none to K2: `<no name provided>` = x names nothing
+		// (mappingWithEmptyParameter.kt).
+		return -1
+	}
 	for j, p := range ps {
 		if p.Name == name {
 			return j
@@ -911,11 +917,13 @@ type captureUse struct {
 // below T, and T of one(a: MutableList<T>, b: List<T>) for a
 // MutableList<out Number> and a List<Int>. It returns the type expected,
 // with the captures as K2 writes them, and adds arg's uses to capts.
-func secondCapture(arg, param, want types.Type, capts map[*types.TypeParamSym]*captureUse) (string, bool) {
+// Where arg's own captures conflict, as Map<*, *>'s for Map<T, T>, it
+// returns the variable too, which K2 then can't infer.
+func secondCapture(arg, param, want types.Type, capts map[*types.TypeParamSym]*captureUse) (string, *types.TypeParamSym, bool) {
 	const inv, cov = 1, 2
 	a := arg.Flex().NonNull()
 	if param.K != types.Class || param.A == nil || a.K != types.Class || a.C != param.C || a.A == nil || a.A.Len() != param.A.Len() {
-		return "", false
+		return "", nil, false
 	}
 	type use struct {
 		v    *types.TypeParamSym
@@ -954,12 +962,16 @@ func secondCapture(arg, param, want types.Type, capts map[*types.TypeParamSym]*c
 	}
 	own := map[*types.TypeParamSym]uint8{}
 	second := false
+	var self *types.TypeParamSym
 	for _, u := range uses {
 		if u.v == nil {
 			continue
 		}
 		if prev := before[u.v] | own[u.v]; prev != 0 && (prev|u.kind)&inv != 0 {
 			second = true
+			if before[u.v] == 0 {
+				self = u.v
+			}
 		}
 		own[u.v] |= u.kind
 		cu := capts[u.v]
@@ -973,7 +985,7 @@ func secondCapture(arg, param, want types.Type, capts map[*types.TypeParamSym]*c
 		cu.kinds |= u.kind
 	}
 	if !second {
-		return "", false
+		return "", nil, false
 	}
 	// The type expected: a capture of arg's own where arg has one, else
 	// the variable's.
@@ -994,7 +1006,7 @@ func secondCapture(arg, param, want types.Type, capts map[*types.TypeParamSym]*c
 	if want.N {
 		w += "?"
 	}
-	return w, true
+	return w, self, true
 }
 
 // capturable reports whether the projected type arguments of ext, the
@@ -1151,7 +1163,10 @@ func (c *Checker) typeArgs(x *syntax.Call) []types.Type {
 			ts[i] = types.InvalidType
 			continue
 		}
+		in := c.inTypeArgs
+		c.inTypeArgs = true
 		ts[i] = c.resolveType(a.Type)
+		c.inTypeArgs = in
 	}
 	if c.callTypeArgs == nil {
 		c.callTypeArgs = map[*syntax.Call][]types.Type{}
@@ -1223,7 +1238,7 @@ func underscoreSub(sys *system, tparams []*types.TypeParamSym, recv types.Subst,
 			}
 		}
 	}
-	relateUnderscores(sys, tparams, typeArgs, sub)
+	sub = relateUnderscores(sys, tparams, typeArgs, sub, pos)
 	return sub, sys
 }
 
@@ -2612,7 +2627,15 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				continue
 			}
 			want := captured(a.Type(), params[i], pt)
-			if w, ok := secondCapture(a.Type(), params[i], want, capts); ok {
+			if w, self, ok := secondCapture(a.Type(), params[i], want, capts); ok {
+				if self != nil {
+					msg := "cannot infer type for type parameter '" + self.Name + "'. Specify it explicitly."
+					if !slices.ContainsFunc(c.errs, func(e *syntax.Error) bool {
+						return e.Name == "CANNOT_INFER_PARAMETER_TYPE" && e.Pos.Line == calleePos(x).Line && e.Msg == msg
+					}) {
+						c.errorf(calleePos(x), "CANNOT_INFER_PARAMETER_TYPE", "%s", msg)
+					}
+				}
 				c.errorf(syntax.StartPos(a), "ARGUMENT_TYPE_MISMATCH", "type mismatch: inferred type is %s but %s was expected", a.Type(), w)
 				continue
 			}

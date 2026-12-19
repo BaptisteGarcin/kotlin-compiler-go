@@ -368,6 +368,10 @@ func TestRecoveredParts(t *testing.T) {
 			fd, ok := f.Decls[0].(*syntax.ClassDecl).Members[0].(*syntax.FunDecl)
 			return ok && fd.Name == NoNameProvided && fd.Body != nil && len(fd.Annotations) == 1 && len(f.Errors) == 1
 		}},
+		{"names after a backing field", "val x: List<String>\n    field: MutableList<String> by lazy\n", func(f *syntax.File) bool {
+			pd, ok := f.Decls[0].(*syntax.PropDecl)
+			return ok && pd.BackingField != nil && pd.BackingField.Type.Name == "MutableList" && pd.BackingField.Init == nil
+		}},
 		{"nameless constructor parameters", "data class A(val x: Int, val, val : Int)\n", func(f *syntax.File) bool {
 			ps := f.Decls[0].(*syntax.ClassDecl).CtorParams
 			return len(ps) == 3 && ps[1].Name == NoNameProvided && ps[2].Name == NoNameProvided && ps[2].Type.Name == "Int"

@@ -446,7 +446,12 @@ func (c *Checker) aliasUnderscores(x *syntax.Call, a *types.AliasSym, cls *types
 	for i, ta := range x.TypeArgs {
 		args[i] = ta
 		if ta.Underscore {
-			h := &types.TypeParamSym{Name: "_"}
+			// Named as the alias's type parameter where the call infers
+			// them all, as K2 names the one it can't infer.
+			h := &types.TypeParamSym{Name: "_", Owner: aliasHole}
+			if c.inferAliasArgs[x] && i < len(a.TypeParams) {
+				h.Name = a.TypeParams[i].Name
+			}
 			holes[h] = true
 			t := types.ParamType(h)
 			args[i] = &syntax.TypeArg{P: ta.P, Type: &syntax.TypeRef{P: ta.P, Known: &t}}
@@ -471,7 +476,8 @@ func (c *Checker) aliasUnderscores(x *syntax.Call, a *types.AliasSym, cls *types
 		arg := t.A.Get(i)
 		if arg.V == types.Star || arg.T.Has(func(u types.Type) bool { return u.IsParam() && holes[u.Param()] }) {
 			out[i] = &syntax.TypeArg{P: pos, Underscore: true}
-			if dep, ok := holeDep(arg.T, t, cls, holes); ok && arg.V == types.Inv && !(arg.T.IsParam() && holes[arg.T.Param()]) {
+			if arg.V == types.Inv && !(arg.T.IsParam() && holes[arg.T.Param()]) {
+				dep := holeDep(arg.T, t, cls, holes)
 				out[i].Type = &syntax.TypeRef{P: pos, Known: &dep} // see relateUnderscores
 			}
 			continue

@@ -1694,7 +1694,16 @@ func isDynamic(t types.Type) bool { return t.K == types.Invalid && t.D && t.E }
 // of what has the type tell apart from others.
 var placeholderType = types.Type{K: types.Invalid, D: true, F: true}
 
-// isPlaceholder reports whether t is placeholderType.
+// declUnresolvedParam is a placeholderType (isPlaceholder holds) of an
+// unresolved parameter type of a function type written in a declaration,
+// A of fun bar(f: (A) -> Unit): the untyped parameter of a lambda passed
+// for it is K2's UNRESOLVED_REFERENCE, of the type it takes, rather than
+// CANNOT_INFER_VALUE_PARAMETER_TYPE, as for a call's type argument,
+// foo<(A) -> Float> { x -> } (cannotInferParameterTypeWithInference.kt,
+// kt49438.kt).
+var declUnresolvedParam = types.Type{K: types.Invalid, D: true, F: true, Q: true}
+
+// isPlaceholder reports whether t is placeholderType or declUnresolvedParam.
 func isPlaceholder(t types.Type) bool { return t.K == types.Invalid && t.D && t.F }
 
 // dynamicTypeArgs reports call x of f, whose result is of a type

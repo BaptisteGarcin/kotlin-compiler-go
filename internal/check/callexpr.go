@@ -1086,6 +1086,13 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 				c.args(x, nil)
 				return types.InvalidType
 			}
+			if c.redeclaredInvisible(p) {
+				// K2's candidates are the conflicting properties, none
+				// of which it can see: the call is no invoke of either.
+				c.errorf(fn.P, "FUNCTION_EXPECTED", "expression '%s' of type '%s' cannot be invoked as a function", fn.Name, rt)
+				c.args(x, nil)
+				return types.InvalidType
+			}
 			fn.Prop = p
 			if !c.propVisible(p) {
 				c.invisibleProp(fn.P, p)
