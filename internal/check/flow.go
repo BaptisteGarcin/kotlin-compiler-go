@@ -1703,6 +1703,15 @@ var placeholderType = types.Type{K: types.Invalid, D: true, F: true}
 // kt49438.kt).
 var declUnresolvedParam = types.Type{K: types.Invalid, D: true, F: true, Q: true}
 
+// uninferredType is the error type of a variable that wasn't inferred,
+// as T of emptyList() in id { emptyList() }: an error type as another,
+// which Q tells apart, as K2 tells its uninferred variables' error types
+// from others' (see uninferredResultLambdas).
+var uninferredType = types.Type{K: types.Invalid, Q: true}
+
+// isUninferred reports whether t is uninferredType.
+func isUninferred(t types.Type) bool { return t.K == types.Invalid && !t.D && t.Q }
+
 // isPlaceholder reports whether t is placeholderType or declUnresolvedParam.
 func isPlaceholder(t types.Type) bool { return t.K == types.Invalid && t.D && t.F }
 

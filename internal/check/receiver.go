@@ -1423,6 +1423,89 @@ func (c *Checker) implicitArg(x *syntax.Call, ft types.Type) bool {
 	return false
 }
 
+// lambdaRecvArg passes, as K2 does, an implicit receiver as the first
+// argument of call x of a lambda or an anonymous function written as its
+// callee, of type ft, that leaves out its first argument alone: in a
+// member of Foo, { d: Foo -> }() is { d: Foo -> }(this). The innermost
+// receiver whose type fits is taken, else the innermost, whose argument
+// type mismatch is reported at its declaration, as kotlinc does: the
+// class, or the lambda it is the receiver of. In a constructor's
+// delegation call, where the class's this isn't yet, the lambda is
+// INSTANCE_ACCESS_BEFORE_SUPER_CALL (instanceAccessBeforeSuperCallErrorOnRed.kt).
+// Where it reports an error, lambdaRecvArg checks the call itself, and
+// reports whether it did.
+func (c *Checker) lambdaRecvArg(x *syntax.Call, ft types.Type) bool {
+	l, ok := x.Fun.(*syntax.Lambda)
+	if !ok || l.Ref != nil || l.AnonNamed || x.Recv || x.Names != nil || !ft.IsFunc() || ft.IsExtFunc() || ft.Contexts() > 0 || ft.A.Len() < 2 || len(x.Args) != ft.A.Len()-2 {
+		return false
+	}
+	first := ft.A.Get(0).T
+	if first.HasParams() || first.HasVars() {
+		return false
+	}
+	mismatch := func(p syntax.Pos, t types.Type) {
+		// Once, as kotlinc reports the same diagnostic: the class's
+		// this, of each call in its code.
+		msg := fmt.Sprintf("type mismatch: inferred type is %s but %s was expected", t, first)
+		if !c.hasErrorAt(p, msg) {
+			c.errorf(p, "ARGUMENT_TYPE_MISMATCH", "%s", msg)
+		}
+	}
+	classAt := func(k *types.ClassSym) syntax.Pos {
+		if d, ok := k.Decl.(*syntax.ClassDecl); ok {
+			return d.Modifiers.Start(d.P)
+		}
+		return x.P
+	}
+	if c.cls == nil && !c.inStaticMember && len(c.recvs) == 0 {
+		if k := c.headerCls(); k != nil && !k.Object && !k.Interface {
+			c.errorf(l.P, "INSTANCE_ACCESS_BEFORE_SUPER_CALL", "cannot access '<this>' before the instance has been initialized")
+			if !c.subtype(k.This(), first) {
+				mismatch(classAt(k), k.This())
+			}
+			c.expr(l, noWant)
+			c.args(x, nil)
+			return true
+		}
+		return false
+	}
+	type cand struct {
+		arg syntax.Expr
+		t   types.Type
+		at  syntax.Pos
+	}
+	var cands []cand
+	for i := len(c.recvs) - 1; i >= 0; i-- {
+		r := &c.recvs[i]
+		at := x.P
+		switch o := r.owner.(type) {
+		case *syntax.Lambda:
+			at = o.P
+		case *syntax.FunDecl:
+			at = o.Modifiers.Start(o.P)
+		}
+		cands = append(cands, cand{recvThis(r, x.P), c.scope.narrowed(r.sym), at})
+	}
+	if c.cls != nil {
+		this := &syntax.This{Class: true, Implicit: true}
+		this.P = x.P
+		cands = append(cands, cand{this, c.cls.This(), classAt(c.cls)})
+	}
+	if len(cands) == 0 {
+		return false
+	}
+	i := slices.IndexFunc(cands, func(k cand) bool { return !k.t.HasVars() && c.subtype(k.t, first) })
+	if i < 0 {
+		// The innermost, reported at its declaration.
+		mismatch(cands[0].at, cands[0].t)
+		c.expr(l, noWant)
+		c.args(x, nil)
+		return true
+	}
+	x.Args = append([]syntax.Expr{cands[i].arg}, x.Args...)
+	return false
+}
+
 // memberExtFirst reports whether x.f() calls a member of x, or a function
 // f, rather than a property f in scope of function type with a receiver:
 // as in Kotlin, x's members come first, then each level of scope in turn,

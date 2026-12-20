@@ -1197,14 +1197,22 @@ func (c *Checker) serialCompanion(cd *syntax.ClassDecl, src string) []syntax.Dec
 }
 
 // cloneTree returns a copy of a parsed tree, not yet checked.
-func cloneTree[T any](x T) T {
+func cloneTree[T any](x T) T { return cloneTreeOf(x, false) }
+
+// cloneTreeAt is cloneTree, keeping the positions of the tree's
+// expressions and their types, those of their embedded exprBase.
+func cloneTreeAt[T any](x T) T { return cloneTreeOf(x, true) }
+
+func cloneTreeOf[T any](x T, embedded bool) T {
 	v := reflect.ValueOf(&x).Elem()
 	out := reflect.New(v.Type()).Elem()
-	cloneValue(out, v, map[uintptr]reflect.Value{})
+	cloneValue(out, v, map[uintptr]reflect.Value{}, embedded)
 	return out.Interface().(T)
 }
 
-func cloneValue(dst, src reflect.Value, seen map[uintptr]reflect.Value) {
+// cloneValue copies src to dst, the exported fields of the syntax
+// package's structs, and with embedded those of the structs they embed.
+func cloneValue(dst, src reflect.Value, seen map[uintptr]reflect.Value, embedded bool) {
 	switch src.Kind() {
 	case reflect.Pointer:
 		if src.IsNil() {
@@ -1220,14 +1228,14 @@ func cloneValue(dst, src reflect.Value, seen map[uintptr]reflect.Value) {
 		}
 		p := reflect.New(src.Type().Elem())
 		seen[src.Pointer()] = p
-		cloneValue(p.Elem(), src.Elem(), seen)
+		cloneValue(p.Elem(), src.Elem(), seen, embedded)
 		dst.Set(p)
 	case reflect.Interface:
 		if src.IsNil() {
 			return
 		}
 		e := reflect.New(src.Elem().Type()).Elem()
-		cloneValue(e, src.Elem(), seen)
+		cloneValue(e, src.Elem(), seen, embedded)
 		dst.Set(e)
 	case reflect.Slice:
 		if src.IsNil() {
@@ -1235,7 +1243,7 @@ func cloneValue(dst, src reflect.Value, seen map[uintptr]reflect.Value) {
 		}
 		s := reflect.MakeSlice(src.Type(), src.Len(), src.Len())
 		for i := range src.Len() {
-			cloneValue(s.Index(i), src.Index(i), seen)
+			cloneValue(s.Index(i), src.Index(i), seen, embedded)
 		}
 		dst.Set(s)
 	case reflect.Map:
@@ -1245,7 +1253,7 @@ func cloneValue(dst, src reflect.Value, seen map[uintptr]reflect.Value) {
 		m := reflect.MakeMapWithSize(src.Type(), src.Len())
 		for it := src.MapRange(); it.Next(); {
 			e := reflect.New(src.Type().Elem()).Elem()
-			cloneValue(e, it.Value(), seen)
+			cloneValue(e, it.Value(), seen, embedded)
 			m.SetMapIndex(it.Key(), e)
 		}
 		dst.Set(m)
@@ -1255,8 +1263,8 @@ func cloneValue(dst, src reflect.Value, seen map[uintptr]reflect.Value) {
 			return
 		}
 		for i := range src.NumField() {
-			if f := dst.Field(i); f.CanSet() {
-				cloneValue(f, src.Field(i), seen)
+			if f := dst.Field(i); f.CanSet() || embedded && dst.Type().Field(i).Anonymous && f.Kind() == reflect.Struct {
+				cloneValue(f, src.Field(i), seen, embedded)
 			}
 		}
 	default:

@@ -1841,6 +1841,8 @@ func (s *system) fix(tv *tvar) {
 				s.errs = append(s.errs, inferError{tv.pos, "TYPE_INTERSECTION_AS_REIFIED_ERROR", "type argument for reified type parameter '" + tv.v.Name +
 					"' was inferred to the intersection of ['" + ownedTypeString(b) + "' & '" + ownedTypeString(val) + "']. Reification of an intersection type results in the common supertype being used. This may lead to subtle issues and an explicit type argument is encouraged"})
 				inBounds[i] = true
+			case s.suspendOverBound(tv, val, b):
+				// Reported as out of the bound, below.
 			default:
 				// K2 infers the intersection, of which kotlinc only warns
 				// if it is empty, as T of fun <T : Foo> foo(): T? for a
@@ -1863,6 +1865,22 @@ func (s *system) fix(tv *tvar) {
 		tv.uninferred = true
 		val = types.InvalidType
 	}
+	if ls := s.uninferredResultLambdas(tv); len(ls) > 0 {
+		// A lambda passed for it whose result has a variable that isn't
+		// inferred, id { emptyList() }: K2's variable of the lambda's
+		// return type, which isn't inferred either, is reported at the
+		// lambda as an uninferred implicit parameter, and leaves the
+		// variable uninferred where nothing else bounds it
+		// (collectionLiterals/multipleOverloads/lambdaInCL.kt).
+		for _, l := range ls {
+			s.errs = append(s.errs, inferError{syntax.StartPos(l), "CANNOT_INFER_IT_PARAMETER_TYPE", "cannot infer type for implicit value parameter 'it'. Specify it explicitly."})
+		}
+		if !tv.uninferred && s.errorLambdaVar(tv, map[*tvar]bool{}) {
+			s.errs = append(s.errs, inferError{tv.pos, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."})
+			tv.uninferred = true
+			val = types.InvalidType
+		}
+	}
 	if !tv.uninferred && val.K != types.Invalid && len(tv.lits) == 0 && len(lowers) > 0 && !slices.ContainsFunc(lowers, func(l types.Type) bool {
 		return !l.Has(func(u types.Type) bool { return u.K == types.Invalid && !reportedError(u) })
 	}) && c.inUninferredRecv() {
@@ -1883,6 +1901,9 @@ func (s *system) fix(tv *tvar) {
 	tv.approx = captured
 	if s.vals == nil {
 		s.vals = types.Subst{}
+	}
+	if tv.uninferred && val.K == types.Invalid && !val.D {
+		val = uninferredType
 	}
 	s.vals[tv.v] = types.Arg{T: val}
 	if val.K == types.Invalid {
@@ -1952,6 +1973,20 @@ func (s *system) fix(tv *tvar) {
 		// A plugin's code isn't checked, as kotlinc's plugins write IR:
 		// serialization's passes a class's T to encodeNullableSerializableElement<T : Any>.
 		if b = s.apply(b); !captured && !proj && !inBounds[i] && !c.state.plugin && !b.HasVars() && !c.subtype(val, b) {
+			if upperOnly && s.suspendOverBound(tv, val, b) {
+				// The lambdas are suspend by the suspend function type
+				// above the variable, as K2 analyzes them before it fixes
+				// it, which puts the variable out of its bound: f { x -> }
+				// for fun <T : (Int) -> Unit> f(x: T): T, of an expected
+				// suspend (Int) -> Unit.
+				s.errs = append(s.errs, inferError{tv.pos, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: type parameter '" + tv.v.Name +
+					"' must be subtype of '" + b.String() + "', but actual: '" + val.String() + "'"})
+				for _, a := range tv.args {
+					s.errs = append(s.errs, inferError{a.Pos(), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is " + val.String() + ", but " + b.String() + " was expected"})
+				}
+				tv.boundErr = true
+				break
+			}
 			if len(tv.args) > 0 && !slices.ContainsFunc(tv.args, func(a syntax.Expr) bool { return a.Type().HasVars() }) {
 				// K2 infers no type from an argument outside the bound:
 				// the argument doesn't fit its parameter. Not one of a
@@ -2777,6 +2812,30 @@ func (s *system) suspendBoundHint(v types.Type) (types.Type, bool) {
 	return sus, true
 }
 
+// suspendOverBound reports whether val, the suspend function type tv's
+// upper constraints fix it to, is the function type b, tv's declared
+// bound, but suspend, where each of tv's arguments is a lambda that
+// isn't an anonymous function.
+func (s *system) suspendOverBound(tv *tvar, val, b types.Type) bool {
+	if len(tv.args) == 0 || !val.IsSuspendFunc() || val.N || !b.IsFunc() || b.IsSuspendFunc() || b.N {
+		return false
+	}
+	for _, a := range tv.args {
+		if l, ok := a.(*syntax.Lambda); !ok || l.Anon || l.Ref != nil {
+			return false
+		}
+	}
+	if val.E != b.E || val.Contexts() != b.Contexts() || val.A.Len() != b.A.Len() {
+		return false
+	}
+	for j := range val.A.Len() {
+		if x, y := val.A.Get(j), b.A.Get(j); x.V != y.V || x.T != y.T {
+			return false
+		}
+	}
+	return true
+}
+
 // unitBound reports whether v is an unfixed variable, not nullable, that
 // a declared bound makes a Unit: as in Kotlin, a lambda returning it is
 // coerced to Unit, as build { c -> s } for fun <BK : Unit> build(t:
@@ -3064,6 +3123,78 @@ func (c *Checker) finishUninformedPartials(partials []*system) bool {
 		s.finish()
 	}
 	return true
+}
+
+// finishImproperPartials completes on their own the systems of
+// partials, the generic calls passed to ambiguous call x, if one of them
+// has a variable that only other variables constrain, and reports
+// whether the type ts gives such an argument then has an error in it,
+// of a variable that isn't inferred. It leaves them as they are, and
+// reports false, if one of them has lambdas not checked yet, literals or
+// simple names that the call's candidate would resolve.
+func (c *Checker) finishImproperPartials(x *syntax.Call, ts []types.Type, partials []*system) bool {
+	if !slices.ContainsFunc(partials, (*system).improper) ||
+		slices.ContainsFunc(partials, func(s *system) bool { return len(s.lambdas) > 0 || len(s.csrAtoms) > 0 || len(s.clAtoms) > 0 }) {
+		return false
+	}
+	for _, s := range partials {
+		s.finish()
+	}
+	for i, a := range x.Args {
+		if !isCallArg(a) {
+			continue
+		}
+		t := ts[i]
+		for _, s := range partials {
+			t = s.apply(t)
+		}
+		if t.HasVars() || t.Has(func(u types.Type) bool { return u.K == types.Invalid }) {
+			return true
+		}
+	}
+	return false
+}
+
+// improper reports whether the system has a variable that no proper
+// type constrains but its declared bounds, only other variables: T of
+// of({ LambdaCollection() }), whose lambda's call's variable is T's
+// alone.
+func (s *system) improper() bool {
+	return slices.ContainsFunc(s.vars, func(tv *tvar) bool {
+		return !tv.fixed && len(tv.lits) == 0 && !tv.star && !tv.synth && !tv.selectUp && !tv.throwUp &&
+			!slices.ContainsFunc(tv.lower, s.proper) &&
+			!slices.ContainsFunc(tv.upper, func(u types.Type) bool { return !slices.Contains(tv.declUp, u) && s.proper(u) })
+	})
+}
+
+// uninferredResultLambdas returns the lambdas passed for tv, a variable
+// whose one lower bound is a lambda's function type, if that type's
+// result has a variable of s that wasn't inferred: the lambda of id {
+// emptyList() }, whose E is the result's.
+func (s *system) uninferredResultLambdas(tv *tvar) []*syntax.Lambda {
+	if len(tv.lower) != 1 || !tv.lower[0].IsFunc() {
+		return nil
+	}
+	ret := tv.lower[0].A.Get(tv.lower[0].A.Len() - 1).T
+	if !ret.Has(func(u types.Type) bool {
+		if isUninferred(u) {
+			return true
+		}
+		if u.K != types.TypeVar {
+			return false
+		}
+		o := s.byVar[u.Param()]
+		return o != nil && o != tv && o.uninferred
+	}) {
+		return nil
+	}
+	var ls []*syntax.Lambda
+	for _, a := range tv.args {
+		if l, ok := a.(*syntax.Lambda); ok && l.Ref == nil {
+			ls = append(ls, l)
+		}
+	}
+	return ls
 }
 
 // errorLambdaArg reports whether tv, to be fixed to val, a function type

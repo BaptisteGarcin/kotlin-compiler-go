@@ -453,13 +453,6 @@ own tests.
     `kotlinc` reports `OVERLOAD_RESOLUTION_AMBIGUITY`.
   - A callable reference in a literal for a type variable bounded by a
     fun interface isn't resolved by that bound.
-  - An overloaded call whose argument leaves a variable uninferred
-    through a lambda, `f1(LambdaCollection.of({ LambdaCollection() }))`
-    or `f1([{ LambdaCollection() }])` of `f1(LambdaCollection<Int>)` and
-    `f1(LambdaCollection<String>)`, is `OVERLOAD_RESOLUTION_AMBIGUITY`.
-    `kotlinc` reports the argument's `CANNOT_INFER_PARAMETER_TYPE` (and
-    a literal's lambda's `CANNOT_INFER_IT_PARAMETER_TYPE`), in place of
-    the ambiguity for a call that isn't a literal.
 
   Companion blocks and companion extensions (`-Xcompanion-blocks`,
   `-Xcompanion-blocks-and-extensions`, or `-XXLanguage:+CompanionBlocks`
@@ -586,17 +579,11 @@ own tests.
   - The experimental features `ExpectRefinement` and
     `DirectJavaActualization` can't be turned on.
 
-  Context-sensitive resolution differs from `kotlinc`'s in these
-  shapes (the conformance tests' gaps are listed in `bench/results/`):
-  - In an `if` or a `when` without an expected type, a name resolves by
-    the types of the branches before its own, `Right` of
-    `if (b) MySealed.Left else Right`, but not by those after it.
-  - A `+=` whose `plusAssign` takes a generic call with a name that
-    resolves to nothing, `listOfSets += setOf(A)` of a
-    `MutableList<Set<E>>`, reports `CANNOT_INFER_PARAMETER_TYPE` on
-    the call; `kotlinc` tries `listOfSets = listOfSets + setOf(A)`
-    then, and reports `VAL_REASSIGNMENT` and
-    `ASSIGNMENT_TYPE_MISMATCH`.
+  Context-sensitive resolution differs from `kotlinc`'s in one shape
+  (the conformance tests' gaps are listed in `bench/results/`): in an
+  `if` or a `when` without an expected type, a name resolves by the
+  types of the branches before its own, `Right` of
+  `if (b) MySealed.Left else Right`, but not by those after it.
 
   Explicit context arguments are evaluated in the order written, except
   that in a call of an inline function of the program being compiled
@@ -1358,6 +1345,12 @@ yet done. [Design](design.md) describes how `kc` compiles it.
     command line shows it: the tests also mark its second range, the
     arguments after one that always jumps, which can be on a later
     line (`deadCode/commentsInDeadCode.kt`).
+  - `ARGUMENT_TYPE_MISMATCH` at a class's declaration, of its `this`
+    that a lambda called where it is written, `{ data: Int -> }()`,
+    takes as its first argument: the command line reports it there,
+    where the tests, whose framework leaves out diagnostics with no
+    source of their own, don't
+    (`diagnostics/instanceAccessBeforeSuperCallErrorOnRed.kt`).
   - An error that `@Suppress` names but that leaves code the backend
     can't generate, which `kc` reports all the same, with
     `ERROR_SUPPRESSION` on the name: `UNRESOLVED_REFERENCE`, named by a
@@ -1367,18 +1360,13 @@ yet done. [Design](design.md) describes how `kc` compiles it.
     (`coercionToUnit/coercionToUnitWithNothingType.kt`). The diagnostics
     tests stop at the frontend.
 - A few errors `kc` reports on the line kotlinc does, under another
-  name, where K2's choice follows from its inference order or its
-  tower of candidates: a lambda passed to a
-  secondary constructor's `this(...)` call with a syntax error after it,
-  which K2 takes the class's `this` as the argument of
-  (`instanceAccessBeforeSuperCallErrorOnRed.kt`); a private class
-  of the other module's file in a type, `C.Companion`, which K2
-  resolves there (`typealias/privateInFileInDifferentModule.kt`); and
-  lambdas that are `suspend` by one of their variable's function-typed
-  bounds, passed for `K : T` of `<T : (Int) -> Unit, K : T>`, which K2
-  analyzes before it fixes `T`, so that their type is `T`'s and out of
-  its bound (`UPPER_BOUND_VIOLATED`), where `kc` fixes `T` first and
-  reports the call's result
+  name, where K2's choice follows from its inference order: lambdas
+  that are `suspend` by one of their variable's function-typed bounds,
+  passed for `K : T` of `<T : (Int) -> Unit, K : T>` with another
+  call, `id { it }`, for `T`, which K2 analyzes before it fixes `T`, so
+  that their type is `T`'s and out of its bound
+  (`UPPER_BOUND_VIOLATED`), where `kc` fixes `T` first and reports the
+  call's result
   (`postponedArgumentsAnalysis/suspendFunctionsAfter.kt`).
 
 **Classes and members**

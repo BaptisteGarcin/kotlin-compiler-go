@@ -100,7 +100,10 @@ func (c *Checker) dottedClass(parts []string) *types.ClassSym {
 		return nil
 	}
 	if cls := c.findClass(parts[0]); cls != nil && !cls.External {
-		return nestedPath(cls, parts[1:])
+		if n := nestedPath(cls, parts[1:]); n != nil {
+			return n
+		}
+		return c.dependencyNested(cls, parts[1:])
 	}
 	if c.findClassifier(parts[0]) == (classifier{}) && !c.u.isPackage(parts[0]) {
 		if cls := c.rootQualifier(parts[0]); cls != nil {
@@ -114,6 +117,24 @@ func (c *Checker) dottedClass(parts []string) *types.ClassSym {
 		}
 	}
 	return nil
+}
+
+// dependencyNested resolves the rest of a dotted name whose first part
+// is cls, a top-level class of the file's package that has no such
+// nested class, in the class of cls's name a dependency declares in the
+// package: as K2, which looks for the qualifier's classifier in the next
+// scope where the rest doesn't resolve, C.Companion of a dependency's
+// private C with a companion, next to the module's own C without one
+// (typealias/privateInFileInDifferentModule.kt).
+func (c *Checker) dependencyNested(cls *types.ClassSym, names []string) *types.ClassSym {
+	prefix := ""
+	if c.file.Package != "" {
+		prefix = strings.ReplaceAll(c.file.Package, ".", "/") + "/"
+	}
+	if cls.Name != prefix+cls.DisplayName() || strings.Contains(cls.DisplayName(), ".") {
+		return nil
+	}
+	return c.u.ext.class(cls.Name + "$" + strings.Join(names, "$"))
 }
 
 // aliasQualifier reports whether parts, a dotted name whose first part

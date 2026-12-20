@@ -128,8 +128,11 @@ type Checker struct {
 	// thisRefs are the locals holding the receivers of references bound
 	// to this, this::p, which may name members private to this.
 	thisRefs []*types.VarSym
-	// ambiguities counts the ambiguous calls reported.
-	ambiguities int
+	// ambiguities counts the ambiguous calls reported, and
+	// hiddenAmbiguities those not reported as an argument's type is an
+	// error, as K2 doesn't report them, though their call fails all the
+	// same (see onlyOpApplies).
+	ambiguities, hiddenAmbiguities int
 	// localClasses are the file's local classes' capture frames.
 	localClasses map[*types.ClassSym]localClassFrame
 	// castThisAssigns are the assignments' targets that assign the

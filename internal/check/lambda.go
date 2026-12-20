@@ -2368,6 +2368,11 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 		// Unit, is invoked with its receiver passed: a.foo(b), not the
 		// implicit B, which (a.foo)() passes.
 		c.implicitContexts(x, rt.Flex())
+	} else if c.lambdaRecvArg(x, rt.Flex()) {
+		if r := rt.A.List[rt.A.Len()-1].T; !r.HasParams() && !r.HasVars() {
+			return r
+		}
+		return types.InvalidType
 	} else if c.implicitArg(x, rt.Flex()) {
 		c.args(x, nil)
 		if r := rt.A.List[rt.A.Len()-1].T; !r.HasParams() && !r.HasVars() {

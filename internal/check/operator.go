@@ -892,20 +892,29 @@ func (c *Checker) compoundOp(s *syntax.Assign, tt, want types.Type, mutable bool
 }
 
 // onlyOpApplies reports whether recv.opName(v) resolves without errors
-// and recv.assignName(v) doesn't, both checked quietly. A v with a call,
-// a lambda or an object, which are checked once, or with a simple name
-// that only an expected type resolves (see csrAtomArg), is taken as
-// fitting both.
+// and recv.assignName(v) doesn't, both checked quietly. A v with a
+// lambda or an object, which are checked once, is taken as fitting both.
+// One with a call, or with a simple name that only an expected type
+// resolves (see csrAtomArg), is checked on a copy of its tree, as a call's
+// resolution stays in the tree, and as K2 judges the calls by their
+// candidates: errors in v don't fail them, but an ambiguity does, which
+// isn't reported where v's type is an error. So listOfSets += setOf(A),
+// for a val MutableList<Set<E>> whose plusAssign of an element and of a
+// collection both take the Set, is listOfSets = listOfSets + setOf(A),
+// whose plus of a collection is more specific
+// (kt83304mutableCollectionOperators.kt).
 func (c *Checker) onlyOpApplies(p syntax.Pos, recv syntax.Expr, assignName, opName string, v syntax.Expr) bool {
-	once := false
+	once, copied := false, false
 	syntax.Inspect(v, func(n any) bool {
 		switch n := n.(type) {
-		case *syntax.Lambda, *syntax.ObjectExpr, *syntax.Jump, *syntax.Assign, *syntax.Call:
-			// Checked once only: a call's resolution stays in the tree,
-			// an inner class's constructor's type arguments.
+		case *syntax.Lambda, *syntax.ObjectExpr, *syntax.Jump, *syntax.Assign:
 			once = true
+		case *syntax.Call:
+			copied = true
 		case *syntax.Ident:
-			_, once = c.csrAtomArg(n)
+			if _, ok := c.csrAtomArg(n); ok {
+				copied = true
+			}
 		}
 		return !once
 	})
@@ -914,13 +923,40 @@ func (c *Checker) onlyOpApplies(p syntax.Pos, recv syntax.Expr, assignName, opNa
 	}
 	fails := func(name string) (failed bool) {
 		c.quietly(func() {
-			n := len(c.errs)
-			c.opCall(p, recv, name, []syntax.Expr{v}, noWant)
-			failed = len(c.errs) > n
+			n, h := len(c.errs), c.hiddenAmbiguities
+			if !copied {
+				c.opCall(p, recv, name, []syntax.Expr{v}, noWant)
+				failed = len(c.errs) > n
+				return
+			}
+			vc := cloneTreeAt(v)
+			start := syntax.StartPos(vc)
+			c.opCall(p, recv, name, []syntax.Expr{vc}, noWant)
+			failed = c.hiddenAmbiguities > h || slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool {
+				return e.Pos == start || !inSpan(vc, e.Pos)
+			})
 		})
 		return failed
 	}
 	return fails(assignName) && !fails(opName)
+}
+
+// inSpan reports whether p is within x's source, from its start to the
+// start of what follows its last token, as near as the tree tells it.
+func inSpan(x syntax.Expr, p syntax.Pos) bool {
+	if p.Before(syntax.StartPos(x)) {
+		return false
+	}
+	end := syntax.StartPos(x)
+	syntax.Inspect(x, func(n any) bool {
+		if e, ok := n.(syntax.Expr); ok && e != nil {
+			if q := e.Pos(); end.Before(q) {
+				end = q
+			}
+		}
+		return true
+	})
+	return !end.Before(p) || p.Line == end.Line
 }
 
 // incDecOp checks x++ or x-- on a target of type t that isn't a number or
