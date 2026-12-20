@@ -192,7 +192,11 @@ func errorArgRecv(recv, decl types.Type, f *types.FunSym) bool {
 // extensions are ambiguous, which K2 doesn't report, an error type.
 func (c *Checker) errorRecvOperator(x *syntax.Binary, xt, yt types.Type) (types.Type, bool) {
 	name := binaryOpName(x.Op)
-	if xt.K != types.Invalid || isDynamic(xt) || isPlaceholder(xt) || reportedError(xt) || name == "" || anyMember[name] || yt.K == types.Invalid {
+	// A collection literal without listOf is no type, but still the
+	// built-in plus's Any? argument: [0] + [1] is a String
+	// (collectionLiteralAsReceiver.kt).
+	clPlus := yt.K == types.Invalid && name == "plus" && c.clUnresolvedAt(x.Y)
+	if xt.K != types.Invalid || isDynamic(xt) || isPlaceholder(xt) || reportedError(xt) || name == "" || anyMember[name] || yt.K == types.Invalid && !clPlus {
 		return types.InvalidType, false
 	}
 	var plain []callee
@@ -203,6 +207,9 @@ func (c *Checker) errorRecvOperator(x *syntax.Binary, xt, yt types.Type) (types.
 	}
 	if len(plain) == 0 && name == "plus" {
 		return types.StringType, true // the built-in String?.plus(Any?)
+	}
+	if clPlus {
+		return types.InvalidType, false
 	}
 	if len(plain) != 1 {
 		return types.InvalidType, false

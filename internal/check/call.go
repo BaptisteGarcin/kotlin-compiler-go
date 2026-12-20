@@ -509,6 +509,23 @@ func javaNamed(f *types.FunSym) bool {
 	return o != nil && o.External && o.KotlinName == "" && !f.KotlinNames
 }
 
+// javaNamedParams returns Java function f with its parameters named as
+// K2 names them: by a Java source's names, else p0, p1 and so on, as of
+// a class file.
+func javaNamedParams(f *types.FunSym) *types.FunSym {
+	g := *f
+	g.Params = make([]*types.VarSym, len(f.Params))
+	for i, p := range f.Params {
+		q := *p
+		q.Name = fmt.Sprintf("p%d", i)
+		if i < len(f.JavaNames) && f.JavaNames[i] != "" {
+			q.Name = f.JavaNames[i]
+		}
+		g.Params[i] = &q
+	}
+	return &g
+}
+
 // javaNamedNotAllowed reports each named argument of call x of a Java
 // function, NAMED_ARGUMENTS_NOT_ALLOWED, where K2 does: at the argument.
 func (c *Checker) javaNamedNotAllowed(x *syntax.Call) {
@@ -562,8 +579,21 @@ func (c *Checker) namedArgError(x *syntax.Call, cands []callee) bool {
 	}
 	for _, cl := range cands {
 		if javaNamed(cl.f) {
-			// As K2, at each named argument.
+			// As K2, at each named argument; of one method, K2 still
+			// maps them by the names it knows, a Java source's or p0,
+			// p1 of a class file: a name of no parameter is
+			// NAMED_PARAMETER_NOT_FOUND, and the parameters left
+			// without a value NO_VALUE_FOR_PARAMETER
+			// (namedArguments/disallowForJavaMethods.kt).
 			c.javaNamedNotAllowed(x)
+			if len(visible) == 1 && !slices.ContainsFunc(x.Args, isSpread) {
+				f := javaNamedParams(visible[0].f)
+				m := mapFIR(f, x)
+				c.argMapErrors(x, f.Name, m)
+				for _, p := range m.missing {
+					c.errorf(calleePos(x), "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", p.Name)
+				}
+			}
 			return true
 		}
 	}
@@ -801,13 +831,13 @@ func (c *Checker) args(x *syntax.Call, cl *callee) []types.Type {
 				lens[v] = len(c.nestedAssigns[v])
 			}
 		}
-		if l, ok := x.Args[i].(*syntax.Lambda); ok && indep {
+		if l, ok := notNullLambda(x.Args[i]); ok && indep {
 			// Nothing infers its parameters without types: as in K2,
 			// their members are unresolved, y > 0 of l { y -> } for an
-			// unresolved l (kt10843.kt).
+			// unresolved l, or of l { y -> }!! (kt10843.kt).
 			savedL := c.unresolvedLambda
 			c.unresolvedLambda = l
-			ts[i] = c.value(l, noWant)
+			ts[i] = c.value(x.Args[i], noWant)
 			c.unresolvedLambda = savedL
 		} else {
 			ts[i] = c.argValue(&x.Args[i], want, f)
@@ -3507,6 +3537,23 @@ func (c *Checker) byLambdaResult(x *syntax.Call, match []*candidate) *candidate 
 	}
 	_, bt, _ := c.checkLambda(l, lambdaWant{params: params, known: true, recv: match[0].params[li].Flex().E, ctx: match[0].params[li].Flex().Contexts(), suspend: isSuspendFunc(match[0].params[li]), composable: isComposableFunc(match[0].params[li]), ret: ret})
 	if bt.K == types.Invalid {
+		// A result of an error type fits every candidate to K2, which
+		// then chooses the one not marked, whose variables the lambda
+		// doesn't infer: seq.flatMap { it.unresolved } is Sequence's
+		// flatMap, its R uninferred, not ambiguous
+		// (resolve/redCodeInOverloadByLambdaReturnTypeLambda.kt).
+		var plain []*candidate
+		for k, cd := range match {
+			if !markedByLambdaResult(cd.f) {
+				cp := *cd
+				cp.sys = fixed[k]
+				plain = append(plain, &cp)
+			}
+		}
+		if len(plain) == 1 && len(plain) < len(match) {
+			c.checked[l] = bt
+			return plain[0]
+		}
 		return nil
 	}
 	var fit []*candidate
@@ -6681,4 +6728,17 @@ func (c *Checker) malformedTypeArg(x *syntax.Call, targs []types.Type) bool {
 		}
 	}
 	return false
+}
+
+// notNullLambda finds the lambda that x is, or asserts not null: { }!!.
+func notNullLambda(x syntax.Expr) (*syntax.Lambda, bool) {
+	for {
+		n, ok := x.(*syntax.NotNull)
+		if !ok {
+			break
+		}
+		x = n.X
+	}
+	l, ok := x.(*syntax.Lambda)
+	return l, ok
 }

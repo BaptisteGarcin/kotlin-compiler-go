@@ -172,6 +172,15 @@ func LabelLambdas(c *Call) {
 		return
 	}
 	label := func(a Expr) {
+		for {
+			// Or one asserted not null, as K2 labels it: return@l in x l
+			// { return@l }!!.
+			n, ok := a.(*NotNull)
+			if !ok {
+				break
+			}
+			a = n.X
+		}
 		l, ok := a.(*Lambda)
 		switch {
 		case !ok:

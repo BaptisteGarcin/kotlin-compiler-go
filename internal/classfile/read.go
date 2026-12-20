@@ -206,6 +206,9 @@ type Member struct {
 	// Throws are a method's Exceptions, the checked exceptions it
 	// declares, by internal name.
 	Throws []string
+	// ParamNames are, for a method of a Java source, its parameters'
+	// names, as written (javasrc sets them).
+	ParamNames []string
 }
 
 // Deprecation is the deprecation of a class or member: the message and

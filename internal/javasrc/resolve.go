@@ -1031,6 +1031,7 @@ func (s *Set) Info(name string) (*classfile.Info, error) {
 			mm.Default = s.annotationDefault(c, m, desc)
 		}
 		for i, p := range m.Params {
+			mm.ParamNames = append(mm.ParamNames, p.Name)
 			mm.TypeNulls = mr.typeNulls(mm.TypeNulls, classfile.TargetParam, i, p.Type, nil)
 			if as := mr.withOthers(mr.nullability(p.Annotations), p.Annotations); as != nil {
 				if mm.ParamAnnotations == nil {

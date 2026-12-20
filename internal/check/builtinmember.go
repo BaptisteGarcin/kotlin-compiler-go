@@ -190,6 +190,9 @@ func (c *Checker) builtinMember(x *syntax.Call, fn *syntax.Member, rt types.Type
 		// An operator function called by name, 1.plus(2), is the
 		// operator: 1 + 2.
 		c.noSpread(x)
+		if _, ok := c.builtinNamedArgs(x, fn, builtinArgNames(rt, fn.Name), builtinArgOverloaded(rt, fn.Name, intLitExpr(unchecked(fn.X)))); !ok {
+			return types.InvalidType
+		}
 		at := types.InvalidType
 		if n == 1 {
 			at = c.value(x.Args[0], noWant).Flex()
@@ -355,7 +358,7 @@ func (c *Checker) builtinMember(x *syntax.Call, fn *syntax.Member, rt types.Type
 			return types.InvalidType
 		}
 		c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
-		c.args(x, nil)
+		c.unresolvedArgs(x)
 		return types.InvalidType
 	}
 	if len(x.Args) != len(s.params) {
@@ -365,6 +368,15 @@ func (c *Checker) builtinMember(x *syntax.Call, fn *syntax.Member, rt types.Type
 		}
 	}
 	c.noSpread(x)
+	if len(x.Args) == len(s.params) && len(s.params) > 0 {
+		none := builtinArgOverloaded(rt, fn.Name, intLitExpr(unchecked(fn.X))) && s.b != types.Bitwise
+		if _, ok := c.builtinNamedArgs(x, fn, builtinArgNames(rt, fn.Name), none); !ok {
+			if none || s.b == types.StrSubstring {
+				return types.InvalidType
+			}
+			return s.ret
+		}
+	}
 	if len(x.Args) != len(s.params) {
 		c.errorf(x.P, "TOO_MANY_ARGUMENTS", "wrong number of arguments for %s", fn.Name)
 		c.args(x, nil)
@@ -436,4 +448,80 @@ func deprecatedConversion(from types.Type, b types.Builtin) string {
 func unsignedIntLit(x syntax.Expr) bool {
 	lit, ok := unchecked(x).(*syntax.IntLit)
 	return ok && !lit.Long && lit.Unsigned
+}
+
+// builtinNamedArgs maps the named arguments of call x of the built-in member
+// fn to the parameters of the member's overloads, each a list of
+// parameter names, as K2 maps those of the declarations it stands for:
+// "abc".substring(endIndex = 4, startIndex = 1) passes 1 first, which
+// x.ArgMap records. It reports the arguments of a call that no overload
+// takes, as K2 does, NONE_APPLICABLE first where the member has
+// overloads, and returns false; else the overload taken.
+func (c *Checker) builtinNamedArgs(x *syntax.Call, fn *syntax.Member, overloads [][]string, none bool) (int, bool) {
+	if x.Names == nil || len(overloads) == 0 {
+		return -1, true
+	}
+	fake := func(names []string) *types.FunSym {
+		f := &types.FunSym{Name: fn.Name}
+		for _, n := range names {
+			f.Params = append(f.Params, &types.VarSym{Name: n, Type: types.AnyType})
+		}
+		return f
+	}
+	for k, names := range overloads {
+		m := mapFIR(fake(names), x)
+		if len(m.errs) > 0 || len(m.missing) > 0 {
+			continue
+		}
+		if !slices.IsSorted(m.param) {
+			x.ArgMap = m.param
+		}
+		return k, true
+	}
+	if none || len(overloads) > 1 {
+		c.errorf(fn.P, "NONE_APPLICABLE", "none of the following candidates is applicable: %s", fn.Name)
+	}
+	m := mapFIR(fake(overloads[len(overloads)-1]), x)
+	c.argMapErrors(x, fn.Name, m)
+	if len(overloads) == 1 {
+		// Of one declaration, its parameters without a value; of
+		// overloads, as String.substring's, K2 reports none.
+		for _, p := range m.missing {
+			c.errorf(fn.P, "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", p.Name)
+		}
+	}
+	c.args(x, nil)
+	return -1, false
+}
+
+// builtinArgOverloaded reports whether the built-in member name of receiver
+// type rt, of one parameter, stands for several declarations of K2,
+// which reports NONE_APPLICABLE of a call none of them takes: a number's
+// arithmetic and compareTo, of each type of number, but those of an
+// integer literal (lit), which has one of each but compareTo; Char's plus
+// and minus, and String's plus.
+func builtinArgOverloaded(rt types.Type, name string, lit bool) bool {
+	switch {
+	case rt == types.StringType:
+		return name == "plus"
+	case rt == types.CharType:
+		return name == "plus" || name == "minus"
+	case rt.IsNumeric():
+		return !lit || name == "compareTo"
+	}
+	return false
+}
+
+// builtinArgNames returns the overloads of built-in member name of
+// receiver type rt with parameters, as builtinNamedArgs takes them.
+func builtinArgNames(rt types.Type, name string) [][]string {
+	switch {
+	case rt == types.StringType && name == "substring":
+		return [][]string{{"startIndex"}, {"startIndex", "endIndex"}}
+	case rt == types.StringType && name == "get":
+		return [][]string{{"index"}}
+	case name == "shl" || name == "shr" || name == "ushr":
+		return [][]string{{"bitCount"}}
+	}
+	return [][]string{{"other"}}
 }

@@ -826,6 +826,11 @@ type FunSym struct {
 	// Kotlin: calls name its parameters as theirs (see
 	// check.kotlinOverrideNames), not as a Java method's, which they can't.
 	KotlinNames bool
+	// JavaNames are the parameter names of a method of the program's Java
+	// sources, by parameter, which its Params don't take (they are named
+	// p, as a class file's): K2 maps a call's named arguments by them,
+	// though it allows none (see check.namedArgError).
+	JavaNames []string
 	// Annotations are the descriptors of the annotations of a method of
 	// the class path, La/b/C;, and Deprecated its deprecation: the
 	// program's functions have their declaration's.

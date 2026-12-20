@@ -589,6 +589,11 @@ type lambdaNotes struct {
 	// refNoFunc is the callable reference being checked where a value of
 	// a final type is expected, which no function is (see refTarget).
 	refNoFunc *syntax.Lambda
+	// uninferredRefs are the callable references whose function's type
+	// arguments couldn't be inferred, ::Foo7 of a class Foo7<T>: K2's
+	// reference of an error type argument, which is still an input of an
+	// @OnlyInputTypes variable (see onlyInputOK).
+	uninferredRefs map[*syntax.CallableRef]bool
 	// argRef is the callable reference being checked as a call's
 	// argument, whose function or property, if its type is being
 	// inferred, is the reference's inapplicable candidate (see

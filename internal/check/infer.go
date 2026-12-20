@@ -94,6 +94,10 @@ type tvar struct {
 	// captBound is set if the variable's bound is a captured type, of out
 	// X or *, only Nothing is a subtype of.
 	captBound bool
+	// captRec is set with captBound where the class's type parameter
+	// that is captured has a bound over itself, B : Foo<B> of a Foo<*>:
+	// K2 then finds the member unusable, MEMBER_PROJECTED_OUT.
+	captRec bool
 	// capt is the projection the variable is equal to, as T of Array<T>
 	// is the capture of an Array<out Int>'s argument: the variable is
 	// fixed to it, which Subst approximates as Kotlin does, out Int in
@@ -378,6 +382,10 @@ func (s *system) fresh(ps []*types.TypeParamSym, base types.Subst, pos syntax.Po
 				// Below a capture of out X or *, as T : B of a Foo<*>'s
 				// fun <T : B> bar(t: T), is only Nothing: no argument is.
 				tv.captBound = true
+				cp := b.Param()
+				tv.captRec = tv.captRec || slices.ContainsFunc(cp.Bounds, func(u types.Type) bool {
+					return u.Has(func(w types.Type) bool { return w.IsParam() && w.Param() == cp })
+				})
 			}
 			if !b.IsParam() && b.Has(func(u types.Type) bool {
 				return u.IsParam() && base[u.Param()].V != types.Inv && base[u.Param()].T.K != types.Invalid
@@ -1817,6 +1825,18 @@ func (s *system) fix(tv *tvar) {
 		tv.uninferred = true
 		val = types.InvalidType
 	}
+	if !tv.uninferred && val.K != types.Invalid && len(tv.lits) == 0 && len(lowers) > 0 && !slices.ContainsFunc(lowers, func(l types.Type) bool {
+		return !l.Has(func(u types.Type) bool { return u.K == types.Invalid && !reportedError(u) })
+	}) && c.inUninferredRecv() {
+		// Bounded only by the type of a parameter of a lambda whose
+		// receiver's variable its call couldn't infer, it of b { }
+		// for a fun <R> b(lambda: R.(List<R>) -> Unit): K2's types of
+		// the uninferred R, which leave it uninferred too, T of
+		// it.extension() (stubTypeReceiverRestriction.kt).
+		s.errs = append(s.errs, inferError{tv.pos, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."})
+		tv.uninferred = true
+		val = types.InvalidType
+	}
 	if !s.onlyInputOK(tv, val) {
 		s.errs = append(s.errs, inferError{tv.pos, "TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR", "type inference failed. The value of the type parameter '" + tv.v.Name +
 			"' must be mentioned in input types (argument types, receiver type, or expected type). Try to specify it explicitly."})
@@ -1857,16 +1877,40 @@ func (s *system) fix(tv *tvar) {
 		s.sub(val, u)
 	}
 	s.fixing = fixing
-	if tv.captBound && len(lowers) > 0 && !captured && !tv.proj && val.K != types.Nothing {
+	if tv.captBound && (len(lowers) > 0 || len(tv.lits) > 0) && !captured && !tv.proj && val.K != types.Nothing {
 		tv.boundErr = true
-		s.errs = append(s.errs, inferError{tv.pos, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: inferred type " +
-			val.String() + " of type parameter '" + tv.v.Name + "' is not a subtype of its bound's captured type"})
+		switch {
+		case tv.captRec && len(tv.args) > 0:
+			// The receiver's projection makes the member unusable to
+			// K2, at its arguments (inference/recursiveTypes/kt61717.kt).
+			for _, a := range tv.args {
+				s.errs = append(s.errs, inferError{a.Pos(), "MEMBER_PROJECTED_OUT", "the receiver's projection prohibits the use of a member taking a '" + tv.v.Name + "'"})
+			}
+		case len(tv.args) > 0:
+			// As of an argument out of a proper bound: Nothing was
+			// expected, b.put(1) of a Box<out Number>'s <T : X> put(t: T).
+			tv.argOut = true
+			s.errs = append(s.errs, inferError{tv.pos, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '" + tv.v.Name + "'. Specify it explicitly."})
+			for _, a := range tv.args {
+				name := "ARGUMENT_TYPE_MISMATCH"
+				if isNullLit(a) {
+					name = "NULL_FOR_NONNULL_TYPE"
+				}
+				s.errs = append(s.errs, inferError{a.Pos(), name, "argument type mismatch: actual type is " + val.String() + ", but Nothing was expected"})
+			}
+		default:
+			s.errs = append(s.errs, inferError{tv.pos, "UPPER_BOUND_VIOLATED", "type argument is not within its bounds: inferred type " +
+				val.String() + " of type parameter '" + tv.v.Name + "' is not a subtype of its bound's captured type"})
+		}
 	}
 	// A projection's captured type is within the bounds, as of Kotlin 2.5
 	// (KT-79864) also where an argument's type is a capture K2 keeps:
 	// valueOf(d::class.myJava, s) for <T : Enum<T>> valueOf(Class<T>, String).
 	proj := tv.proj
 	for i, b := range tv.v.Bounds {
+		if tv.captBound && tv.boundErr {
+			break // reported of the captured bound
+		}
 		// A plugin's code isn't checked, as kotlinc's plugins write IR:
 		// serialization's passes a class's T to encodeNullableSerializableElement<T : Any>.
 		if b = s.apply(b); !captured && !proj && !inBounds[i] && !c.state.plugin && !b.HasVars() && !c.subtype(val, b) {

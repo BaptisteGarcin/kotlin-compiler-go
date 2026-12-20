@@ -460,9 +460,6 @@ own tests.
     `kotlinc` reports the argument's `CANNOT_INFER_PARAMETER_TYPE` (and
     a literal's lambda's `CANNOT_INFER_IT_PARAMETER_TYPE`), in place of
     the ambiguity for a call that isn't a literal.
-  - Without the standard library, `[0] + [1] + [2]` reports the
-    literals' unresolved `listOf` but not the second `+`'s
-    `NONE_APPLICABLE`.
   - A literal passed with a builder's smart-cast value,
     `expectThroughTV([42], x)` after `x as B` of `x = get()`, reports
     the literal unresolved, but not the call's uninferred variable
@@ -771,8 +768,6 @@ own tests.
     receiver's argument type mismatch (`pcla/multiLambdaRestriction.kt`).
   - In the lambda of `b { }` for a `b(lambda: R.(List<R>) -> Unit)`,
     whose `R` kc fixes to the error type before it checks the lambda,
-    `it.extension()` of a `fun <T> T.extension()` infers `T` as
-    `List` of the error type, where K2 reports `T` uninferred; and
     `this()` of a local `operator fun <T> T.invoke()` on its receiver
     lacks K2's `NO_VALUE_FOR_PARAMETER`
     (`pcla/stubTypes/stubTypeReceiverRestriction.kt`).
@@ -1030,11 +1025,8 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   candidates beside the member: a lambda, `{1} in setOf({1f})`, which
   K2 passes to the member `contains` and checks against its parameter
   (`RETURN_TYPE_MISMATCH`), is `TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR`
-  of `Iterable<T>.contains`; `c.contains({1})` is K2's. A constructor
-  reference that can't infer its class's type argument, `::Foo7 in
-  setOf(foo7())`, lacks K2's `TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR`
-  (`pcla/specialCallsWithLambdas.kt`,
-  `pcla/specialCallsWithCallableReferences.kt`).
+  of `Iterable<T>.contains`; `c.contains({1})` is K2's
+  (`pcla/specialCallsWithLambdas.kt`).
 - A lambda without parameters passed for a type variable whose lower
   bound is a function type, `arrayOf<() -> Nothing?>().indexOf { }`,
   takes the lambda's own type, `() -> Unit`, for the variable, and the
@@ -1216,7 +1208,9 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   library functions' whether or not they are: `kc` reads the mark from
   class files only to choose the one candidate that isn't marked when
   the lambda's result fits none, or fits several, none more specific
-  (`foo { c }` for a `C : A, B` is the unmarked `foo(() -> B)`). As in K2 without EagerLambdaAnalysis
+  (`foo { c }` for a `C : A, B` is the unmarked `foo(() -> B)`), or is
+  an error (`seq.flatMap { it.length2 }` is the unmarked `flatMap`
+  taking an `Iterable`, whose `R` it can't infer). As in K2 without EagerLambdaAnalysis
   (off in 2.5), the lambda is checked once, against the first
   candidate's function type, so a first one returning `Unit` coerces
   its result, and the variables of its input types stay fixed in the

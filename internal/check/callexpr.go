@@ -816,7 +816,7 @@ func (c *Checker) callMember(x *syntax.Call, fn *syntax.Member, want types.Type,
 	rt, nullExts, ok := c.callReceiver(fn, x, rw)
 	if !ok && rt.K == types.Invalid && x.Infix && fn.X == c.noArgsCall {
 		c.errorf(fn.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", fn.Name)
-		c.args(x, nil)
+		c.unresolvedArgs(x)
 		return types.InvalidType
 	}
 	if !ok && !x.Infix && (x.Operator && resolvedUnsafeOp[fn.Name] || !x.Operator && fn.Name != "get" && fn.Name != "set") && len(c.errs) == nerr+1 && c.errs[nerr].Name == "UNSAFE_CALL" && types.MayBeNull(rt) && rt.K != types.Null && c.hasNamedFun(rt.NonNull(), fn.Name) {

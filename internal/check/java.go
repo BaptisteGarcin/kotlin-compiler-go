@@ -593,6 +593,12 @@ func (t *classTable) load(cls *types.ClassSym) {
 		for _, p := range f.Params {
 			p.Type = javaParam(p.Type)
 		}
+		if off := len(f.Params) - len(m.ParamNames); len(m.ParamNames) > 0 && off >= 0 {
+			// A Java source's names, by the last parameters: an inner
+			// class's constructor takes its outer instance first.
+			f.JavaNames = make([]string, len(f.Params))
+			copy(f.JavaNames[off:], m.ParamNames)
+		}
 		// javac leaves out synthetic parameters, which come first.
 		off := len(f.Params) - len(m.ParamAnnotations)
 		if t.javaTypes {

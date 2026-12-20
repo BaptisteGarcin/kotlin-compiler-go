@@ -75,12 +75,13 @@ typealias Arr2<T> = Array<Array<T>>
 fun arr2(a: Arr2<out Number>) = a
 fun arr2Int(a: Arr2<Int>) = arr2(a) // ERROR type mismatch
 
-// Below a captured parameter is only Nothing.
+// Below a captured parameter is only Nothing: as K2, the star projection
+// prohibits the member.
 interface SelfFoo<S : SelfFoo<S>> {
     fun <T : S> bar(t: T)
 }
 fun selfStar(f1: SelfFoo<*>, f2: SelfFoo<*>) {
-    f1.bar(f2) // ERROR not a subtype
+    f1.bar(f2) // ERROR projection prohibits
 }
 
 // A star in an invariant argument read is a capture approximated.

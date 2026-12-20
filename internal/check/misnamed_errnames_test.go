@@ -632,6 +632,87 @@ fun t() {
     val f = { { { it } } }
 }
 `, Options{}, []string{"3:UNRESOLVED_REFERENCE", "4:CANNOT_INFER_IT_PARAMETER_TYPE", "4:UNRESOLVED_REFERENCE", "6:CANNOT_INFER_IT_PARAMETER_TYPE", "6:CANNOT_INFER_VALUE_PARAMETER_TYPE", "7:CANNOT_INFER_IT_PARAMETER_TYPE", "7:UNRESOLVED_REFERENCE"}},
+		// Named arguments of the built-in types' members, which kc
+		// checks itself: by the names of the declarations K2 resolves,
+		// NONE_APPLICABLE first of those with overloads, but an integer
+		// literal's arithmetic, and no NO_VALUE_FOR_PARAMETER of
+		// String.substring's two.
+		{"named arguments of built-in members", `
+fun t(x: Int) {
+    "abc".substring(zzz = 1)
+    "abc".substring(endIndex = 1)
+    "abc".get(zz = 1)
+    1.plus(zz = 1)
+    x.plus(zz = 1)
+    1.shl(zz = 1)
+    true.and(zz = false)
+    "a".plus(zz = 1)
+    'a'.compareTo(zz = 'b')
+    "abc".substring(endIndex = 2, startIndex = 1)
+}
+`, Options{}, []string{"10:NAMED_PARAMETER_NOT_FOUND", "10:NONE_APPLICABLE", "10:NO_VALUE_FOR_PARAMETER", "11:NAMED_PARAMETER_NOT_FOUND", "11:NO_VALUE_FOR_PARAMETER", "3:NAMED_PARAMETER_NOT_FOUND", "3:NONE_APPLICABLE", "4:NONE_APPLICABLE", "5:NAMED_PARAMETER_NOT_FOUND", "5:NO_VALUE_FOR_PARAMETER", "6:NAMED_PARAMETER_NOT_FOUND", "6:NO_VALUE_FOR_PARAMETER", "7:NAMED_PARAMETER_NOT_FOUND", "7:NONE_APPLICABLE", "7:NO_VALUE_FOR_PARAMETER", "8:NAMED_PARAMETER_NOT_FOUND", "8:NO_VALUE_FOR_PARAMETER", "9:NAMED_PARAMETER_NOT_FOUND", "9:NO_VALUE_FOR_PARAMETER"}},
+		// A member's type parameter bounded by a class's parameter that
+		// the receiver projects takes only Nothing: K2 can't infer it
+		// from an argument, a literal too, which then mismatches
+		// Nothing, and a class parameter bounded over itself makes the
+		// member unusable, MEMBER_PROJECTED_OUT at its argument
+		// (inference/recursiveTypes/kt61717.kt).
+		{"member of a projected receiver bounded by its capture", `
+interface Foo<B : Foo<B>> { fun <T : B> bar(t: T) }
+interface Box<X> { fun <T : X> put(t: T) }
+fun t(f1: Foo<*>, f2: Foo<*>, b: Box<out Number>, n: Int, s: Box<*>) {
+    f1.bar(f2)
+    b.put(n)
+    b.put(1)
+    s.put("")
+    b.put(null)
+}
+`, Options{}, []string{"5:MEMBER_PROJECTED_OUT", "6:ARGUMENT_TYPE_MISMATCH", "6:CANNOT_INFER_PARAMETER_TYPE", "7:ARGUMENT_TYPE_MISMATCH", "7:CANNOT_INFER_PARAMETER_TYPE", "8:ARGUMENT_TYPE_MISMATCH", "8:CANNOT_INFER_PARAMETER_TYPE", "9:CANNOT_INFER_PARAMETER_TYPE", "9:NULL_FOR_NONNULL_TYPE"}},
+		// A lambda whose result is of an error type fits each of the
+		// standard library's overloads that a lambda's result chooses
+		// between: K2 takes the one not marked, its variable uninferred
+		// (resolve/redCodeInOverloadByLambdaReturnTypeLambda.kt).
+		{"lambda of an error result among overloads by its result", `
+fun f(seq: Sequence<String>) {
+    val x = seq.flatMap { it.length2 }
+}
+`, Options{}, []string{"3:CANNOT_INFER_PARAMETER_TYPE", "3:UNRESOLVED_REFERENCE"}},
+		{"reference of uninferred type arguments as an only-input argument", `
+class Foo7<T>
+fun foo7() = null as Foo7<Int>
+fun f() {
+    val a = ::Foo7 in setOf(foo7())
+    val b = setOf(foo7()).contains(::Foo7)
+}
+`, Options{}, []string{"5:CANNOT_INFER_PARAMETER_TYPE", "5:TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR", "6:CANNOT_INFER_PARAMETER_TYPE", "6:TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR"}},
+		{"calls on a parameter of a lambda of an uninferred receiver", `
+fun <R> b(lambda: R.(List<R>) -> Unit) {}
+fun <T> T.extension() {}
+fun <T> id(t: T): T = t
+val <T> T.genericLambda: T.((T) -> Unit) -> Unit get() = {}
+fun f() {
+    b {
+        id(it)
+        it.extension()
+        genericLambda { it.extension() }
+    }
+}
+`, Options{}, []string{"10:CANNOT_INFER_PARAMETER_TYPE", "10:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "7:CANNOT_INFER_PARAMETER_TYPE", "7:CANNOT_INFER_RECEIVER_PARAMETER_TYPE", "8:CANNOT_INFER_PARAMETER_TYPE", "9:CANNOT_INFER_PARAMETER_TYPE"}},
+		{"lambda of an unresolved infix call", `
+class A
+fun f(x: Int?, a: A) {
+    1 l { y -> y > 0 }
+    a l { y -> y > 0 }
+    x?.let l { y -> y > 0 }
+}
+fun g(x : Int?) = x?.let l {
+    y ->
+    if (y > 0) return@l x
+    y
+}!!
+`, Options{}, []string{"10:OPERATOR_MODIFIER_REQUIRED", "4:CANNOT_INFER_VALUE_PARAMETER_TYPE", "4:OPERATOR_MODIFIER_REQUIRED", "4:UNRESOLVED_REFERENCE", "5:CANNOT_INFER_VALUE_PARAMETER_TYPE", "5:OPERATOR_MODIFIER_REQUIRED", "5:UNRESOLVED_REFERENCE",
+			"6:CANNOT_INFER_PARAMETER_TYPE", "6:CANNOT_INFER_VALUE_PARAMETER_TYPE", "6:FUNCTION_CALL_EXPECTED", "6:NO_VALUE_FOR_PARAMETER", "6:OPERATOR_MODIFIER_REQUIRED", "6:UNRESOLVED_REFERENCE",
+			"8:CANNOT_INFER_PARAMETER_TYPE", "8:FUNCTION_CALL_EXPECTED", "8:NO_VALUE_FOR_PARAMETER", "8:UNRESOLVED_REFERENCE", "9:CANNOT_INFER_VALUE_PARAMETER_TYPE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {

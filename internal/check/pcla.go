@@ -1102,6 +1102,19 @@ func (c *Checker) stubRecvTypeParam(fn *syntax.Member, t types.Type) {
 	}
 }
 
+// inUninferredRecv reports whether a lambda being checked is one whose
+// receiver's variable its call couldn't infer (see uninferredRecv).
+func (c *Checker) inUninferredRecv() bool {
+	for _, r := range c.recvs {
+		if l, ok := r.owner.(*syntax.Lambda); ok {
+			if _, ok := c.uninferredRecv[l]; ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // unknownRecvCall reports call x of a generic extension, or of an
 // extension property's value, whose receiver is its type parameter, on
 // the implicit receiver of a lambda whose type its call couldn't infer

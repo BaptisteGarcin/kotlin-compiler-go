@@ -784,8 +784,20 @@ func (c *Checker) binaryOperator(x *syntax.Binary, want types.Type) types.Type {
 		// pos) subtracts an Int from a Long.
 		yWant = noWant
 	}
+	cl := false
+	if c.clArg(x.Y) != nil && x.Op == syntax.PLUS && xt.NonNull() == types.StringType {
+		// A collection literal is String.plus's Any? argument.
+		yWant, cl = types.AnyType.Nullable(), true
+	}
 	yt := c.fixedStub(c.value(x.Y, yWant)).Flex() // 1 + get(0), as get(0) + 1
 	x.Y, yt = builtinBound(x.Y, yt)
+	if cl && xt == types.StringType && c.clUnresolvedAt(x.Y) {
+		// Without listOf, it fits neither the member plus nor, at the
+		// next level, the String?.plus extension: as K2, none applies
+		// (collectionLiteralAsReceiver.kt).
+		c.errorf(x.P, "NONE_APPLICABLE", "none of the following candidates is applicable: String.plus and String?.plus take no collection literal without listOf")
+		return types.InvalidType
+	}
 	reported := reportedError(xt) && !isDynamic(xt) && !isPlaceholder(xt) && binaryOpName(x.Op) != ""
 	if recursive || reported {
 		// fact(n - 1) * n in fact's own body: as K2, whose error type of

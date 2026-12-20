@@ -3,6 +3,7 @@ package check
 import (
 	"slices"
 
+	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
 
@@ -38,6 +39,16 @@ func (s *system) onlyInputOK(tv *tvar, val types.Type) bool {
 	// ways: Any! of a String! and an Int is neither.
 	if val.K == types.Invalid || val.HasVars() {
 		return true
+	}
+	if !val.IsFunc() && slices.ContainsFunc(tv.args, func(a syntax.Expr) bool {
+		l, ok := a.(*syntax.Lambda)
+		return ok && l.Ref != nil && s.c.uninferredRefs[l.Ref]
+	}) {
+		// A reference whose type arguments can't be inferred, passed for
+		// it: K2's function type of an error type argument, which no
+		// other input's common supertype with is an input, ::Foo7 in
+		// setOf(foo7()) (specialCallsWithCallableReferences.kt).
+		return false
 	}
 	var inputs []types.Type
 	for _, lit := range tv.lits {

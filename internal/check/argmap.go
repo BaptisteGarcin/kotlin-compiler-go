@@ -165,23 +165,7 @@ func (c *Checker) mappedArgErrors(x *syntax.Call, name string, cands []callee) b
 	if len(m.errs) == 0 && len(m.missing) == 0 {
 		return false
 	}
-	for _, e := range m.errs {
-		p := x.Args[e.i].Pos()
-		switch n := x.Name(e.i); e.diag {
-		case "MIXING_NAMED_AND_POSITIONAL_ARGUMENTS":
-			c.errorf(p, e.diag, "mixing named and positioned arguments is not allowed")
-		case "TOO_MANY_ARGUMENTS":
-			c.errorf(p, e.diag, "too many arguments for '%s'", name)
-		case "VARARG_OUTSIDE_PARENTHESES":
-			c.errorf(p, e.diag, "passing value as a vararg is only allowed inside a parenthesized argument list")
-		case "NAMED_PARAMETER_NOT_FOUND":
-			c.errorf(p, e.diag, "cannot find a parameter with this name: %s", n)
-		case "UNSUPPORTED_FEATURE":
-			c.errorf(p, e.diag, "The feature \"explicit context arguments\" is only available since language version 2.6")
-		case "ARGUMENT_PASSED_TWICE":
-			c.errorf(p, e.diag, "an argument is already passed for this parameter: %s", n)
-		}
-	}
+	c.argMapErrors(x, name, m)
 	for _, p := range m.missing {
 		c.errorf(calleePos(x), "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", p.Name)
 	}
@@ -227,6 +211,28 @@ func (c *Checker) mappedArgErrors(x *syntax.Call, name string, cands []callee) b
 		}
 	}
 	return true
+}
+
+// argMapErrors reports the errors of mapping m of call x's arguments to
+// the parameters of the function name (see mapFIR), at the arguments.
+func (c *Checker) argMapErrors(x *syntax.Call, name string, m argMapping) {
+	for _, e := range m.errs {
+		p := x.Args[e.i].Pos()
+		switch n := x.Name(e.i); e.diag {
+		case "MIXING_NAMED_AND_POSITIONAL_ARGUMENTS":
+			c.errorf(p, e.diag, "mixing named and positioned arguments is not allowed")
+		case "TOO_MANY_ARGUMENTS":
+			c.errorf(p, e.diag, "too many arguments for '%s'", name)
+		case "VARARG_OUTSIDE_PARENTHESES":
+			c.errorf(p, e.diag, "passing value as a vararg is only allowed inside a parenthesized argument list")
+		case "NAMED_PARAMETER_NOT_FOUND":
+			c.errorf(p, e.diag, "cannot find a parameter with this name: %s", n)
+		case "UNSUPPORTED_FEATURE":
+			c.errorf(p, e.diag, "The feature \"explicit context arguments\" is only available since language version 2.6")
+		case "ARGUMENT_PASSED_TWICE":
+			c.errorf(p, e.diag, "an argument is already passed for this parameter: %s", n)
+		}
+	}
 }
 
 // mappedArg checks argument i of call x against want, the type of the

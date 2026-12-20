@@ -77,37 +77,34 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 ### Errors by name
 
-kc reports 30117 of the 30155 expected errors (99.9%) on their lines under kotlinc's names, and 36 (0.1% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 30126 of the 30155 expected errors (99.9%) on their lines under kotlinc's names, and 27 (0.1% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
-Of those, 16 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 10 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 10 are *mixed*.
+Of those, 10 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 8 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 9 are *mixed*.
 
 | Kind | Errors | Most often |
 |:---|---:|:---|
-| secondary | 16 | `ARGUMENT_TYPE_MISMATCH` 5, `CANNOT_INFER_PARAMETER_TYPE` 2, `NO_VALUE_FOR_PARAMETER` 2, `TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR` 2, `CANNOT_INFER_IT_PARAMETER_TYPE` 1 |
-| other name | 10 | `CANNOT_INFER_PARAMETER_TYPE` 2, `TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR` 2, `ACCIDENTAL_OVERRIDE` 1, `CANNOT_INFER_IT_PARAMETER_TYPE` 1, `MEMBER_PROJECTED_OUT` 1 |
-| mixed | 10 | `CANNOT_INFER_PARAMETER_TYPE` 2, `INAPPLICABLE_CANDIDATE` 2, `ASSIGNMENT_TYPE_MISMATCH` 1, `INITIALIZER_TYPE_MISMATCH` 1, `INSTANCE_ACCESS_BEFORE_SUPER_CALL` 1 |
+| secondary | 10 | `ARGUMENT_TYPE_MISMATCH` 5, `CANNOT_INFER_IT_PARAMETER_TYPE` 1, `CANNOT_INFER_PARAMETER_TYPE` 1, `NO_VALUE_FOR_PARAMETER` 1, `RETURN_TYPE_MISMATCH` 1 |
+| other name | 8 | `CANNOT_INFER_PARAMETER_TYPE` 2, `TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR` 2, `ACCIDENTAL_OVERRIDE` 1, `CANNOT_INFER_IT_PARAMETER_TYPE` 1, `TYPE_MISMATCH` 1 |
+| mixed | 9 | `INAPPLICABLE_CANDIDATE` 2, `ASSIGNMENT_TYPE_MISMATCH` 1, `CANNOT_INFER_PARAMETER_TYPE` 1, `INITIALIZER_TYPE_MISMATCH` 1, `INSTANCE_ACCESS_BEFORE_SUPER_CALL` 1 |
 
 The diagnostics kc reports most often under other names:
 
 | Diagnostic | Expected | Reported | Named | Other name |
 |:---|---:|---:|---:|---:|
-| `CANNOT_INFER_PARAMETER_TYPE` | 1107 | 1107 | 1101 | 6 |
 | `ARGUMENT_TYPE_MISMATCH` | 2038 | 2038 | 2033 | 5 |
-| `TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR` | 67 | 67 | 63 | 4 |
+| `CANNOT_INFER_PARAMETER_TYPE` | 1107 | 1107 | 1103 | 4 |
 | `CANNOT_INFER_IT_PARAMETER_TYPE` | 9 | 9 | 7 | 2 |
 | `INAPPLICABLE_CANDIDATE` | 179 | 179 | 177 | 2 |
-| `NO_VALUE_FOR_PARAMETER` | 197 | 197 | 195 | 2 |
-| `UNRESOLVED_REFERENCE` | 3438 | 3437 | 3435 | 2 |
+| `TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR` | 67 | 67 | 65 | 2 |
 | `ACCIDENTAL_OVERRIDE` | 68 | 68 | 67 | 1 |
 | `ASSIGNMENT_TYPE_MISMATCH` | 169 | 169 | 168 | 1 |
 | `INITIALIZER_TYPE_MISMATCH` | 526 | 526 | 525 | 1 |
 | `INSTANCE_ACCESS_BEFORE_SUPER_CALL` | 116 | 116 | 115 | 1 |
-| `MEMBER_PROJECTED_OUT` | 50 | 50 | 49 | 1 |
-| `NAMED_PARAMETER_NOT_FOUND` | 54 | 54 | 53 | 1 |
-| `NONE_APPLICABLE` | 233 | 233 | 232 | 1 |
+| `NO_VALUE_FOR_PARAMETER` | 197 | 197 | 196 | 1 |
 | `RETURN_TYPE_MISMATCH` | 473 | 473 | 472 | 1 |
 | `TOO_MANY_ARGUMENTS` | 133 | 133 | 132 | 1 |
 | `TYPE_MISMATCH` | 38 | 38 | 37 | 1 |
+| `UNRESOLVED_REFERENCE` | 3438 | 3437 | 3436 | 1 |
 | `UPPER_BOUND_VIOLATED` | 207 | 207 | 206 | 1 |
 | `VAL_REASSIGNMENT` | 254 | 254 | 253 | 1 |
 | `WRONG_NUMBER_OF_TYPE_ARGUMENTS` | 294 | 294 | 293 | 1 |
@@ -119,7 +116,6 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `ARGUMENT_TYPE_MISMATCH` | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 2 |
 | `CANNOT_INFER_PARAMETER_TYPE` | `OVERLOAD_RESOLUTION_AMBIGUITY` | 2 |
 | `INAPPLICABLE_CANDIDATE` | `ARGUMENT_TYPE_MISMATCH,CANNOT_INFER_PARAMETER_TYPE,CONSTRUCTOR_OR_SUPERTYPE_ON_TYPEALIAS_WITH_TYPE_PROJECTION_ERROR` | 2 |
-| `TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR` | `CANNOT_INFER_PARAMETER_TYPE` | 2 |
 | `ACCIDENTAL_OVERRIDE` | `NOTHING_TO_OVERRIDE` | 1 |
 | `ARGUMENT_TYPE_MISMATCH` | `CANNOT_INFER_PARAMETER_TYPE,UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 1 |
 | `ARGUMENT_TYPE_MISMATCH` | `MISSING_DEPENDENCY_CLASS` | 1 |
@@ -129,22 +125,15 @@ What kc reports instead, by the expected error and kc's names of the errors on i
 | `CANNOT_INFER_IT_PARAMETER_TYPE` | `RETURN_TYPE_MISMATCH` | 1 |
 | `CANNOT_INFER_PARAMETER_TYPE` | `CANNOT_INFER_VALUE_PARAMETER_TYPE` | 1 |
 | `CANNOT_INFER_PARAMETER_TYPE` | `EXPRESSION_EXPECTED_PACKAGE_FOUND,UNRESOLVED_REFERENCE` | 1 |
-| `CANNOT_INFER_PARAMETER_TYPE` | `OVERLOAD_RESOLUTION_AMBIGUITY,UNRESOLVED_REFERENCE` | 1 |
-| `CANNOT_INFER_PARAMETER_TYPE` | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 1 |
 | `INITIALIZER_TYPE_MISMATCH` | `NO_COMPANION_OBJECT,UNRESOLVED_REFERENCE` | 1 |
 | `INSTANCE_ACCESS_BEFORE_SUPER_CALL` | `NO_VALUE_FOR_PARAMETER,SYNTAX` | 1 |
-| `MEMBER_PROJECTED_OUT` | `UPPER_BOUND_VIOLATED` | 1 |
-| `NAMED_PARAMETER_NOT_FOUND` | `NAMED_ARGUMENTS_NOT_ALLOWED` | 1 |
-| `NONE_APPLICABLE` | `UNRESOLVED_REFERENCE` | 1 |
 | `NO_VALUE_FOR_PARAMETER` | `CANNOT_INFER_PARAMETER_TYPE,CANNOT_INFER_RECEIVER_PARAMETER_TYPE` | 1 |
-| `NO_VALUE_FOR_PARAMETER` | `NAMED_ARGUMENTS_NOT_ALLOWED` | 1 |
 | `RETURN_TYPE_MISMATCH` | `RETURN_NOT_ALLOWED` | 1 |
 | `TOO_MANY_ARGUMENTS` | `POSITIONED_VALUE_ARGUMENT_FOR_JAVA_ANNOTATION,UNRESOLVED_REFERENCE` | 1 |
 | `TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR` | `UNRESOLVED_REFERENCE` | 1 |
 | `TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR` | `UNRESOLVED_REFERENCE_WRONG_RECEIVER` | 1 |
 | `TYPE_MISMATCH` | `ARGUMENT_TYPE_MISMATCH,CANNOT_INFER_PARAMETER_TYPE` | 1 |
 | `UNRESOLVED_REFERENCE` | `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM` | 1 |
-| `UNRESOLVED_REFERENCE` | `UNRESOLVED_LABEL` | 1 |
 | `UPPER_BOUND_VIOLATED` | `ARGUMENT_TYPE_MISMATCH,INITIALIZER_TYPE_MISMATCH,UNRESOLVED_REFERENCE` | 1 |
 | `VAL_REASSIGNMENT` | `CANNOT_INFER_PARAMETER_TYPE,UNRESOLVED_REFERENCE` | 1 |
 | `WRONG_NUMBER_OF_TYPE_ARGUMENTS` | `TYPE_MISMATCH` | 1 |

@@ -2596,6 +2596,11 @@ func (g *gen) builtinMember(x *syntax.Call, rt types.Type) {
 		for _, a := range x.Args {
 			g.exprAs(a, types.IntType)
 		}
+		if len(x.ArgMap) == 2 && x.ArgMap[0] == 1 {
+			// substring(endIndex = e, startIndex = s): evaluated as
+			// written, then passed in the parameters' order.
+			g.code.Op(cf.SWAP)
+		}
 		if len(x.Args) == 1 {
 			g.code.Invoke(cf.INVOKEVIRTUAL, str, "substring", "(I)Ljava/lang/String;")
 		} else {

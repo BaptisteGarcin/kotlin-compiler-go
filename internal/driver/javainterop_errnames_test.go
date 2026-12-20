@@ -99,6 +99,37 @@ class B : A() { override fun prot() {} }
 			},
 		},
 		{
+			// Named arguments of a Java method are NAMED_ARGUMENTS_NOT_ALLOWED,
+			// but K2 maps them all the same, of one method, by a Java
+			// source's names or p0, p1 of a class file:
+			// NAMED_PARAMETER_NOT_FOUND and NO_VALUE_FOR_PARAMETER where
+			// they don't fit (namedArguments/disallowForJavaMethods.kt).
+			name: "named arguments of a Java method",
+			files: map[string]string{"J.java": `public class J {
+    public void foo(int javaName) {}
+    public void more(int first, long second, String third) {}
+}
+`, "k.kt": `fun a() = J().foo(javaName = 1)
+fun b() = J().foo(nonexistentName = 4)
+fun c() = J().more(first = 1, x = 2L, third = "3")
+fun d() = java.util.ArrayList<String>().ensureCapacity(minCapacity = 1)
+`},
+			want: []string{
+				"k.kt:1:NAMED_ARGUMENTS_NOT_ALLOWED",
+				"k.kt:2:NAMED_ARGUMENTS_NOT_ALLOWED",
+				"k.kt:2:NAMED_PARAMETER_NOT_FOUND",
+				"k.kt:2:NO_VALUE_FOR_PARAMETER",
+				"k.kt:3:NAMED_ARGUMENTS_NOT_ALLOWED",
+				"k.kt:3:NAMED_ARGUMENTS_NOT_ALLOWED",
+				"k.kt:3:NAMED_ARGUMENTS_NOT_ALLOWED",
+				"k.kt:3:NAMED_PARAMETER_NOT_FOUND",
+				"k.kt:3:NO_VALUE_FOR_PARAMETER",
+				"k.kt:4:NAMED_ARGUMENTS_NOT_ALLOWED",
+				"k.kt:4:NAMED_PARAMETER_NOT_FOUND",
+				"k.kt:4:NO_VALUE_FOR_PARAMETER",
+			},
+		},
+		{
 			// In the Java class's package, the members are visible.
 			name: "same package",
 			files: map[string]string{"base/Base.java": base, "base/Root.java": root, "impl.kt": `package base

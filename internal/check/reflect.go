@@ -1599,6 +1599,10 @@ func (c *Checker) refTarget(p syntax.Pos, r *syntax.CallableRef, recvType types.
 			return nil, false
 		}
 		c.errorf(p, "CANNOT_INFER_PARAMETER_TYPE", "not enough information to infer type arguments of %s: specify the expected function type", refString(r))
+		if c.uninferredRefs == nil {
+			c.uninferredRefs = map[*syntax.CallableRef]bool{}
+		}
+		c.uninferredRefs[r] = true
 		return nil, false
 	}
 	return fs[0], true
