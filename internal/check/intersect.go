@@ -9,7 +9,7 @@ import (
 
 // interKey identifies an intersection type by its first component and
 // the intersection of the others (or the other), as Args are interned.
-type interKey struct{ head, tail types.Type }
+type interKey struct{ head, tail, bound types.Type }
 
 // intersect returns the intersection type of ts, A & B: a value that is
 // each of them. It is a synthetic type parameter bounded by them, which
@@ -77,7 +77,7 @@ func (c *Checker) internIntersection(comps []types.Type) types.Type {
 	if len(comps) > 2 {
 		tail = c.internIntersection(comps[1:])
 	}
-	k := interKey{comps[0], tail}
+	k := interKey{head: comps[0], tail: tail}
 	cache := c.u.cache(comps...)
 	if v, ok := cache.inters.Load(k); ok {
 		return v
@@ -114,16 +114,37 @@ func intersectableOrParam(t types.Type) bool {
 	return intersectable(t)
 }
 
+// boundedIntersection returns intersection type t with ApproxBound
+// bound.
+func (c *Checker) boundedIntersection(t, bound types.Type) types.Type {
+	base := t.NonNull()
+	k := interKey{head: base, bound: bound}
+	cache := c.u.cache(append(slices.Clone(base.Param().Bounds), bound)...)
+	v, ok := cache.inters.Load(k)
+	if !ok {
+		p := base.Param()
+		q := &types.TypeParamSym{Name: p.Name, Bounds: p.Bounds, Intersection: true, ApproxBound: bound, Unbounded: base}
+		v, _ = cache.inters.LoadOrStore(k, types.ParamType(q))
+	}
+	if t.N {
+		v = v.Nullable()
+	}
+	return v
+}
+
 // approxIntersections replaces the intersection types in t, a type that
-// a declaration visible outside infers, by the common supertype of their
-// components, as kotlinc approximates them: A & B of two interfaces is
-// Any.
+// a declaration infers, by their ApproxBound or else the common supertype
+// of their components, as kotlinc approximates them: A & B of two
+// interfaces is Any.
 func (c *Checker) approxIntersections(t types.Type) types.Type {
 	if t.IsIntersection() {
 		bs := t.Param().Bounds
-		r := bs[0]
-		for _, b := range bs[1:] {
-			r = c.commonSuper(r, b, 0)
+		r := t.Param().ApproxBound
+		if r.K == types.Invalid {
+			r = bs[0]
+			for _, b := range bs[1:] {
+				r = c.commonSuper(r, b, 0)
+			}
 		}
 		if r.IsIntersection() {
 			r = types.AnyType

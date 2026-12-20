@@ -189,6 +189,13 @@ func (s *scope) narrowedMember(recv, v *types.VarSym, declared types.Type) types
 	for sc := s; sc != nil; sc = sc.parent {
 		for i := len(sc.narrows) - 1; i >= 0; i-- {
 			if n := sc.narrows[i]; n.sym == v && n.recv == recv && !n.onlyNot {
+				if t := n.t; t.IsIntersection() && t.Param().Unbounded.K != types.Invalid && t != declared {
+					u := t.Param().Unbounded
+					if t.N {
+						u = u.Nullable()
+					}
+					return u
+				}
 				return n.t
 			}
 		}
