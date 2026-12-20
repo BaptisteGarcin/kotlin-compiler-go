@@ -318,6 +318,10 @@ func FuzzParse(f *testing.F) {
 	// Each "@A(" is parsed as a trailing lambda's annotation, as a local
 	// declaration's and as an annotated expression's.
 	f.Add(strings.Repeat("@A(0", 24) + "A" + strings.Repeat("A?", 50))
+	// A Java enum's entries, as kcls once parsed a module's Java sources:
+	// each "X.class" starts a local class whose modifiers take the next
+	// entry's annotation, so the annotations nest once per entry.
+	f.Add("enum E {\n" + strings.Repeat("    @A(p = X.class)\n    C,\n", 24) + "}\n")
 	f.Fuzz(func(t *testing.T, src string) {
 		done := make(chan struct{})
 		timer := time.AfterFunc(5*time.Second, func() { panic(fmt.Sprintf("parse hangs on %q", src)) })
