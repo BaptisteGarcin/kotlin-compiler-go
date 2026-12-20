@@ -2840,6 +2840,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			if lit := c.clArg(a); lit != nil && c.clMismatch(lit, want) {
 				continue
 			}
+			if s.inCaptMismatch && hasInArg(a.Type()) && !c.subtype(a.Type(), want) {
+				continue // the call's TYPE_MISMATCH
+			}
 			n := len(c.errs)
 			c.argAssignable(a.Type(), want, x, &best.callee, i)
 			if best.failedArgs[i] {
@@ -3677,6 +3680,19 @@ func (c *Checker) byLambdaResult(x *syntax.Call, match []*candidate) *candidate 
 			}
 		}
 		if len(plain) == 1 {
+			if _, r, ok := funcParts(plain[0].params[li]); ok && r.Flex().IsFunc() && resultLambda(l) != nil {
+				// The lambda that l returns was analyzed with l: K2
+				// doesn't analyze it again for the function type the
+				// candidate expects of it, and can't infer its parameter
+				// (subAtomAlreadyInitialized2.kt). Where the candidate
+				// expects another type, as flatMap's Iterable<R>, it is
+				// the mismatch it was (subAtomAlreadyInitialized.kt).
+				rl := resultLambda(l)
+				if c.subAtoms == nil {
+					c.subAtoms = map[*syntax.Lambda]bool{}
+				}
+				c.subAtoms[rl] = true
+			}
 			return plain[0]
 		}
 	}
@@ -6875,4 +6891,10 @@ func notNullLambda(x syntax.Expr) (*syntax.Lambda, bool) {
 	}
 	l, ok := x.(*syntax.Lambda)
 	return l, ok
+}
+
+// hasInArg reports whether t has an in-projected type argument at its
+// top.
+func hasInArg(t types.Type) bool {
+	return t.A != nil && slices.ContainsFunc(t.A.List, func(a types.Arg) bool { return a.V == types.In })
 }

@@ -308,7 +308,7 @@ func (c *Checker) recvMember(x *syntax.Ident) (types.Type, bool) {
 		// So is one whose type is a recursive problem here, y of
 		// private val y = object { val a = y }.
 		if len(c.errs) > n && !(len(c.errs) == n+1 && m.Prop != nil && m.Prop.PrivateToThis && strings.Contains(c.errs[n].Msg, privateToThisMsg)) &&
-			!(m.Prop != nil && allRecursive(c.errs[n:])) && !(m.Getter != nil && allAmbiguous(c.errs[n:])) {
+			!(m.Prop != nil && c.inferenceErrs(c.errs[n:], x.P)) && !(m.Getter != nil && allAmbiguous(c.errs[n:])) {
 			c.errs = c.errs[:n]
 			continue
 		}
@@ -332,11 +332,14 @@ func allAmbiguous(errs []*syntax.Error) bool {
 	return true
 }
 
-// allRecursive reports whether errs are all errors of a type checking
-// that ran into a recursive problem.
-func allRecursive(errs []*syntax.Error) bool {
+// inferenceErrs reports whether errs, of reading a property at p, are
+// all errors of a type checking that ran into a recursive problem, or
+// those of the inference of another declaration's type the read ran,
+// elsewhere than at p: a.x of val b = a.x in a's object, read in b's
+// inference, whose recursive a K2 finds no x of.
+func (c *Checker) inferenceErrs(errs []*syntax.Error, p syntax.Pos) bool {
 	for _, e := range errs {
-		if !strings.HasPrefix(e.Msg, "type checking has run into a recursive problem") {
+		if !strings.HasPrefix(e.Msg, "type checking has run into a recursive problem") && e.File == c.file.Path && e.Pos == p {
 			return false
 		}
 	}

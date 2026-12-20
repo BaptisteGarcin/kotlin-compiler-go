@@ -380,7 +380,135 @@ fun h(x: Int) = listOf(1).map(::h)
 val a = listOf(1).map(::b)
 fun b(x: Int) = a.size + x
 `, Options{}, []string{"2:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "3:CANNOT_INFER_PARAMETER_TYPE", "3:INAPPLICABLE_CANDIDATE",
-			"4:CANNOT_INFER_PARAMETER_TYPE", "4:INAPPLICABLE_CANDIDATE", "5:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM"}},
+			"4:CANNOT_INFER_PARAMETER_TYPE", "4:INAPPLICABLE_CANDIDATE", "5:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "5:UNRESOLVED_REFERENCE"}},
+		// null and Unit join as Unit?, also as a function type's result:
+		// a lambda { } passed with a () -> Nothing? is a () -> Unit?,
+		// which @OnlyInputTypes's T of indexOf can't be
+		// (onlyInputTypesWithLambda.kt).
+		{"join of Nothing? and Unit", `
+fun <T> sel(a: T, b: T): T = a
+interface F<out R>
+fun test(x: () -> Nothing?, u: F<Nothing?>, v: F<Unit>) {
+    val a: Unit? = sel(null, Unit)
+    val b: F<Unit?> = sel(u, v)
+    val c = sel(x, { })
+    val d = sel(null as (() -> Nothing?)?, { })
+    arrayOf<() -> Nothing>().indexOf { }
+    arrayOf<() -> Nothing?>().indexOf { }
+    val e: Int = c
+}
+`, Options{}, []string{"10:TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR", "11:INITIALIZER_TYPE_MISMATCH"}},
+		// A name that context-sensitive resolution finds for a member
+		// get it doesn't fit resolves for the extension get too, by its
+		// K's bound: the @OnlyInputTypes K of Map's is then Any
+		// (notNullAssertion.kt).
+		{"context-sensitive name of a member that doesn't fit, for the extension", `
+open class MyClass {
+    companion object {
+        val myClassProp: MyClass = MyClass()
+        val stringProp: String = ""
+    }
+}
+fun t(map: Map<MyClass, Int>): Int? {
+    map.get(myClassProp)
+    map.get(stringProp)
+    return map[stringProp]
+}
+`, Options{Features: langfeat.Set(0).With(langfeat.ContextSensitiveResolutionUsingExpectedType, true)},
+			[]string{"10:TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR", "11:TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR"}},
+		// Of overloads chosen by a lambda's result, the one not marked
+		// that it falls back to doesn't analyze the lambda that the
+		// lambda returns again: K2 can't infer its parameter, nor the
+		// variable its receiver has (subAtomAlreadyInitialized2.kt).
+		// Where the candidate expects another type of it, as flatMap's
+		// Iterable<R>, it is the mismatch (subAtomAlreadyInitialized.kt).
+		{"lambda that an overload's lambda returns analyzed already", `
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+fun <T, R> Iterable<T>.foo(transform: (T) -> Iterable<R>): List<R> = listOf()
+fun <T, R> Iterable<T>.foo(transform: (T) -> (MutableList<R>.() -> Unit)): List<R> = listOf()
+fun testIt(l: List<Int>) {
+    l.foo {
+        it -> {
+            add(it)
+        }
+    }
+    l.flatMap {
+        f -> {}
+    }
+}
+`, Options{}, []string{"12:CANNOT_INFER_PARAMETER_TYPE", "13:RETURN_TYPE_MISMATCH", "7:CANNOT_INFER_PARAMETER_TYPE", "8:CANNOT_INFER_IT_PARAMETER_TYPE", "9:UNRESOLVED_REFERENCE"}},
+		// A call that a builder's smart-cast value, an X & B, fixes to
+		// the intersection is uninferred with the builder's X, as K2
+		// infers it with the builder's (intersectionExpectedTypes.kt).
+		{"call fixed to an intersection with a builder's variable", `
+interface B
+fun <T> two(x: T, y: T) {}
+fun <T> one(x: T) {}
+class Box<U> { fun put(x: U) {}; fun get(): U = null!! }
+fun <X> buildBox(block: Box<X>.() -> Unit): X = null!!
+fun f() {
+    buildBox {
+        val x = get()
+        x as B
+        two(unres, x)
+    }
+    buildBox {
+        val x = get()
+        x as B
+        one(x)
+    }
+    val n: Int = buildBox {
+        val x = get()
+        x as B
+        one(x)
+        put(1)
+    }
+}
+`, Options{}, []string{"11:CANNOT_INFER_PARAMETER_TYPE", "11:UNRESOLVED_REFERENCE", "13:CANNOT_INFER_PARAMETER_TYPE", "16:CANNOT_INFER_PARAMETER_TYPE", "8:CANNOT_INFER_PARAMETER_TYPE"}},
+		// The capture of an argument's call's in K, below the out X that
+		// the stubs' common supertype makes the outer call's variable, is
+		// K2's contradiction of the outer call, TYPE_MISMATCH, with K
+		// inferred as X (cstWithTypeContainingNonFixedVariable.kt).
+		{"in-projected argument call's variable below a common supertype", `
+fun <T> select(x: T, y: T): T = x
+open class Inv<K>
+class SubInv<V> : Inv<V>()
+fun <K> createInvIn(): Inv<in K> = TODO()
+fun <K> createInvOut(): Inv<out K> = TODO()
+fun f() {
+    val c1 = select(SubInv<Number>(), createInvOut())
+    val c3 = select(SubInv<Number>(), createInvIn())
+}
+`, Options{}, []string{"9:TYPE_MISMATCH"}},
+		// A typealias constructor whose expansion's projected argument
+		// is the bound of another type parameter is K2's inapplicable
+		// substituted constructor, whose variables aren't inferred
+		// (typealias/typeAliasConstructorCrazyProjections.kt); one
+		// within the bound only the projection's error.
+		{"typealias constructor out of a captured bound", `
+class Bound<X, Y : X>(val x: X, val y: Y)
+typealias BOutIn<T> = Bound<out List<T>, in T>
+typealias BOut<T> = Bound<out List<T>, List<T>>
+typealias BIn<T> = Bound<in List<T>, List<T>>
+fun <T> lst(): List<T> = null!!
+val t1 = BOutIn(lst(), null!!)
+val t2 = BOut(lst<Int>(), lst<Int>())
+val t3 = BIn(lst<Int>(), lst<Int>())
+`, Options{}, []string{"7:CANNOT_INFER_PARAMETER_TYPE", "7:CANNOT_INFER_PARAMETER_TYPE", "7:CONSTRUCTOR_OR_SUPERTYPE_ON_TYPEALIAS_WITH_TYPE_PROJECTION_ERROR", "7:INAPPLICABLE_CANDIDATE",
+			"8:CANNOT_INFER_PARAMETER_TYPE", "8:CONSTRUCTOR_OR_SUPERTYPE_ON_TYPEALIAS_WITH_TYPE_PROJECTION_ERROR", "8:INAPPLICABLE_CANDIDATE",
+			"9:CONSTRUCTOR_OR_SUPERTYPE_ON_TYPEALIAS_WITH_TYPE_PROJECTION_ERROR"}},
+		// A member of a property whose inference is in progress, read
+		// through an implicit receiver, is unresolved, as K2 finds no
+		// member of the recursion's error type (regressions/Jet81.kt).
+		{"member of a property being inferred", `
+class T {
+    private val a = object {
+        init { b }
+    }
+    val b = a.x
+}
+`, Options{}, []string{"4:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "4:UNINITIALIZED_VARIABLE", "6:TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "6:UNRESOLVED_REFERENCE"}},
 		// A single value for a vararg named in an annotation is one
 		// mismatch, and in a nested annotation, a call's error.
 		{"single value for a named vararg", `

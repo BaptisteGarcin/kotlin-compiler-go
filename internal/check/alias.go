@@ -376,6 +376,16 @@ func (c *Checker) aliasConstruct(x *syntax.Call, a *types.AliasSym, cls *types.C
 			// DO(1) of typealias DO<T> = D<out T>, as with its type
 			// arguments written.
 			c.errorf(p, "CONSTRUCTOR_OR_SUPERTYPE_ON_TYPEALIAS_WITH_TYPE_PROJECTION_ERROR", "type alias with projections in its expansion can't be used as a constructor or a supertype: %s", a.Type)
+			if c.capturedBoundFails(a.Type, cls) {
+				// K2's substituted constructor, of the projections'
+				// captured types, takes none of its type arguments.
+				for _, tp := range a.TypeParams {
+					c.errorf(p, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", tp.Name)
+				}
+				c.errorf(p, "INAPPLICABLE_CANDIDATE", "inapplicable candidate: the constructor of %s, whose type arguments aren't within their bounds", a.Type)
+				c.args(x, nil)
+				return types.InvalidType
+			}
 		}
 		c.inferAliasArgs[x] = true
 		x.TypeArgs = nil
@@ -851,6 +861,57 @@ func aliasArgsMsg(a *types.AliasSym) string {
 		return "no type arguments expected for typealias " + a.Name
 	}
 	return fmt.Sprintf("%s expected for typealias %s%s", countArgs(len(a.TypeParams)), a.Name, types.TypeParamsString(a.TypeParams))
+}
+
+// capturedBoundFails reports whether t, a typealias's expansion to class
+// cls with projected type arguments, has a type argument out of a bound
+// that is another of cls's type parameters, whose argument is projected,
+// as K2 checks the bounds of the captured types of the constructor it
+// substitutes: Bound<out List<T>, in T> of a class Bound<X, Y : X>, whose
+// Y can't be a subtype of the capture of out List<T>, nor of in List<T>
+// (typealias/typeAliasConstructorCrazyProjections.kt). An argument that
+// is one of the typealias's type parameters is a variable K2 constrains.
+func (c *Checker) capturedBoundFails(t types.Type, cls *types.ClassSym) bool {
+	if t.K != types.Class || t.C != cls || t.A == nil {
+		return false
+	}
+	for i, tp := range cls.TypeParams {
+		if i >= t.A.Len() {
+			break
+		}
+		for _, b := range tp.Bounds {
+			if b.K != types.TypeParam || b.Param().Owner != any(cls) {
+				continue
+			}
+			j := slices.Index(cls.TypeParams, b.Param())
+			if j < 0 || j >= t.A.Len() {
+				continue
+			}
+			aj, ai := t.A.Get(j), t.A.Get(i)
+			if aj.V == types.Inv {
+				continue
+			}
+			upper := ai.T
+			if ai.V == types.In || ai.V == types.Star {
+				upper = types.AnyType.Nullable()
+			}
+			if upper.IsParam() || upper.K == types.Invalid {
+				continue
+			}
+			switch aj.V {
+			case types.Out, types.Star:
+				// Only Nothing is a subtype of the capture of out X.
+				if upper.K != types.Nothing {
+					return true
+				}
+			case types.In:
+				if !c.subtype(upper, aj.T) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // aliasProjectionError names the error of a constructor call or a

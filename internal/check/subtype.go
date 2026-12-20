@@ -633,9 +633,9 @@ func (c *Checker) join(a, b types.Type) (types.Type, bool) {
 	case b.K == types.Nothing:
 		return a, true
 	case a.K == types.Null:
-		return b.Nullable(), b.K != types.Unit && b.K != types.Range
+		return c.nullableArg(b), b.K != types.Range
 	case b.K == types.Null:
-		return a.Nullable(), a.K != types.Unit && a.K != types.Range
+		return c.nullableArg(a), a.K != types.Range
 	}
 	if a.NonNull() == b.NonNull() {
 		switch {
@@ -949,22 +949,23 @@ func (c *Checker) joinArgs(a, b types.Type, depth int) types.Type {
 			switch {
 			case x.T.NonNull().K == types.Nothing:
 				// Pair<String, Nothing?> and Pair<String, String> give
-				// Pair<String, String?>.
+				// Pair<String, String?>, () -> Nothing? and () -> Unit
+				// a () -> Unit?.
 				t = y.T
 				if types.MayBeNull(x.T) {
-					t = t.Nullable()
+					t = c.nullableArg(t)
 				}
 			case y.T.NonNull().K == types.Nothing:
 				t = x.T
 				if types.MayBeNull(y.T) {
-					t = t.Nullable()
+					t = c.nullableArg(t)
 				}
 			case c.subtype(x.T, y.T):
 				t = y.T
 			case c.subtype(y.T, x.T):
 				t = x.T
 			case types.MayBeNull(x.T) || types.MayBeNull(y.T):
-				t = t.Nullable()
+				t = c.nullableArg(t)
 			}
 			args[i] = types.Arg{V: types.Out, T: t}
 			if covariant {
@@ -975,6 +976,17 @@ func (c *Checker) joinArgs(a, b types.Type, depth int) types.Type {
 		}
 	}
 	return types.GenericType(a.C, args)
+}
+
+// nullableArg returns t nullable, as a type argument: Unit is then
+// kotlin.Unit's class, Unit?, which Type.Nullable keeps as Unit.
+func (c *Checker) nullableArg(t types.Type) types.Type {
+	if t.K == types.Unit {
+		if u := c.u.ext.class("kotlin/Unit"); u != nil {
+			return types.ClassType(u).Nullable()
+		}
+	}
+	return t.Nullable()
 }
 
 // supertypes lists t and its supertypes as class types, breadth first,

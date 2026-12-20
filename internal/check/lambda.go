@@ -583,6 +583,11 @@ func (c *Checker) checkLambda(x *syntax.Lambda, w lambdaWant) ([]types.Type, typ
 		}
 		return ps, rt, ok
 	}
+	if c.subAtoms[x] {
+		delete(c.subAtoms, x)
+		c.errorf(x.P, "CANNOT_INFER_IT_PARAMETER_TYPE", "cannot infer type for implicit value parameter 'it'. Specify it explicitly.")
+		return nil, types.InvalidType, false
+	}
 	return c.checkLambda1(x, w)
 }
 
@@ -4087,6 +4092,16 @@ func (c *Checker) stubInference(s *system, l *syntax.Lambda, params []types.Type
 	}
 	group := []stubLambda{{l, params, ft, c.scope}}
 	vars := c.stubVars(s, params, nil)
+	if rl := resultLambda(l); len(vars) == 0 && rl != nil && !c.subAtoms[rl] {
+		// Only the lambda that l returns has them: R of b { v -> {
+		// add(v) } } for b(f: (Int) -> (MutableList<R>.() -> Unit)),
+		// which K2 infers from it as a postponed lambda of the call.
+		if _, ret, ok := funcParts(ft); ok {
+			if rps, _, ok := funcParts(s.apply(ret)); ok {
+				vars = c.stubVars(s, rps, nil)
+			}
+		}
+	}
 	if !stubbable(s, group[0]) || len(vars) == 0 {
 		return nil
 	}

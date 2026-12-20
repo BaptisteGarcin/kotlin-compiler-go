@@ -460,10 +460,6 @@ own tests.
     `kotlinc` reports the argument's `CANNOT_INFER_PARAMETER_TYPE` (and
     a literal's lambda's `CANNOT_INFER_IT_PARAMETER_TYPE`), in place of
     the ambiguity for a call that isn't a literal.
-  - A literal passed with a builder's smart-cast value,
-    `expectThroughTV([42], x)` after `x as B` of `x = get()`, reports
-    the literal unresolved, but not the call's uninferred variable
-    (`CANNOT_INFER_PARAMETER_TYPE`).
 
   Companion blocks and companion extensions (`-Xcompanion-blocks`,
   `-Xcompanion-blocks-and-extensions`, or `-XXLanguage:+CompanionBlocks`
@@ -1027,17 +1023,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   (`RETURN_TYPE_MISMATCH`), is `TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR`
   of `Iterable<T>.contains`; `c.contains({1})` is K2's
   (`pcla/specialCallsWithLambdas.kt`).
-- A lambda without parameters passed for a type variable whose lower
-  bound is a function type, `arrayOf<() -> Nothing?>().indexOf { }`,
-  takes the lambda's own type, `() -> Unit`, for the variable, and the
-  receiver is then a mismatch, where K2 joins the two (`() -> Unit?`,
-  `TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR` for `indexOf`). A typealias
-  constructor call whose expansion projects a bounded type parameter's
-  argument, `BOutIn(listOf(), null!!)` for `typealias BOutIn<T> =
-  Bound<out List<T>, in T>` and a `Bound<X, Y : X>`, is the projection's
-  error with its arguments' mismatches, where K2 reports its substituted
-  constructor `INAPPLICABLE_CANDIDATE`
-  (`typealias/typeAliasConstructorCrazyProjections.kt`).
 - `dynamic`, which only Kotlin/JS has, is `UNSUPPORTED` as in
   `kotlinc`'s JVM compiler. Of the calls on such a receiver, K2 checks
   only those of a simple name in an extension on `dynamic`, as `kc`
@@ -1383,13 +1368,7 @@ yet done. [Design](design.md) describes how `kc` compiles it.
     tests stop at the frontend.
 - A few errors `kc` reports on the line kotlinc does, under another
   name, where K2's choice follows from its inference order or its
-  tower of candidates: `map[stringProp]` of a name that context-sensitive
-  resolution finds with a type the member `get` doesn't take, which K2
-  resolves to the `@OnlyInputTypes` extension (`TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR`,
-  `otherExpectedTypePositions/notNullAssertion.kt`); a lambda resulting
-  in one that names `it`, passed where overloads are chosen by the
-  lambda's return type (`CANNOT_INFER_IT_PARAMETER_TYPE`,
-  `inference/subAtomAlreadyInitialized2.kt`); a lambda passed to a
+  tower of candidates: a lambda passed to a
   secondary constructor's `this(...)` call with a syntax error after it,
   which K2 takes the class's `this` as the argument of
   (`instanceAccessBeforeSuperCallErrorOnRed.kt`); a private class

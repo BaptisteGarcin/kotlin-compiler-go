@@ -257,6 +257,10 @@ type system struct {
 	vals     types.Subst // fixed variables
 	fixups   []func(*system)
 	errs     []inferError
+	// inCaptMismatch is set where the capture of an argument's call's
+	// in K is below a proper out X, which K2 reports at the call (see
+	// subArgs), not at the argument.
+	inCaptMismatch bool
 	// lambdas are lambda arguments not checked yet. A generic call that is
 	// an argument of another call leaves those whose parameter types are
 	// still unknown to the outer call.
@@ -830,6 +834,40 @@ func (s *system) subArgs(sup, b types.Type) {
 			case types.Star:
 				s.sub(starArgBound(sup, i), ba.T)
 			case types.In:
+				if s.nest == 1 && s.call != nil && s.unfixedVar(ta.T) != nil && s.proper(ba.T) {
+					// The capture of in K, for a variable K of an
+					// argument's call, below a proper out X: K2 constrains
+					// K by X, and finds the outer call's system
+					// contradictory, TYPE_MISMATCH, as of select(SubInv<Number>(),
+					// createInvIn()) for <K> createInvIn(): Inv<in K>
+					// (cstWithTypeContainingNonFixedVariable.kt).
+					s.sub(ta.T, ba.T)
+					s.inCaptMismatch = true
+					call, sup, b := s.call, sup, b
+					s.fixups = append(s.fixups, func(s *system) {
+						got := s.apply(sup)
+						if got.HasVars() || got.A == nil {
+							return
+						}
+						var args []string
+						for _, a := range got.A.List {
+							if a.V == types.In {
+								args = append(args, "CapturedType(in "+a.T.String()+")")
+							} else {
+								args = append(args, a.String())
+							}
+						}
+						shown := got.C.DisplayName() + "<" + strings.Join(args, ", ") + ">"
+						if got.N {
+							shown += "?"
+						}
+						e := inferError{call.Fun.Pos(), "TYPE_MISMATCH", "type mismatch: inferred type is " + shown + " but " + s.apply(b).String() + " was expected"}
+						if !slices.Contains(s.errs, e) {
+							s.errs = append(s.errs, e)
+						}
+					})
+					break
+				}
 				s.sub(types.AnyType.Nullable(), ba.T)
 			default:
 				s.sub(ta.T, ba.T)
@@ -2253,6 +2291,7 @@ func (s *system) finish() {
 			s.resolveCLAtoms()
 			s.complete()
 		}
+		s.deferStubIntersections()
 	}
 	// A fixup may add errors and fixups of its own, as the one that writes
 	// the results of a builder's lambda does (see pclaSession): they are
@@ -2274,6 +2313,43 @@ func (s *system) finish() {
 	}
 	report()
 	s.c.pclaPostpone(s)
+}
+
+// deferStubIntersections has the variables of s, a call that didn't
+// join a builder's run, that were fixed to an intersection with one of
+// the builder's variables, as T of one(x) for an x as B smart cast from
+// an X, reported uninferred if the builder's variable is: K2 infers the
+// call with the builder's, as it doesn't fix a variable to a type with
+// one not yet inferred.
+func (s *system) deferStubIntersections() {
+	c := s.c
+	if len(c.stubs) == 0 || c.pclaRun() == nil {
+		return
+	}
+	for _, tv := range s.vars {
+		a, ok := s.vals[tv.v]
+		if !tv.fixed || !ok || !a.T.IsIntersection() {
+			continue
+		}
+		var stubs []*types.TypeParamSym
+		for _, b := range a.T.Param().Bounds {
+			if b.K == types.TypeVar && c.stubs[b.Param()] != nil {
+				stubs = append(stubs, b.Param())
+			}
+		}
+		if len(stubs) == 0 {
+			continue
+		}
+		pos, name := tv.pos, tv.v.Name
+		c.pclaDefer(func(sub types.Subst) {
+			for _, v := range stubs {
+				if a, ok := sub[v]; ok && a.T.K == types.Invalid {
+					c.errorf(pos, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", name)
+					return
+				}
+			}
+		})
+	}
 }
 
 // final returns t with all variables replaced: those that could not be
@@ -2884,7 +2960,16 @@ func (s *system) stubArgs(sup, l types.Type) types.Type {
 		if !a.T.HasVars() || a.V == types.Star || va.V == types.Star {
 			continue
 		}
-		if a.V == types.In || va.V == types.In {
+		if va.V == types.In {
+			continue
+		}
+		if a.V == types.In {
+			if va.V != types.Inv || !s.equalModStubs(va.T, a.T) {
+				continue
+			}
+			// in K of a stub K and Number: K2's out Number.
+			args[i] = types.Arg{V: types.Out, T: va.T}
+			changed = true
 			continue
 		}
 		if a.V == va.V && s.equalModStubs(va.T, a.T) {

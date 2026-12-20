@@ -5273,6 +5273,22 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 		}
 		if x.Operator || !hasLambda(x.Args) {
 			// Resolving checks the arguments; lambdas are checked once.
+			// A simple name among them is checked again for the other
+			// group as it was: map[stringProp] that context-sensitive
+			// resolution resolved against the member get's MyClass, where
+			// it didn't fit, resolves for the extension get by its K's
+			// bounds (notNullAssertion.kt).
+			names := map[*syntax.Ident]syntax.Ident{}
+			for _, a := range x.Args {
+				if id, ok := a.(*syntax.Ident); ok {
+					names[id] = *id
+				}
+			}
+			restore := func() {
+				for id, saved := range names {
+					*id = saved
+				}
+			}
 			n := len(c.errs)
 			if t := c.resolve(x, cands, want, sink); len(c.errs) == n || x.Operator && inLambdaBodies(x, c.errs[n:]) {
 				// An operator's lambda's body doesn't make the member
@@ -5285,6 +5301,7 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 				return c.mapGet(x, fn, cls, t)
 			}
 			c.errs = c.errs[:n]
+			restore()
 			if t := c.resolve(x, exts, want, sink); len(c.errs) == n || slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool { return !inapplicableErr[e.Name] }) {
 				return t
 			}
@@ -5295,6 +5312,7 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 			// applies but for its errors after, as contains' of
 			// @OnlyInputTypes.
 			c.errs = c.errs[:n]
+			restore()
 			return c.mapGet(x, fn, cls, c.resolve(x, cands, want, sink))
 		}
 	}

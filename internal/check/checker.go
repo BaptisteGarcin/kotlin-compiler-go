@@ -1105,6 +1105,11 @@ type checking struct {
 	// unresolved being checked (see unresolvedArgs): its parameters
 	// without types have K2's error type whose members it reports.
 	unresolvedLambda *syntax.Lambda
+	// subAtoms are the lambdas that a lambda chosen among candidates by
+	// its result (see byLambdaResult) returns, that its check analyzed
+	// already: checked again for the candidate chosen, they aren't, and
+	// their parameter isn't inferred, as in K2.
+	subAtoms map[*syntax.Lambda]bool
 	// itResults are the lambdas that lambdas of no expected type result
 	// in, which need parameters: see checkLambda1.
 	itResults map[*syntax.Lambda]bool

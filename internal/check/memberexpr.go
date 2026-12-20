@@ -156,9 +156,19 @@ func (c *Checker) intersectionView(t types.Type, name string) (types.Type, bool)
 // call it is, as at f() of f().foo(): K2 finds no member of its error type, kotlinc's
 // UNRESOLVED_REFERENCE of foo too.
 func (c *Checker) recursiveRecv(n int, recv syntax.Expr) bool {
-	if _, ok := recv.(*syntax.Call); !ok || n > len(c.errs) {
-		// A property's, a.x of val a = object { val x = b } read in b's
-		// inference, is left to its inference, which kc may run again.
+	if n > len(c.errs) {
+		return false
+	}
+	switch r := recv.(type) {
+	case *syntax.Call:
+	case *syntax.Ident:
+		// A property whose inference is in progress, a of a.x in b's
+		// initializer for val a = object { init { b } ... }: K2 gives the
+		// read its recursion's error type too.
+		if !inProgressVar(r) {
+			return false
+		}
+	default:
 		return false
 	}
 	for _, e := range c.errs[n:] {
