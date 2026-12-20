@@ -1611,9 +1611,9 @@ func (p *parser) parenTypeRefAhead() bool {
 // funInterface parses a fun interface, after its modifiers: an interface
 // with a single abstract method, to which lambdas convert.
 func (p *parser) funInterface(m Modifiers) *ClassDecl {
-	p.expect(FUN)
+	fun := p.expect(FUN).Pos
 	cd := p.parseClass(m)
-	cd.Fun = true
+	cd.Fun, cd.FunP = true, fun
 	return cd
 }
 

@@ -1613,11 +1613,14 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 			case *syntax.FunDecl, *syntax.PropDecl, *syntax.TypeAliasDecl:
 				c.declAnnotations(m, cls)
 			case *syntax.CompanionBlock:
-				for _, bm := range m.Members {
-					if pd, ok := bm.(*syntax.PropDecl); ok {
-						c.jvmFieldApplicable(pd, cls)
+				// Its members' annotations, @JvmField's applicability
+				// too, as the class body's.
+				blockMembers(m, func(bm syntax.Decl) {
+					switch bm.(type) {
+					case *syntax.FunDecl, *syntax.PropDecl:
+						c.declAnnotations(bm, cls)
 					}
-				}
+				})
 				// A block's modifier lists that no declaration follows,
 				// as the class body's.
 				c.annotations(m.Dangling, cls, annotSite{kind: siteUnchecked})

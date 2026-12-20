@@ -67,6 +67,12 @@ type Universe struct {
 	// eqBoundDiags holds the errors of each @EqualityBound, found as its
 	// bound is resolved, for the annotation's checks.
 	eqBounds, eqBoundDiags sync.Map
+	// unitRefCalls are the calls of callable references, by the function
+	// they call, checked while its return type was being inferred, whose
+	// expected function type returns Unit (see recursiveCallOrRef): they
+	// take its return type once it is inferred (see patchUnitRefCalls).
+	unitRefCalls   map[*types.FunSym][]*syntax.Call
+	unitRefCallsMu sync.Mutex
 	// returnValues is Options.ReturnValues. rvOwners are the program's
 	// classes, with their files' checkers, and rvDone the declarations
 	// whose return value statuses returnValueStatuses computed.

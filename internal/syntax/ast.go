@@ -969,6 +969,9 @@ type ClassDecl struct {
 	// companion block's members into (CompanionBlock): its delegated
 	// properties have no dispatch receiver.
 	BlockBody bool
+	// PluginData is what compiler plugins keep of the class in its Kotlin
+	// metadata, by plugin id: Metro's MetroMetadata.
+	PluginData map[string][]byte
 	// Generated is set on a declaration a compiler plugin of kc's
 	// declares, which the opt-in and deprecation checks skip.
 	Generated  bool
@@ -976,6 +979,7 @@ type ClassDecl struct {
 	Name       string
 	Interface  bool
 	Fun        bool // a fun interface
+	FunP       Pos  // of a fun interface's fun keyword
 	Object     bool // an object declaration, or a companion object
 	TypeParams []*TypeParam
 	CtorParams []*CtorParam

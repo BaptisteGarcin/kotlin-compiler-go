@@ -1,0 +1,8 @@
+Scope.greater
+GoodOld.Nested.greater
+top-level foo
+InObject.foo
+top-level foo
+extension foo
+member foo
+top-level foo

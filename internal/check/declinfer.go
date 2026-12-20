@@ -188,6 +188,7 @@ func (c *Checker) inferFun(d *syntax.FunDecl) {
 	c.state = saved
 	sym.InProgress = false
 	sym.Resolved = true
+	c.patchUnitRefCalls(sym)
 	c.checkNotAllowedRets(d)
 	if sym.Reentered > 0 && sym.ReentryReported == 0 {
 		c.errorf(d.P, "TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "type checking has run into a recursive problem; specify the return type of '%s'", d.Name)
@@ -292,6 +293,45 @@ func (c *Checker) recursiveFunRef(f *types.FunSym, p syntax.Pos) {
 			return
 		}
 		c.errorf(p, "TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM", "type checking has run into a recursive problem; specify the return type of '%s'", f.Name)
+	}
+}
+
+// recursiveCallOrRef is recursiveFunRef for call x of f, unless x is a
+// callable reference's call whose expected function type returns Unit:
+// as K2 adapts such a reference, coercing its result to Unit, it doesn't
+// need the return type of f, whose inference may be in progress, so
+// fun f(vararg xs: Int) = xs.forEach(::f) compiles. Not one whose
+// expected result is a type variable, as map's R in
+// fun g(x: Int) = listOf(x).map(::g).
+func (c *Checker) recursiveCallOrRef(x *syntax.Call, f *types.FunSym) {
+	if x.FromRef && f.InProgress && !f.Resolved && c.refWant != nil {
+		if r := c.refWant.ret; r.K == types.Unit && !r.N && len(f.TypeParams) == 0 {
+			f.ReentryReported++ // nothing to report at the declaration
+			c.u.unitRefCallsMu.Lock()
+			if c.u.unitRefCalls == nil {
+				c.u.unitRefCalls = map[*types.FunSym][]*syntax.Call{}
+			}
+			c.u.unitRefCalls[f] = append(c.u.unitRefCalls[f], x)
+			c.u.unitRefCallsMu.Unlock()
+			return
+		}
+	}
+	c.recursiveFunRef(f, x.P)
+}
+
+// patchUnitRefCalls gives the calls that recursiveCallOrRef let through
+// for function f, whose return type is now inferred, that type: they
+// were checked with an error type, which the code they are in, as an
+// inlined forEach's lambda, would otherwise generate as no value.
+func (c *Checker) patchUnitRefCalls(f *types.FunSym) {
+	c.u.unitRefCallsMu.Lock()
+	calls := c.u.unitRefCalls[f]
+	delete(c.u.unitRefCalls, f)
+	c.u.unitRefCallsMu.Unlock()
+	for _, x := range calls {
+		if x.T.K == types.Invalid {
+			x.SetType(f.Ret)
+		}
 	}
 }
 

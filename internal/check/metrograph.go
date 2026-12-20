@@ -561,6 +561,12 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn mRole, factoryName string) bool {
 			}
 		}
 	}
+	// The @Provides of the graph's companion blocks, static ones.
+	for _, mm := range m.declared(cls) {
+		if mm.static && m.findRole(mm.anns, rProvides) != nil {
+			gr.provides(mm, metroClassName(cls))
+		}
+	}
 	if callbacks && !gr.closeable {
 		gr.errorf("'%s' has lifecycle callbacks, so it must implement CloseableGraph or SuspendCloseableGraph.", cls.DisplayName())
 	}
@@ -997,7 +1003,7 @@ func (gr *mGraph) container(k *types.ClassSym) {
 		case m.findRole(mm.anns, rBindsOptionalOf) != nil:
 			gr.optionalBinding(mm)
 		case mm.static && m.findRole(mm.anns, rProvides) != nil:
-			gr.provides(mm, metroClassName(k)) // a Java class's
+			gr.provides(mm, metroClassName(k)) // a Java class's, or of a companion block
 		case mm.static:
 		case m.findRole(mm.anns, rProvides) != nil:
 			r := recv
@@ -2444,18 +2450,29 @@ func (gr *mGraph) write() {
 				sup += "()"
 			}
 			gr.m.plan.members[factory.Name] = append(gr.m.plan.members[factory.Name], fmt.Sprintf("object Impl : %s {\n%s\n}", sup, impl))
-		case factory.Interface:
+		case factory.Interface && !companionIsGraph(cls):
 			compSuper = fname
 			compMembers = append(compMembers, impl)
 		default:
+			// An interface factory of a graph whose companion implements
+			// the graph is too: as Metro, which the companion's
+			// delegation, companion object : G by createGraphFactory<F>()
+			// .create(), can then call before it is initialized.
 			// A factory that is an abstract class: as Metro, an object
 			// Impl nested in it implements it, and the companion's
 			// factory() returns it.
-			gr.m.plan.members[factory.Name] = append(gr.m.plan.members[factory.Name], fmt.Sprintf("object Impl : %s() {\n%s\n}", fname, impl))
+			sup := fname
+			if !factory.Interface {
+				sup += "()"
+			}
+			gr.m.plan.members[factory.Name] = append(gr.m.plan.members[factory.Name], fmt.Sprintf("object Impl : %s {\n%s\n}", sup, impl))
 			compMembers = append(compMembers, fmt.Sprintf("fun factory(): %s = %s.Impl", fname, fname))
 		}
 	} else {
 		compMembers = append(compMembers, fmt.Sprintf("operator fun invoke(): %s = %s.Impl()", gname, gname))
+	}
+	if gr.m.plan.blockCreators {
+		members = append(members, gr.blockCreator())
 	}
 	if gr.m.plan.noCompanions {
 		// No companion.
@@ -2472,6 +2489,100 @@ func (gr *mGraph) write() {
 		members = append(members, head+" {\n"+strings.Join(compMembers, "\n")+"\n}\n")
 	}
 	gr.m.plan.members[cls.Name] = append(gr.m.plan.members[cls.Name], members...)
+}
+
+// metroDefault is the placeholder of a default value that a static
+// creator copies from the graph's factory function: metroInsert puts the
+// factory's own in its place.
+const metroDefault = "`$metroDefault$`"
+
+// blockCreator writes the companion block of companion-mode
+// COMPANION_BLOCK and COMPATIBILITY, with the graph's static creator, as
+// Metro's: invoke(), for a graph without a factory; a copy of an
+// interface factory's function, with the default values that the graph's
+// file declares, in the factory's scope; or factory(), which returns an abstract class
+// factory's object Impl. They construct the graph as the companion's
+// do, which Metro's of COMPATIBILITY call.
+func (gr *mGraph) blockCreator() string {
+	cls, factory, create := gr.g, gr.factory, gr.create
+	gname := metroClassName(cls)
+	var f string
+	switch {
+	case create == nil:
+		f = fmt.Sprintf("operator fun invoke(): %s = %s.Impl()", gname, gname)
+	case factory.Interface:
+		fname := metroClassName(factory)
+		scope := fname + ".Impl"
+		if !gr.m.plan.noCompanions && !companionIsGraph(cls) {
+			scope = gname + ".Companion" // which implements the factory
+		}
+		var ps, as []string
+		owners := make([]string, len(create.params))
+		copied := false
+		for i, p := range create.params {
+			ts, _ := kotlinTypeSrc(p.Type)
+			ps = append(ps, fmt.Sprintf("%s: %s", backtick(p.Name), ts))
+			if owners[i] = gr.defaultOwner(create, i); owners[i] != "" {
+				ps[i] += fmt.Sprintf(" = kotlin.with(%s) { %s }", scope, metroDefault)
+				copied = true
+			}
+			as = append(as, backtick(p.Name))
+		}
+		if copied {
+			if gr.m.plan.blockDefaults == nil {
+				gr.m.plan.blockDefaults = map[string][]string{}
+			}
+			gr.m.plan.blockDefaults[cls.Name] = owners
+		}
+		ret, _ := kotlinTypeSrc(create.ret)
+		mods := ""
+		for _, sf := range create.owner.Methods[create.name] {
+			if sf.Abstract && len(sf.Params) == len(create.params) {
+				if sf.Operator {
+					mods = "operator "
+				}
+				if sf.Suspend {
+					mods += "suspend "
+				}
+				break
+			}
+		}
+		f = fmt.Sprintf("%sfun %s(%s): %s = %s.Impl(%s)", mods, backtick(create.name), strings.Join(ps, ", "), ret, gname, strings.Join(as, ", "))
+	default:
+		fname := metroClassName(factory)
+		f = fmt.Sprintf("fun factory(): %s = %s.Impl", fname, fname)
+	}
+	return "companion {\n" + f + "\n}\n"
+}
+
+// companionIsGraph reports whether the companion object of graph cls
+// implements it, companion object : G by createGraph(), which Metro then
+// doesn't make implement the graph's factory.
+func companionIsGraph(cls *types.ClassSym) bool {
+	comp := cls.Companion
+	return comp != nil && comp.IsSubclassOf(cls)
+}
+
+// defaultOwner returns the internal name of the class of the graph's
+// file whose declaration of factory function create, or of a function it
+// overrides, declares the default value of its parameter i, as Metro's
+// static creators copy, or "".
+func (gr *mGraph) defaultOwner(create *mMember, i int) string {
+	owner := ""
+	create.owner.Supertypes(func(s *types.ClassSym) bool {
+		d, ok := s.Decl.(*syntax.ClassDecl)
+		if !ok || s.External || gr.m.checkerOf[s] != gr.c {
+			return true
+		}
+		for _, m := range d.Members {
+			if f, ok := m.(*syntax.FunDecl); ok && f.Name == create.name && len(f.Params) == len(create.params) && f.Params[i].Default != nil {
+				owner = s.Name
+				return false
+			}
+		}
+		return true
+	})
+	return owner
 }
 
 // createParams writes the parameters of a factory function that

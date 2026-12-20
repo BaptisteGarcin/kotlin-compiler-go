@@ -42,3 +42,21 @@ fun constructors(g: Good, f: () -> Int) {
     val j = ::Runnable // ERROR Java SAM interface constructor references are prohibited: ::Runnable
     val k: (() -> Unit) -> Runnable = ::Runnable // ERROR Java SAM interface constructor references are prohibited: ::Runnable
 }
+
+// As kotlinc, a default value that the function inherits is one only if
+// it isn't an override's or a generic supertype's substitution.
+interface BaseDefault {
+    fun a(x: Int = 1)
+}
+
+fun interface DeriveDefault : BaseDefault // ERROR single abstract member cannot declare default values
+
+fun interface OverrideDefault : BaseDefault {
+    override fun a(x: Int)
+}
+
+interface GenericDefault<T> {
+    fun a(x: T? = null)
+}
+
+fun interface SubstitutedDefault : GenericDefault<String>

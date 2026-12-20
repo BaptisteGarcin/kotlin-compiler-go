@@ -1,6 +1,7 @@
 package codegen
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -1096,6 +1097,9 @@ func (g *gen) classMeta(cd *syntax.ClassDecl) *kmeta.Class {
 		for _, p := range s.All() {
 			c.SerialProps = append(c.SerialProps, p.Sym().Name)
 		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(cd.PluginData)) {
+		c.PluginData = append(c.PluginData, kmeta.PluginData{Plugin: id, Data: cd.PluginData[id]})
 	}
 	for _, sub := range cls.Subclasses {
 		c.SealedSubclasses = append(c.SealedSubclasses, classID(sub))

@@ -68,6 +68,10 @@ interface Shape {
         }
 
         fun made() = made
+
+        // A static method of the interface, whose name$default calls it
+        // with an InterfaceMethodref.
+        fun rect(w: Int, h: Int = w + 1) = w * h
     }
 }
 
@@ -187,4 +191,5 @@ fun main() {
     println(Meters.made)
     val box: (String) -> Box<String> = Box::of
     println(box("boxed").t)
+    println(Shape.rect(2) + Shape.rect(2, 5))
 }

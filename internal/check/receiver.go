@@ -1959,3 +1959,56 @@ func (c *Checker) headerFieldRead(x *syntax.Member) {
 func conventionOperator(f *types.FunSym) bool {
 	return f.Operator || f.Owner != nil && isJavaClass(f.Owner)
 }
+
+// inferTakes reports whether one of cands may take call x's arguments,
+// of types ts as argTypes returns them, once its type variables are
+// inferred from them. As in K2, a generic candidate whose constraints
+// contradict each other, whose variables fall outside their declared
+// bounds (foo(a, b) for a fun <T : A> foo(x: T, y: T) and a b of a B),
+// or whose variable's upper constraints have an empty intersection
+// (INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING), doesn't
+// apply, so that resolution goes on to the next level of scope. A
+// candidate without type parameters is judged by takeTypes. It reports
+// true where it can't tell: explicit type arguments, or an argument
+// other than a lambda whose type argTypes doesn't give.
+func (c *Checker) inferTakes(cands []callee, x *syntax.Call, ts []types.Type) bool {
+	if len(x.TypeArgs) > 0 {
+		return true
+	}
+	for i, t := range ts {
+		if _, lambda := x.Args[i].(*syntax.Lambda); t.K == types.Invalid && !lambda {
+			return true
+		}
+	}
+	takes := false
+	c.quietly(func() {
+		for _, cl := range cands {
+			if cl.f.Hidden || cl.f.Unsupported {
+				continue
+			}
+			amap, ok := mapArgs(cl.f, x)
+			if !ok {
+				continue
+			}
+			if len(cl.tparams) == 0 {
+				if c.takeTypes([]*types.FunSym{cl.f}, x, ts) {
+					takes = true
+					return
+				}
+				continue
+			}
+			cl.amap, cl.names = amap, x.Names
+			cd := &candidate{callee: cl, sys: newSystem(c)}
+			cd.sub = cd.sys.fresh(cl.tparams, cl.recv, x.P)
+			cd.params = make([]types.Type, len(x.Args))
+			for j := range x.Args {
+				cd.params[j] = cd.sub.ApplyParam(cl.argType(j, x.Args))
+			}
+			if ok := c.applicable([]*candidate{cd}, x, ts, nil, false); len(ok) > 0 && !c.emptyUppers(ok[0]) {
+				takes = true
+				return
+			}
+		}
+	})
+	return takes
+}

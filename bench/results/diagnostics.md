@@ -120,15 +120,14 @@ At each step, the feature that unblocks the most tests given the ones before it.
 
 ## Warnings
 
-Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 5899 of the 5900 warnings the tests expect (100.0%) on their lines, and 3 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
+Of the tests kc compiled, warnings don't decide the category: those are about errors. kc reports 5899 of the 5900 warnings the tests expect (100.0%) on their lines, and 2 warnings on lines that don't expect them, but for those a test's `DIAGNOSTICS` directive switches off.
 
-Of the 174 warnings kc reports, 170 are on every line the tests expect them and nowhere else; the table lists the other 4.
+Of the 174 warnings kc reports, 171 are on every line the tests expect them and nowhere else; the table lists the other 3.
 
 | Warning kc reports | Expected | On their lines | Elsewhere |
 |:---|---:|---:|---:|
 | `UNREACHABLE_CODE` | 162 | 161 | 0 |
 | `UNUSED_VARIABLE` | 57 | 57 | 1 |
-| `INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING` | 34 | 34 | 1 |
 | `OVERRIDE_DEPRECATION` | 30 | 30 | 1 |
 
 The warnings the tests expect that kc doesn't report, as a backlog.

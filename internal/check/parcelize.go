@@ -268,23 +268,37 @@ func (c *Checker) addParcelMembers(cd *syntax.ClassDecl, name string) {
 // they were all at position p of a file: the code kc writes for a
 // compiler plugin, which is at the class's position, as kotlinc's.
 func parseMembers(path string, p syntax.Pos, src string) ([]syntax.Decl, error) {
+	members, _, err := parseMembersAnnotated(path, p, src)
+	return members, err
+}
+
+// parseMembersAnnotated is parseMembers, which also returns the
+// annotations of the members' statements and expressions, as
+// syntax.File.Annotated.
+func parseMembersAnnotated(path string, p syntax.Pos, src string) ([]syntax.Decl, map[any][]syntax.Annotation, error) {
 	f, errs := syntax.Parse(path, "class X {\n"+src+"}\n")
 	if len(errs) > 0 {
-		return nil, errs[0]
+		return nil, nil, errs[0]
 	}
 	members := f.Decls[0].(*syntax.ClassDecl).Members
 	setPos(reflect.ValueOf(members), p, map[uintptr]bool{})
-	for _, m := range members {
-		switch m := m.(type) {
-		case *syntax.FunDecl:
-			m.Generated = true
-		case *syntax.PropDecl:
-			m.Generated = true
-		case *syntax.ClassDecl:
-			m.Generated = true
+	var generated func(members []syntax.Decl)
+	generated = func(members []syntax.Decl) {
+		for _, m := range members {
+			switch m := m.(type) {
+			case *syntax.FunDecl:
+				m.Generated = true
+			case *syntax.PropDecl:
+				m.Generated = true
+			case *syntax.ClassDecl:
+				m.Generated = true
+			case *syntax.CompanionBlock:
+				generated(m.Members)
+			}
 		}
 	}
-	return members, nil
+	generated(members)
+	return members, f.Annotated, nil
 }
 
 var posType = reflect.TypeFor[syntax.Pos]()

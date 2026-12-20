@@ -456,6 +456,12 @@ func (w *writer) class(c *Class) []byte {
 	}
 	w.requirements(&e, c.Requirements)
 	w.requirementTable(&e)
+	for _, pd := range c.PluginData {
+		var x enc
+		x.int(1, w.st.str(pd.Plugin))
+		x.msg(2, pd.Data)
+		e.msg(33, x.b)
+	}
 	if c.ModuleName != "" {
 		e.int(101, w.st.str(c.ModuleName))
 	}

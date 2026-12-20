@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -50,9 +51,25 @@ type MetroPlan struct {
 	calls map[string]map[syntax.Pos]string
 	// Files are source files to compile with the module: the hints.
 	Files []MetroFile
-	// noCompanions is companion-mode NONE: graphs get no companion
-	// objects, and their factories an object Impl nested in them.
+	// noCompanions is companion-mode NONE or COMPANION_BLOCK: graphs get
+	// no companion objects, and their factories an object Impl nested in
+	// them.
 	noCompanions bool
+	// blockCreators is companion-mode COMPANION_BLOCK or COMPATIBILITY:
+	// a graph's creators are also static, in a companion block of the
+	// graph (see mGraph.blockCreator).
+	blockCreators bool
+	// pluginData are Metro's metadata of classes, by internal name, which
+	// generate-factories writes (see metrofactory.go).
+	pluginData map[string][]byte
+	// factoryDefaults are, by the internal name of a class whose
+	// factories copy default values, where the class declares them.
+	factoryDefaults map[string][]mDefaultSite
+	// blockDefaults are, by the internal name of a graph whose static
+	// creator copies default values of its factory function, the internal
+	// names of the classes that declare them, by parameter, or "" (see
+	// metroBlockDefaults).
+	blockDefaults map[string][]string
 }
 
 // MetroFile is a source file of the plan.
@@ -91,9 +108,10 @@ func UsesMetro(f *syntax.File) bool {
 
 // PlanMetro returns what the Metro plugin adds to the program of files,
 // which the files, parsed again, are then checked with. Its diagnostics
-// are the plugin's.
-func PlanMetro(files []*syntax.File, lib *Library) (*MetroPlan, []*syntax.Error) {
-	u, checkers, err := signatures(context.Background(), files, lib, nil, Options{})
+// are the plugin's. features are the module's language features, which
+// the companion modes that write companion blocks need.
+func PlanMetro(files []*syntax.File, lib *Library, features langfeat.Set) (*MetroPlan, []*syntax.Error) {
+	u, checkers, err := signatures(context.Background(), files, lib, nil, Options{Features: features})
 	if err != nil {
 		return nil, []*syntax.Error{{Msg: err.Error()}}
 	}
@@ -107,6 +125,9 @@ func PlanMetro(files []*syntax.File, lib *Library) (*MetroPlan, []*syntax.Error)
 		return nil, []*syntax.Error{{Msg: "kc: " + err.Error(), Feature: "metro"}}
 	}
 	m.run()
+	if m.generateFactories {
+		m.plan.pluginData = m.facts.encode()
+	}
 	if broken {
 		// The program's own errors, which checking reports, may be why.
 		m.errs = nil
@@ -158,6 +179,15 @@ func (m *metroAnalysis) options(opts map[string]string) error {
 			m.functionProviders = v != "false"
 		case key == "enable-derived-bindings":
 			m.derivedBindings = strings.TrimSpace(v) == "true"
+		case key == "generate-factories":
+			// kc's own option.
+			switch strings.TrimSpace(v) {
+			case "true":
+				m.generateFactories = true
+			case "false", "":
+			default:
+				return fmt.Errorf("option generate-factories=%s is not true or false", v)
+			}
 		case key == "optional-binding-behavior":
 			if v != "DEFAULT" && v != "" {
 				return fmt.Errorf("Metro option %s=%s is not supported", key, v)
@@ -169,8 +199,16 @@ func (m *metroAnalysis) options(opts map[string]string) error {
 			case "NONE":
 				m.plan.noCompanions = true
 			case "COMPANION_BLOCK", "COMPATIBILITY":
-				// Metro's error without -Xcompanion-blocks: kc doesn't generate companion blocks yet.
-				return fmt.Errorf("companion-mode=%s requires -Xcompanion-blocks or -Xcompanion-blocks-and-extensions.", strings.ToLower(strings.ReplaceAll(mode, "_", "-")))
+				// Metro's errors.
+				opt := "companion-mode=" + strings.ToLower(strings.ReplaceAll(mode, "_", "-"))
+				if !m.u.features.On(langfeat.CompanionBlocks) {
+					return fmt.Errorf("%s requires -Xcompanion-blocks or -Xcompanion-blocks-and-extensions.", opt)
+				}
+				if strings.TrimSpace(opts["generate-classes-in-ir"]) != "true" {
+					return fmt.Errorf("%s requires generate-classes-in-ir=true.", opt)
+				}
+				m.plan.blockCreators = true
+				m.plan.noCompanions = mode == "COMPANION_BLOCK"
 			default:
 				return fmt.Errorf("Metro option %s=%s is not supported", key, v)
 			}
@@ -327,11 +365,32 @@ func (c *Checker) metroInsert() {
 					c.errorf(cd.P, "", "metro: %v\n%s", err, strings.Join(srcs, "\n"))
 					continue
 				}
+				if owners := plan.blockDefaults[name]; owners != nil {
+					c.metroBlockDefaults(members, owners, prefix)
+				}
+				if sites := plan.factoryDefaults[name]; sites != nil {
+					metroFactoryDefaults(cd, members, sites)
+				}
 				cd.Members = append(cd.Members, members...)
 			}
 		}
 	}
 	visit(c.file.Decls, prefix)
+	if len(plan.pluginData) > 0 {
+		var data func(decls []syntax.Decl, outer string)
+		data = func(decls []syntax.Decl, outer string) {
+			for _, d := range decls {
+				if cd, ok := d.(*syntax.ClassDecl); ok {
+					name := outer + cd.Name
+					if b, ok := plan.pluginData[name]; ok {
+						cd.PluginData = map[string][]byte{metroPluginID: b}
+					}
+					data(cd.Members, name+"$")
+				}
+			}
+		}
+		data(c.file.Decls, prefix)
+	}
 	if calls := plan.calls[c.file.Path]; len(calls) > 0 {
 		c.inferGraphTypeArgs() // as the plan's calls were found
 		metroCalls(c.file, func(x *syntax.Call) {
@@ -339,7 +398,7 @@ func (c *Checker) metroInsert() {
 			if !ok {
 				return
 			}
-			r, err := parseExpr(c.file.Path, x.P, src)
+			r, err := parseExpr(c.file, x.P, src)
 			if err != nil {
 				c.errorf(x.P, "", "metro: %v", err)
 				return
@@ -364,11 +423,18 @@ func parseType(path string, p syntax.Pos, src string) (*syntax.TypeRef, error) {
 	return members[0].(*syntax.PropDecl).Type, nil
 }
 
-// parseExpr parses a call, written in Kotlin, at position p.
-func parseExpr(path string, p syntax.Pos, src string) (*syntax.Call, error) {
-	members, err := parseMembers(path, p, "val x = "+src+"\n")
+// parseExpr parses a call, written in Kotlin, at position p of file,
+// which gets the annotations of its expressions.
+func parseExpr(file *syntax.File, p syntax.Pos, src string) (*syntax.Call, error) {
+	members, annotated, err := parseMembersAnnotated(file.Path, p, "val x = "+src+"\n")
 	if err != nil {
 		return nil, err
+	}
+	if len(annotated) > 0 {
+		if file.Annotated == nil {
+			file.Annotated = map[any][]syntax.Annotation{}
+		}
+		maps.Copy(file.Annotated, annotated)
 	}
 	call, ok := members[0].(*syntax.PropDecl).Init.(*syntax.Call)
 	if !ok {
@@ -438,21 +504,20 @@ func (c *Checker) metroInferred(x *syntax.Call) bool {
 	var src string
 	if c.u.metro != nil {
 		m.plan.noCompanions = c.u.metro.noCompanions
+		m.plan.blockCreators = c.u.metro.blockCreators
 	}
 	if x.Sym.Name == "createGraph" {
 		t.C.Ensure()
 		switch {
 		case isSource(t.C):
 			src = metroClassName(t.C) + ".Impl()"
-		case t.C.Companion == nil:
-			return false
 		default:
-			src = metroGraphCall(t.C)
+			src = m.graphCall(t.C)
 		}
 	} else if src = m.factoryCall(t.C); src == "" {
 		return false
 	}
-	r, err := parseExpr(c.file.Path, x.P, src)
+	r, err := parseExpr(c.file, x.P, src)
 	if err != nil {
 		return false
 	}
@@ -515,9 +580,82 @@ func allCalls(file *syntax.File, f func(*syntax.Call)) {
 	decls(file.Decls)
 }
 
-// metroGraphCall returns the Kotlin expression that replaces a call of
+// metroBlockDefaults puts in the place of the placeholders of default
+// values in the static creator of members, which mGraph.blockCreator
+// writes, the default values of the factory function it copies, which
+// the classes of the file owners name, by parameter, declare; prefix is
+// the file's package's.
+func (c *Checker) metroBlockDefaults(members []syntax.Decl, owners []string, prefix string) {
+	decls := map[string]*syntax.ClassDecl{}
+	var find func(ds []syntax.Decl, outer string)
+	find = func(ds []syntax.Decl, outer string) {
+		for _, d := range ds {
+			if cd, ok := d.(*syntax.ClassDecl); ok {
+				decls[outer+cd.Name] = cd
+				find(cd.Members, outer+cd.Name+"$")
+			}
+		}
+	}
+	find(c.file.Decls, prefix)
+	// defaultOf returns the default value of parameter i of a function
+	// named name with n parameters that class owner declares.
+	defaultOf := func(owner, name string, n, i int) syntax.Expr {
+		if cd := decls[owner]; cd != nil {
+			for _, m := range cd.Members {
+				if f, ok := m.(*syntax.FunDecl); ok && f.Name == name && len(f.Params) == n && f.Params[i].Default != nil {
+					return f.Params[i].Default
+				}
+			}
+		}
+		return nil
+	}
+	for _, m := range members {
+		b, ok := m.(*syntax.CompanionBlock)
+		if !ok {
+			continue
+		}
+		for _, bm := range b.Members {
+			f, ok := bm.(*syntax.FunDecl)
+			if !ok || len(f.Params) != len(owners) {
+				continue
+			}
+			for i, p := range f.Params {
+				call, ok := p.Default.(*syntax.Call)
+				if !ok || len(call.Args) == 0 || owners[i] == "" {
+					continue
+				}
+				l, ok := call.Args[len(call.Args)-1].(*syntax.Lambda)
+				if !ok || len(l.Body.Stmts) != 1 {
+					continue
+				}
+				if s, ok := l.Body.Stmts[0].(*syntax.ExprStmt); ok {
+					if id, ok := s.X.(*syntax.Ident); ok && "`"+id.Name+"`" == metroDefault {
+						if x := defaultOf(owners[i], f.Name, len(f.Params), i); x != nil {
+							s.X = cloneTree(x)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// graphCall returns the Kotlin expression that replaces a call of
 // createGraph with type argument cls.
-func metroGraphCall(cls *types.ClassSym) string {
+func (m *metroAnalysis) graphCall(cls *types.ClassSym) string {
+	cls.Ensure()
+	comp := cls.Companion
+	switch {
+	case comp != nil && len(comp.Methods["invoke"]) > 0:
+		return fqName(cls) + ".Companion.invoke()"
+	case len(cls.Statics["invoke"]) > 0:
+		// Of companion-mode COMPANION_BLOCK: the graph's static invoke().
+		return fqName(cls) + ".invoke()"
+	}
+	if cp := m.u.ext.cp; cp != nil && cp.Has(cls.Name+"$Impl") {
+		// Of companion-mode NONE: Metro's Impl, which it hides.
+		return "kotlin.run { @Suppress(\"DEPRECATION_ERROR\") " + metroClassName(cls) + ".Impl() }"
+	}
 	return fqName(cls) + ".Companion.invoke()"
 }
 

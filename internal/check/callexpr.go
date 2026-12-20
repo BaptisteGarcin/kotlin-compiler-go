@@ -433,6 +433,9 @@ func (c *Checker) callInClass(x *syntax.Call, fn *syntax.Ident, name string, wan
 			retarget(x, classThis(fn.P), name, fn.P)
 			return c.call(x, want, sink), true
 		}
+		if t, ok := c.outerLevelCall(x, fn, name, ms, want, sink); ok {
+			return t, true
+		}
 		// Members that don't take the arguments' types give way to
 		// top-level functions that do, the next level of scope:
 		// take(s.ext) for an A, next to a member take(arg: B) and a
@@ -1832,4 +1835,55 @@ func (c *Checker) minimalStdlibChar(name string) bool {
 
 func (c *Checker) primitiveCtorFirst(name string, fs []*types.FunSym, x *syntax.Call) bool {
 	return len(x.Args) == 0 && c.primitiveCtor(name) != "" && !c.anyMayTake(fs, x)
+}
+
+// outerLevelCall resolves f() to the functions of a level of scope
+// outside this class, if this class's generic members ms of the name
+// can't take the arguments once their type variables are inferred
+// (see inferTakes) and those of the outer level can: as K2's tower, an
+// inapplicable candidate, or one whose variable would be inferred into
+// an empty intersection, makes the resolver go on to the next level.
+// fun <T : A> foo(x: T, y: T) of an object gives way to a top-level
+// fun <T> foo(x: T, y: T) for foo(a, b) of a b that isn't an A, and a
+// nested object's greater(b, b) to its outer object's that infers
+// without the empty intersection (compatibilityResolveWhenVariable
+// HasComplexIntersectionType.kt). The levels are the objects in scope,
+// then the top-level functions.
+func (c *Checker) outerLevelCall(x *syntax.Call, fn *syntax.Ident, name string, ms []*types.FunSym, want types.Type, sink *system) (types.Type, bool) {
+	if !slices.ContainsFunc(ms, func(f *types.FunSym) bool { return len(f.TypeParams) > 0 }) {
+		return types.InvalidType, false
+	}
+	type level struct {
+		obj *types.ClassSym
+		fs  []*types.FunSym
+	}
+	var levels []level
+	for _, obj := range c.scopeObjects() {
+		if fs := c.accessible(obj, c.javaMethods(obj, name)); c.anyMayTake(fs, x) {
+			levels = append(levels, level{obj, fs})
+		}
+	}
+	if fs := c.visible(c.topFunsFor(name, x), x); c.anyMayTake(fs, x) {
+		levels = append(levels, level{nil, fs})
+	}
+	if len(levels) == 0 {
+		return types.InvalidType, false
+	}
+	ts := c.argTypes(x)
+	if c.inferTakes(c.memberCallees(ms, c.cls.This()), x, ts) {
+		return types.InvalidType, false
+	}
+	for _, l := range levels {
+		if l.obj != nil {
+			if c.inferTakes(c.memberCallees(l.fs, l.obj.This()), x, ts) {
+				retarget(x, implicitObject(l.obj, fn.P), name, fn.P)
+				return c.call(x, want, sink), true
+			}
+			continue
+		}
+		if cls := methodCallees(l.fs, nil); c.inferTakes(cls, x, ts) {
+			return c.resolve(x, cls, want, sink), true
+		}
+	}
+	return types.InvalidType, false
 }

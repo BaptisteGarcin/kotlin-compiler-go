@@ -975,7 +975,7 @@ a `NoSuchMethodError`.
 
 Graphs, graph extensions and contributed interfaces may have generic supertypes, whose accessors, inject functions and extension factories `kc` reads with the supertype's type arguments, and so may assisted factories, classes with injected members and `@Includes` binding containers. As in Metro, `@Provides` and `@Binds` declared in a generic supertype of a graph bind nothing, so requests of their types are `[Metro/MissingBinding]`s.
 
-The options `interop-include-javax-annotations`, `interop-include-jakarta-annotations`, `interop-include-dagger-annotations` (with `enable-dagger-runtime-interop`) and `interop-include-anvil-annotations` make the annotations and types that they name in Metro play their Metro roles: javax and Jakarta `@Inject`, `@Qualifier`, `@Scope` and `Provider`; and Dagger's `@Component` and `@Subcomponent` with their factories, `@Module` with `includes`, `@Provides`, `@Binds`, `@BindsInstance`, `dagger.Lazy`, assisted injection, multibindings, `@MapKey` and `@BindsOptionalOf`, whose `java.util.Optional` is empty where the graph has no binding; and Anvil's `@ContributesTo`, `@ContributesBinding` with `boundType`, `@ContributesMultibinding`, into a map where the class has a map key, `@MergeComponent` with `exclude`, and `@MergeSubcomponent`. So do the `custom-*` options, which name annotations and types by class ID (`pkg/Outer.Inner`), separated by colons, for every role. With `enable-derived-bindings`, `@Provides` and `@Binds` functions with type parameters, and classes with type parameters annotated `@ContributesBinding`, bind each type they return that a request matches, before injected classes do; where several match, the most specific does, else `kc` reports Metro's `[Metro/AmbiguousDerivedBinding]`; without it, `kc` reports their type parameters, as Metro does. As in Metro, such functions can't also be `@IntoSet`, `@ElementsIntoSet` or `@IntoMap`, nor can classes with type parameters be `@ContributesIntoSet` or `@ContributesIntoMap`: Metro derives no multibindings, and `kc` reports Metro's errors for them. With `companion-mode=none` graphs get no companion objects, and their factories an object `Impl` nested in them, as in Metro; `companion-block` and `compatibility` need code generation for companion blocks, which `kc` doesn't have yet, so `kc` reports Metro's error for them. `kc` implements a custom `Provider` or `Lazy` type in its graph's code, so its output needs none of Metro's `interop-*` runtime jars, and it calls the constructors and `@Provides` functions of class-path Dagger declarations, Java ones included, where Metro requires the factories that Dagger's processor generates.
+The options `interop-include-javax-annotations`, `interop-include-jakarta-annotations`, `interop-include-dagger-annotations` (with `enable-dagger-runtime-interop`) and `interop-include-anvil-annotations` make the annotations and types that they name in Metro play their Metro roles: javax and Jakarta `@Inject`, `@Qualifier`, `@Scope` and `Provider`; and Dagger's `@Component` and `@Subcomponent` with their factories, `@Module` with `includes`, `@Provides`, `@Binds`, `@BindsInstance`, `dagger.Lazy`, assisted injection, multibindings, `@MapKey` and `@BindsOptionalOf`, whose `java.util.Optional` is empty where the graph has no binding; and Anvil's `@ContributesTo`, `@ContributesBinding` with `boundType`, `@ContributesMultibinding`, into a map where the class has a map key, `@MergeComponent` with `exclude`, and `@MergeSubcomponent`. So do the `custom-*` options, which name annotations and types by class ID (`pkg/Outer.Inner`), separated by colons, for every role. With `enable-derived-bindings`, `@Provides` and `@Binds` functions with type parameters, and classes with type parameters annotated `@ContributesBinding`, bind each type they return that a request matches, before injected classes do; where several match, the most specific does, else `kc` reports Metro's `[Metro/AmbiguousDerivedBinding]`; without it, `kc` reports their type parameters, as Metro does. As in Metro, such functions can't also be `@IntoSet`, `@ElementsIntoSet` or `@IntoMap`, nor can classes with type parameters be `@ContributesIntoSet` or `@ContributesIntoMap`: Metro derives no multibindings, and `kc` reports Metro's errors for them. With `companion-mode=none` graphs get no companion objects, and their factories an object `Impl` nested in them, as in Metro. With `companion-block` and `compatibility`, which need `-Xcompanion-blocks` and `generate-classes-in-ir=true`, as in Metro, a graph's creator is also static, in a companion block of the graph: `invoke()`, a copy of an interface factory's function with the default values that the graph's file declares, or `factory()` for an abstract class factory; `companion-block` writes no companion objects, as `none`, and `compatibility` keeps them. `@Provides` in the companion blocks of graphs and binding containers bind as Metro's do, and `createGraph` and `createGraphFactory` of graphs of the class path call their static creators, or the `Impl` classes that Metro hides. `kc` implements a custom `Provider` or `Lazy` type in its graph's code, so its output needs none of Metro's `interop-*` runtime jars, and it calls the constructors and `@Provides` functions of class-path Dagger declarations, Java ones included, where Metro requires the factories that Dagger's processor generates.
 
 Metro 1.6.0's own code fails at run time on member injection that requests the member's own class: with a `NullPointerException` through `Lazy` or `Provider`, and with a `StackOverflowError` directly. `kc`'s code works for the former, and reports the latter as a `[Metro/DependencyCycle]`. Metro's `MembersInjector` of a class of the class path whose superclass has injected members fails with a `ClassCastException`; `kc`'s works.
 
@@ -988,7 +988,9 @@ Not supported, and reported as such:
 - Guice and kotlin-inject interop, and Anvil's `@ContributesSubcomponent`, `@MergeModules` and `@MergeInterfaces`, and `@ContributesBinding`'s `priority` and `rank`;
 - calls of `createDynamicGraph` and `createDynamicGraphFactory` whose type argument is inferred other than from a declared type, a return type or a delegation, as from a parameter's type, and whose arguments are other than objects and calls of binding containers' constructors.
 
-`kc` writes no `$MetroFactory` classes, so a graph that `kotlinc` compiles can't use a module that `kc` compiles. A graph that `kc` compiles can use modules that either compiler compiled. [metro-factories.md](metro-factories.md) designs the factories `kc` would write.
+`kc`'s graphs call `@Inject` constructors and `@Provides` members directly, where Metro's call the factories it generates, so `kc` reports private ones as inaccessible, `cannot access '...': it is private`, where Metro compiles them.
+
+A graph that `kc` compiles can use modules that either compiler compiled. A graph that `kotlinc` compiles with Metro can use a module that `kc` compiles only with `kc`'s own option `-P plugin:dev.zacsweers.metro.compiler:generate-factories=true`, which writes the factory classes and the metadata that Metro reads in other modules (see [metro-factories.md](metro-factories.md)). It writes them for `@Inject` classes, with `Provider`, `Lazy`, `() -> T` and `Provider<Lazy<T>>` parameters, qualifiers, default values and type parameters, and with the members they inject, their own or those of one superclass of the module; for classes with injected members, whose superclasses inject none; for the `@Provides` of binding containers, objects, classes and interfaces, their companion objects and companion blocks, and of `@ContributesTo` interfaces, with their qualifiers, scopes, multibinding annotations and default values; and Metro's metadata on those classes and on contributing classes' nested interfaces. It writes none, and Metro reports an error where a graph uses them, such as `[Metro/UnprocessedUpstreamDeclaration]` or `[Metro/MissingBinding]`, for assisted injection; for `kc`'s graphs and graph extensions, which a `kotlinc` graph can't include or extend; for `@Provides` with type parameters, a receiver or `suspend`, named `create`, `invoke` or `declarationMirror`, or of generic containers; for classes whose injected members come from more than one class or from the class path, or that are private or inner; and for parameters of other frameworks' `Provider` and `Lazy` types. Its contributing classes' nested interfaces keep `kc`'s names, `MetroContributionToDevzacsweersmetroAppScope`, where Metro 1.6.0 writes `MetroContributionToAppScope`; Metro finds them by their annotation either way.
 
 ## Differences from kotlinc
 
@@ -1058,13 +1060,17 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `private fun f(b: Boolean) = if (b) 1 else ""`, erases to the
   intersection's first type (here `Comparable`), where kotlinc erases it
   to `Object`.
-- K2's compatibility resolution isn't done: of the functions of an
-  inner scope, as an object's members, a candidate whose variable is
-  inferred into an empty intersection
-  (`INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING`) is chosen,
-  with the warning, where K2 goes on to the outer scopes and calls a
-  candidate there that infers without one. Where none does, both choose
-  the first, with the warning.
+- A generic candidate of an inner level of scope that doesn't apply once
+  its type variables are inferred, out of its bounds or into an empty
+  intersection (`INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING`),
+  gives way to an outer level's that does, as in K2's tower and its
+  compatibility resolution, between a class's members and the objects in
+  scope and top-level functions, a local function and top-level ones,
+  and a receiver's members and its extensions, but is decided before the
+  call's lambdas are checked: a candidate that only a lambda argument
+  makes inapplicable keeps the call. Where no outer candidate infers
+  without the empty intersection, both choose the first, with the
+  warning.
 - Variables are fixed in K2's readiness order, but their constraints
   are bounds without K2's kinds and origins: an invariant argument is
   two bounds rather than an equality, and of the origins only declared
@@ -1097,8 +1103,7 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   constraint, and so does a generic call's result (`id(f)`) whose
   variable has one lower bound. A lambda passed for a variable takes
   its type from the variable's upper bound only when that is a suspend
-  function type or a Java SAM interface; a lambda passed through another
-  call (`id({ -> })`) isn't converted. As in K2, a Java type parameter
+  function type or a Java SAM interface. As in K2, a Java type parameter
   without constraints can't be inferred (`J.make()` of `<V extends
   CharSequence>`), and one whose only constraints tie it to another
   variable, as a SAM constructor's `E` passed for `run`'s
@@ -1302,21 +1307,18 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `HIDDEN`, several of them, of a cast to such a type, or of an inner
   class constructed without an outer instance, are reported, but not
   `Any`'s.)
-- A function without a declared return type whose expression body
-  refers to the function itself, `fun f(vararg xs: Int) =
-  xs.forEach(::f)`, is `TYPECHECKER_HAS_RUN_INTO_RECURSIVE_PROBLEM`;
-  K2 resolves the reference without the return type and compiles it.
-  Declare the return type (`: Unit`).
 - The calls in a contract's lambda (`contract { callsInPlace(f) }`)
   are read as its description: only a statement that doesn't describe
   an effect, `ERROR_IN_CONTRACT_DESCRIPTION`, is resolved as code too,
   for the errors K2 reports with it (a missing argument, a receiver an
   extension doesn't take). Their warnings aren't reported.
 - An instance of a Java annotation of the program's Java sources,
-  `J(x)`, must be given the arguments of the elements with default
-  values: `kc` doesn't evaluate a Java source's default values. Nor can
-  an instance of a library's annotation, Java or Kotlin, omit an
-  argument whose default value is an instance of a Java annotation.
+  `J(x)`, must be given the arguments of the elements whose default
+  value is a class literal (`default String.class`) or an annotation
+  (`default @Inner(7)`): `kc` evaluates only a Java source's constant,
+  enum and array defaults. Nor can an instance of a library's
+  annotation, Java or Kotlin, omit an argument whose default value is
+  an instance of a Java annotation.
 - Where annotations are written isn't checked for Java annotations
   without `@Target` or from Java sources, nor whether they repeat on a
   property or with a use-site target, nor, for any annotation, for

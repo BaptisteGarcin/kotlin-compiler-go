@@ -1,13 +1,14 @@
-# Metro factories in kc: a design
+# Metro factories in kc
 
 `kc -metro` writes each graph's code into its `Impl` class. There it calls
 injected constructors, `@Provides` functions and member injections
 directly, including those of the class path. The class path's could have
 been compiled by either compiler. Metro 1.6.0 instead writes a factory
 class for each binding, and graphs in other modules call those factories.
-So a graph that `kotlinc` compiles can't use a module that `kc` compiled:
-it finds no factory classes there. This document describes what `kc`
-would have to write so that it can. It isn't implemented yet.
+So without them a graph that `kotlinc` compiles can't use a module that
+`kc` compiled: it finds no factory classes there. With `kc`'s option
+`-P plugin:dev.zacsweers.metro.compiler:generate-factories=true`, `kc`
+writes them, as this document describes. The option is off by default.
 
 ## What Metro writes
 
@@ -36,45 +37,55 @@ Metro, compiling a graph in another module, finds the `@Provides` of a
 graph or container it doesn't compile. The `.proto` schemas are in
 Metro's compiler jar, under `dev/zacsweers/metro/compiler/proto`.
 
-## What kc would write
+## What kc writes
 
-1. **Factory classes as Kotlin source.** `PlanMetro` already adds Kotlin
-   members to classes (`MetroPlan.members`). For each injected class,
-   class with injected members, and `@Provides` member of a graph or
-   binding container in the module, it would add the nested class above:
-   a `class MetroFactory private constructor(...)`, with a `companion
-   object` whose `create` and `newInstance` are `@JvmStatic`. A `$`
-   can't be written in a Kotlin name, so the plan would mark these
-   classes, and codegen would name each one `Outer$MetroFactory`, not
-   `Outer$Companion`-style. The simplest mark is a reserved name that
-   codegen maps.
-2. **Metadata.** `internal/kmeta` writes plugin data only for functions
-   (`Function.PluginData`, used for Compose). It would need the same on
-   classes (the `compilerPluginData` field of `Class`), and codegen
-   would need to write it from a plan entry. The messages would be
-   encoded with `kmeta`'s wire writer, using fields taken from Metro's
-   schemas. Only the fields Metro reads would be written: provider
-   factory class ids, with each function's name, and for graphs the
-   accessors' and injectors' keys.
-3. **The graph's own code stays as it is.** `Impl` would keep calling
+1. **Factory classes as Kotlin source.** `PlanMetro` adds Kotlin members
+   to classes (`MetroPlan.members`), and with the option it adds the
+   nested classes above (`internal/check/metrofactory.go`): `class
+   MetroFactory private constructor(...)`, whose `companion object` has
+   the `@JvmStatic` `create` and `newInstance`, a `MetroMembersInjector`,
+   and for each `@Provides` a `<Name>MetroFactory` with the annotation
+   `@CallableMetadata` that Metro reads. These are ordinary nested
+   classes, so they get the names in the table with no help from
+   codegen. Each `declarationMirror` and `create` keeps the parameters'
+   qualifiers, which Metro reads from them, and a parameter's default
+   value is copied from its declaration into `newInstance`, the
+   `@Provides` helper and `create`, whose `Provider` computes it.
+2. **Metadata.** `syntax.ClassDecl.PluginData` holds the plan's message
+   for a class, which codegen copies to `kmeta.Class.PluginData`, written
+   as the class's `compilerPluginData` (field 33). The messages hold
+   only what Metro reads: the version; for an injected class, its
+   `InjectedClassProto`, the factory's and members injector's names and
+   the injector's functions; for a binding container, its companion
+   object and a contributing class's nested interface, a
+   `DependencyGraphProto` with the provider factories' class ids,
+   function names and whether each is an object.
+3. **Contributions.** A `@ContributesTo` interface also gets the nested
+   interface that Metro writes, `@MetroContribution(scope = ...)
+   interface MetroContributionTo... : Contributed`, which Metro's graphs
+   extend to get its `@Provides`.
+4. **The graph's own code stays as it is.** `Impl` keeps calling
    declarations directly. Factories are only for Metro's graphs in other
    modules, so `kc`'s output is unchanged apart from the extra classes.
-4. **Tests.** A `TestMetroClassPath` case would compile the library with
-   `kc` and the program with `kotlinc` plus Metro, run it, and compare the
-   output with the reverse case. The class shapes would be compared with
-   `javap -p` against Metro's, as the table above was taken.
+5. **Tests.** `TestMetroFactories` in `internal/driver` compiles a
+   library with `kc` and the option, and a program against it with
+   `kotlinc` and Metro 1.6.0 and with `kc`, runs both and compares their
+   output. The factories' shapes, as `javap -p` prints them, are Metro's
+   for the declarations in the table.
+
+What `kc` doesn't write a factory for, and so what a `kotlinc` graph
+can't use from a `kc` module, is listed in
+[unsupported.md](unsupported.md#metro--metro).
 
 ## Risks
 
 - The metadata protobufs are Metro's internal format, and nothing in the
-  runtime pins them. They can change in any Metro release, so `kc` would
-  have to follow each one. The factories' shapes are internal too
+  runtime pins them. They can change in any Metro release, so `kc` has
+  to follow each one. The factories' shapes are internal too
   (`dev.zacsweers.metro.internal.Factory`).
 - Metro checks that a class-path declaration's factory exists and has
   the expected `create` signature. A mismatch fails at compile time in
   the consuming module rather than at run time, which keeps errors
   visible.
 - The extra classes and statics add binary size to every Metro module
-  that `kc` compiles. They could be written only under an option, for
-  example `-P plugin:dev.zacsweers.metro.compiler:generate-factories=true`
-  (a `kc` option, not Metro's).
+  that `kc` compiles, which is why only the option writes them.

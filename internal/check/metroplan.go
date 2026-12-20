@@ -248,6 +248,11 @@ type metroAnalysis struct {
 	metas      map[string]mMeta
 	// dynamics are the dynamic graphs' classes written, by qualified name.
 	dynamics map[string]bool
+	// generateFactories is kc's option generate-factories, and facts the
+	// metadata of the factories it writes (see metrofactory.go).
+	generateFactories bool
+	facts             mFactories
+	nDefaults         int // the placeholders of default values written
 }
 
 // mMeta is what an annotation class is to Metro.
@@ -289,6 +294,9 @@ func (m *metroAnalysis) run() {
 			m.memberInjectionSite(c, d)
 			m.derivedSite(c, d)
 			m.anvilSite(c, d)
+			if m.generateFactories {
+				m.factories(c, d)
+			}
 		}
 	}
 	for _, c := range m.checkers {
@@ -542,14 +550,19 @@ func (m *metroAnalysis) declared(cls *types.ClassSym) []*mMember {
 		if c == nil {
 			return nil
 		}
-		for _, md := range d.Members {
+		// The members of companion blocks are static ones.
+		members := slices.Clone(d.Members)
+		for _, b := range companionBlocks(d) {
+			blockMembers(b, func(md syntax.Decl) { members = append(members, md) })
+		}
+		for _, md := range members {
 			switch md := md.(type) {
 			case *syntax.FunDecl:
 				f := md.Sym
-				if f == nil || f.Static {
+				if f == nil || f.Static && !f.CompanionBlock {
 					continue
 				}
-				mm := &mMember{name: f.Name, owner: cls, ret: f.Ret, params: f.Params, abstract: f.Abstract, suspend: f.Suspend, anns: c.fromSource(md.Annotations, cls), typeParams: f.TypeParams}
+				mm := &mMember{name: f.Name, owner: cls, ret: f.Ret, params: f.Params, abstract: f.Abstract, suspend: f.Suspend, anns: c.fromSource(md.Annotations, cls), typeParams: f.TypeParams, static: f.CompanionBlock}
 				if md.Recv != nil && md.RecvSym != nil {
 					t := md.RecvSym.Type
 					mm.recv = &t
@@ -565,7 +578,7 @@ func (m *metroAnalysis) declared(cls *types.ClassSym) []*mMember {
 				if v == nil {
 					continue
 				}
-				mm := &mMember{name: v.Name, owner: cls, prop: true, mutable: v.Mutable, ret: v.Type, abstract: v.Abstract, anns: c.fromSource(md.Annotations, cls)}
+				mm := &mMember{name: v.Name, owner: cls, prop: true, mutable: v.Mutable, ret: v.Type, abstract: v.Abstract, anns: c.fromSource(md.Annotations, cls), static: v.CompanionBlock}
 				if md.Getter != nil {
 					mm.anns = append(mm.anns, c.fromSource(md.Getter.Annotations, cls)...)
 				}
@@ -850,6 +863,12 @@ func (m *metroAnalysis) contributions(c *Checker, d *syntax.ClassDecl) {
 			fmt.Fprintf(&b, "@dev.zacsweers.metro.internal.MetroContribution(scope = %s::class)\n@dev.zacsweers.metro.BindingContainer\n", metroClassName(sc))
 			fmt.Fprintf(&b, "interface %s {\n%s\n}\n", contributionName(sc), strings.Join(fns, "\n"))
 			m.plan.members[cls.Name] = append(m.plan.members[cls.Name], b.String())
+			if m.generateFactories {
+				// A binding container, whose metadata Metro reads.
+				name := cls.Name + "$" + contributionName(sc)
+				m.facts.of(name)
+				m.facts.container[name] = true
+			}
 		}
 		m.hint(cls, sc)
 	}
@@ -1197,7 +1216,7 @@ func (m *metroAnalysis) graphCalls(c *Checker) {
 			// before the companion is initialized.
 			src = metroClassName(cls) + ".Impl()"
 		case fn == "createGraph":
-			src = metroGraphCall(cls)
+			src = m.graphCall(cls)
 		default:
 			src = m.factoryCall(cls)
 		}
@@ -1330,7 +1349,7 @@ func (m *metroAnalysis) factoryCall(f *types.ClassSym) string {
 		return ""
 	}
 	if isSource(g) {
-		if m.plan.noCompanions {
+		if m.plan.noCompanions || companionIsGraph(g) {
 			return "kotlin.run { " + metroClassName(f) + ".Impl }" // see mGraph.write
 		}
 		if !f.Interface {
@@ -1348,7 +1367,9 @@ func (m *metroAnalysis) factoryCall(f *types.ClassSym) string {
 		}
 	}
 	if cp := m.u.ext.cp; cp != nil && cp.Has(f.Name+"$Impl") {
-		return "kotlin.run { " + metroClassName(f) + ".Impl }"
+		// Metro's, which it hides, deprecated with level HIDDEN, but
+		// for companion-mode NONE.
+		return "kotlin.run { @Suppress(\"DEPRECATION_ERROR\") " + metroClassName(f) + ".Impl }"
 	}
 	return metroFactoryCall(g)
 }

@@ -245,6 +245,7 @@ If `kc` fails on a module, `kotlinc` compiles that module and the build log says
 | `KC_VARIANTS` | comma-separated Android build types or variants, such as `debug` or `freeDebug`, to compile with `kc`; every other variant keeps `kotlinc` |
 | `KC_KSP` | the directory of kc's KSP backend, which also runs the KSP tasks on kc (below) |
 | `KC_IGNORE_PLUGINS` | comma-separated compiler plugins, as `artifact` or `group:artifact`, that `kc` may leave out because the program works without them (default: `compose-stability-compiler`) |
+| `KC_METRO_FACTORIES` | `1`: modules that use Metro also get Metro's factory classes and metadata (`kc`'s option `generate-factories=true`), so that the graphs of modules that `kotlinc` compiles can use them ([docs/metro-factories.md](docs/metro-factories.md)) |
 | `KC_JDK_HOME` | the JDK to compile against, in place of the task's Java toolchain |
 | `KC_SERVE` | `0`: each task runs `kc` as a process of its own instead of on the daemon's `kc -serve` processes |
 | `KC_SERVE_LIBRARIES` | how many modules' class paths a server keeps, its `kc -serve -libraries` (default 16) |

@@ -2623,11 +2623,24 @@ func (c *Checker) checkFunInterface(d *syntax.ClassDecl) {
 		}
 		c.errorf(p, "FUN_INTERFACE_ABSTRACT_METHOD_WITH_TYPE_PARAMETERS", "single abstract member cannot declare type parameters")
 	}
+	// As kotlinc's, a default value that the function declares, or that
+	// an inherited one does at the fun modifier, but not one that an
+	// override inherits or the substitution of a generic supertype's
+	// function, whose parameters have none.
+	inherited := decl == nil && f.Owner != d.Sym
+	if inherited && f.Owner != nil && len(f.Owner.TypeParams) > 0 {
+		return
+	}
 	for i, p := range f.Params {
+		if decl != nil && i < len(decl.Params) && decl.Params[i].Default == nil {
+			continue
+		}
 		if p.Default {
 			pos := d.P
 			if decl != nil && i < len(decl.Params) {
 				pos = decl.Params[i].P
+			} else if inherited {
+				pos = d.FunP
 			}
 			c.errorf(pos, "FUN_INTERFACE_ABSTRACT_METHOD_WITH_DEFAULT_VALUE", "single abstract member cannot declare default values")
 			break

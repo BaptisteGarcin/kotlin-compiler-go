@@ -503,7 +503,7 @@ func (l *lowerer) class(n psi.NodeRef, m syntax.Modifiers) *syntax.ClassDecl {
 	}
 	cd := record(l, &syntax.ClassDecl{Modifiers: m, P: kpos, Interface: kw.NumericKind() == psi.KindINTERFACE_KEYWORD, Object: isObject}, n)
 	if mods := child(n, psi.KindMODIFIER_LIST); mods.Valid() && has(mods, psi.KindFUN_KEYWORD) {
-		cd.Fun = true
+		cd.Fun, cd.FunP = true, l.pos(child(mods, psi.KindFUN_KEYWORD))
 	}
 	name := child(n, psi.KindIDENTIFIER)
 	l.reserved(name, false)

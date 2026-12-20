@@ -569,7 +569,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	if opts.Metro && opts.MetroOptions["enabled"] != "false" && slices.ContainsFunc(files, check.MetroFiles(opts.MetroOptions)) {
 		r.lib.MetroOptions = opts.MetroOptions
 		var err error
-		if files, err = planMetro(files, srcs, frontend, r.lib, opts.Jobs); err != nil {
+		if files, err = planMetro(files, srcs, frontend, r.lib, opts.Jobs, opts.Features); err != nil {
 			return err
 		}
 		phase("metro")
@@ -1174,8 +1174,8 @@ const MetroPluginID = "dev.zacsweers.metro.compiler"
 
 // planMetro returns the files, parsed again from srcs, to check with what
 // the Metro plugin adds to them, in lib, and the files of Kotlin it adds.
-func planMetro(files []*syntax.File, srcs []string, frontend string, lib *check.Library, jobs int) ([]*syntax.File, error) {
-	plan, errs := check.PlanMetro(files, lib)
+func planMetro(files []*syntax.File, srcs []string, frontend string, lib *check.Library, jobs int, features langfeat.Set) ([]*syntax.File, error) {
+	plan, errs := check.PlanMetro(files, lib, features)
 	if len(errs) > 0 {
 		diags := make([]error, len(errs))
 		for i, e := range errs {

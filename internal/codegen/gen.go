@@ -2745,7 +2745,7 @@ func (g *gen) defaults(fd *syntax.FunDecl, owner *types.ClassSym) {
 	}
 	switch {
 	case owner == nil:
-		g.code.Invoke(cf.INVOKESTATIC, g.cls.Name, f.JVM(), funDesc(f))
+		g.invokeLocal(f.JVM(), funDesc(f)) // an interface's companion block function too
 	case value:
 		g.code.Invoke(cf.INVOKESTATIC, owner.Name, f.JVM(), "("+self+funDesc(f)[1:])
 	default:

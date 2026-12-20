@@ -5266,6 +5266,19 @@ func (c *Checker) javaCall(x *syntax.Call, fn *syntax.Member, rt types.Type, wan
 			// (B) -> String is fun B.foo(): String, not a member fun foo().
 			return c.resolve(x, exts, want, sink)
 		}
+		if !hasLambda(x.Args) && len(c.stubs) == 0 && slices.ContainsFunc(ms, func(f *types.FunSym) bool { return len(f.TypeParams) > 0 }) {
+			// Generic members that can't take the arguments once their
+			// type variables are inferred give way to extensions that
+			// can (see inferTakes), decided ahead: a call that is a
+			// generic call's argument reports the errors of its
+			// inference only with that call's, too late to try the
+			// extensions after the members. o.foo(a, b) of a member
+			// fun <T : A> foo(x: T, y: T) is fun <T> O.foo(x: T, y: T)'s
+			// for a b that isn't an A.
+			if ts := c.argTypes(x); !c.inferTakes(cands, x, ts) && c.inferTakes(exts, x, ts) {
+				return c.resolve(x, exts, want, sink)
+			}
+		}
 		if !x.Operator && hasLambda(x.Args) || len(c.stubs) > 0 {
 			// The arguments' types, without the lambdas, decide: a
 			// LazyListScope's items(list) { } is the extension's, not

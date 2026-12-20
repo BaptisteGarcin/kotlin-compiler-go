@@ -581,6 +581,8 @@ type Class struct {
 	// other modules to call the class's synthetic constructor from its
 	// subclasses'.
 	SerialProps []string
+	// PluginData are what compiler plugins keep of the class.
+	PluginData []PluginData
 	// Requirements are the class's version requirements.
 	Requirements []VersionRequirement
 }

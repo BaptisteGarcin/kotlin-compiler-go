@@ -848,7 +848,15 @@ func (c *Checker) localGivesWay(fs []*types.FunSym, name string, x *syntax.Call)
 		return false
 	}
 	ts := c.argTypes(x)
-	return !c.takeTypes(fs, x, ts) && c.takeTypes(tops, x, ts)
+	if !c.takeTypes(fs, x, ts) && c.takeTypes(tops, x, ts) {
+		return true
+	}
+	// Or that can't once their type variables are inferred (see
+	// inferTakes): a local fun <T : A> foo(x: T, y: T) gives way to a
+	// top-level fun <T> foo(x: T, y: T) for foo(a, b) of a b that isn't
+	// an A.
+	return slices.ContainsFunc(fs, func(f *types.FunSym) bool { return len(f.TypeParams) > 0 }) &&
+		!c.inferTakes(methodCallees(fs, nil), x, ts) && c.inferTakes(methodCallees(c.visible(tops, x), nil), x, ts)
 }
 
 // hiddenForProp reports whether x, a qualified name of class cls whose

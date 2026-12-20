@@ -63,6 +63,9 @@
 //              may leave out because the program works without them (default:
 //              compose-stability-compiler, which adds recomposition tracing and stability reports).
 //              Kotlin's scripting plugin, which only compiles .kts scripts, is always left out.
+//   KC_METRO_FACTORIES  1: modules that use Metro also get the factory classes and metadata that
+//              Metro writes, kc's option generate-factories=true, so that the graphs of modules
+//              that kotlinc compiles, such as those kc fails on, can use their declarations.
 //
 // kc applies the Compose, kotlinx.serialization, Parcelize and Metro plugins, and passes kc the
 // Metro plugin's options. A module that uses any other
@@ -405,6 +408,9 @@ if (gradle.parent == null) {
           for (option in (all["dev.zacsweers.metro.compiler"] as List<*>?).orEmpty()) {
             args += listOf("-P", "plugin:dev.zacsweers.metro.compiler:${call(option!!, "getKey")}=${call(option, "getValue")}")
           }
+        }
+        if (System.getenv("KC_METRO_FACTORIES") == "1") {
+          args += listOf("-P", "plugin:dev.zacsweers.metro.compiler:generate-factories=true")
         }
       }
       val left = plugins.filter { jar -> known.keys.none { jar.contains(it) } }
