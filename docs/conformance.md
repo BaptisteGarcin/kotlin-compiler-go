@@ -279,7 +279,10 @@ Four things differ from the test infrastructure:
   builds from `kotlin-stdlib.jar` at startup: every class but the
   unsigned types, those of packages the minimal library doesn't have
   (such as `kotlin.math` and `kotlin.properties`, but the runtime's
-  `internal` ones), and the file facades (and multifile parts) that
+  `internal` ones), those of `kotlin.reflect`, which the minimal library
+  has only in its `.kotlin_builtins` files, so that both compilers read
+  them from there, with fewer members (`KCallable` has no `call`), and
+  the file facades (and multifile parts) that
   declare a public top-level function or property the minimal library
   doesn't have, with a module file that lists only the parts it keeps,
   so an import of another package is unresolved. A test can still resolve what it expects not to through what the
@@ -406,7 +409,12 @@ JDK's own packages, as its `java.util.Date`, which `javac` compiles with
 `FULL_JDK`: the test infrastructure's mock JDK, a jar, comes before the
 library on its class path, so `kotlinc` finds the JDK's class
 (`jvm/classpath/classFromJdkInLibrary`). Given a JDK of modules, as the
-harness gives `kc`, both compilers find the library's.
+harness gives `kc`, both compilers find the library's. The mock JDK's
+classes that a test sees otherwise than the JDK's come before the JDK in
+such a test: its `java.lang.Deprecated`, which has no elements, so
+`@java.lang.Deprecated(x)` has one argument too many
+(`annotations/AmbigiousAnnotationConstructor.kt`). The harness copies
+them out of the checkout's `third-party/mockJDKs` at startup.
 
 The tests of Java's nullability annotations, `foreignAnnotationsTests/`,
 compile against the annotations' sources in the checkout, as the
@@ -526,12 +534,12 @@ rejected. It misses 2 expected errors on their lines
 both of the test environment.
 
 It reports 30,153 of the 30,155 expected errors (100.0%) on their
-lines, 30,104 of them (99.8%) under the names `kotlinc` gives them (the
-rest is the backlog in
-[diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)),
+lines, all of them under the names `kotlinc` gives them
+([diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)
+lists only the 2 it misses),
 and 5,899 of the 5,900 expected warnings (100.0%), with 2 warnings on
 lines that expect none (see [unsupported.md](unsupported.md)). It
-reports 8 errors on lines that expect none
+reports 7 errors on lines that expect none
 ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)), all
 of them differences [unsupported.md](unsupported.md) describes.
 Those don't count kc's errors that stand for a failure of `kotlinc`'s

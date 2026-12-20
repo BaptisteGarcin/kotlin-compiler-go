@@ -2206,6 +2206,9 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 		c.args(x, nil)
 		return types.InvalidType
 	}
+	if ft.K == types.Invalid && c.unknownRecvInvoke(x) {
+		return types.InvalidType
+	}
 	if ft.K == types.Invalid {
 		// As K2, which checks the projections among the type arguments
 		// all the same: sdf()()<out Any>
@@ -5368,6 +5371,14 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 		recvVar = params[0].Param().Name
 		recvNested = nestedRecvVar(params)
 	}
+	if slices.ContainsFunc(params, func(q types.Type) bool {
+		return s.apply(q).Has(func(u types.Type) bool { tv := s.unfixedVar(u); return tv != nil && tv.builtLow })
+	}) {
+		if c.openLambdas == nil {
+			c.openLambdas = map[*syntax.Lambda]bool{}
+		}
+		c.openLambdas[l] = true
+	}
 	for _, q := range params {
 		if s.known(q) && s.apply(q).HasVars() && !c.hasStub(s.apply(q)) {
 			s.fixVarsIn(q)
@@ -5628,6 +5639,13 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 			}
 			if tv := s.unfixedVar(r); tv != nil && c.builtTail(l) {
 				tv.built = true
+			} else if tv == nil && c.builtTail(l) {
+				r.Has(func(u types.Type) bool {
+					if tv := s.unfixedVar(u); tv != nil {
+						tv.builtLow = true
+					}
+					return false
+				})
 			}
 		}
 	}

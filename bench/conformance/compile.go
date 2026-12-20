@@ -63,6 +63,10 @@ type compiler struct {
 	// minimalStdlib is the minimal standard library that a diagnostics
 	// test without WITH_STDLIB compiles against (see writeMinimalStdlib).
 	minimalStdlib string
+	// mockJDK is the directory of the mock JDK's classes that a
+	// diagnostics test without FULL_JDK compiles against before the JDK's
+	// (see writeMockJDKClasses).
+	mockJDK string
 	// annotationsJVM is kotlin-annotations-jvm.jar, which a test with
 	// WITH_KOTLIN_JVM_ANNOTATIONS compiles against, if set.
 	annotationsJVM string
@@ -84,6 +88,9 @@ type libraries struct {
 	// minimal is set for the minimal standard library instead of
 	// stdlib's (see writeMinimalStdlib).
 	minimal bool
+	// mockJDK is set for the mock JDK's classes that differ from the
+	// JDK's (mockJDKClasses), for a test without FULL_JDK.
+	mockJDK bool
 	// annotationsJVM is set for kotlin-annotations-jvm
 	// (WITH_KOTLIN_JVM_ANNOTATIONS).
 	annotationsJVM bool
@@ -167,6 +174,9 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 		// are type annotations (TYPE_USE), as the tests read them, which
 		// annotations-13.0's copies would hide.
 		cp := slices.Clone(libs.foreign)
+		if libs.mockJDK && c.mockJDK != "" {
+			cp = append(cp, c.mockJDK)
+		}
 		if c.annotations != "" {
 			cp = append(cp, c.annotations)
 		}

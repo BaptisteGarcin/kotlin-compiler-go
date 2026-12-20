@@ -25,6 +25,20 @@ func TestMinimalStdlibClass(t *testing.T) {
 	}
 }
 
+func TestBuiltinsOnlyClass(t *testing.T) {
+	for cls, want := range map[string]bool{
+		"kotlin/reflect/KCallable":               true,
+		"kotlin/reflect/KProperty1$Getter":       true,
+		"kotlin/reflect/jvm/internal/KClassImpl": false,
+		"kotlin/Unit":                            false,
+		"kotlin/jvm/internal/Reflection":         false,
+	} {
+		if got := builtinsOnlyClass(cls); got != want {
+			t.Errorf("builtinsOnlyClass(%s) = %v, want %v", cls, got, want)
+		}
+	}
+}
+
 // TestMinimalModule checks that the minimal standard library's module
 // file lists only the parts it keeps, and no package without one.
 func TestMinimalModule(t *testing.T) {

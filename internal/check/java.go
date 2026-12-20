@@ -282,7 +282,7 @@ func (t *classTable) class(name string) *types.ClassSym {
 	// Most names looked up are of no class: Outer$name for a member, or
 	// pkg/Name for a simple name in each star and default import. The
 	// filter of the class path's names rules most of them out cheaply.
-	if t.cp != nil && t.shadow.Load() == nil && t.sources.Load() == nil && !(t.kotlin && maybeSynthetic(name)) && !t.cp.MayHave(classpath.Hash(name)) {
+	if t.cp != nil && t.shadow.Load() == nil && t.sources.Load() == nil && !(t.kotlin && maybeSynthetic(name)) && !t.cp.MayHave(classpath.Hash(name)) && t.builtinOnly(name) == nil {
 		if verifyFilter {
 			t.verifyAbsent(name, t.rootClass(name))
 		}
@@ -329,17 +329,22 @@ func (t *classTable) rootClass(name string) *types.ClassSym {
 			return c
 		}
 	}
+	builtin := false
 	if t.cp == nil || !t.cp.Has(name) {
 		if src := t.sources.Load(); src != nil {
-			return (*src)(name)
+			if c := (*src)(name); c != nil {
+				return c
+			}
 		}
-		return nil
+		if builtin = t.builtinOnly(name) != nil; !builtin {
+			return nil
+		}
 	}
 	// Whether it is a value class is known before anyone sees it: a
 	// type's descriptor depends on it, as a field's of Compose's Color,
 	// whose members may never be loaded.
 	c = types.NewExternal(name, t.load)
-	if !t.markValue(c) {
+	if !builtin && !t.markValue(c) {
 		c = nil
 	}
 	t.mu.Lock()
@@ -351,7 +356,9 @@ func (t *classTable) rootClass(name string) *types.ClassSym {
 	return c
 }
 
-func (t *classTable) hasPackage(pkg string) bool { return t.cp != nil && t.cp.HasPackage(pkg) }
+func (t *classTable) hasPackage(pkg string) bool {
+	return t.cp != nil && (t.cp.HasPackage(pkg) || t.builtinOnlyPackage(pkg))
+}
 
 // hasPackageTree reports whether a package, or a package inside it, has a
 // class on the class path, by its internal name.
@@ -367,6 +374,10 @@ func (t *classTable) hasPackageTree(pkg string) bool {
 func (t *classTable) load(cls *types.ClassSym) {
 	orig, err := t.cp.Load(cls.Name)
 	if err != nil {
+		if kc := t.builtinOnly(cls.Name); kc != nil {
+			t.loadBuiltin(cls, kc)
+			return
+		}
 		cls.Missing = true
 		return
 	}

@@ -38,6 +38,11 @@ type tvar struct {
 	// proper for fixing another variable before a later lambda (see
 	// fixRelated).
 	built bool
+	// builtLow is set on a variable in the result type of a lambda that
+	// ends with such a builder's call, R of first = { buildList { } }
+	// for a () -> List<R>: K2 keeps it open for the call's later
+	// lambdas, which it checks in the shared system (see openLambdas).
+	builtLow bool
 	// args are the arguments passed for a parameter of the variable's
 	// type itself, as e of fun <E : B> f(e: E): one whose type isn't
 	// within the bound is K2's ARGUMENT_TYPE_MISMATCH.
@@ -1823,6 +1828,13 @@ func (s *system) fix(tv *tvar) {
 	// empty or not: S of fun <S : Out<B>> for Foo<in S> and a Foo<K> of
 	// K : Out<L> is K & Out<B>.
 	upperOnly := len(lowers) == 0 && len(tv.lits) == 0 && len(uppers) > 0
+	suspendLowers := false
+	if sus, ok := s.suspendLambdaLowers(tv, lowers, uppers); ok {
+		// The lambdas below it are suspend, as K2 analyzes them before
+		// it fixes the variable, which it fixes to their type: out of its
+		// declared bound, reported below.
+		val, suspendLowers = sus, true
+	}
 	inBounds := map[int]bool{}
 	if upperOnly {
 		for i, b := range tv.v.Bounds {
@@ -1973,7 +1985,7 @@ func (s *system) fix(tv *tvar) {
 		// A plugin's code isn't checked, as kotlinc's plugins write IR:
 		// serialization's passes a class's T to encodeNullableSerializableElement<T : Any>.
 		if b = s.apply(b); !captured && !proj && !inBounds[i] && !c.state.plugin && !b.HasVars() && !c.subtype(val, b) {
-			if upperOnly && s.suspendOverBound(tv, val, b) {
+			if (upperOnly || suspendLowers) && s.suspendOverBound(tv, val, b) {
 				// The lambdas are suspend by the suspend function type
 				// above the variable, as K2 analyzes them before it fixes
 				// it, which puts the variable out of its bound: f { x -> }
@@ -2815,25 +2827,84 @@ func (s *system) suspendBoundHint(v types.Type) (types.Type, bool) {
 // suspendOverBound reports whether val, the suspend function type tv's
 // upper constraints fix it to, is the function type b, tv's declared
 // bound, but suspend, where each of tv's arguments is a lambda that
-// isn't an anonymous function.
+// isn't an anonymous function, or a call of one (see suspendLambdaArg).
 func (s *system) suspendOverBound(tv *tvar, val, b types.Type) bool {
 	if len(tv.args) == 0 || !val.IsSuspendFunc() || val.N || !b.IsFunc() || b.IsSuspendFunc() || b.N {
 		return false
 	}
-	for _, a := range tv.args {
+	return !slices.ContainsFunc(tv.args, func(a syntax.Expr) bool { return !suspendLambdaArg(a) }) && sameFuncShape(val, b)
+}
+
+// suspendLambdaArg reports whether a is a lambda that isn't an
+// anonymous function, or a call whose arguments are all such lambdas,
+// as id { it }: one whose type a suspend function type above its
+// variable makes suspend (see suspendBoundHint).
+func suspendLambdaArg(a syntax.Expr) bool {
+	if l, ok := a.(*syntax.Lambda); ok {
+		return !l.Anon && l.Ref == nil
+	}
+	x, ok := a.(*syntax.Call)
+	if !ok || len(x.Args) == 0 || x.Invoke || x.Literal || x.CL {
+		return false
+	}
+	for _, a := range x.Args {
 		if l, ok := a.(*syntax.Lambda); !ok || l.Anon || l.Ref != nil {
 			return false
 		}
 	}
-	if val.E != b.E || val.Contexts() != b.Contexts() || val.A.Len() != b.A.Len() {
+	return true
+}
+
+// sameFuncShape reports whether function types f and g, not nullable,
+// are the same but for suspend.
+func sameFuncShape(f, g types.Type) bool {
+	if !f.IsFunc() || !g.IsFunc() || f.N || g.N || f.E != g.E || f.Contexts() != g.Contexts() || f.A.Len() != g.A.Len() {
 		return false
 	}
-	for j := range val.A.Len() {
-		if x, y := val.A.Get(j), b.A.Get(j); x.V != y.V || x.T != y.T {
+	for j := range f.A.Len() {
+		if x, y := f.A.Get(j), g.A.Get(j); x.V != y.V || x.T != y.T {
 			return false
 		}
 	}
 	return true
+}
+
+// suspendLambdaLowers returns the suspend function type K2 fixes tv to
+// where its lower bounds are only the types of lambdas that it makes
+// suspend, as it analyzes them before it fixes tv, by a suspend
+// function type above them of the shape of tv's declared bound, which
+// isn't suspend: T of takeSimpleFunction(id { it }, { x -> x }) for <T
+// : (Int) -> Unit, K : T>, where a suspend (Int) -> Unit is expected, is
+// that type, out of its bound (postponedArgumentsAnalysis/suspendFunctionsAfter.kt).
+// kc's lambdas, whose variables it fixes first, give tv their bounds'
+// intersection or the bound alone.
+func (s *system) suspendLambdaLowers(tv *tvar, lowers, uppers []types.Type) (types.Type, bool) {
+	if len(lowers) == 0 || len(tv.lits) > 0 || len(tv.args) == 0 || slices.ContainsFunc(tv.args, func(a syntax.Expr) bool { return !suspendLambdaArg(a) }) {
+		return noWant, false
+	}
+	i := slices.IndexFunc(uppers, func(u types.Type) bool { return u.IsSuspendFunc() && !u.N && !u.HasVars() })
+	if i < 0 {
+		return noWant, false
+	}
+	sus := uppers[i]
+	if !slices.ContainsFunc(tv.v.Bounds, func(b types.Type) bool {
+		b = s.apply(b)
+		return !b.HasVars() && !b.IsSuspendFunc() && sameFuncShape(sus, b)
+	}) {
+		return noWant, false
+	}
+	for _, l := range lowers {
+		ts := []types.Type{l}
+		if l.IsIntersection() && !l.N {
+			ts = l.Param().Bounds
+		}
+		for _, t := range ts {
+			if !sameFuncShape(sus, t) {
+				return noWant, false
+			}
+		}
+	}
+	return sus, true
 }
 
 // unitBound reports whether v is an unfixed variable, not nullable, that

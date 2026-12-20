@@ -991,6 +991,7 @@ func (c *diagConfig) runOne(i int, t *test) (*result, *diagTest) {
 		// nonNullAnyCalls takes out of the test's calls.
 		stdlib:         true,
 		minimal:        !stdlib,
+		mockJDK:        dt.mockJDK,
 		annotationsJVM: t.has("WITH_KOTLIN_JVM_ANNOTATIONS"),
 		reflect:        t.has("WITH_REFLECT"),
 		optIns:         t.values("OPT_IN"),

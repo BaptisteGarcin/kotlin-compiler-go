@@ -538,6 +538,13 @@ type pclaState struct {
 	// builtLambdas are the builders' lambdas whose runs inferred their
 	// variables (see tvar.built).
 	builtLambdas map[*syntax.Lambda]bool
+	// openLambdas are the lambdas whose parameters' types have a
+	// variable that K2 keeps open while it checks them, as an earlier
+	// lambda of the call ends with a builder's call (see tvar.builtLow):
+	// a receiver of such a type that an extension doesn't take is
+	// K2's contradiction of the variable's constraints (see
+	// openRecvMismatch).
+	openLambdas map[*syntax.Lambda]bool
 	// frozenStubs are, for a lambda in a builder's lambda, the builder's
 	// variables that are the types of its parameters only through its
 	// call's variables, and frozenSyms those parameters: a member of one

@@ -239,6 +239,10 @@ func main() {
 		if _, err := writeMinimalStdlib(*stdlib, comp.minimalStdlib); err != nil {
 			log.Fatal(err)
 		}
+		comp.mockJDK = filepath.Join(*work, "mock-jdk")
+		if err := writeMockJDKClasses(*kotlin, comp.mockJDK); err != nil {
+			log.Fatal(err)
+		}
 		if err := comp.buildForeign(*kotlin, *work); err != nil {
 			log.Fatal(err)
 		}

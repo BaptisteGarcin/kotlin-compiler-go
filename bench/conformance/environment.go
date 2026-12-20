@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
@@ -47,6 +48,48 @@ var minimalStdlibPackages = map[string]bool{
 // infrastructure's mock JDK (compiler/testData/mockJDK), which a test
 // without FULL_JDK compiles against, doesn't have: those Java 8 added.
 var mockJDKMissing = map[string]bool{"java.util.function": true, "java.util.stream": true, "java.time": true}
+
+// mockJDKClasses are the classes of the mock JDK that a test without
+// FULL_JDK sees otherwise than the JDK's: java.lang.Deprecated, whose
+// elements since and forRemoval Java 9 added, so that an argument of
+// @java.lang.Deprecated(x) is one too many, as the tests expect
+// (annotations/AmbigiousAnnotationConstructor.kt). writeMockJDKClasses
+// copies them out of the mock JDK, before the JDK on such a test's class
+// path.
+var mockJDKClasses = []string{"java/lang/Deprecated"}
+
+// mockJDKJar is the mock JDK of the test infrastructure, in the
+// checkout of JetBrains/kotlin.
+const mockJDKJar = "third-party/mockJDKs/mockJDK/jre/lib/rt.jar"
+
+// writeMockJDKClasses writes the mockJDKClasses of the checkout kotlin's
+// mock JDK into the directory out.
+func writeMockJDKClasses(kotlin, out string) error {
+	z, err := zip.OpenReader(filepath.Join(kotlin, mockJDKJar))
+	if err != nil {
+		return fmt.Errorf("the mock JDK: %w", err)
+	}
+	defer z.Close()
+	for _, cls := range mockJDKClasses {
+		r, err := z.Open(cls + ".class")
+		if err != nil {
+			return fmt.Errorf("the mock JDK: %w", err)
+		}
+		data, err := io.ReadAll(r)
+		r.Close()
+		if err != nil {
+			return err
+		}
+		p := filepath.Join(out, filepath.FromSlash(cls)+".class")
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(p, data, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // mockJDKMissingMembers are the names of the members of the JDK's
 // classes that the mock JDK doesn't have, as Kotlin reads them: those
@@ -169,6 +212,16 @@ func (dt *diagTest) environment(e mark) bool {
 	return false
 }
 
+// builtinsOnlyClass reports whether the class file cls (an internal
+// name) is of a package whose classes the minimal standard library has
+// only as built-ins, in its .kotlin_builtins files, without class files:
+// kotlin.reflect, whose built-ins declare less than its class files do,
+// such as KCallable without call(), as kotlinc reads them.
+func builtinsOnlyClass(cls string) bool {
+	rest, ok := strings.CutPrefix(cls, "kotlin/reflect/")
+	return ok && !strings.Contains(rest, "/")
+}
+
 // nonMinimalClasses are the classes of the minimal standard library's
 // packages that it doesn't have, beside the unsigned types
 // (unsignedClass): Tuples.kt's, which kotlinc doesn't resolve without
@@ -218,8 +271,9 @@ func minimalStdlibClass(cls string) bool {
 // source files' top-level declarations: Standard.kt, the array factories,
 // contracts, contextOf, enumEntries, its atomics' updates and its
 // Throwable extensions (minimalStdlibNames). The copy keeps the classes
-// but the unsigned types, which the minimal one doesn't declare, and those
-// of the packages it doesn't have (minimalStdlibClass), and of the file
+// but the unsigned types, which the minimal one doesn't declare, those
+// of the packages it doesn't have (minimalStdlibClass) and those it has
+// only as built-ins (builtinsOnlyClass), and of the file
 // facades and multi-file parts only those whose public top-level
 // functions and properties are all the minimal one's, and the multi-file
 // facades of the parts it keeps, which its module files list
@@ -244,7 +298,7 @@ func writeMinimalStdlib(jar, out string) ([]string, error) {
 	for _, f := range z.File {
 		e := entry{f: f}
 		cls, isClass := strings.CutSuffix(f.Name, ".class")
-		if isClass && (unsignedClass(cls) || nonMinimalClasses[cls] || !minimalStdlibClass(cls)) {
+		if isClass && (unsignedClass(cls) || nonMinimalClasses[cls] || builtinsOnlyClass(cls) || !minimalStdlibClass(cls)) {
 			continue
 		}
 		if dir, ok := strings.CutSuffix(f.Name, "/"); ok && !minimalStdlibClass(dir+"/C") {

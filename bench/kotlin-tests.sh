@@ -42,6 +42,7 @@ git -C "$repo" sparse-checkout set --no-cone \
 	/third-party/java8-annotations/ \
 	/third-party/java9-annotations/ \
 	/third-party/jsr305/ \
+	/third-party/mockJDKs/mockJDK/jre/lib/rt.jar \
 	/compiler/fir/checkers/gen/ \
 	/compiler/fir/checkers/checkers.jvm/gen/ \
 	/compiler/fir/raw-fir/raw-fir.common/gen/org/jetbrains/kotlin/fir/builder/FirSyntaxErrors.kt \

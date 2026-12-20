@@ -746,14 +746,21 @@ own tests.
   - A call with two lambdas whose first returns a builder's call,
     `b(first = { buildList { add("") } }, second = { it.myExt() })`,
     infers the builder's variable before it checks the second lambda,
-    so an extension on its parameter there is only a wrong receiver;
-    K2 analyzes the second with the variable open and also reports its
-    receiver's argument type mismatch (`pcla/multiLambdaRestriction.kt`).
+    where K2 analyzes the second with the variable open. An extension
+    called on the second lambda's parameter that doesn't take it is
+    reported as in K2, a wrong receiver and the receiver's argument
+    type mismatch (`pcla/multiLambdaRestriction.kt`), but on another
+    value of the variable's type, as a local initialized with the
+    parameter, only as a wrong receiver.
   - In the lambda of `b { }` for a `b(lambda: R.(List<R>) -> Unit)`,
     whose `R` kc fixes to the error type before it checks the lambda,
-    `this()` of a local `operator fun <T> T.invoke()` on its receiver
-    lacks K2's `NO_VALUE_FOR_PARAMETER`
-    (`pcla/stubTypes/stubTypeReceiverRestriction.kt`).
+    `this()` calls the one `invoke` operator in scope whose receiver
+    isn't a type parameter, as K2, whose receiver is `R`'s type
+    variable, which `operator fun <T> T.invoke()` can't take: the
+    standard library's `DeepRecursiveFunction<T, R>.invoke(value: T)`,
+    without its argument (`NO_VALUE_FOR_PARAMETER`,
+    `pcla/stubTypes/stubTypeReceiverRestriction.kt`). With arguments,
+    or among several such operators, kc calls none.
 
 ## Without the standard library
 
@@ -1326,21 +1333,9 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   - `EXTENDING_AN_ANNOTATION_CLASS_ERROR` on each class that inherits
     an annotation class through a Java interface, `interface J extends
     kotlin.annotation.Target` (`annotations/inheritFromAnnotationClass2.kt`).
-  - `ABSTRACT_MEMBER_NOT_IMPLEMENTED` on a class that implements
-    `KFunction1`, as the real standard library's `KCallable` has
-    members that the tests' minimal one doesn't
-    (`postponedArgumentsAnalysis/basic.kt`).
   - `OVERRIDE_DEPRECATION` on an override of `Object.finalize`, which
     the real JDK deprecates and the tests' mock JDK doesn't
     (`TraitOverrideObjectMethods.kt`).
-  - `POSITIONED_VALUE_ARGUMENT_FOR_JAVA_ANNOTATION` of
-    `@java.lang.Deprecated(x)`, as the real JDK's `Deprecated` has
-    elements, where the mock JDK's has none, so the tests expect
-    `TOO_MANY_ARGUMENTS` (`annotations/AmbigiousAnnotationConstructor.kt`).
-  - No `CANNOT_INFER_PARAMETER_TYPE` of `::foo.call(...)`, which calls
-    the real standard library's `KCallable.call` member, where the
-    tests' minimal one has none and the call is the test's own generic
-    `Any.call` extension (`inference/nothingType/kt34335.kt`).
   - `UNREACHABLE_CODE` once, at the first of its ranges, as the
     command line shows it: the tests also mark its second range, the
     arguments after one that always jumps, which can be on a later
@@ -1359,15 +1354,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
     `kotlinc`'s JVM backend fails
     (`coercionToUnit/coercionToUnitWithNothingType.kt`). The diagnostics
     tests stop at the frontend.
-- A few errors `kc` reports on the line kotlinc does, under another
-  name, where K2's choice follows from its inference order: lambdas
-  that are `suspend` by one of their variable's function-typed bounds,
-  passed for `K : T` of `<T : (Int) -> Unit, K : T>` with another
-  call, `id { it }`, for `T`, which K2 analyzes before it fixes `T`, so
-  that their type is `T`'s and out of its bound
-  (`UPPER_BOUND_VIOLATED`), where `kc` fixes `T` first and reports the
-  call's result
-  (`postponedArgumentsAnalysis/suspendFunctionsAfter.kt`).
 
 **Classes and members**
 

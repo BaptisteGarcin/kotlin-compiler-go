@@ -1154,6 +1154,65 @@ func (c *Checker) unknownRecvCall(x *syntax.Call, id *syntax.Ident) bool {
 	return true
 }
 
+// unknownRecvInvoke reports call x, this() written in a lambda whose
+// receiver's type its call couldn't infer and K2 reports (see
+// nestedRecvVar), as K2 resolves it, if it does: this.invoke() on K2's
+// type variable of the receiver, which has no members and which an
+// extension whose receiver is a type parameter, operator fun <T>
+// T.invoke(), can't take (BUILDER_INFERENCE_STUB_RECEIVER's
+// restriction), so that the one invoke operator left, the standard
+// library's DeepRecursiveFunction<T, R>.invoke(value: T), is called:
+// its missing argument is NO_VALUE_FOR_PARAMETER at this, and its type
+// parameters aren't inferred (pcla/stubTypes/stubTypeReceiverRestriction.kt).
+func (c *Checker) unknownRecvInvoke(x *syntax.Call) bool {
+	th, ok := unchecked(x.Fun).(*syntax.This)
+	if !ok || th.Label != "" || th.Implicit || th.Recv == nil || len(x.Args) > 0 || len(x.TypeArgs) > 0 {
+		return false
+	}
+	i := slices.IndexFunc(c.lambdas, func(l *syntax.Lambda) bool { return l.Recv == th.Recv })
+	if i < 0 || !c.uninferredRecv[c.lambdas[i]].nested {
+		return false
+	}
+	fs := c.wrongRecvFuns("invoke")
+	if c.u.ext.kotlin {
+		for _, r := range c.u.ext.defaultRefs() {
+			if c.renamedAway(r.name, "invoke") {
+				continue
+			}
+			for _, f := range c.u.ext.pkgFunsWhereIn(r, "invoke", false, extFuns, nil) {
+				if f.Ext && !slices.Contains(fs, f) && !c.hiddenFun(f) && !deprecatedHidden(f) {
+					fs = append(fs, f)
+				}
+			}
+		}
+	}
+	fs = slices.DeleteFunc(slices.Clip(fs), func(f *types.FunSym) bool {
+		return !f.Operator || f.Recv.K == types.TypeParam && slices.Contains(f.TypeParams, f.Recv.Param())
+	})
+	if len(fs) != 1 {
+		return false
+	}
+	f := fs[0]
+	m := mapFIR(f, x)
+	if len(m.errs) > 0 || len(m.missing) == 0 {
+		return false
+	}
+	for _, p := range m.missing {
+		c.errorf(th.P, "NO_VALUE_FOR_PARAMETER", "no value passed for parameter '%s'", p.Name)
+	}
+	// The type parameters of the missing arguments' types aren't
+	// inferred, T; the others, R, K2 reports only where the call's value
+	// is used, as this().extension(), whose own error kc reports there.
+	for _, tp := range f.TypeParams {
+		if slices.ContainsFunc(m.missing, func(p *types.VarSym) bool {
+			return p.Type.Has(func(u types.Type) bool { return u.IsParam() && u.Param() == tp })
+		}) {
+			c.errorf(syntax.StartPos(x), "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", tp.Name)
+		}
+	}
+	return true
+}
+
 // pclaRefVars gives the type parameters of generic function f, which
 // reference r without an expected type names and whose receiver of type
 // recvType doesn't give them, variables at p of the shared system of the
@@ -1286,6 +1345,39 @@ func (c *Checker) pclaRecvMismatch(x *syntax.Call, ext, want types.Type, n int) 
 		}
 		c.errorf(p, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is '%s', but '%s' was expected.", actual, b)
 		return
+	}
+}
+
+// openRecvMismatch reports, after the receiver check at n of call x of
+// an extension, a receiver, of type ext, that is a parameter of a lambda
+// being checked whose type has a variable K2 keeps open there (see
+// Checker.openLambdas): K2 checks the lambda in the call's system, where
+// the receiver's constraint contradicts the variable's others, so the
+// receiver doesn't fit, ARGUMENT_TYPE_MISMATCH, besides the call's
+// UNRESOLVED_REFERENCE_WRONG_RECEIVER: it.myExt() for a List<Int>.myExt()
+// in second = { } of b(first = { buildList { add("") } }, second = { })
+// for a fun <R> b(first: () -> List<R>, second: (List<R>) -> Unit)
+// (pcla/multiLambdaRestriction.kt).
+func (c *Checker) openRecvMismatch(x *syntax.Call, ext, want types.Type, n int) {
+	if len(c.openLambdas) == 0 || len(c.errs) != n+1 || c.errs[n].Name != "UNRESOLVED_REFERENCE_WRONG_RECEIVER" {
+		return
+	}
+	m, ok := x.Fun.(*syntax.Member)
+	if !ok || m.Safe {
+		return
+	}
+	id, ok := unchecked(m.X).(*syntax.Ident)
+	if !ok || id.Sym == nil {
+		return
+	}
+	for _, l := range c.lambdas {
+		if !c.openLambdas[l] {
+			continue
+		}
+		if id.Sym == l.It || slices.ContainsFunc(l.Params, func(p *syntax.LambdaParam) bool { return p.Sym == id.Sym }) {
+			c.errorf(syntax.StartPos(m.X), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is '%s', but '%s' was expected.", ext, want)
+			return
+		}
 	}
 }
 

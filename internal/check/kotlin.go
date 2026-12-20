@@ -2576,6 +2576,104 @@ func builtinSig(name string, params []*kmeta.Param, ret *kmeta.Type) kmeta.JVMSi
 	return kmeta.JVMSig{Name: name, Desc: b.String()}
 }
 
+// builtinOnly returns the .kotlin_builtins description of a class of
+// kotlin.reflect that the class path has no class file of, or nil.
+// kotlinc reads such a class from the built-ins, which declare less than
+// the standard library's class files: kotlinc's tests' minimal standard
+// library has no class files of kotlin.reflect, so that its KCallable
+// has no call(), and a test's own extension call() is called instead.
+func (t *classTable) builtinOnly(name string) *kmeta.Class {
+	if !t.kotlin || !strings.HasPrefix(name, "kotlin/reflect/") {
+		return nil
+	}
+	return t.builtinClasses()[strings.ReplaceAll(name, "$", ".")]
+}
+
+// builtinOnlyPackage reports whether pkg (an internal name) is
+// kotlin.reflect with classes only as built-ins (builtinOnly).
+func (t *classTable) builtinOnlyPackage(pkg string) bool {
+	if !t.kotlin || pkg != "kotlin/reflect" {
+		return false
+	}
+	_, ok := t.builtinClasses()["kotlin/reflect/KClass"]
+	return ok
+}
+
+// loadBuiltin fills in a class from its .kotlin_builtins description
+// (builtinOnly) as loadKotlin does from a class file, with the class file
+// such a class would have: its members' JVM signatures are their
+// erasures.
+func (t *classTable) loadBuiltin(cls *types.ClassSym, b *kmeta.Class) {
+	t = t.root()
+	kc := *b
+	info := &classfile.Info{Name: cls.Name, Access: classfile.AccPublic, Super: "java/lang/Object"}
+	switch mod := kc.Flags.Modality(); {
+	case kc.Kind() == kmeta.KindInterface:
+		info.Access |= classfile.AccInterface | classfile.AccAbstract
+	case mod == kmeta.Abstract || mod == kmeta.Sealed:
+		info.Access |= classfile.AccAbstract
+	case mod == kmeta.Final:
+		info.Access |= classfile.AccFinal
+	}
+	if kc.Kind() == kmeta.KindEnum {
+		info.Super = "java/lang/Enum"
+		info.Access |= classfile.AccEnum
+		for _, e := range kc.EnumEntries {
+			info.Fields = append(info.Fields, classfile.Member{Name: e, Desc: "L" + cls.Name + ";",
+				Access: classfile.AccPublic | classfile.AccStatic | classfile.AccFinal | classfile.AccEnum})
+		}
+	}
+	method := func(sig kmeta.JVMSig, flags kmeta.Flags) {
+		access := uint16(classfile.AccPublic)
+		if flags.Modality() == kmeta.Abstract {
+			access |= classfile.AccAbstract
+		}
+		info.Methods = append(info.Methods, classfile.Member{Name: sig.Name, Desc: sig.Desc, Access: access})
+	}
+	kc.Funcs = make([]*kmeta.Function, len(b.Funcs))
+	for i, f := range b.Funcs {
+		g := *f
+		g.JVM = builtinSig(f.Name, f.Params, f.Ret)
+		method(g.JVM, f.Flags)
+		kc.Funcs[i] = &g
+	}
+	kc.Props = make([]*kmeta.Property, len(b.Props))
+	for i, p := range b.Props {
+		q := *p
+		get := builtinSig(types.GetterName(p.Name), nil, p.Type)
+		if n, ok := builtinJVMNames[p.Name]; ok {
+			get.Name = n
+		}
+		q.Getter = &get
+		method(get, p.Flags)
+		if p.IsVar() {
+			set := kmeta.JVMSig{Name: types.SetterName(p.Name), Desc: "(" + erasedDesc(p.Type) + ")V"}
+			q.Setter = &set
+			method(set, p.Flags)
+		}
+		kc.Props[i] = &q
+	}
+	kc.Ctors = make([]*kmeta.Constructor, len(b.Ctors))
+	for i, k := range b.Ctors {
+		l := *k
+		var d strings.Builder
+		d.WriteByte('(')
+		for _, p := range k.Params {
+			d.WriteString(erasedDesc(p.Type))
+		}
+		d.WriteString(")V")
+		l.JVM = kmeta.JVMSig{Name: "<init>", Desc: d.String()}
+		method(l.JVM, 0)
+		kc.Ctors[i] = &l
+	}
+	cls.JVMMethods = make(map[string]uint16, len(info.Methods))
+	for _, m := range info.Methods {
+		cls.JVMMethods[m.Name+m.Desc] = m.Access
+	}
+	cls.FromKotlin = true
+	t.loadKotlin(cls, info, &kc)
+}
+
 // loadCollection fills in a built-in collection type: its members from
 // .kotlin_builtins, and the Java interface's other members.
 // hideBuiltinSupers adds to hidden the JVM signatures of the functions

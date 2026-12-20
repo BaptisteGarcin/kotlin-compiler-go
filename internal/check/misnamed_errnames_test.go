@@ -791,18 +791,61 @@ fun test() {
     baz<String>(1)
 }
 `, Options{}, []string{"11:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "12:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "13:ARGUMENT_TYPE_MISMATCH", "13:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "14:WRONG_NUMBER_OF_TYPE_ARGUMENTS"}},
+		// this() in a lambda whose receiver its call can't infer: K2's
+		// receiver is a type variable, which an extension on a type
+		// parameter can't take, so the standard library's
+		// DeepRecursiveFunction<T, R>.invoke(value: T) is called, without
+		// its argument (pcla/stubTypes/stubTypeReceiverRestriction.kt).
+		{"this() of a receiver its call can't infer", `
+fun <T> T.extension() {}
+fun <R> b(lambda: R.(List<R>) -> Unit) {}
+fun test5() {
+    operator fun <T> T.invoke(): T = this
+    b {
+        this().extension()
+    }
+    b {
+        this()
+    }
+}
+`, Options{}, []string{"10:CANNOT_INFER_PARAMETER_TYPE", "10:CANNOT_INFER_RECEIVER_PARAMETER_TYPE", "10:NO_VALUE_FOR_PARAMETER", "6:CANNOT_INFER_PARAMETER_TYPE", "6:CANNOT_INFER_RECEIVER_PARAMETER_TYPE",
+			"7:CANNOT_INFER_PARAMETER_TYPE", "7:CANNOT_INFER_PARAMETER_TYPE", "7:CANNOT_INFER_RECEIVER_PARAMETER_TYPE", "7:NO_VALUE_FOR_PARAMETER", "9:CANNOT_INFER_PARAMETER_TYPE", "9:CANNOT_INFER_RECEIVER_PARAMETER_TYPE"}},
+		// A lambda checked after one that ends with a builder's call, of
+		// a parameter whose type has the variable that call's result
+		// gives: K2 checks it with the variable open, so an extension's
+		// receiver that contradicts it doesn't fit, as well as the
+		// extension, but not after a lambda whose result is proper
+		// (pcla/multiLambdaRestriction.kt).
+		{"wrong receiver of a lambda's parameter after a builder's lambda", `
+fun List<Int>.myExt() {}
+fun <R> b(first: () -> List<R>, second: (List<R>) -> Unit) {}
+fun test() {
+    b(
+        first = { buildList { add("") } },
+        second = { it.myExt() }
+    )
+    b(first = { buildList { add("") } }) { l -> l.myExt() }
+    b(first = { listOf("") }, second = { it.myExt() })
+}
+`, Options{}, []string{"10:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "7:ARGUMENT_TYPE_MISMATCH", "7:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "9:ARGUMENT_TYPE_MISMATCH", "9:UNRESOLVED_REFERENCE_WRONG_RECEIVER"}},
 		// A lambda for a variable whose function-typed bounds are one
 		// shape, one of them suspend, is suspend: it takes the Int as
 		// it, which isn't unresolved
 		// (postponedArgumentsAnalysis/suspendFunctionsAfter.kt).
+		//
+		// The variable is then fixed to the lambdas' suspend type, out of
+		// a declared bound that isn't suspend, UPPER_BOUND_VIOLATED, but
+		// within the expected type.
 		{"lambda for suspend and plain function-typed bounds", `
 fun <K> id(x: K): K = x
 fun <T : suspend (Int) -> Unit, K : T> takeSuspend(x: T, y: K) = x
+fun <T : (Int) -> Unit, K : T> takeSimpleFunction(x: T, y: K) = x
 fun main() {
     val x1: suspend (Int) -> Unit = takeSuspend(id { it }, { x -> x })
     val x2: (Int) -> Unit = takeSuspend(id { it }, { x -> x })
+    val x3: suspend (Int) -> Unit = takeSimpleFunction(id { it }, { x -> x })
 }
-`, Options{}, []string{"6:ARGUMENT_TYPE_MISMATCH", "6:INITIALIZER_TYPE_MISMATCH"}},
+`, Options{}, []string{"7:ARGUMENT_TYPE_MISMATCH", "7:INITIALIZER_TYPE_MISMATCH", "8:ARGUMENT_TYPE_MISMATCH", "8:ARGUMENT_TYPE_MISMATCH", "8:UPPER_BOUND_VIOLATED"}},
 		// A generic extension's call whose receiver it can't take, the
 		// result of a lambda inferred with the call it is passed to: K2
 		// reports the receiver as that call's argument too, but not of
