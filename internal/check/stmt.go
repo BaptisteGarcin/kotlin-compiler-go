@@ -873,6 +873,7 @@ func (c *Checker) varStmt(s *syntax.VarStmt) {
 			// getter's type.
 			t = d
 		}
+		t = inconsistentMissingArgs(t)
 	}
 	s.Sym = &types.VarSym{Name: s.Name, Type: t, Kind: types.Local, Mutable: s.Mutable, Decl: s, Deferred: s.Init == nil && !s.Lateinit}
 	if uninferred {

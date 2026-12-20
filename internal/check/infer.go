@@ -2642,6 +2642,65 @@ func (s *system) upperHint(v types.Type) types.Type {
 	return noWant
 }
 
+// suspendBoundHint returns the suspend function type of a lambda passed
+// for v, a variable or an intersection, whose function types, its
+// components or the upper bounds of the variable and of the variables it
+// is bounded by, one of them suspend, are all of one
+// shape, the same but for suspend: as K2's postponed argument's input
+// types, the lambda is suspend if any of them is. id { it } of
+// takeSuspend(x: T, y: K) for <T : suspend (Int) -> Unit, K : T>,
+// where (Int) -> Unit is expected, is a suspend (Int) -> Unit
+// (postponedArgumentsAnalysis/suspendFunctionsAfter.kt).
+func (s *system) suspendBoundHint(v types.Type) (types.Type, bool) {
+	var fts []types.Type
+	seen := map[*tvar]bool{}
+	var walk func(t types.Type)
+	add := func(u types.Type) {
+		switch u = s.apply(u); {
+		case s.unfixedVar(u) != nil:
+			walk(u)
+		case u.IsIntersection() && !u.N:
+			for _, b := range u.Param().Bounds {
+				if b = s.apply(b); !b.HasVars() && b.Flex().IsFunc() {
+					fts = append(fts, b.Flex())
+				}
+			}
+		case !u.HasVars() && u.Flex().IsFunc():
+			fts = append(fts, u.Flex())
+		}
+	}
+	walk = func(t types.Type) {
+		tv := s.unfixedVar(t)
+		if tv == nil || seen[tv] {
+			return
+		}
+		seen[tv] = true
+		for _, u := range tv.upper {
+			add(u)
+		}
+	}
+	add(v)
+	i := slices.IndexFunc(fts, isSuspendFunc)
+	if i < 0 || len(fts) < 2 {
+		return noWant, false
+	}
+	sus := fts[i]
+	for _, ft := range fts {
+		if ft == sus {
+			continue
+		}
+		if ft.N || ft.IsSuspendFunc() || ft.E != sus.E || ft.Contexts() > 0 || sus.Contexts() > 0 || ft.A.Len() != sus.A.Len() {
+			return noWant, false
+		}
+		for j := range ft.A.Len() {
+			if a, b := ft.A.Get(j), sus.A.Get(j); a.V != b.V || a.T != b.T {
+				return noWant, false
+			}
+		}
+	}
+	return sus, true
+}
+
 // unitBound reports whether v is an unfixed variable, not nullable, that
 // a declared bound makes a Unit: as in Kotlin, a lambda returning it is
 // coerced to Unit, as build { c -> s } for fun <BK : Unit> build(t:

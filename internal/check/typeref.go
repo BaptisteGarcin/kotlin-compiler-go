@@ -195,7 +195,9 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 					c.errorf(ref.P, "PLACEHOLDER_PROJECTION_IN_TYPEREF", "type arguments are inferred only in calls, not in type references")
 				} else if c.anonTypeParam(ref) {
 					// A type parameter of an anonymous function, reported.
-				} else if !c.enumEntryType(ref) {
+				} else if !c.enumEntryType(ref) && !c.hasErrorAt(ref.P, "unresolved or unsupported type: "+ref.Name) {
+					// Once: a supertype's constructor call resolves its
+					// type arguments again, class C : B<Unresolved>().
 					c.errorf(ref.P, "UNRESOLVED_REFERENCE", "unresolved or unsupported type: %s", ref.Name)
 				}
 				if ref.Placeholder && !c.refLHS && !c.refLHSOuter {

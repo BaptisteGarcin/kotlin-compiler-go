@@ -154,6 +154,10 @@ type Checker struct {
 	// inferred, by the function: checked against it once it is (see
 	// notAllowedReturn).
 	notAllowedRets map[*syntax.FunDecl][]notAllowedRet
+	// notAllowedBare are the bare returns to a lambda, by the lambda,
+	// that can't leave the lambda that is its result: checked against
+	// its result type once it is inferred (see notAllowedLambdaReturn).
+	notAllowedBare map[*syntax.Lambda][]syntax.Pos
 	// ctxViews are the views of functions that calls passing context
 	// arguments by name resolve against (see ctxView).
 	ctxViews map[ctxViewKey]*types.FunSym
@@ -752,6 +756,10 @@ type warnNotes struct {
 	// callTypeArgs are the explicit type arguments of the calls that
 	// have them, as written, for the warnings of warn_javaflow.go.
 	callTypeArgs map[*syntax.Call][]types.Type
+	// retypeArgs is a call resolved again, whose type arguments typeArgs
+	// gives as it resolved them, without reporting their errors again
+	// (see resolveWrongCount).
+	retypeArgs *syntax.Call
 	// inTypeArgs is set while a call's explicit type arguments are
 	// resolved (see typeArgs): an unresolved parameter type of a function
 	// type there is a placeholder that K2's lambda can't infer, not the

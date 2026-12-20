@@ -1500,6 +1500,26 @@ func (c *Checker) overrideSubst(rt types.Type, f, g *types.FunSym) types.Subst {
 	return gs2
 }
 
+// sameParamsAsFIR reports whether f, a member of a local class declared
+// in g's body, overrides g as K2's frontend matches them, with f's type
+// parameters taken for g's, where f's types name g's own type
+// parameters: fun <S> f(x: T): S of a class in A's fun <T> f(x: T): T
+// overrides it. kotlinc's JVM backend, which takes g's for f's as
+// sameParams does, then finds no override, but the same JVM signature,
+// ACCIDENTAL_OVERRIDE (jvm/signatureConflictHiddenByTypeParameter.kt).
+func (c *Checker) sameParamsAsFIR(rt types.Type, f, g *types.FunSym) bool {
+	if len(g.TypeParams) == 0 || len(f.TypeParams) != len(g.TypeParams) {
+		return false
+	}
+	own := func(t types.Type) bool {
+		return t.Has(func(t types.Type) bool { return t.K == types.TypeParam && slices.Contains(g.TypeParams, t.Param()) })
+	}
+	if !slices.ContainsFunc(f.Params, func(p *types.VarSym) bool { return own(p.Type) }) && !(f.Ext && own(f.Recv)) {
+		return false
+	}
+	return c.sameParams(rt, g, f)
+}
+
 // methodsNamed returns a class's methods named name that are like f: its
 // member extensions for one, or else its other methods.
 func methodsNamed(s *types.ClassSym, f *types.FunSym) []*types.FunSym {
@@ -1593,7 +1613,7 @@ func (c *Checker) overridden1(cls *types.ClassSym, f *types.FunSym) []*types.Fun
 			// A private member declared 'override', which is
 			// INCOMPATIBLE_MODIFIERS, still overrides to K2, which then
 			// reports CANNOT_WEAKEN_ACCESS_PRIVILEGE (kt151.kt).
-			if !g.Static && !g.Private && (!f.Private || privateOverride(f)) && !(g.PackagePrivate && packageOf(g.Owner) != packageOf(cls)) && c.sameParams(this, f, g) {
+			if !g.Static && !g.Private && (!f.Private || privateOverride(f)) && !(g.PackagePrivate && packageOf(g.Owner) != packageOf(cls)) && (c.sameParams(this, f, g) || c.sameParamsAsFIR(this, f, g)) {
 				out = append(out, g)
 			}
 		}

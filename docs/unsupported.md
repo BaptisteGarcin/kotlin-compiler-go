@@ -1361,6 +1361,14 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   - `OVERRIDE_DEPRECATION` on an override of `Object.finalize`, which
     the real JDK deprecates and the tests' mock JDK doesn't
     (`TraitOverrideObjectMethods.kt`).
+  - `POSITIONED_VALUE_ARGUMENT_FOR_JAVA_ANNOTATION` of
+    `@java.lang.Deprecated(x)`, as the real JDK's `Deprecated` has
+    elements, where the mock JDK's has none, so the tests expect
+    `TOO_MANY_ARGUMENTS` (`annotations/AmbigiousAnnotationConstructor.kt`).
+  - No `CANNOT_INFER_PARAMETER_TYPE` of `::foo.call(...)`, which calls
+    the real standard library's `KCallable.call` member, where the
+    tests' minimal one has none and the call is the test's own generic
+    `Any.call` extension (`inference/nothingType/kt34335.kt`).
   - `UNREACHABLE_CODE` once, at the first of its ranges, as the
     command line shows it: the tests also mark its second range, the
     arguments after one that always jumps, which can be on a later
@@ -1384,9 +1392,15 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `inference/subAtomAlreadyInitialized2.kt`); a lambda passed to a
   secondary constructor's `this(...)` call with a syntax error after it,
   which K2 takes the class's `this` as the argument of
-  (`instanceAccessBeforeSuperCallErrorOnRed.kt`); and a private class
+  (`instanceAccessBeforeSuperCallErrorOnRed.kt`); a private class
   of the other module's file in a type, `C.Companion`, which K2
-  resolves there (`typealias/privateInFileInDifferentModule.kt`).
+  resolves there (`typealias/privateInFileInDifferentModule.kt`); and
+  lambdas that are `suspend` by one of their variable's function-typed
+  bounds, passed for `K : T` of `<T : (Int) -> Unit, K : T>`, which K2
+  analyzes before it fixes `T`, so that their type is `T`'s and out of
+  its bound (`UPPER_BOUND_VIOLATED`), where `kc` fixes `T` first and
+  reports the call's result
+  (`postponedArgumentsAnalysis/suspendFunctionsAfter.kt`).
 
 **Classes and members**
 

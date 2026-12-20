@@ -28,7 +28,7 @@ func TestMissingDependencies(t *testing.T) {
 		out := filepath.Join(dir, name)
 		return out, Compile([]string{path}, Options{OutDir: out, Jobs: 1, ClassPath: append([]string{std}, cp...), ModuleName: name})
 	}
-	root, err := compile("root", "package r\n\ninterface Missed { fun foo() = 1 }\nclass Some\n@Target(AnnotationTarget.TYPE) annotation class Anno\n")
+	root, err := compile("root", "package r\n\ninterface Missed { fun foo() = 1 }\nclass Some\nclass Gen<T>\n@Target(AnnotationTarget.TYPE) annotation class Anno\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,6 +50,9 @@ fun same() = 1
 typealias ToSome = Some
 fun annotated(): @Anno String = ""
 fun interface Sam { fun foo(x: @Anno String) }
+class Box<B>
+fun boxed(): Box<Gen<Any?>> = Box()
+fun takeBoxed(b: Box<Gen<Any?>>) {}
 `, root)
 	if err != nil {
 		t.Fatal(err)
@@ -76,6 +79,11 @@ fun interface Sam { fun foo(x: @Anno String) }
 		{"fun f() = l.annotated()", "type annotation class 'Anno' of the inferred type is inaccessible"},
 		{"val v = l.annotated()", "type annotation class 'Anno' of the inferred type is inaccessible"},
 		{"fun f() { val s = l.Sam {} }", "type annotation class 'Anno' of the inferred type is inaccessible"},
+		// A local's type with a missing class given type arguments, K2's
+		// inconsistent type, is approximated to an out projection's
+		// capture, which the parameter doesn't take
+		// (multimodule/BoxedInaccessibleGenericTypeUsedByDependencies.kt).
+		{"fun f() { val a = l.boxed(); l.takeBoxed(a) }", "app.kt:3:42: type mismatch: inferred type is Box<out Gen<Any?>> but Box<Gen<Any?>> was expected"},
 	}
 	for i, tt := range tests {
 		_, err := compile("app", "package a\n\n"+tt.src+"\n", lib)

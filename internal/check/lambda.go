@@ -485,6 +485,7 @@ func refAdaptation(x *syntax.Lambda, call *syntax.Call) (bool, int32) {
 // lambdaType returns the function type of a lambda.
 func (c *Checker) lambdaType(x *syntax.Lambda, ps []types.Type, r types.Type) types.Type {
 	x.Ret = r
+	c.checkNotAllowedBare(x, r)
 	if n := len(ps); x.Suspend && n+1 > types.MaxVarArity {
 		c.errorf(x.P, "FUNCTION_TYPE_OF_TOO_LARGE_ARITY", "suspend lambdas with more than %d parameters are prohibited", types.MaxVarArity-1)
 		return types.InvalidType
@@ -1615,6 +1616,102 @@ func (c *Checker) checkNotAllowedRets(d *syntax.FunDecl) {
 	delete(c.notAllowedRets, d)
 }
 
+// notAllowedLambdaReturn checks return@label x, to the lambda
+// c.lambdas[i], that can't leave the lambdas inside it that aren't
+// inlined, against that lambda's return type, as K2 does besides
+// RETURN_NOT_ALLOWED: where the lambda has an expected one, the value
+// against it, a bare return against Unit (val e: () -> String = l@{
+// noinl { return@l 1 } }); else a bare return from the lambda that is
+// its result, which K2 analyzes once the lambda's type is inferred,
+// against that type (val x = l@{ { return@l } }, whose type is
+// () -> Nothing). It reports whether it checked the value.
+func (c *Checker) notAllowedLambdaReturn(i int, x *syntax.Jump) bool {
+	if n := len(c.errs); n == 0 || c.errs[n-1].Pos != x.P || c.errs[n-1].Name != "RETURN_NOT_ALLOWED" || c.lambdas[i+1].Inline {
+		return false
+	}
+	lr := c.lrets[i]
+	switch {
+	case lr.check && lr.want.K != types.Invalid && !lr.want.HasVars():
+		if x.X != nil {
+			c.assignable(c.value(x.X, lr.want), lr.want, syntax.StartPos(x.X), "RETURN_TYPE_MISMATCH")
+		} else if lr.want.K != types.Unit {
+			c.errorf(x.P, "RETURN_TYPE_MISMATCH", "return type mismatch: expected '%s', actual 'Unit'", lr.want)
+		}
+		return true
+	case x.X == nil && (lr.want.K == types.Invalid || !lr.check) && isBlockValue(c.lambdas[i].Body, c.lambdas[i+1]):
+		if c.notAllowedBare == nil {
+			c.notAllowedBare = map[*syntax.Lambda][]syntax.Pos{}
+		}
+		if l := c.lambdas[i]; !slices.Contains(c.notAllowedBare[l], x.P) {
+			c.notAllowedBare[l] = append(c.notAllowedBare[l], x.P)
+		}
+	}
+	return false
+}
+
+// isBlockValue reports whether expression l is the value of block b: its
+// last expression, or a branch of the if or when it ends with.
+func isBlockValue(b *syntax.Block, l syntax.Expr) bool {
+	e := unchecked(lastExpr(b))
+	if e == l {
+		return true
+	}
+	switch e := e.(type) {
+	case *syntax.If:
+		return e.Else != nil && (isBlockValue(e.Then, l) || isBlockValue(e.Else, l))
+	case *syntax.When:
+		return slices.ContainsFunc(e.Branches, func(w *syntax.WhenBranch) bool { return isBlockValue(w.Body, l) })
+	}
+	return false
+}
+
+// varLambdaResult reports whether call x is a result of the lambda being
+// checked, its value or a return@label's, whose result type is a
+// variable of the call it is passed to, R of run { ... } or C of
+// create<Interface> { ... }: as K2 infers the call with that call, a
+// receiver that doesn't fit is its argument's mismatch too (see
+// recvAssignable).
+func (c *Checker) varLambdaResult(x *syntax.Call) bool {
+	i := len(c.lambdas) - 1
+	if i < c.base || i >= len(c.lrets) {
+		return false
+	}
+	l, lr := c.lambdas[i], c.lrets[i]
+	if l.Anon || l.Ref != nil || l.Body == nil || !lr.varRet && (lr.want.K != types.Invalid || !c.argLambda(l)) {
+		return false
+	}
+	if isBlockValue(l.Body, x) {
+		return true
+	}
+	found := false
+	syntax.Inspect(l.Body, func(n any) bool {
+		if j, ok := n.(*syntax.Jump); ok && j.Kind == syntax.RETURN && j.Label == l.Label && j.X != nil && unchecked(j.X) == syntax.Expr(x) {
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
+// checkNotAllowedBare checks the bare returns to lambda x that can't
+// leave the lambda that is its result (see notAllowedLambdaReturn)
+// against its result type r.
+func (c *Checker) checkNotAllowedBare(x *syntax.Lambda, r types.Type) {
+	ps := c.notAllowedBare[x]
+	if len(ps) == 0 {
+		return
+	}
+	delete(c.notAllowedBare, x)
+	if r.K == types.Unit || r.K == types.Invalid {
+		return
+	}
+	for _, p := range ps {
+		if !slices.ContainsFunc(c.errs, func(e *syntax.Error) bool { return e.Pos == p && e.Name == "RETURN_TYPE_MISMATCH" }) {
+			c.errorf(p, "RETURN_TYPE_MISMATCH", "return type mismatch: expected '%s', actual 'Unit'", r)
+		}
+	}
+}
+
 // labeledReturn checks return@label. It reports false if the label names
 // the enclosing function, so that this is a plain return. A return from an
 // outer lambda or the function can leave only inlined lambdas.
@@ -1654,6 +1751,9 @@ func (c *Checker) labeledReturn(x *syntax.Jump) bool {
 		c.errorf(x.P, "UNRESOLVED_LABEL", "unresolved label: %s", x.Label)
 		return fail()
 	case !c.leave(i+1, x):
+		if c.notAllowedLambdaReturn(i, x) {
+			return true
+		}
 		return fail()
 	}
 	lr := c.lrets[i]
@@ -5130,6 +5230,11 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 		want := noWant
 		if pt.K == types.TypeVar && !l.Anon && l.Ref == nil {
 			if u := s.upperHint(pt); isSuspendFunc(u) {
+				want = u
+			}
+		}
+		if want.K == types.Invalid && !l.Anon && l.Ref == nil {
+			if u, ok := s.suspendBoundHint(pt); ok {
 				want = u
 			}
 		}

@@ -1186,6 +1186,9 @@ func (c *Checker) typeArgs(x *syntax.Call) []types.Type {
 	if x.TypeArgs == nil {
 		return nil
 	}
+	if ts, ok := c.callTypeArgs[x]; ok && x == c.retypeArgs {
+		return ts
+	}
 	ts := make([]types.Type, len(x.TypeArgs))
 	for i, a := range x.TypeArgs {
 		if a.Variance != types.Inv {
@@ -1401,14 +1404,12 @@ func (c *Checker) typeArgBounds(x *syntax.Call, cd *candidate, targs []types.Typ
 			c.warnBoundViolated(x.TypeArgs[j].P, p, t)
 		}
 	}
-	if !violated && c.malformedTypeArg(x, targs) && slices.ContainsFunc(x.Args, func(a syntax.Expr) bool {
-		_, lambda := a.(*syntax.Lambda)
-		return !lambda
-	}) {
+	if !violated && c.malformedTypeArg(x, targs) && len(x.Args) > 0 {
 		// A type argument that is an error, Foo of a generic Foo, an
 		// unresolved name or an enum entry, makes K2's candidate fail
 		// on the first argument it checks: foo<Foo>("") is
-		// inapplicable, foo<Foo>() isn't.
+		// inapplicable, foo<Foo>() isn't, and a lambda argument
+		// mismatches, G<Unresolved> { it } (classObjectHeader.kt).
 		violated, why = true, "a type argument is an error"
 	}
 	if violated && why == "a type argument is an error" && c.hasErrorAt(x.Fun.Pos(), "candidate '") {
@@ -1422,10 +1423,18 @@ func (c *Checker) typeArgBounds(x *syntax.Call, cd *candidate, targs []types.Typ
 		// Boolean?> { it != "" } in
 		// comparingWithWrongNullabilityWithoutWrtHack.kt.
 		lambdas := false
-		for _, a := range x.Args {
+		for i, a := range x.Args {
 			if l, ok := unchecked(a).(*syntax.Lambda); ok && l.Ref == nil {
 				lambdas = true
-				c.errorf(l.P, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: the candidate's type arguments aren't within their bounds")
+				if p := c.errorTypeArgInput(x, cd, targs, i, l); p != nil {
+					// A lambda whose parameter is of an erroneous type
+					// argument's type parameter: K2 can't infer it,
+					// k<Unresolved> { 1 } of a k(f: (X) -> Int).
+					c.errorf(l.P, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", p.Name)
+					c.errorf(l.P, "EXPECTED_PARAMETER_TYPE_MISMATCH", "parameter type mismatch: actual type is 'uninferred ??? (Unknown type for type parameter %s)', but 'uninferred %s' was expected", p.Name, p.Name)
+					continue
+				}
+				c.errorf(l.P, "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: the candidate is inapplicable, as %s", why)
 			}
 		}
 		if !lambdas {
@@ -1496,6 +1505,73 @@ func (c *Checker) uninferredArgs(x *syntax.Call) {
 			c.errorf(calleePos(y), "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", p.Name)
 		}
 	}
+}
+
+// wrongCountFallback returns the one candidate of byArity without type
+// parameters, of a call x given type arguments that the candidates ok
+// take, which K2 keeps as a candidate, one with the wrong number of type
+// arguments: if none of ok applies, it calls it (see resolveWrongCount).
+// Only for a call of a function without lambdas, not inferred with
+// another call.
+func wrongCountFallback(x *syntax.Call, byArity, ok []callee, sink *system) (callee, bool) {
+	if len(ok) == 0 || len(ok) == len(byArity) || sink != nil || x.Ctor != nil || hasLambda(x.Args) {
+		return callee{}, false
+	}
+	var fb []callee
+	for _, cl := range byArity {
+		if len(cl.tparams) == 0 && !cl.f.Hidden {
+			fb = append(fb, cl)
+		}
+	}
+	if len(fb) != 1 {
+		return callee{}, false
+	}
+	return fb[0], true
+}
+
+// resolveWrongCount resolves call x, of the function name, to the
+// candidates ok, which take its type arguments, and, if none of them
+// applies to its arguments, to fb, which takes no type arguments, as K2
+// does: all being inapplicable, the one without type parameters is the
+// most specific. bar<Int>("") of fun <T> bar(x: T) and fun bar(a: Any)
+// calls bar(Any), WRONG_NUMBER_OF_TYPE_ARGUMENTS, and so does a call
+// whose @NoInfer parameter doesn't take the argument
+// (annotationsForResolve/noInferAnnotation.kt).
+func (c *Checker) resolveWrongCount(x *syntax.Call, name string, ok []callee, fb callee, want types.Type) types.Type {
+	n := len(c.errs)
+	saved := c.retypeArgs
+	c.retypeArgs = x
+	defer func() { c.retypeArgs = saved }()
+	t := c.resolve1(x, ok, want, nil)
+	if !c.argMismatchSince(n, x) {
+		return t
+	}
+	c.errs = c.errs[:n]
+	c.errorf(x.TypeArgs[0].P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "no type arguments expected for '%s'", name)
+	targs := x.TypeArgs
+	x.TypeArgs = nil
+	t = c.resolve1(x, []callee{fb}, want, nil)
+	x.TypeArgs = targs
+	return t
+}
+
+// argMismatchSince reports whether the errors since the first n are of
+// call x's candidates not taking its arguments: a mismatch at the call
+// or one of its arguments, or none applicable.
+func (c *Checker) argMismatchSince(n int, x *syntax.Call) bool {
+	at := map[syntax.Pos]bool{x.P: true, calleePos(x): true}
+	for _, a := range x.Args {
+		at[a.Pos()], at[syntax.StartPos(a)] = true, true
+	}
+	for _, e := range c.errs[n:] {
+		switch e.Name {
+		case "ARGUMENT_TYPE_MISMATCH", "TYPE_MISMATCH", "NONE_APPLICABLE", "INAPPLICABLE_CANDIDATE":
+			if at[e.Pos] {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func countArgs(n int) string {
@@ -1950,6 +2026,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			if len(cl.tparams) == len(targs) {
 				ok = append(ok, cl)
 			}
+		}
+		if fb, try := wrongCountFallback(x, byArity, ok, sink); try && x != c.retypeArgs {
+			return c.resolveWrongCount(x, name, ok, fb, want)
 		}
 		if len(ok) == 0 && len(byArity) > 1 && !slices.ContainsFunc(byArity, func(cl callee) bool { return len(cl.tparams) > 0 }) {
 			// As K2, none of the candidates, which take no type
@@ -2587,6 +2666,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	}
 	if best.ext.K != types.Invalid {
 		recvParam := best.sub.ApplyIn(f.Recv)
+		recvArg := len(x.TypeArgs) == 0 && f.Recv.HasParams() && c.varLambdaResult(x)
 		sys.fixups = append(sys.fixups, func(s *system) {
 			want := s.finalArg(recvParam)
 			nothing := func(j int) bool {
@@ -2632,6 +2712,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				return
 			}
 			if c.contradictoryRecv(x, f, best.ext) {
+				if recvArg {
+					c.recvArgMismatch(x, f, best.ext)
+				}
 				return
 			}
 			if f.NoInferRecv && f.Recv.HasParams() {
@@ -2645,6 +2728,9 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 					// As K2, which fixes the variables to the receiver
 					// first, the arguments that don't fit are wrong.
 					c.errs = slices.Delete(c.errs, n, n+1)
+				}
+				if recvArg && len(c.errs) > n && c.errs[n].Name == "UNRESOLVED_REFERENCE_WRONG_RECEIVER" {
+					c.recvArgMismatch(x, f, best.ext)
 				}
 			}
 			if len(c.errs) == n {
@@ -6700,6 +6786,17 @@ func (c *Checker) recvAssignable(t, recv types.Type, p syntax.Pos) {
 	c.assignable(t, recv, p, "UNRESOLVED_REFERENCE_WRONG_RECEIVER")
 }
 
+// recvArgMismatch reports the receiver, of type rt, of call x of generic
+// extension f that doesn't take it, where x is the result of a lambda
+// inferred with the call it is passed to (see varLambdaResult): K2
+// reports it as that call's argument too, at the receiver,
+// create<I> { owner.unpack() } (KT-73051).
+func (c *Checker) recvArgMismatch(x *syntax.Call, f *types.FunSym, rt types.Type) {
+	if m, ok := x.Fun.(*syntax.Member); ok && !m.Safe {
+		c.errorf(syntax.StartPos(m.X), "ARGUMENT_TYPE_MISMATCH", "argument type mismatch: actual type is '%s', but '%s' was expected", rt, f.Recv)
+	}
+}
+
 // errorInvArg reports whether receiver type want, of class type ext's
 // class, has the error type for an invariant argument that ext has
 // another type for.
@@ -6721,13 +6818,50 @@ func errorInvArg(ext, want types.Type) bool {
 // resolution reported.
 func (c *Checker) malformedTypeArg(x *syntax.Call, targs []types.Type) bool {
 	for j, t := range targs {
-		if j < len(x.TypeArgs) && t.K == types.Invalid {
+		if j < len(x.TypeArgs) && t.K == types.Invalid && !isDynamic(t) {
+			// Not dynamic, a type to K2's frontend, as run<dynamic> { }.
 			if a := x.TypeArgs[j]; !a.Underscore && a.Variance == types.Inv && a.Type != nil {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// errorTypeArgInput returns the type parameter, of candidate cd of call
+// x, whose type argument is an error and whose type the parameters of
+// lambda l, x's argument i, written without types, take from its
+// parameter's function type; or nil.
+func (c *Checker) errorTypeArgInput(x *syntax.Call, cd *candidate, targs []types.Type, i int, l *syntax.Lambda) *types.TypeParamSym {
+	if slices.ContainsFunc(l.Params, func(p *syntax.LambdaParam) bool { return p.Type != nil }) {
+		return nil
+	}
+	amap, ok := mapArgs(cd.f, x)
+	if !ok {
+		return nil
+	}
+	k := i
+	if amap != nil {
+		k = amap[i]
+	}
+	if k < 0 || k >= len(cd.f.Params) {
+		return nil
+	}
+	ft := cd.f.Params[k].Type
+	if !ft.IsFunc() {
+		return nil
+	}
+	for j, p := range cd.tparams {
+		if j >= len(targs) || j >= len(x.TypeArgs) || targs[j].K != types.Invalid || isDynamic(targs[j]) || x.TypeArgs[j].Underscore {
+			continue
+		}
+		for _, a := range ft.A.List[:ft.A.Len()-1] {
+			if a.T.Has(func(t types.Type) bool { return t.K == types.TypeParam && t.Param() == p }) {
+				return p
+			}
+		}
+	}
+	return nil
 }
 
 // notNullLambda finds the lambda that x is, or asserts not null: { }!!.

@@ -713,6 +713,124 @@ fun g(x : Int?) = x?.let l {
 `, Options{}, []string{"10:OPERATOR_MODIFIER_REQUIRED", "4:CANNOT_INFER_VALUE_PARAMETER_TYPE", "4:OPERATOR_MODIFIER_REQUIRED", "4:UNRESOLVED_REFERENCE", "5:CANNOT_INFER_VALUE_PARAMETER_TYPE", "5:OPERATOR_MODIFIER_REQUIRED", "5:UNRESOLVED_REFERENCE",
 			"6:CANNOT_INFER_PARAMETER_TYPE", "6:CANNOT_INFER_VALUE_PARAMETER_TYPE", "6:FUNCTION_CALL_EXPECTED", "6:NO_VALUE_FOR_PARAMETER", "6:OPERATOR_MODIFIER_REQUIRED", "6:UNRESOLVED_REFERENCE",
 			"8:CANNOT_INFER_PARAMETER_TYPE", "8:FUNCTION_CALL_EXPECTED", "8:NO_VALUE_FOR_PARAMETER", "8:UNRESOLVED_REFERENCE", "9:CANNOT_INFER_VALUE_PARAMETER_TYPE"}},
+		// A type argument that is an error fails the call's lambdas, of
+		// a call with no other arguments too: a mismatch, or, where a
+		// lambda's parameter is of its type parameter, that parameter
+		// uninferred; a callable reference is inapplicable, as the call
+		// is. A supertype's call reports the unresolved type once
+		// (classObjects/classObjectHeader.kt).
+		{"lambdas of a call with an erroneous type argument", `
+open class G<X>(f: (Int) -> Int)
+fun <X> k(f: (X) -> Int) {}
+fun testFun(a: Int) = 12
+fun use() {
+    G<Unresolved> { testFun(it) }
+    run<Unresolved> { 1 }
+    k<List> { 1 }
+    G<Unresolved>(::testFun)
+    G<List<Unresolved>> { it }
+}
+class C : G<Unresolved>({ testFun(it) })
+`, Options{}, []string{"10:UNRESOLVED_REFERENCE", "12:ARGUMENT_TYPE_MISMATCH", "12:UNRESOLVED_REFERENCE",
+			"6:ARGUMENT_TYPE_MISMATCH", "6:UNRESOLVED_REFERENCE", "7:ARGUMENT_TYPE_MISMATCH", "7:UNRESOLVED_REFERENCE", "8:CANNOT_INFER_PARAMETER_TYPE", "8:EXPECTED_PARAMETER_TYPE_MISMATCH", "8:WRONG_NUMBER_OF_TYPE_ARGUMENTS",
+			"9:INAPPLICABLE_CANDIDATE", "9:INAPPLICABLE_CANDIDATE", "9:UNRESOLVED_REFERENCE"}},
+		// A local class's member whose types name the enclosing
+		// function's type parameter overrides it to K2's frontend, which
+		// takes the member's type parameters for the function's; its
+		// JVM backend, the other way, finds the same JVM signature
+		// (jvm/signatureConflictHiddenByTypeParameter.kt).
+		{"override through the enclosing function's type parameter", `
+abstract class A {
+    open fun <T> f(x: T): T {
+        abstract class B : A() {
+            abstract override fun <S> f(x: T): S
+        }
+        abstract class C : A() {
+            abstract override fun <S> f(x: S): S
+        }
+        null!!
+    }
+}
+`, Options{}, []string{"5:ACCIDENTAL_OVERRIDE"}},
+		// A return to a lambda that can't leave the one it is in is
+		// checked against the lambda's return type too: the expected
+		// one, which a bare return must be Unit for, or, of a bare
+		// return from the lambda that is its result, analyzed once its
+		// type is inferred, that type
+		// (coroutines/returnLabelForBuiltInSuspendAfter.kt).
+		{"disallowed return to a lambda", `
+fun <T> noinl(f: () -> T): T = f()
+fun bar(s: String) {
+    val a = l@{ { return@l } }
+    val b = l@{ { return@l s } }
+    val c = l@{ if (true) { -> return@l } else { -> } }
+    val d = l@{ noinl { return@l } }
+    val e: () -> String = l@{ noinl { return@l 1 } }
+    val f: () -> Any = l@{ { return@l } }
+    val g: () -> Unit = l@{ noinl { return@l } }
+}
+`, Options{}, []string{"10:RETURN_NOT_ALLOWED", "4:RETURN_NOT_ALLOWED", "4:RETURN_TYPE_MISMATCH", "5:RETURN_NOT_ALLOWED", "6:RETURN_NOT_ALLOWED", "6:RETURN_TYPE_MISMATCH",
+			"7:RETURN_NOT_ALLOWED", "8:RETURN_NOT_ALLOWED", "8:RETURN_TYPE_MISMATCH", "9:RETURN_NOT_ALLOWED", "9:RETURN_TYPE_MISMATCH"}},
+		// Of overloads given type arguments that only the generic ones
+		// take, none applying to the arguments, the one without type
+		// parameters is called: WRONG_NUMBER_OF_TYPE_ARGUMENTS
+		// (inference/annotationsForResolve/noInferAnnotation.kt).
+		{"a call's type arguments only inapplicable candidates take", `
+@Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+fun <T> foo(x: @kotlin.internal.NoInfer T) {}
+fun foo(a: Any) {}
+fun <T> bar(x: T) {}
+fun bar(a: Any) {}
+fun <T> baz(x: @kotlin.internal.NoInfer T) {}
+fun baz(a: Int) {}
+fun test() {
+    foo<String>("")
+    foo<Int>("")
+    bar<Int>("")
+    baz<Int>("")
+    baz<String>(1)
+}
+`, Options{}, []string{"11:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "12:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "13:ARGUMENT_TYPE_MISMATCH", "13:WRONG_NUMBER_OF_TYPE_ARGUMENTS", "14:WRONG_NUMBER_OF_TYPE_ARGUMENTS"}},
+		// A lambda for a variable whose function-typed bounds are one
+		// shape, one of them suspend, is suspend: it takes the Int as
+		// it, which isn't unresolved
+		// (postponedArgumentsAnalysis/suspendFunctionsAfter.kt).
+		{"lambda for suspend and plain function-typed bounds", `
+fun <K> id(x: K): K = x
+fun <T : suspend (Int) -> Unit, K : T> takeSuspend(x: T, y: K) = x
+fun main() {
+    val x1: suspend (Int) -> Unit = takeSuspend(id { it }, { x -> x })
+    val x2: (Int) -> Unit = takeSuspend(id { it }, { x -> x })
+}
+`, Options{}, []string{"6:ARGUMENT_TYPE_MISMATCH", "6:INITIALIZER_TYPE_MISMATCH"}},
+		// A generic extension's call whose receiver it can't take, the
+		// result of a lambda inferred with the call it is passed to: K2
+		// reports the receiver as that call's argument too, but not of
+		// a lambda whose result type is known, nor of a call with type
+		// arguments (inference/ComplexGenericTypeMismatchInGenericLambdaReturnPosition.kt,
+		// KT-73051).
+		{"wrong receiver of a lambda's result", `
+interface Owner<O>
+interface Box<B>
+interface Pack<P>
+fun <C> create(lambda: () -> C): C = null!!
+fun plain(lambda: () -> Any) {}
+fun <U> Owner<Pack<U>>.unpack(): U = null!!
+fun test(o: Owner<Box<Any>>, b: Boolean) {
+    create<Any> { o.unpack() }
+    run { o.unpack() }
+    create<Any> { if (b) o.unpack() else null!! }
+    create<Any> { return@create o.unpack() }
+    plain { o.unpack() }
+    create<Any> { o.unpack<Any>() }
+    o.unpack()
+}
+`, Options{}, []string{"10:ARGUMENT_TYPE_MISMATCH", "10:CANNOT_INFER_PARAMETER_TYPE", "10:CANNOT_INFER_PARAMETER_TYPE", "10:UNRESOLVED_REFERENCE_WRONG_RECEIVER",
+			"11:ARGUMENT_TYPE_MISMATCH", "11:CANNOT_INFER_PARAMETER_TYPE", "11:UNRESOLVED_REFERENCE_WRONG_RECEIVER",
+			"12:ARGUMENT_TYPE_MISMATCH", "12:CANNOT_INFER_PARAMETER_TYPE", "12:UNRESOLVED_REFERENCE_WRONG_RECEIVER",
+			"13:CANNOT_INFER_PARAMETER_TYPE", "13:UNRESOLVED_REFERENCE_WRONG_RECEIVER",
+			"14:UNRESOLVED_REFERENCE_WRONG_RECEIVER", "15:CANNOT_INFER_PARAMETER_TYPE", "15:UNRESOLVED_REFERENCE_WRONG_RECEIVER",
+			"9:ARGUMENT_TYPE_MISMATCH", "9:CANNOT_INFER_PARAMETER_TYPE", "9:UNRESOLVED_REFERENCE_WRONG_RECEIVER"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {

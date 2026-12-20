@@ -97,6 +97,37 @@ func isMissingDep(cls *types.ClassSym) bool {
 	return ok
 }
 
+// inconsistentMissingArgs returns t, the inferred type of a local
+// variable, with an `out` projection for each invariant type argument
+// of a missing class given type arguments: K2's class of a missing
+// dependency has no type parameters, so the type is inconsistent, and
+// K2 approximates it to the captured type of an out projection, which
+// the declared type doesn't take: of val a = produce(), for a
+// Box<InaccessibleType<Any?>>, consume(a) is ARGUMENT_TYPE_MISMATCH
+// (multimodule/BoxedInaccessibleGenericTypeUsedByDependencies.kt).
+func inconsistentMissingArgs(t types.Type) types.Type {
+	if t.K != types.Class || t.A == nil || t.C == nil {
+		return t
+	}
+	if t.C.Ensure(); len(t.C.TypeParams) != t.A.Len() {
+		return t
+	}
+	var args []types.Arg
+	for i, a := range t.A.List {
+		if a.V == types.Inv && t.C.TypeParams[i].Var == types.Inv && a.T.K == types.Class && isMissingDep(a.T.C) && a.T.A != nil && a.T.A.Len() > 0 {
+			if args == nil {
+				args = slices.Clone(t.A.List)
+			}
+			args[i].V = types.Out
+		}
+	}
+	if args == nil {
+		return t
+	}
+	t.A = types.MakeArgs(args)
+	return t
+}
+
 // missingSet collects missing classes, each once, in the order found.
 type missingSet []*types.ClassSym
 
