@@ -545,6 +545,93 @@ sealed interface Mapper<out E> {
     fun get(): E
 }
 `, Options{}, []string{"3:ARGUMENT_TYPE_MISMATCH", "4:ARGUMENT_TYPE_MISMATCH", "5:ARGUMENT_TYPE_MISMATCH"}},
+		// A reference to a built-in primitive type's name names the
+		// functions of its name, not its companion as a property:
+		// ::Char is Char(code: Int), and ::Int, of no function, the
+		// class's private constructor
+		// (evaluate/constantsWithCallableReferences.kt).
+		{"reference to a primitive type's name", `
+val f: Int = ::Char
+const val c = ::Char.invoke(42)
+val g = ::Int
+`, Options{}, []string{"2:INITIALIZER_TYPE_MISMATCH", "3:CONST_VAL_WITH_NON_CONST_INITIALIZER", "4:INVISIBLE_REFERENCE"}},
+		// A call on an unresolved name among the extensions of the name:
+		// as K2 compares their receivers as parameters, the standard
+		// library's String?.plus(Any?) and IntArray.plus(Int) are
+		// ambiguous, which it doesn't report, of an error type.
+		{"extensions on an unresolved receiver", `
+fun t1(): Int = zz.plus(1)
+fun t2(): Int = zz + 1
+fun t3(): Int = zz.to(1)
+`, Options{}, []string{"2:UNRESOLVED_REFERENCE", "3:UNRESOLVED_REFERENCE", "4:CANNOT_INFER_PARAMETER_TYPE", "4:CANNOT_INFER_PARAMETER_TYPE", "4:RETURN_TYPE_MISMATCH", "4:UNRESOLVED_REFERENCE"}},
+		// The parameters without types of a lambda passed to an
+		// unresolved call have K2's error type, whose members it
+		// reports (regressions/kt10843.kt): >, the standard library's
+		// Comparable<T>.compareTo, which isn't an operator.
+		{"lambda of an unresolved call", `
+fun f() {
+    l { y -> y > 0 }
+}
+`, Options{}, []string{"3:CANNOT_INFER_VALUE_PARAMETER_TYPE", "3:OPERATOR_MODIFIER_REQUIRED", "3:UNRESOLVED_REFERENCE"}},
+		// A reference of the wrong receiver type to a generic function
+		// leaves the function's own type parameter uninferred, as K2
+		// reports next to the mismatch
+		// (innerClasses/inCallableReferenceLHS/genericFunction.kt).
+		{"generic function referenced on the wrong receiver", `
+class Outer<A> {
+    inner class Inner<C> {
+        fun <T> id(x: T): T = x
+    }
+}
+fun test() {
+    val d: Outer<Int>.Inner<Int>.(String) -> String = Outer<Int>.Inner<String>::id
+}
+`, Options{}, []string{"8:CANNOT_INFER_PARAMETER_TYPE", "8:INITIALIZER_TYPE_MISMATCH"}},
+		// With the wrong number of the outer class's arguments, K2 goes
+		// on with them as errors (the same test).
+		{"generic function referenced on an inner class of a wrong outer", `
+class Outer<A> {
+    inner class Inner<C> {
+        fun <T> id(x: T): T = x
+    }
+}
+fun test() {
+    val d: Outer<Int>.Inner<Int>.(String) -> String = Outer<Int, Int>.Inner<String>::id
+}
+`, Options{}, []string{"8:CANNOT_INFER_PARAMETER_TYPE", "8:INITIALIZER_TYPE_MISMATCH", "8:WRONG_NUMBER_OF_TYPE_ARGUMENTS"}},
+		// An infix call of a name whose standard library extension hides
+		// members, Iterable's forEach, of which K2 leaves the extension
+		// out inapplicable: the Java member lacks the modifier
+		// (coroutines/inference/expectedSomeTypesOnIllegalSelector.kt). A
+		// member and an extension otherwise are none applicable.
+		{"infix call of a member hidden by an extension", `
+class A { fun div(x: Int) = 1 }
+fun A.div(x: Int) = 2
+fun t(a: A, l: List<Int>) {
+    l forEach { }
+    a div 1
+}
+`, Options{}, []string{"5:INFIX_MODIFIER_REQUIRED", "6:NONE_APPLICABLE"}},
+		// Unresolved::class.java: K2's KClass of the error type isn't the
+		// KClass<T & Any> that java extends (richErrorsDisabled.kt).
+		{"Java class of an unresolved class literal", `
+fun f() {
+    Unresolved::class.java
+}
+`, Options{}, []string{"3:CANNOT_INFER_PARAMETER_TYPE", "3:UNRESOLVED_REFERENCE", "3:UNRESOLVED_REFERENCE_WRONG_RECEIVER"}},
+		// A lambda of no expected type whose result is a lambda that
+		// needs parameters: K2 can't infer the outer one's implicit it,
+		// and the inner one's are a call's
+		// (inference/underscoredTypeInForbiddenPositions.kt).
+		{"lambda resulting in a lambda that needs parameters", `
+fun t() {
+    val a = { it }
+    val b = { { it } }
+    val c = { { 1 } }
+    val d = { { x -> x } }
+    val f = { { { it } } }
+}
+`, Options{}, []string{"3:UNRESOLVED_REFERENCE", "4:CANNOT_INFER_IT_PARAMETER_TYPE", "4:UNRESOLVED_REFERENCE", "6:CANNOT_INFER_IT_PARAMETER_TYPE", "6:CANNOT_INFER_VALUE_PARAMETER_TYPE", "7:CANNOT_INFER_IT_PARAMETER_TYPE", "7:UNRESOLVED_REFERENCE"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := checkErrorNamesWith(t, tc.src, tc.opts); strings.Join(got, " ") != strings.Join(tc.want, " ") {

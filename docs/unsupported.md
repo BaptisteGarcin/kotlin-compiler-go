@@ -1236,7 +1236,9 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `@HidesMembers` is read only on the
   program's top-level functions, as K2 reads it on no member extension or
   local function; the standard library's `forEach` hides only
-  members that just Java's collection interfaces declare.
+  members that just Java's collection interfaces declare, and, called
+  infix, `l forEach { }`, is left out as K2 leaves it out inapplicable,
+  for the member's `INFIX_MODIFIER_REQUIRED`.
 - `@OnlyInputTypes` (`contains`, `get`, `assertEquals`) is checked only
   when the types a call's variable is constrained by have no captured
   types (star projections) and no type parameters out of scope where
@@ -1377,6 +1379,20 @@ yet done. [Design](design.md) describes how `kc` compiles it.
     `kotlinc`'s JVM backend fails
     (`coercionToUnit/coercionToUnitWithNothingType.kt`). The diagnostics
     tests stop at the frontend.
+- A few errors `kc` reports on the line kotlinc does, under another
+  name, where K2's choice follows from its inference order or its
+  tower of candidates: `map[stringProp]` of a name that context-sensitive
+  resolution finds with a type the member `get` doesn't take, which K2
+  resolves to the `@OnlyInputTypes` extension (`TYPE_INFERENCE_ONLY_INPUT_TYPES_ERROR`,
+  `otherExpectedTypePositions/notNullAssertion.kt`); a lambda resulting
+  in one that names `it`, passed where overloads are chosen by the
+  lambda's return type (`CANNOT_INFER_IT_PARAMETER_TYPE`,
+  `inference/subAtomAlreadyInitialized2.kt`); a lambda passed to a
+  secondary constructor's `this(...)` call with a syntax error after it,
+  which K2 takes the class's `this` as the argument of
+  (`instanceAccessBeforeSuperCallErrorOnRed.kt`); and a private class
+  of the other module's file in a type, `C.Companion`, which K2
+  resolves there (`typealias/privateInFileInDifferentModule.kt`).
 
 **Classes and members**
 

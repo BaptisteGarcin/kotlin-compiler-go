@@ -2696,6 +2696,10 @@ func (c *Checker) incDec(u *syntax.Unary, value bool) types.Type {
 		// x's initializer reads x so.
 		defer c.recursiveRead(u.X, len(c.errs))
 	}
+	if syntax.IsInvalid(u.X) {
+		// ++ with no operand, a syntax error: K2 reports nothing else.
+		return types.InvalidType
+	}
 	if recv, build, ok := safeTarget(u.X); ok {
 		return c.safeIncDec(u, recv, build, value)
 	}
@@ -2806,6 +2810,19 @@ func (c *Checker) incDec(u *syntax.Unary, value bool) types.Type {
 		case *syntax.Ident:
 			if c.namesObject(x) {
 				tt = c.value(x, noWant) // Obj++: Obj.inc()
+			}
+		case *syntax.Unary:
+			if (x.Op == syntax.INC || x.Op == syntax.DEC) && syntax.IsInvalid(x.X) {
+				// ++++ with no operand: K2's inc of the inner ++'s
+				// error, unresolved where no extension of the name may
+				// take it (extraCheckers/kt72537.kt, of the tests'
+				// minimal standard library); the full one's,
+				// BigInteger.inc and BigDecimal.inc, are ambiguous,
+				// which K2 doesn't report of an error type.
+				c.value(x, noWant)
+				if len(c.errorRecvExts(opNames[u.Op], nil, types.InvalidType)) == 0 {
+					c.errorf(u.P, "UNRESOLVED_REFERENCE", "unresolved reference '%s' for operator '%s'", opNames[u.Op], u.Op)
+				}
 			}
 		default:
 			if constLit(x) {

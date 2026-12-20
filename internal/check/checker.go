@@ -1088,6 +1088,13 @@ type checking struct {
 	// with, completed without types for its parameters: see
 	// branchLambda.
 	untypedBranch *syntax.Lambda
+	// unresolvedLambda is the lambda argument of a call whose callee is
+	// unresolved being checked (see unresolvedArgs): its parameters
+	// without types have K2's error type whose members it reports.
+	unresolvedLambda *syntax.Lambda
+	// itResults are the lambdas that lambdas of no expected type result
+	// in, which need parameters: see checkLambda1.
+	itResults map[*syntax.Lambda]bool
 	// bareRef is the type of an is or as being resolved, whose class's type
 	// arguments may be left out, and bareSubject the type checked.
 	bareRef     *syntax.TypeRef

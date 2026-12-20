@@ -117,6 +117,8 @@ type lowerer struct {
 	propTypeArgLists map[syntax.Expr][]*syntax.TypeArg
 	// qualTypeArgs are File.QualifierTypeArgs.
 	qualTypeArgs map[syntax.Expr]syntax.Pos
+	// localAliases are File.LocalTypeAliases.
+	localAliases map[syntax.Expr]bool
 	// missingOps are File.MissingOperands.
 	missingOps map[syntax.Expr]bool
 	// illegalSels are File.IllegalSelectors.
@@ -267,6 +269,7 @@ func lowerFile(s *psi.Snapshot, recovering, signatures bool) (*syntax.File, *Pro
 	f.PropTypeArgLists = l.propTypeArgLists
 	f.QualifierTypeArgs = l.qualTypeArgs
 	f.MissingOperands = l.missingOps
+	f.LocalTypeAliases = l.localAliases
 	f.IllegalSelectors = l.illegalSels
 	syntax.ResolveReturnLabels(f, l.deadLabels)
 	syntax.FinishFile(f, l.path)
@@ -394,7 +397,7 @@ func (l *lowerer) syntaxError(n psi.NodeRef) {
 	i := sort.Search(len(l.errorIDs), func(i int) bool { return l.errorIDs[i] >= lo })
 	for ; i < len(l.errorIDs) && l.errorIDs[i] < hi; i++ {
 		e := l.s.Node(l.errorIDs[i])
-		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || rangelessDestructuring(e) || paramListTail(e) || whenSubjectTail(e) || missingCtorKeyword(e) || emptyArgument(e) || emptyParens(e) || unnamedReturnLabel(e) || missingOperand(e) || whenEntryError(e) || emptyWhenCond(e) || missingTargetColon(e) || strayTargetColon(e) || missingFileTarget(e) || emptyIndex(e) || emptySelector(e) || brokenFunType(e) || missingLambdaArrow(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || destructuringClose(e) || brokenDestructuring(e) || aliasNameTail(e) || emptyBody(e) || missingIfRParen(e) || missingIfCond(e) || missingComma(e) || namelessTypeParam(e) || typeParamListTail(e) || accessorExpected(e) || fieldTail(e) || argTypeSpec(e) || missingType(e) || annotatedNothing(e) || bareAt(e) || missingInitError(e) || missingDelegationCallee(e) || superTypeError(e) || badSuperTypeEntry(e) || refError(e) || objectExprName(e) || namelessRef(e) || missingFunParams(e) || namelessFun(e.Parent()) && (!prev(e).Valid() || prev(e).NumericKind() == psi.KindMODIFIER_LIST) && !first(e).Valid()) {
+		if l.inBody(e, n) || l.recoverable(e) || l.recovering && (l.inBlock(e, n) || l.inWhenEntry(e, n) || missingRange(e) || rangelessDestructuring(e) || paramListTail(e) || whenSubjectTail(e) || missingCtorKeyword(e) || emptyArgument(e) || emptyParens(e) || unnamedReturnLabel(e) || missingOperand(e) || missingPrefixOperand(e) || whenEntryError(e) || emptyWhenCond(e) || missingTargetColon(e) || strayTargetColon(e) || missingFileTarget(e) || emptyIndex(e) || emptySelector(e) || brokenFunType(e) || missingLambdaArrow(e) || missingRParen(e) || errorCallee(e) || nonLocalDestructuring(e) || destructuringClose(e) || brokenDestructuring(e) || aliasNameTail(e) || emptyBody(e) || missingIfRParen(e) || missingIfCond(e) || missingComma(e) || namelessTypeParam(e) || typeParamListTail(e) || accessorExpected(e) || fieldTail(e) || argTypeSpec(e) || missingType(e) || annotatedNothing(e) || bareAt(e) || missingInitError(e) || missingDelegationCallee(e) || superTypeError(e) || badSuperTypeEntry(e) || refError(e) || objectExprName(e) || namelessRef(e) || missingFunParams(e) || namelessFun(e.Parent()) && (!prev(e).Valid() || prev(e).NumericKind() == psi.KindMODIFIER_LIST) && !first(e).Valid()) {
 			continue
 		}
 		l.failSyntax(e)
@@ -823,6 +826,14 @@ func missingOperand(e psi.NodeRef) bool {
 	return !c.Valid() || c.IsLeaf() && !next(c).Valid()
 }
 
+// missingPrefixOperand reports whether the psi node e is the empty error
+// element where the operand of a prefix operator is missing, ++++,
+// which FIR keeps the operator with.
+func missingPrefixOperand(e psi.NodeRef) bool {
+	return e.NumericKind() == psi.KindERROR_ELEMENT && !first(e).Valid() && !next(e).Valid() &&
+		e.Parent().NumericKind() == psi.KindPREFIX_EXPRESSION && prev(e).NumericKind() == psi.KindOPERATION_REFERENCE
+}
+
 // whenEntryError reports whether the psi error element e is one that
 // FIR keeps a when entry with: a stray comma between its conditions,
 // a, , b, or its missing arrow, is A, is B with nothing after; the entry's
@@ -972,9 +983,11 @@ func missingLambdaArrow(e psi.NodeRef) bool {
 // package is an error there too.
 func emptySelector(e psi.NodeRef) bool {
 	p := e.Parent()
-	if f := first(e); f.Valid() && !(f.IsLeaf() && (strings.HasSuffix(f.Kind(), "_KEYWORD") || f.NumericKind() == psi.KindLT) && !next(f).Valid()) {
+	if f := first(e); f.Valid() && !(f.IsLeaf() && (strings.HasSuffix(f.Kind(), "_KEYWORD") || f.NumericKind() == psi.KindLT || f.NumericKind() == psi.KindDOT) && !next(f).Valid()) {
 		// A.else = 42: a keyword where the name is expected is no
-		// selector either, nor some.< before type arguments.
+		// selector either, nor some.< before type arguments, nor a
+		// second dot, f(). .g
+		// (coroutines/inference/expectedSomeTypesOnIllegalSelector.kt).
 		return false
 	}
 	if e.NumericKind() != psi.KindERROR_ELEMENT || next(e).Valid() ||

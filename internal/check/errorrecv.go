@@ -70,8 +70,15 @@ func (c *Checker) errorRecvExt(x *syntax.Call, fn *syntax.Member, rt types.Type,
 		// reported, but for those in its arguments: a.foo1()("1") of an
 		// unresolved a and Any.foo1(): (Int) -> Unit is the invoke's
 		// ARGUMENT_TYPE_MISMATCH, a.foo2("") nothing.
+		var ambiguous bool
+		if len(plain) > 1 {
+			ambiguous = c.errorRecvAmbiguous(x, plain, c.argTypes(x))
+		}
 		n := len(c.errs)
 		t := c.resolve(x, plain, want, sink)
+		if ambiguous {
+			t = types.InvalidType
+		}
 		at := map[syntax.Pos]bool{x.P: true, fn.P: true}
 		for _, a := range x.Args {
 			at[syntax.StartPos(a)] = true
@@ -97,6 +104,13 @@ func (c *Checker) errorRecvExt(x *syntax.Call, fn *syntax.Member, rt types.Type,
 			})...)
 		}
 		return t, true
+	}
+	if !reported && len(cands) == 0 && fn.Written && fn.Name == "plus" && x.Names == nil && len(x.Args) == 1 && !isSpread(x.Args[0]) && len(x.TypeArgs) == 0 {
+		// The built-in String?.plus(Any?), the only plus where no
+		// extension of the name is in scope, as of the minimal standard
+		// library: zz.plus(1) is a String (see errorRecvOperator).
+		c.argValue(&x.Args[0], types.AnyType.Nullable(), nil)
+		return types.StringType, true
 	}
 	if len(cands) != 1 {
 		return types.InvalidType, false
@@ -163,6 +177,63 @@ func errorArgRecv(recv, decl types.Type, f *types.FunSym) bool {
 	for i := range recv.A.Len() {
 		if errorArgRecv(recv.A.Get(i).T, decl.A.Get(i).T, f) {
 			return true
+		}
+	}
+	return false
+}
+
+// errorRecvOperator resolves binary operator x on an operand of type xt,
+// the error type of a name K2 couldn't resolve, whose members it doesn't
+// report (see errorRecvExt), and an operand of type yt, to the one
+// operator extension of the name in scope whose receiver's type has no
+// type parameters of its own and that takes yt, as K2 does: it + 1 of an
+// unresolved it is the minimal standard library's String?.plus(Any?), a
+// String (AutoCreatedIt.kt). The full standard library's several plus
+// extensions are ambiguous, which K2 doesn't report, an error type.
+func (c *Checker) errorRecvOperator(x *syntax.Binary, xt, yt types.Type) (types.Type, bool) {
+	name := binaryOpName(x.Op)
+	if xt.K != types.Invalid || isDynamic(xt) || isPlaceholder(xt) || reportedError(xt) || name == "" || anyMember[name] || yt.K == types.Invalid {
+		return types.InvalidType, false
+	}
+	var plain []callee
+	for _, cl := range c.errorRecvExts(name, nil, xt) {
+		if !ownRecv(cl.f) {
+			plain = append(plain, cl)
+		}
+	}
+	if len(plain) == 0 && name == "plus" {
+		return types.StringType, true // the built-in String?.plus(Any?)
+	}
+	if len(plain) != 1 {
+		return types.InvalidType, false
+	}
+	f := plain[0].f
+	if !f.Operator || len(f.TypeParams) > 0 || len(f.Params) != 1 || f.Params[0].Vararg || !c.subtype(yt, f.Params[0].Type) || f.Ret.K == types.Invalid {
+		return types.InvalidType, false
+	}
+	return f.Ret, true
+}
+
+// errorRecvAmbiguous reports whether call x on a receiver of the error
+// type of a name K2 couldn't resolve, among candidates cands, extensions
+// that take the error type, whose arguments have types ts, has two
+// candidates that take its arguments whose receivers' types are neither
+// a subtype of the other: K2 compares the receivers as parameters, so
+// that neither is more specific, an ambiguity it doesn't report, of an
+// error type. zz.plus(1) of the full standard library's String?.plus(Any?)
+// and IntArray.plus(Int) is no IntArray.
+func (c *Checker) errorRecvAmbiguous(x *syntax.Call, cands []callee, ts []types.Type) bool {
+	var fit []*types.FunSym
+	for _, cl := range cands {
+		if cl.f.Recv.K != types.Invalid && c.mayTake(cl.f, x) && c.takeTypes([]*types.FunSym{cl.f}, x, ts) {
+			fit = append(fit, cl.f)
+		}
+	}
+	for i, f := range fit {
+		for _, g := range fit[i+1:] {
+			if !c.subtype(f.Recv, g.Recv) && !c.subtype(g.Recv, f.Recv) {
+				return true
+			}
 		}
 	}
 	return false

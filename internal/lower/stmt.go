@@ -704,5 +704,15 @@ func (l *lowerer) localTypeAlias(n psi.NodeRef) syntax.Expr {
 	if t := child(n, psi.KindTYPE_REFERENCE); t.Valid() && l.typeParamOfOuter(n, t) {
 		l.errorLater(l.pos(t), "typealias should expand to a class, an interface or an object, not a type parameter")
 	}
-	return syntax.Invalid(l.pos(n))
+	x := syntax.Invalid(l.pos(n))
+	// Its annotations, which kotlinc checks as a typealias's
+	// (incompleteCode/classesAndPropertiesAsExpressions.kt).
+	if as := l.modifiers(child(n, psi.KindMODIFIER_LIST)).Annotations; len(as) > 0 {
+		syntax.Annotate(&l.annotated, x, as)
+		if l.localAliases == nil {
+			l.localAliases = map[syntax.Expr]bool{}
+		}
+		l.localAliases[x] = true
+	}
+	return x
 }

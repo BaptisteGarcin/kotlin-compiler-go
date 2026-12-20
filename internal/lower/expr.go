@@ -580,7 +580,14 @@ func (l *lowerer) prefix(n psi.NodeRef) syntax.Expr {
 		l.unexpected(op)
 	}
 	operand := exprChild(n)
-	x := l.expr(operand)
+	var x syntax.Expr
+	if e := next(child(n, psi.KindOPERATION_REFERENCE)); l.recovering && missingPrefixOperand(e) {
+		// ++ with no operand, ++++: as FIR, an operand of no type
+		// (extraCheckers/kt72537.kt).
+		x = syntax.Invalid(l.pos(e))
+	} else {
+		x = l.expr(operand)
+	}
 	if lit, ok := x.(*syntax.IntLit); ok && k == syntax.MINUS {
 		// -1 is a literal, but not -(1).
 		if last := l.lastLeaf(operand); last.NumericKind() == psi.KindINTEGER_LITERAL && !strings.ContainsAny(last.Text(), "uU") &&
@@ -610,9 +617,9 @@ func (l *lowerer) qualified(n psi.NodeRef) syntax.Expr {
 	ops := operands(n)
 	if len(ops) == 1 && l.recovering && emptySelector(child(n, psi.KindERROR_ELEMENT)) {
 		// a.b(). with no selector: as FIR, the receiver is checked, and
-		// the expression has no type.
+		// the expression has its type (Selectorless).
 		x := l.expr(ops[0])
-		return &syntax.As{P: syntax.StartPos(x), X: x, Ref: &syntax.TypeRef{P: syntax.StartPos(x), Known: &types.InvalidType}}
+		return &syntax.As{P: syntax.StartPos(x), X: x, Ref: &syntax.TypeRef{P: syntax.StartPos(x), Known: &types.InvalidType}, Selectorless: true}
 	}
 	if len(ops) != 2 {
 		l.failAt(l.end(n), "expected a name")

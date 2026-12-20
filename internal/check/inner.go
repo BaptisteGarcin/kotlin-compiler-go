@@ -511,6 +511,13 @@ func (c *Checker) innerType(ref *syntax.TypeRef) types.Type {
 				// leftmost class whose own don't fit.
 				if parts := lhsParts(ref); parts == nil || !c.lhsSegmentError(cls, parts) {
 					c.errorf(ref.P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for class %s", countArgs(len(cls.TypeParams)), cls.DisplayName())
+				} else if parts[len(parts)-1].args == own && own > 0 && len(parts) == innerChainLen(cls) {
+					// Outer<Int, Int>.Inner<String>::id, of the outer
+					// class's arguments alone, of no nested class written
+					// (as misplacedArgumentsInChainWithNested.kt has): K2
+					// goes on with them as errors, of an Inner<String> whose members resolve
+					// (innerClasses/inCallableReferenceLHS/genericFunction.kt).
+					return c.ownArgsType(cls, ref, own)
 				}
 				return types.InvalidType
 			}
@@ -594,6 +601,40 @@ func (c *Checker) innerType(ref *syntax.TypeRef) types.Type {
 		c.lhsArgsWarning(cls, ref, t)
 	}
 	return c.nullable(t, ref)
+}
+
+// innerChainLen is the number of classes of inner class cls and its outer
+// classes through inner classes, cls's own included.
+func innerChainLen(cls *types.ClassSym) int {
+	n := 1
+	for k := cls; k.Inner && k.Outer != nil; k = k.Outer {
+		n++
+	}
+	return n
+}
+
+// ownArgsType is the type of inner class cls of ref, a callable
+// reference's left side, with ref's own type arguments, own of them, and
+// error types for its outer classes'.
+func (c *Checker) ownArgsType(cls *types.ClassSym, ref *syntax.TypeRef, own int) types.Type {
+	inner := c.refLHS
+	c.refLHS = false
+	defer func() { c.refLHS = inner }()
+	args := make([]types.Arg, 0, len(cls.TypeParams))
+	for i, a := range ref.Args[:own] {
+		arg := types.Arg{V: a.Variance}
+		if a.Variance != types.Star {
+			if arg.T = c.resolveType(a.Type); arg.T.K == types.Invalid {
+				return arg.T
+			}
+			c.projection(a, cls.TypeParams[i], cls)
+		}
+		args = append(args, arg)
+	}
+	for range cls.TypeParams[own:] {
+		args = append(args, types.Arg{T: types.InvalidType})
+	}
+	return c.nullable(types.GenericType(cls, args), ref)
 }
 
 // funCaptured returns the type parameters that local class k, not an

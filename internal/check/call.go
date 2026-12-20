@@ -802,7 +802,13 @@ func (c *Checker) args(x *syntax.Call, cl *callee) []types.Type {
 			}
 		}
 		if l, ok := x.Args[i].(*syntax.Lambda); ok && indep {
+			// Nothing infers its parameters without types: as in K2,
+			// their members are unresolved, y > 0 of l { y -> } for an
+			// unresolved l (kt10843.kt).
+			savedL := c.unresolvedLambda
+			c.unresolvedLambda = l
 			ts[i] = c.value(l, noWant)
+			c.unresolvedLambda = savedL
 		} else {
 			ts[i] = c.argValue(&x.Args[i], want, f)
 		}
@@ -1130,12 +1136,18 @@ func (c *Checker) underscoresPast(args []*syntax.TypeArg, n int) {
 // (PROJECTION_ON_NON_CLASS_TYPE_ARGUMENT), and underscores (see
 // underscoresPast).
 func (c *Checker) unresolvedTypeArgs(args []*syntax.TypeArg) {
+	c.typeArgProjections(args)
+	c.underscoresPast(args, 0)
+}
+
+// typeArgProjections reports the projections among the type arguments
+// args of a call or a property access.
+func (c *Checker) typeArgProjections(args []*syntax.TypeArg) {
 	for _, a := range args {
 		if a.Variance != types.Inv {
 			c.errorf(a.P, "PROJECTION_ON_NON_CLASS_TYPE_ARGUMENT", "projections are not allowed on type arguments of functions and properties")
 		}
 	}
-	c.underscoresPast(args, 0)
 }
 
 // typeArgs resolves a call's explicit type arguments. Those written _,

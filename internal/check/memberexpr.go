@@ -767,8 +767,16 @@ func (c *Checker) invisibleQualifierPos(x *syntax.Member, cls *types.ClassSym) s
 func (c *Checker) member1(x *syntax.Member) types.Type {
 	if cl, ok := x.X.(*syntax.ClassLit); ok && x.Name == "java" && !x.Safe {
 		// X::class.java is the Java class, without a KClass.
+		n := len(c.errs)
 		t := c.classLit(cl, true)
 		cl.SetType(t)
+		if t.K == types.Invalid && len(c.errs) == n+1 && c.errs[n].Name == "UNRESOLVED_REFERENCE" && c.u.ext.class("kotlin/jvm/JvmClassMappingKt") != nil {
+			// Unresolved::class.java: K2's KClass of the error type isn't
+			// the KClass<T & Any> that java extends, and its T is left
+			// uninferred (richErrorsDisabled.kt).
+			c.errorf(x.P, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter 'T'. Specify it explicitly.")
+			c.errorf(x.P, "UNRESOLVED_REFERENCE_WRONG_RECEIVER", "unresolved reference: java, which needs a receiver of type KClass<T & Any>")
+		}
 		if t.K == types.Class && t.A != nil && len(t.A.List) == 1 {
 			// T of the extension property KClass<T>.java.
 			if a := t.A.List[0].T; a.K == types.Class && boxedPlatform[a.C.Name] {

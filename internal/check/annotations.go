@@ -88,6 +88,9 @@ func (c *Checker) annotatedExpr(x syntax.Expr) {
 	case *syntax.ObjectExpr:
 		site = objectExprSite
 	}
+	if c.file.LocalTypeAliases[x] {
+		site = typealiasSite
+	}
 	c.annotatedNode(x, site)
 }
 

@@ -602,6 +602,21 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 	if w.composable && !c.u.compose {
 		c.unsupported(x.P, "compose", "composable lambdas need -compose")
 	}
+	if !w.known && !w.recover && !x.Arrow && !x.Anon && !c.itResults[x] && !c.argLambda(x) {
+		if l := resultLambda(x); l != nil && c.needsParams(l) {
+			// { { it } }, of no expected type, whose result is a lambda
+			// that needs parameters: K2 can't infer the implicit it it
+			// expects of the outer one, and the inner one's are a
+			// call's (inference/underscoredTypeInForbiddenPositions.kt).
+			c.errorf(x.P, "CANNOT_INFER_IT_PARAMETER_TYPE", "cannot infer type for implicit value parameter 'it'. Specify it explicitly.")
+			if c.itResults == nil {
+				c.itResults = map[*syntax.Lambda]bool{}
+			}
+			for ; l != nil; l = resultLambda(l) {
+				c.itResults[l] = true
+			}
+		}
+	}
 	ok := true
 	if anonParamRecv(x, w) {
 		// Its receiver is the expected first parameter, past its own
@@ -778,7 +793,7 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 					// A placeholder, of (unresolved) -> Float, as the
 					// implicit it's: its members are unresolved.
 					t = params[i]
-				} else if w.known || pclaResult || w.noFunc && name == "CANNOT_INFER_VALUE_PARAMETER_TYPE" || c.untypedBranch == x {
+				} else if w.known || pclaResult || w.noFunc && name == "CANNOT_INFER_VALUE_PARAMETER_TYPE" || c.untypedBranch == x || c.unresolvedLambda == x {
 					t = errorNotNull
 				}
 			}
@@ -2087,6 +2102,10 @@ func (c *Checker) invokeValue(x *syntax.Call, ft, want types.Type, sink *system)
 		return types.InvalidType
 	}
 	if ft.K == types.Invalid {
+		// As K2, which checks the projections among the type arguments
+		// all the same: sdf()()<out Any>
+		// (qualifiedExpression/calleeExpressionAsCallExpression.kt).
+		c.typeArgProjections(x.TypeArgs)
 		c.args(x, nil)
 		return ft
 	}
@@ -6118,7 +6137,7 @@ func resultRootsAt(x *syntax.Lambda, name string) bool {
 // a property's initializer or a lambda called right away, needs it
 // written (VALUE_PARAMETER_WITHOUT_EXPLICIT_TYPE).
 func (c *Checker) untypedParamName(x *syntax.Lambda, known bool) string {
-	if known || c.annotArgs > 0 && c.clAnnotationResolution() || c.argLambda(x) {
+	if known || c.annotArgs > 0 && c.clAnnotationResolution() || c.argLambda(x) || c.itResults[x] {
 		// An annotation's argument, @A([{ it -> }]), is a call's too.
 		return "CANNOT_INFER_VALUE_PARAMETER_TYPE"
 	}
@@ -6363,4 +6382,45 @@ func invokeReceiver(fun syntax.Expr) (syntax.Pos, bool) {
 		}
 	}
 	return syntax.Pos{}, false
+}
+
+// resultLambda returns the lambda that lambda x's body ends with, its
+// result, or nil.
+func resultLambda(x *syntax.Lambda) *syntax.Lambda {
+	if x.Body == nil || len(x.Body.Stmts) == 0 {
+		return nil
+	}
+	if es, ok := x.Body.Stmts[len(x.Body.Stmts)-1].(*syntax.ExprStmt); ok {
+		if l, ok := es.X.(*syntax.Lambda); ok && !l.Anon && l.Ref == nil {
+			return l
+		}
+	}
+	return nil
+}
+
+// needsParams reports whether lambda l, of no expected type, needs
+// parameters: it declares them without types, its body names an it that
+// nothing in scope is, or the lambda it results in needs them.
+func (c *Checker) needsParams(l *syntax.Lambda) bool {
+	if l.Arrow {
+		return len(l.Params) > 0 && !slices.ContainsFunc(l.Params, func(p *syntax.LambdaParam) bool { return p.Type != nil })
+	}
+	if v, _, _ := c.scope.lookup("it"); v != nil {
+		return false
+	}
+	uses := false
+	syntax.Inspect(l.Body, func(n any) bool {
+		switch n := n.(type) {
+		case *syntax.Lambda:
+			return false // its own it
+		case *syntax.Ident:
+			uses = uses || n.Name == "it"
+		}
+		return !uses
+	})
+	if uses {
+		return true
+	}
+	r := resultLambda(l)
+	return r != nil && c.needsParams(r)
 }

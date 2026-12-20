@@ -807,6 +807,11 @@ func (c *Checker) binaryOperator(x *syntax.Binary, want types.Type) types.Type {
 			c.errorf(x.P, "UNRESOLVED_REFERENCE", "unresolved reference: %s", name)
 		}
 	}
+	if !recursive && !reported {
+		if t, ok := c.errorRecvOperator(x, xt, yt); ok {
+			return t
+		}
+	}
 	if xt.K == types.Invalid || yt.K == types.Invalid {
 		return types.InvalidType
 	}

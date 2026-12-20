@@ -319,6 +319,12 @@ func (c *Checker) erasedSub(ts, us []types.Type) bool {
 
 func (c *Checker) asExpr(x *syntax.As) types.Type {
 	st := c.castOperand(x) // see expected.go
+	if x.Selectorless {
+		// LIST. with its selector missing: as FIR, LIST's value
+		// (coroutines/inference/expectedSomeTypesOnIllegalSelector.kt).
+		x.Target = types.InvalidType
+		return st
+	}
 	if _, ok := c.castFirst[x]; !ok {
 		if c.castFirst == nil {
 			c.castFirst = map[*syntax.As]types.Type{}

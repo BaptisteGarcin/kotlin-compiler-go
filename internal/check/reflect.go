@@ -579,7 +579,13 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 	case r.Type != nil:
 		n := len(c.errs)
 		recvType = c.classLitType(r.Type, true)
-		if recvType.K == types.Invalid {
+		if recvType.K == types.Invalid && r.Type.Outer == nil && slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool {
+			return e.Name == "UNRESOLVED_REFERENCE" && e.Pos == r.Type.P
+		}) {
+			// sdf<out Any>::unwrap of an unresolved sdf: K2 takes it as
+			// a value, whose projections it checks.
+			c.typeArgProjections(r.Type.Args)
+		} else if recvType.K == types.Invalid {
 			c.refWrongArity(r, n)
 		} else if recvType.K == types.Class && recvType.C.Object && !r.Type.Nullable && len(c.errs) > n && !slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool {
 			return e.Name != "TYPE_ARGUMENTS_FOR_OUTER_CLASS_WHEN_NESTED_REFERENCED"
@@ -881,6 +887,16 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 				name, at = "INAPPLICABLE_CANDIDATE", r.NameP
 				if m := c.lambdaMismatch(x); m != "ARGUMENT_TYPE_MISMATCH" && syntax.Expr(x) != c.lambdaTail {
 					name = m
+					// As K2, whose reference to the one candidate is of
+					// its type, with the candidate's own type parameters
+					// uninferred: Inner<String>::id of a fun <T> id(x: T)
+					// for an Inner<Int>.(String) -> String
+					// (innerClasses/inCallableReferenceLHS/genericFunction.kt).
+					if fs := c.refFuns(r, recvType, static, false); len(fs) == 1 {
+						for _, v := range fs[0].TypeParams {
+							c.errorf(r.NameP, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", v.Name)
+						}
+					}
 				}
 			}
 			c.errorf(at, name, "type mismatch: %s needs a receiver of type %s, but (%s) -> %s was expected",
@@ -1438,7 +1454,10 @@ func typesString(ts []types.Type) string {
 // class, ::C, which is its constructor even if the class has a companion
 // object that the name could also denote.
 func (c *Checker) namesClass(r *syntax.CallableRef, bound bool) bool {
-	return r.X == nil && r.Type == nil && !bound && (c.lookupClass(r.Name) != nil || c.stringCtorRef(r))
+	// A built-in primitive type's name too, ::Char, which names its
+	// companion as a value but no property: the functions of its name,
+	// Char(code: Int) (constantsWithCallableReferences.kt).
+	return r.X == nil && r.Type == nil && !bound && (c.lookupClass(r.Name) != nil || c.stringCtorRef(r) || c.primitiveCtor(r.Name) != "")
 }
 
 // refParam names the i'th parameter of a reference's lambda.
@@ -1557,6 +1576,12 @@ func (c *Checker) refTarget(p syntax.Pos, r *syntax.CallableRef, recvType types.
 	case len(fs) == 0 && !bound && static != nil && slices.Contains(static.Entries, r.Name):
 		// E::V of an enum entry: as K2, no reference to one.
 		c.errorf(p, "UNSUPPORTED", "references to enum entries aren't supported")
+		return nil, false
+	case len(fs) == 0 && recvType.K == types.Invalid && !bound && r.X == nil && r.Type == nil && c.lookupClass(r.Name) == nil && c.primitiveCtor(r.Name) != "":
+		// ::Char without a function Char(code) in scope, as of the
+		// minimal standard library: as K2, the built-in class's private
+		// constructor.
+		c.errorf(r.NameP, "INVISIBLE_REFERENCE", "cannot access 'constructor(): %s': it is private in 'kotlin.%s'", c.primitiveCtor(r.Name), c.primitiveCtor(r.Name))
 		return nil, false
 	case len(fs) == 0:
 		return nil, true

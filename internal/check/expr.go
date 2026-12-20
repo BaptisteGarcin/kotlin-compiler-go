@@ -1151,6 +1151,15 @@ func (c *Checker) propTypeArgs(x syntax.Expr, p syntax.Pos, nerrs int) bool {
 			return false
 		}
 	}
+	if m, ok := x.(*syntax.Member); ok && m.X.Type().K == types.Invalid && !reportedError(m.X.Type()) && slices.ContainsFunc(c.errs[nerrs:], func(e *syntax.Error) bool {
+		return e.Name == "UNRESOLVED_REFERENCE"
+	}) {
+		// foo().Wrapper<*> of an unresolved foo: K2 checks only the
+		// projections, of a member it doesn't report
+		// (checkers/invalidLhsOfClassLiteral.kt).
+		c.unresolvedTypeArgs(c.file.PropTypeArgLists[x])
+		return false
+	}
 	if c.uselessPropTypeArgs(x) {
 		if c.uselessPropArgs == nil {
 			c.uselessPropArgs = map[syntax.Expr]syntax.Pos{}
@@ -1159,6 +1168,8 @@ func (c *Checker) propTypeArgs(x syntax.Expr, p syntax.Pos, nerrs int) bool {
 		return true
 	}
 	c.errorf(p, "EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS", "explicit type arguments are not allowed on a property access")
+	// As K2, which checks the projections too: size<*>.
+	c.typeArgProjections(c.file.PropTypeArgLists[x])
 	return false
 }
 
