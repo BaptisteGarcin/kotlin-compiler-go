@@ -237,6 +237,13 @@ type TypeParamSym struct {
 	// intersection type, A & B, a value that is each of its Bounds: see
 	// Intersect. It has no Owner, and erases as a parameter does.
 	Intersection bool
+	// ApproxBound, of an intersection that a call infers for a type
+	// parameter with a bound, is that bound, which a declaration's type
+	// approximates the intersection to, as K2's upperBoundForApproximation:
+	// CharSequence for the T : CharSequence of a StringBuilder and a
+	// StringBuffer. Unbounded is the same intersection without it, which
+	// a smart cast gives, as K2's makes a new intersection.
+	ApproxBound, Unbounded Type
 	// Captured is set on the parameter that stands for K2's captured type
 	// of a receiver's out projection in the result of a lambda's function
 	// type (see check.capturedSubst), bounded by the projection's type.

@@ -733,11 +733,11 @@ func (c *Checker) commonSuper(a, b types.Type, depth int) types.Type {
 	if a.IsParam() {
 		a = a.Param().Bound().NonNull()
 	}
-	// Kotlin's is the intersection of the common supertypes, of which
-	// kc takes one: not Parcelable for objects of a sealed class some of
-	// which are Parcelable too.
-	var weak types.Type
-	var shared []types.Type
+	// The common supertypes, in breadth-first order. Where the join can't
+	// be their intersection, it is the first that is no marker interface
+	// or Java interface, if there is one.
+	var all []types.Type
+	first := -1
 	for _, s := range c.supertypes(a) {
 		sb, ok := c.asSuper(b, s.C)
 		if !ok {
@@ -752,35 +752,26 @@ func (c *Checker) commonSuper(a, b types.Type, depth int) types.Type {
 				s = sa
 			}
 		}
-		r := c.joinArgs(s, sb, depth)
 		javaIface := s.C.External && s.C.Interface && s.C.KProps == nil && s.C.KotlinName == "" && len(s.C.TypeParams) == 0
-		if !markerInterfaces[s.C.Name] && !javaIface {
-			shared = append(shared, r)
-			continue
+		if first < 0 && !markerInterfaces[s.C.Name] && !javaIface {
+			first = len(all)
 		}
-		if weak.K == types.Invalid {
-			weak = r
-		}
+		all = append(all, c.joinArgs(s, sb, depth))
 	}
-	if len(shared) > 0 {
-		return c.minimalSupers(shared)
+	if len(all) == 0 {
+		return types.AnyType
 	}
-	if weak.K != types.Invalid {
-		return weak
-	}
-	return types.AnyType
+	return c.minimalSupers(all, all[max(first, 0)])
 }
 
-// minimalSupers returns the intersection of the shared supertypes of
-// commonSuper, in breadth-first order, that are not supertypes of others:
-// A & B for a C and a D that are both an A and a B. Only Kotlin classes
-// give one, and only from classes that are no supertype of the other.
-func (c *Checker) minimalSupers(shared []types.Type) types.Type {
+// minimalSupers returns the intersection of the common supertypes of
+// commonSuper that are no supertypes of others, as K2's: A & B for a C
+// and a D that are both an A and a B, AbstractList<Int> & Cloneable &
+// Serializable for an ArrayList<Int> and a LinkedList<Int>. Where one of
+// them mentions a type parameter, which kc doesn't intersect, it is one.
+func (c *Checker) minimalSupers(shared []types.Type, one types.Type) types.Type {
 	var min []types.Type
 	for _, s := range shared {
-		if s.C.External && s.C.KProps == nil && s.C.KotlinName == "" && len(s.C.TypeParams) == 0 {
-			continue // a Java class's supertypes keep the first
-		}
 		below := false
 		for _, o := range shared {
 			if o.C != s.C && o.C.IsSubclassOf(s.C) {
@@ -788,14 +779,28 @@ func (c *Checker) minimalSupers(shared []types.Type) types.Type {
 				break
 			}
 		}
-		if !below && intersectable(s) {
-			min = append(min, s)
+		if below {
+			continue
 		}
+		if !intersectable(s) && !joinedArgs(s) {
+			return one
+		}
+		min = append(min, s)
 	}
-	if len(min) < 2 || min[0] != shared[0] {
-		return shared[0]
+	switch len(min) {
+	case 0:
+		return one
+	case 1:
+		return min[0]
 	}
 	return c.intersect(min)
+}
+
+// joinedArgs reports whether t is a class type whose type arguments
+// mention no type parameter but intersections, which joinArgs gives:
+// Comparable<StringBuilder & StringBuffer>.
+func joinedArgs(t types.Type) bool {
+	return t.K == types.Class && !t.HasVars() && !t.Has(func(u types.Type) bool { return u.K == types.TypeParam && !u.IsIntersection() })
 }
 
 var markerInterfaces = map[string]bool{

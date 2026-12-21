@@ -1371,6 +1371,11 @@ func (s *system) fix(tv *tvar) {
 				}
 			}
 		}
+		if val.IsIntersection() && !val.P && len(tv.v.Bounds) == 1 {
+			if b := s.apply(tv.v.Bounds[0]).NonNull(); !b.HasVars() && b.K != types.Any {
+				val = c.boundedIntersection(val, b)
+			}
+		}
 	case len(tv.lits) > 0:
 		val = s.litType(tv, append(uppers, s.litUppers(tv)...))
 	case len(uppers) > 0:

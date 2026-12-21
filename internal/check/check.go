@@ -4867,8 +4867,8 @@ func (c *Checker) checkFun(d *syntax.FunDecl, cls *types.ClassSym) {
 		t = types.InvalidType
 	}
 	c.ambiguousAnon(d, cls, t)
-	if sym.Ret = t; !keepsAnon(&d.Modifiers, cls) {
-		sym.Ret = approx(c.approxIntersections(t))
+	if sym.Ret = c.approxIntersections(t); !keepsAnon(&d.Modifiers, cls) {
+		sym.Ret = approx(sym.Ret)
 	}
 }
 
@@ -4943,10 +4943,10 @@ func (c *Checker) checkPropInit(d *syntax.PropDecl, cls *types.ClassSym) {
 		t = c.provideDelegate(d, p, t, provided, inferred)
 	}
 	c.ambiguousAnon(d, cls, t)
-	if sym.Type = t; d.DelegateOf != nil && !keepsAnon(&d.Modifiers, cls) {
-		sym.Type = approxTop(c.approxIntersections(t))
+	if sym.Type = c.approxIntersections(t); d.DelegateOf != nil && !keepsAnon(&d.Modifiers, cls) {
+		sym.Type = approxTop(sym.Type)
 	} else if !keepsAnon(&d.Modifiers, cls) {
-		sym.Type = approx(c.approxIntersections(t))
+		sym.Type = approx(sym.Type)
 	}
 	if d.Const && sym.Type.P {
 		// A constant is never null: one of a Java constant has its type
