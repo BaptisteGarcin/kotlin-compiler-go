@@ -1589,9 +1589,13 @@ func (c *Checker) resolveImports() {
 			c.classImports = append(c.classImports, memberImport{owner: cls, name: simple, p: imp.P, path: pkg, funs: slices.ContainsFunc(fs, c.funVisible)})
 			if c.libraryAliasPath(imp.Path, cls) {
 				if c.aliasClassImports == nil {
-					c.aliasClassImports = map[string]bool{}
+					c.aliasClassImports = map[string]*types.AliasSym{}
 				}
-				c.aliasClassImports[alias] = true
+				a := ext.forwardingAlias(ext.pkgRef(pkg), simple)
+				if a == nil {
+					a = &types.AliasSym{Name: simple, Pkg: pkg, Resolved: true, Type: types.ClassType(cls)}
+				}
+				c.aliasClassImports[alias] = a
 			}
 		}
 		var ta *types.AliasSym
@@ -2090,7 +2094,7 @@ func (c *Checker) libraryAliasOf(name string, cls *types.ClassSym) bool {
 		return false
 	}
 	if _, ok := c.imports[name]; ok {
-		return c.aliasClassImports[name]
+		return c.aliasClassImports[name] != nil
 	}
 	for _, r := range slices.Concat(c.starPkgs(), ext.defaultRefs()) {
 		if k := ext.pkgClassIn(r, name); k != nil {
@@ -2098,6 +2102,31 @@ func (c *Checker) libraryAliasOf(name string, cls *types.ClassSym) bool {
 		}
 	}
 	return false
+}
+
+// forwardedBy returns the typealias of a library that name, simple or
+// qualified, is written as where it resolves to class cls, as Exception
+// is kotlin's of java.lang.Exception, or nil.
+func (c *Checker) forwardedBy(name string, cls *types.ClassSym) *types.AliasSym {
+	ext := c.u.ext
+	if i := strings.LastIndexByte(name, '.'); i >= 0 {
+		if !c.libraryAliasPath(name, cls) {
+			return nil
+		}
+		return ext.forwardingAlias(ext.pkgRef(name[:i]), name[i+1:])
+	}
+	if !c.libraryAliasOf(name, cls) {
+		return nil
+	}
+	if _, ok := c.imports[name]; ok {
+		return c.aliasClassImports[name]
+	}
+	for _, r := range slices.Concat(c.starPkgs(), ext.defaultRefs()) {
+		if k := ext.pkgClassIn(r, name); k != nil {
+			return ext.forwardingAlias(r, name)
+		}
+	}
+	return nil
 }
 
 // libraryAliasPath reports whether qualified name qname is a library's

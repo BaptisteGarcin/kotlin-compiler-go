@@ -105,7 +105,11 @@ type Universe struct {
 	// that each resolved *syntax.TypeRef names, and optIns are
 	// Library.OptIns, for the checks of optin.go.
 	typeUses cmap.Map[*syntax.TypeRef, any]
-	optIns   []string
+	// aliasUses are the typealiases the resolved types are written as,
+	// which CheckOptions writes to their TypeRefs once the workers that
+	// resolve them concurrently are done.
+	aliasUses cmap.Map[*syntax.TypeRef, *syntax.AliasUse]
+	optIns    []string
 	// aliasFile is the checker of the file that declares each typealias,
 	// which resolves its right side in the file's scope.
 	aliasFile map[*types.AliasSym]*Checker

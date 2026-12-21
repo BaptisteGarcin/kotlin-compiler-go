@@ -52,6 +52,16 @@ func (m *Map[K, V]) LoadOrStore(k K, v V) (V, bool) {
 }
 
 // Len returns the number of entries.
+// Range calls f for each key and value, in no order, holding the map's
+// lock: f mustn't use the map.
+func (m *Map[K, V]) Range(f func(K, V)) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for k, v := range m.m {
+		f(k, v)
+	}
+}
+
 func (m *Map[K, V]) Len() int {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

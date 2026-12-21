@@ -65,15 +65,26 @@ func (g *gen) writeMetadata() {
 			}
 			g.annotateMeta(c, h)
 		}
-		if cd.Local {
-			// The serialization plugin's companion and $serializer.
-			for _, m := range cd.Members {
-				if nd, ok := m.(*syntax.ClassDecl); ok && nd.Sym != nil && (nd.Synthetic || nd.Generated) {
-					visit(nd)
-				}
+		// Its nested classes, which are no members of g.file.Anon:
+		// inner classes and the serialization plugin's companion and
+		// $serializer.
+		for _, m := range cd.Members {
+			if nd, ok := m.(*syntax.ClassDecl); ok && nd.Sym != nil {
+				visit(nd)
 			}
 		}
 	}
+}
+
+// inLocalClass reports whether cls is nested, at any depth, in a local
+// class or an object expression's class.
+func inLocalClass(cls *types.ClassSym) bool {
+	for o := cls.Outer; o != nil; o = o.Outer {
+		if o.Local || o.Anonymous {
+			return true
+		}
+	}
+	return false
 }
 
 // publicABI reports whether d is the class of an object expression in an inline function that other modules copy.
@@ -217,8 +228,9 @@ func classID(c *types.ClassSym) string {
 		return c.KotlinName
 	case c.Func:
 		return "kotlin/Function" + strconv.Itoa(len(c.TypeParams)-1)
-	case c.Local && !c.Anonymous:
-		// Its JVM name, whose '$'s mark it local, also in a class.
+	case c.Local || c.Anonymous:
+		// Its JVM name, whose '$'s mark it local, also in a class:
+		// an object expression's is Outer$prop$1.
 		return c.Name
 	case c.Outer != nil:
 		// The simple name, which may start with $: Point$$serializer's
@@ -349,7 +361,10 @@ func (s *metaScope) typ(t types.Type) *kmeta.Type {
 			if t.A != nil {
 				oargs = t.A.List[n:]
 			}
-			kt.Outer = s.typ(types.GenericType(t.C.Outer, oargs))
+			if !inLocalClass(t.C) {
+				// kotlinc writes none for an inner class of a local class.
+				kt.Outer = s.typ(types.GenericType(t.C.Outer, oargs))
+			}
 			if t.A != nil {
 				t.A = types.MakeArgs(t.A.List[:n])
 			}
@@ -495,6 +510,16 @@ func (s *metaScope) params(ps []*types.VarSym, decls []*syntax.Param) []*kmeta.P
 		if p.Vararg {
 			kp.Vararg = s.typ(types.VarargElem(p.Type))
 		}
+		if i < len(decls) {
+			if p.Vararg {
+				s.decorate(kp.Vararg, decls[i].Type, nil, false)
+				if len(kp.Type.Args) == 1 && kp.Type.Args[0].Type != nil {
+					s.decorate(kp.Type.Args[0].Type, decls[i].Type, nil, false) // Array<out T>
+				}
+			} else {
+				s.decorate(kp.Type, decls[i].Type, nil, false)
+			}
+		}
 		if b := p.EqualityBound; b != nil && b.K != types.Invalid {
 			kp.EqualityBound = s.typ(*b)
 		}
@@ -537,18 +562,12 @@ func (g *gen) funMeta(s *metaScope, fd *syntax.FunDecl, owner *types.ClassSym) *
 		// kotlinc's serializeVersionRequirementFromRequireKotlin.
 		Requirements: requirements(fd.Annotations),
 	}
-	if fd.Ret != nil {
-		f.Ret.Annotations = typeAnnotationsMeta(fd.Ret.Annotations)
-	}
-	for i, p := range fd.Params {
-		if i < len(f.Params) && p.Type != nil {
-			if kt := f.Params[i].Type; kt != nil && f.Params[i].Vararg == nil {
-				kt.Annotations = typeAnnotationsMeta(p.Type.Annotations)
-			}
-		}
+	s.decorate(f.Ret, fd.Ret, nil, false)
+	if !fd.SelfStatic {
+		s.decorateTypeParams(tps, fd.TypeParams)
 	}
 	if sym.Ext {
-		f.Recv = s.typ(sym.Recv)
+		f.Recv = s.typRef(sym.Recv, fd.Recv)
 	}
 	if k := sym.CompanionRecv; k != nil {
 		f.CompanionRecv = &kmeta.Type{Class: classID(k)}
@@ -558,7 +577,11 @@ func (g *gen) funMeta(s *metaScope, fd *syntax.FunDecl, owner *types.ClassSym) *
 		if d, ok := p.Decl.(*syntax.Param); ok && d.Name == "_" {
 			name = "<unused var>" // as kotlinc names it
 		}
-		f.ContextParams = append(f.ContextParams, &kmeta.Param{Name: name, Type: s.typ(p.Type)})
+		var ref *syntax.TypeRef
+		if d, ok := p.Decl.(*syntax.Param); ok {
+			ref = d.Type
+		}
+		f.ContextParams = append(f.ContextParams, &kmeta.Param{Name: name, Type: s.typRef(p.Type, ref)})
 	}
 	if fd.Operator || sym.KotlinOperator {
 		f.Flags |= kmeta.FunOperator // overrides of operators are operators
@@ -685,8 +708,18 @@ func (g *gen) propMeta(s *metaScope, p *types.VarSym, pd *syntax.PropDecl, cp *s
 	}
 	flags := kmeta.MakeFlags(ann, vis, mod, kmeta.KindDeclaration) | kmeta.PropGetter | kmeta.PropReturnValue(kmeta.ReturnValueStatus(p.ReturnValue))
 	accessor := kmeta.MakeFlags(false, vis, mod, 0)
-	kp := &kmeta.Property{Name: p.Name, TypeParams: tps, Type: s.typ(p.Type), GetterFlags: accessor, SetterFlags: accessor,
+	var typeRef *syntax.TypeRef // the property's type as written
+	switch {
+	case pd != nil:
+		typeRef = pd.Type
+	case cp != nil:
+		typeRef = cp.Type
+	}
+	kp := &kmeta.Property{Name: p.Name, TypeParams: tps, Type: s.typRef(p.Type, typeRef), GetterFlags: accessor, SetterFlags: accessor,
 		Requirements: requirements(as)}
+	if pd != nil && tps != nil {
+		s.decorateTypeParams(tps, pd.TypeParams)
+	}
 	if k := p.CompanionRecv; k != nil {
 		kp.CompanionRecv = &kmeta.Type{Class: classID(k)}
 	}
@@ -727,13 +760,17 @@ func (g *gen) propMeta(s *metaScope, p *types.VarSym, pd *syntax.PropDecl, cp *s
 		if d, ok := q.Decl.(*syntax.Param); ok && d.Name == "_" {
 			name = "<unused var>" // as kotlinc names it
 		}
-		kp.ContextParams = append(kp.ContextParams, &kmeta.Param{Name: name, Type: s.typ(q.Type)})
+		var ref *syntax.TypeRef
+		if d, ok := q.Decl.(*syntax.Param); ok {
+			ref = d.Type
+		}
+		kp.ContextParams = append(kp.ContextParams, &kmeta.Param{Name: name, Type: s.typRef(q.Type, ref)})
 	}
 	getterDesc := "(" + ctx + ")" + desc(types.GetterType(p))
 	var recv *types.Type
 	if pd != nil && pd.Getter != nil && pd.Getter.Sym != nil && pd.Getter.Sym.Ext {
 		recv = &pd.Getter.Sym.Recv
-		kp.Recv = s.typ(*recv)
+		kp.Recv = s.typRef(*recv, pd.Recv)
 	}
 	if pd != nil && pd.Getter != nil && pd.Getter.Sym != nil && (pd.Getter.Sym.Ext || ctx != "") {
 		getterDesc = funDesc(pd.Getter.Sym) // with a composable getter's Composer and flags
@@ -799,7 +836,11 @@ func (g *gen) propMeta(s *metaScope, p *types.VarSym, pd *syntax.PropDecl, cp *s
 		case pd != nil && pd.Setter != nil && len(pd.Setter.Params) == 1:
 			name = pd.Setter.Params[0].Name
 		}
-		kp.SetterParam = &kmeta.Param{Name: name, Type: s.typ(p.Type)}
+		ref := typeRef
+		if pd != nil && pd.Setter != nil && len(pd.Setter.Params) == 1 && pd.Setter.Params[0].Type != nil {
+			ref = pd.Setter.Params[0].Type
+		}
+		kp.SetterParam = &kmeta.Param{Name: name, Type: s.typRef(p.Type, ref)}
 	}
 	if owner != nil && owner.Annotation {
 		// The annotation's method, which returns a KClass as a Class.
@@ -870,23 +911,26 @@ func typeAnnotationsMeta(as []syntax.Annotation) []*kmeta.Annotation {
 			continue
 		}
 		switch an.Class.Name {
-		case "kotlin/ExtensionFunctionType", "androidx/compose/runtime/Composable", "kotlin/ContextFunctionTypeParams", "kotlin/internal/NoInfer":
-			continue // which the type's own flags say
+		case "kotlin/ExtensionFunctionType", "androidx/compose/runtime/Composable", "kotlin/ContextFunctionTypeParams", "kotlin/internal/NoInfer", "kotlin/internal/OnlyInputTypes":
+			continue // which the type's or type parameter's own flags say
 		}
 		out = append(out, annotationMeta(annotationOf(an)))
 	}
 	return out
 }
 
-// aliasMeta converts a typealias. kc keeps no abbreviations in types, so
-// the right side is written expanded, as the expansion is. Its
+// aliasMeta converts a typealias: its right side as written, with the
+// typealiases in it, and its expansion. Its
 // annotations that aren't SOURCE ones are kept in metadata, as kotlinc
 // keeps them: @Deprecated, and opt-in markers, which code using the
 // alias then requires.
 func aliasMeta(s *metaScope, d *syntax.TypeAliasDecl) *kmeta.TypeAlias {
 	a := d.Sym
 	s, tps := s.with(a.TypeParams)
-	t := s.typ(a.Type)
+	s.decorateTypeParams(tps, d.TypeParams)
+	underlying, expanded := s.typ(a.Type), s.typ(a.Type)
+	s.decorate(underlying, d.Type, nil, true)
+	s.decorate(expanded, d.Type, nil, false)
 	var as []*kmeta.Annotation
 	for i := range d.Annotations {
 		if an := &d.Annotations[i]; an.Class != nil && an.Target == "" {
@@ -894,7 +938,7 @@ func aliasMeta(s *metaScope, d *syntax.TypeAliasDecl) *kmeta.TypeAlias {
 		}
 	}
 	return &kmeta.TypeAlias{Flags: kmeta.MakeFlags(len(as) > 0, visibility(d.Visibility), kmeta.Final, 0), Name: a.Name, TypeParams: tps,
-		Underlying: t, Expanded: t, Annotations: as, Requirements: requirements(d.Annotations)}
+		Underlying: underlying, Expanded: expanded, Annotations: as, Requirements: requirements(d.Annotations)}
 }
 
 // annotationMeta converts an annotation for metadata.
@@ -1001,6 +1045,7 @@ func (g *gen) classMeta(cd *syntax.ClassDecl) *kmeta.Class {
 	// in the outer class's metadata, and declares its own after them.
 	own := cls.TypeParams[:len(cls.TypeParams)-cls.OuterParams]
 	s, tps := outerScope(cls).with(own)
+	s.decorateTypeParams(tps, cd.TypeParams)
 	mod := kmeta.Final
 	kind := kmeta.KindClass
 	switch {
@@ -1043,9 +1088,9 @@ func (g *gen) classMeta(cd *syntax.ClassDecl) *kmeta.Class {
 		c.Name = cls.Name
 	case inEnumEntry(cls):
 		c.Flags = kmeta.MakeClassFlags(annotated(cd.AllAnnotations(), all), kmeta.Local, mod, kind)
-	case cls.Outer != nil && cls.Outer.Local && (cd.Synthetic || cd.Generated):
-		// The serialization plugin's companion and $serializer of a local
-		// class, local too.
+	case inLocalClass(cls):
+		// A class nested in a local class, such as the serialization
+		// plugin's companion and $serializer of one, is local too.
 		c.Flags = kmeta.MakeClassFlags(annotated(cd.Annotations, all), kmeta.Local, mod, kind)
 	}
 	if cd.Data {
@@ -1087,7 +1132,7 @@ func (g *gen) classMeta(cd *syntax.ClassDecl) *kmeta.Class {
 	if cls.Companion != nil {
 		c.Companion = cls.Companion.Name[strings.LastIndexByte(cls.Companion.Name, '$')+1:]
 	}
-	c.Supers = g.supersMeta(s, cls)
+	c.Supers = g.supersMeta(s, cls, cd.Supers)
 	for _, m := range cd.Members {
 		if nd, ok := m.(*syntax.ClassDecl); ok && !nd.EnumEntry {
 			c.Nested = append(c.Nested, nd.Name) // $serializer of Point$$serializer
@@ -1155,7 +1200,12 @@ func (g *gen) classMeta(cd *syntax.ClassDecl) *kmeta.Class {
 	} else if cls.FullValue && cls.Final {
 		c.Funcs = append(c.Funcs, objectMembersMeta(cd, nil)...)
 	}
-	if cls.Value {
+	switch {
+	case cls.Value && g.file.Common:
+		// In common sources, kotlinc writes the instance methods'
+		// signatures, not the static -impl ones.
+		c.Funcs = append(c.Funcs, objectMembersMeta(cd, nil)...)
+	case cls.Value:
 		c.Funcs = append(c.Funcs, objectMembersMeta(cd, &cls.Underlying.Type)...)
 	}
 	for _, dl := range cd.Delegated {
@@ -1204,10 +1254,17 @@ func (g *gen) classMeta(cd *syntax.ClassDecl) *kmeta.Class {
 
 // supersMeta returns a class's supertypes, as kotlinc writes them: Any
 // for a class without supertypes.
-func (g *gen) supersMeta(s *metaScope, cls *types.ClassSym) []*kmeta.Type {
+func (g *gen) supersMeta(s *metaScope, cls *types.ClassSym, decls []*syntax.SuperType) []*kmeta.Type {
 	var out []*kmeta.Type
 	for _, t := range cls.Supers {
-		out = append(out, s.typ(t))
+		var ref *syntax.TypeRef // the supertype as written
+		for _, d := range decls {
+			if d.T == t {
+				ref = d.Type
+				break
+			}
+		}
+		out = append(out, s.typRef(t, ref))
 	}
 	if len(out) == 0 {
 		if cls.Annotation {
@@ -1311,7 +1368,17 @@ func (g *gen) ctorsMeta(s *metaScope, cd *syntax.ClassDecl) []*kmeta.Constructor
 func (g *gen) dataMeta(s *metaScope, cd *syntax.ClassDecl) []*kmeta.Function {
 	cls := cd.Sym
 	var out []*kmeta.Function
-	add := func(f *types.FunSym, vis kmeta.Visibility, mod kmeta.Modality, operator bool) {
+	// written returns the type constructor parameter i is written with,
+	// nil for a vararg one, whose type is an array of it.
+	written := func(i int) *syntax.TypeRef {
+		if i >= len(cd.CtorParams) || cd.CtorParams[i].Modifiers.Vararg {
+			return nil
+		}
+		return cd.CtorParams[i].Type
+	}
+	// add adds f, whose result is constructor parameter ret's property
+	// (-1 for copy, whose parameters are the constructor's).
+	add := func(f *types.FunSym, vis kmeta.Visibility, mod kmeta.Modality, operator bool, ret int) {
 		if f == nil || f.Decl != nil {
 			return
 		}
@@ -1320,22 +1387,26 @@ func (g *gen) dataMeta(s *metaScope, cd *syntax.ClassDecl) []*kmeta.Function {
 		if operator {
 			kf.Flags |= kmeta.FunOperator
 		}
-		for _, p := range kf.Params {
+		for i, p := range kf.Params {
 			if f.Name == "copy" {
 				p.Flags |= kmeta.ParamDeclaresDefault
+				s.decorate(p.Type, written(i), nil, false)
 			}
+		}
+		if ret >= 0 {
+			s.decorate(kf.Ret, written(ret), nil, false)
 		}
 		out = append(out, kf)
 	}
 	for i, cp := range cd.CtorParams {
 		// componentN has its property's visibility.
-		add(synthesized(cls, componentName(i)), visibility(cp.Visibility), kmeta.Final, true)
+		add(synthesized(cls, componentName(i)), visibility(cp.Visibility), kmeta.Final, true, i)
 	}
 	copyVis := kmeta.Public
 	if f := synthesized(cls, "copy"); f != nil && (f.Private || f.Protected || f.Module != "") {
 		copyVis = visibility(cd.CtorMods.Visibility) // @ConsistentCopyVisibility
 	}
-	add(synthesized(cls, "copy"), copyVis, kmeta.Final, false)
+	add(synthesized(cls, "copy"), copyVis, kmeta.Final, false, -1)
 	return append(out, objectMembersMeta(cd, nil)...)
 }
 

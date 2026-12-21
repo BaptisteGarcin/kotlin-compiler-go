@@ -1395,19 +1395,17 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 - A `when` in an inline function of the program, which `kc` copies from
   source, maps enum entries in the caller's `$WhenMappings`, not the
   function's class's, which `kotlinc`'s copied bytecode reads.
-- A companion's property fields are package-private statics of the
-  outer class, which the companion's accessors read directly, rather than
-  private ones read through `access$getX$cp`. Where the outer class has a
-  property of the same name, `kotlinc` renames the outer class's field
-  (`x$1`); `kc` keeps the companion's field in the companion instead. An
-  interface companion's fields are instance fields, not static ones, and
-  the lambdas and local functions of its initializers and `init` blocks
-  are static methods of the interface.
+- Where a companion's property has the name of a property of the outer
+  class, `kotlinc` renames the outer class's field (`x$1`) and moves the
+  companion's to the outer class, as it does other companion properties'
+  fields; `kc` keeps the companion's field in the companion, a
+  package-private instance field. The lambdas and local functions of an
+  interface companion's initializers and `init` blocks are static methods
+  of the interface.
 - Class files for a `-jvm-target` above 1.8 are those for 1.8 with a
   higher version, string concatenation with `StringConcatFactory` from
   9 on, and `PermittedSubclasses` attributes from 17 on, as `kotlinc`
-  writes them. `InnerClasses` entries are only
-  for the file's own nested classes, not for those a class refers to.
+  writes them.
 - In a string template or `+` chain, `toString()` called on an implicit
   `this` is concatenated as the `String` it returns; `kotlinc`
   concatenates `this`.
@@ -1466,9 +1464,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 - The metadata version is 1.9, which `kotlinc` 1.9 and later read, and
   declarations' annotations aren't repeated in metadata, as `kotlinc`
   does.
-- A value class's synthesized members' signatures are always the static
-  `-impl` methods; for one in common (multiplatform) sources, `kotlinc`
-  writes the instance methods.
 - Synthetic classes are named otherwise: `kotlinc` numbers every lambda
   of a function, `kc` only those that become classes, and `kc` copies
   an inline function's objects and continuations as its own classes
@@ -1477,19 +1472,26 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 - A local class declared in a lambda that is inlined (`run { ... }`) is
   named after the function or class around the lambda
   (`K$Local`); `kotlinc` names it after the lambda too (`K$q$1$Local`).
-- A local class's types that use the enclosing function's type
-  parameters name them; `kotlinc` writes their ids, which the class
-  doesn't declare.
-- Types written with a typealias, and an alias of an alias, are written
-  expanded: `kc` keeps no abbreviations.
-- A class's private property initialized with an object expression has
-  the type `Outer$1` in metadata, a class that doesn't exist, rather than
-  its anonymous class (`Outer$prop$1`).
-- A generic value class whose underlying type is a type parameter
-  bounded by a primitive type (`value class W<T : Int>(val s: T)`) is
-  unboxed as the boxed primitive (`Integer`); `kotlinc` passes the
-  primitive (`int`) to its `-impl` methods.
-- Annotations on type parameters and types aren't written.
+- The types of a local class or an object expression's class that use
+  type parameters of the declarations around it, which the class doesn't
+  declare, give them other ids than `kotlinc`'s, which numbers them as
+  its serializer meets them, member by member. Neither names a type
+  parameter a reader can find.
+- An inferred type keeps no typealias: where a declaration's type is
+  inferred from an expression of an alias type (`val r = f()` where `f`
+  returns an `Id`), or from a lambda whose parameters are written with
+  one, `kotlinc` writes the alias as the type's abbreviation, and `kc`
+  writes the type expanded. Types written with an alias keep it, at
+  every level.
+- A type parameter bounded by a primitive type (`T : Int`, which
+  `kotlinc` warns is final) is the boxed primitive (`Integer`) in
+  descriptors, as a generic function's parameter or result and as the
+  underlying value of a value class (`value class W<T : Int>(val s: T)`);
+  `kotlinc` uses the primitive (`int`) wherever the type isn't nullable.
+- Annotations on type parameters, and on types, are in metadata, but not
+  in `RuntimeVisibleTypeAnnotations` attributes, where `kotlinc` writes
+  those on type parameters (and those on types too with
+  `-Xemit-jvm-type-annotations`).
 
 **Compiler plugins**
 

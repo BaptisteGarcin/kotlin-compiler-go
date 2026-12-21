@@ -1685,12 +1685,6 @@ func compareMembers(t *testing.T, srcs, flags []string, opts Options, min int) {
 	}
 }
 
-// TestInnerClasses compiles testdata/innerclasses/ with kotlinc and kc
-// and compares the InnerClasses attributes of the classes both write: an
-// entry kotlinc writes for a nested class that kc's class file names too
-// must be in kc's, with the same outer class, simple name and access
-// flags. A Kotlin compiler reading the class file needs them to tell a
-// nested class from a top-level one with $ in its name.
 // TestPermittedSubclasses compiles testdata/permitted with kotlinc and kc,
 // for Java 17 and 1.8, and compares the classes' PermittedSubclasses
 // attributes: from Java 17 on, a sealed class's lists its direct
@@ -1765,6 +1759,12 @@ func TestPermittedSubclasses(t *testing.T) {
 	}
 }
 
+// TestInnerClasses compiles testdata/innerclasses/ with kotlinc and kc
+// and compares the InnerClasses attributes of the classes both write: an
+// entry kotlinc writes for a nested class that kc's class file names too
+// must be in kc's, with the same outer class, simple name and access
+// flags. A Kotlin compiler reading the class file needs them to tell a
+// nested class from a top-level one with $ in its name.
 func TestInnerClasses(t *testing.T) {
 	lib := stdlib()
 	if lib == "" {

@@ -756,6 +756,27 @@ func TestTypeAliasAnnotations(t *testing.T) {
 	}
 }
 
+// TestTypeParamAnnotations checks that a type parameter's annotations
+// (JvmProtoBuf.typeParameterAnnotation) decode as they were, apart from
+// @OnlyInputTypes, which is a flag.
+func TestTypeParamAnnotations(t *testing.T) {
+	tp := &TypeParam{ID: 0, Name: "T", Variance: Inv, OnlyInput: true, Annotations: []*Annotation{{Class: "a/TP"}}}
+	f := &Function{Name: "f", TypeParams: []*TypeParam{tp}, Ret: &Type{Class: "kotlin/Unit", Param: -1}}
+	h := WritePackage(&PackageData{Funcs: []*Function{f}})
+	p, err := ReadPackage(&classfile.KotlinMeta{K: h.K, MV: h.MV, XI: h.XI, D1: mutf8(h.D1), D2: h.D2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs, err := p.Functions("f")
+	if err != nil || len(fs) != 1 || len(fs[0].TypeParams) != 1 {
+		t.Fatalf("functions: %v, %+v", err, fs)
+	}
+	got := fs[0].TypeParams[0]
+	if !got.OnlyInput || !reflect.DeepEqual(got.Annotations, tp.Annotations) {
+		t.Errorf("type parameter decoded as %+v, want %+v", got, tp)
+	}
+}
+
 // mutf8 encodes strings in modified UTF-8, as a class file holds d1.
 func mutf8(ss []string) [][]byte {
 	out := make([][]byte, len(ss))

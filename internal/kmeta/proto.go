@@ -80,6 +80,9 @@ type TypeParam struct {
 	// OnlyInput is set by @kotlin.internal.OnlyInputTypes, which the JVM
 	// extension typeParameterAnnotation keeps.
 	OnlyInput bool
+	// Annotations are the type parameter's other annotations, which
+	// typeParameterAnnotation keeps too.
+	Annotations []*Annotation
 }
 
 // Param is a value parameter.
@@ -928,7 +931,11 @@ func (s scope) typeParam(msg []byte) *TypeParam {
 				p.Bounds = append(p.Bounds, s.typeID(id))
 			}
 		case 100:
-			p.OnlyInput = p.OnlyInput || s.annotationClass(d.bytes()) == "kotlin/internal/OnlyInputTypes"
+			if a := d.bytes(); s.annotationClass(a) == "kotlin/internal/OnlyInputTypes" {
+				p.OnlyInput = true
+			} else {
+				p.Annotations = append(p.Annotations, s.annotation(a))
+			}
 		default:
 			d.skip(w)
 		}

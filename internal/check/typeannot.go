@@ -101,7 +101,7 @@ func (c *Checker) checkTypeUseAnnotations(as []syntax.Annotation, owner *types.C
 	j := 0
 	for i := range as {
 		if j < len(kept) && as[i].P == kept[j].P {
-			as[i].Class = kept[j].Class
+			as[i].Class, as[i].Values = kept[j].Class, kept[j].Values
 			j++
 		}
 	}

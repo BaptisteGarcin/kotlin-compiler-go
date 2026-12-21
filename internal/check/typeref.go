@@ -82,7 +82,10 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 		c.checkAliasVisible(a, ref.P)
 		c.recordAlias(ref, a)
 		c.aliasRepeatedAnnotations(ref, a)
-		t := c.expandAlias(a, ref)
+		t, args := c.expandAliasArgs(a, ref)
+		if t.K != types.Invalid && args != nil {
+			c.u.aliasUses.Store(ref, &syntax.AliasUse{Sym: a, Args: args})
+		}
 		if innerAlias(a) && a.Outer != nil && t.K != types.Invalid && strings.Contains(ref.Name, ".") && c.enclosingSubclass(a.Outer) == nil {
 			// Outer.InnerAlias of an inner typealias of a generic
 			// Outer<T>, outside Outer: Outer's arguments are missing, as
@@ -236,10 +239,21 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 				return errorNotNull
 			}
 			c.u.typeUses.Store(ref, cls)
+			found := cls
 			if kept := c.keptJavaClass(ref, cls); kept != nil {
 				cls = kept
 			}
-			return c.applyTypeArgs(cls, ref)
+			t := c.applyTypeArgs(cls, ref)
+			if t.K == types.Class && found.External {
+				if a := c.forwardedBy(ref.Name, found); a != nil {
+					var args []types.Arg
+					if t.A != nil {
+						args = t.A.List
+					}
+					c.u.aliasUses.Store(ref, &syntax.AliasUse{Sym: a, Args: args})
+				}
+			}
+			return t
 		}
 		if ref.Args != nil {
 			c.errorf(ref.Args[0].P, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "no type arguments expected for class %s", ref.Name)

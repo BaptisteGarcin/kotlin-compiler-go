@@ -727,6 +727,9 @@ func (w *writer) typeParam(p *TypeParam) []byte {
 	if p.OnlyInput {
 		e.msg(100, w.annotation(&Annotation{Class: "kotlin/internal/OnlyInputTypes"}))
 	}
+	for _, an := range p.Annotations {
+		e.msg(100, w.annotation(an))
+	}
 	return e.b
 }
 

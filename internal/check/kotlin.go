@@ -227,6 +227,8 @@ type kpkg struct {
 	props        map[string][]*types.FunSym // getters of extension properties
 	vars         map[string]*types.VarSym   // properties that aren't extensions; nil if none
 	aliases      map[string]*types.ClassSym // nil if the name is no class alias
+	// aliasSyms are the typealiases of aliases that are class aliases.
+	aliasSyms map[string]*types.AliasSym
 	// typeAliases are the other typealiases, which stand for types that
 	// aren't a class with the alias's own type parameters; nil if none.
 	typeAliases map[string]*types.AliasSym
@@ -2951,7 +2953,7 @@ func (t *classTable) setModules(parts map[string][]kmeta.Part) {
 	t.pkgs = make(map[string]*kpkg, len(t.parts))
 	for pkg := range t.parts {
 		t.pkgs[pkg] = &kpkg{name: pkg, funs: map[string][]*types.FunSym{}, props: map[string][]*types.FunSym{}, vars: map[string]*types.VarSym{},
-			aliases: map[string]*types.ClassSym{}, typeAliases: map[string]*types.AliasSym{}}
+			aliases: map[string]*types.ClassSym{}, aliasSyms: map[string]*types.AliasSym{}, typeAliases: map[string]*types.AliasSym{}}
 	}
 }
 
@@ -3701,7 +3703,22 @@ func (t *classTable) pkgClassAlias(r *pkgRef, name string) *types.ClassSym {
 		}
 	}
 	p.aliases[name] = found
+	if found != nil {
+		p.aliasSyms[name] = &types.AliasSym{Name: name, Pkg: r.name, Resolved: true, Type: types.ClassType(found)}
+	}
 	return found
+}
+
+// forwardingAlias returns the typealias of a package that pkgClassAlias
+// returns the class of, or nil.
+func (t *classTable) forwardingAlias(r *pkgRef, name string) *types.AliasSym {
+	if t.pkgClassAlias(r, name) == nil {
+		return nil
+	}
+	p := r.table(t).read(r.k)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.aliasSyms[name]
 }
 
 // pkgAlias returns a public typealias of a package on the class path that

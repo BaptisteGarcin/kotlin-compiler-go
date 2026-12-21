@@ -227,9 +227,10 @@ type fileImports struct {
 	// another name: import a.A as ER hides a.A's simple name in the
 	// file's package, the star imports and the default imports.
 	renamed map[string]bool
-	// aliasClassImports are the names of imports of a library's typealias
-	// that imports holds as its class: import kotlin.collections.HashSet.
-	aliasClassImports map[string]bool
+	// aliasClassImports are the typealiases of a library that imports
+	// holds as their classes, by their names in the file: import
+	// kotlin.collections.HashSet.
+	aliasClassImports map[string]*types.AliasSym
 }
 
 // lookupCaches are the results of name lookups that search the class

@@ -186,6 +186,13 @@ func (c *Checker) lookupAlias(name string) *types.AliasSym {
 // expandAlias resolves a reference to a typealias: the type it stands
 // for, with the reference's type arguments.
 func (c *Checker) expandAlias(a *types.AliasSym, ref *syntax.TypeRef) types.Type {
+	t, _ := c.expandAliasArgs(a, ref)
+	return t
+}
+
+// expandAliasArgs is expandAlias that also returns the type arguments it
+// expanded the alias with, nil if it didn't.
+func (c *Checker) expandAliasArgs(a *types.AliasSym, ref *syntax.TypeRef) (types.Type, []types.Arg) {
 	c.resolveAlias(a)
 	if a.Captures != "" {
 		// typealias B = Generic<A>, of a typealias A = Inner that
@@ -193,7 +200,7 @@ func (c *Checker) expandAlias(a *types.AliasSym, ref *syntax.TypeRef) types.Type
 		c.aliasCaptures(a.Captures)
 	}
 	if ref.Args == nil && ref == c.bareRef && bareAlias(a) {
-		return c.bareType(a.Type.C, ref, c.bareSubject)
+		return c.bareType(a.Type.C, ref, c.bareSubject), nil
 	}
 	if len(ref.Args) != len(a.TypeParams) {
 		p := ref.P
@@ -201,7 +208,7 @@ func (c *Checker) expandAlias(a *types.AliasSym, ref *syntax.TypeRef) types.Type
 			p = ref.Args[0].P
 		}
 		c.errorf(p, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s", aliasArgsMsg(a))
-		return types.InvalidType
+		return types.InvalidType, nil
 	}
 	args := make([]types.Arg, len(ref.Args))
 	for i, r := range ref.Args {
@@ -210,7 +217,7 @@ func (c *Checker) expandAlias(a *types.AliasSym, ref *syntax.TypeRef) types.Type
 			continue
 		}
 		if args[i].T = c.resolveType(r.Type); args[i].T.K == types.Invalid {
-			return types.InvalidType
+			return types.InvalidType, nil
 		}
 	}
 	for i, arg := range args {
@@ -231,7 +238,7 @@ func (c *Checker) expandAlias(a *types.AliasSym, ref *syntax.TypeRef) types.Type
 	}
 	t := a.Expand(args)
 	if t.K == types.Invalid {
-		return t
+		return t, nil
 	}
 	if c.recvAlias != nil && c.recvAlias.a == a {
 		// recv.P() of an inner typealias P = Pair<T, T> of a C<T>: of
@@ -245,7 +252,7 @@ func (c *Checker) expandAlias(a *types.AliasSym, ref *syntax.TypeRef) types.Type
 		}
 		c.expansionBounds(a, args, known, ref, nil, nil)
 	}
-	return c.nullable(t, ref)
+	return c.nullable(t, ref), args
 }
 
 // bareAlias reports whether typealias a may be written without its type

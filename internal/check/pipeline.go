@@ -51,6 +51,7 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 		of, common := fragmentIndex(checkers, opts.Fragments)
 		for i, c := range checkers {
 			c.inCommon = of[i] >= 0 && common[of[i]]
+			c.file.Common = c.inCommon
 		}
 	}
 	unaliasAnnotations(files)
