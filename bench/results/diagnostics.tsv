@@ -1574,7 +1574,7 @@ tests/classLiteral/reifiedWithoutUpperBound.kt	skip	LANGUAGE
 tests/classLiteral/reifiedWithoutUpperBoundAfter.kt	rejects invalid	on an expected line	
 tests/classLiteral/simpleClassLiteral.kt	accepts valid		
 tests/classLiteral/smartCast.kt	rejects invalid	on an expected line	
-tests/classLiteral/typealiases.kt	rejects invalid	on an expected line	
+tests/classLiteral/typealiases.kt	skip	kotlinc crashes	
 tests/classLiteral/unresolvedClass.kt	rejects invalid	on an expected line	
 tests/classObjects/ClassObjectCannotAccessClassFields.kt	rejects invalid	on an expected line	
 tests/classObjects/ClassObjectVisibility.kt	rejects invalid	on an expected line	
@@ -2380,16 +2380,16 @@ tests/contracts/pos/14UserDefined.kt	rejects invalid	on an expected line
 tests/contracts/substitutedFunctionWithContract.kt	accepts valid		
 tests/contracts/substitutedPropertyAccessorWithContract.kt	accepts valid		
 tests/contracts/suppressContractWarning.kt	rejects invalid	on an expected line	
-tests/contracts/varCapturing/allowlistedDispatchers.kt	skip	LANGUAGE	
-tests/contracts/varCapturing/callsInPlaceExclusions.kt	skip	LANGUAGE	
-tests/contracts/varCapturing/crossReassignments.kt	skip	LANGUAGE	
-tests/contracts/varCapturing/directReassignmentAfterCapture.kt	skip	LANGUAGE	
-tests/contracts/varCapturing/effectivelyImmutableCases.kt	skip	LANGUAGE	
-tests/contracts/varCapturing/ignoredVariableTypes.kt	skip	LANGUAGE	
-tests/contracts/varCapturing/nestedScopes.kt	skip	LANGUAGE	
-tests/contracts/varCapturing/outputOnlyCaptureCases.kt	skip	LANGUAGE	
-tests/contracts/varCapturing/unstableCaptureAddedDispatcher.kt	skip	LANGUAGE	
-tests/contracts/varCapturing/unstableCaptureRemovedDispatcher.kt	skip	LANGUAGE	
+tests/contracts/varCapturing/allowlistedDispatchers.kt	accepts valid		
+tests/contracts/varCapturing/callsInPlaceExclusions.kt	accepts valid		
+tests/contracts/varCapturing/crossReassignments.kt	accepts valid		
+tests/contracts/varCapturing/directReassignmentAfterCapture.kt	accepts valid		
+tests/contracts/varCapturing/effectivelyImmutableCases.kt	accepts valid		
+tests/contracts/varCapturing/ignoredVariableTypes.kt	accepts valid		
+tests/contracts/varCapturing/nestedScopes.kt	accepts valid		
+tests/contracts/varCapturing/outputOnlyCaptureCases.kt	accepts valid		
+tests/contracts/varCapturing/unstableCaptureAddedDispatcher.kt	accepts valid		
+tests/contracts/varCapturing/unstableCaptureRemovedDispatcher.kt	accepts valid		
 tests/controlFlowAnalysis/UninitializedEnumCompanionVals.kt	rejects invalid	on an expected line	
 tests/controlFlowAnalysis/UninitializedOrReassignedVariables.kt	rejects invalid	on an expected line	
 tests/controlFlowAnalysis/accessEnumEntryInLazy.kt	accepts valid		
@@ -9716,34 +9716,34 @@ tests/typeAliasWithGeneric.kt	accepts valid
 tests/typeAliasWithTypeArguments.kt	rejects invalid	on an expected line	
 tests/typeArgumentNotWithinBoundsExplicitCast.kt	rejects invalid	on an expected line	
 tests/typeArgumentNotWithinBoundsExplicitCastWithBareTypes.kt	accepts valid		
-tests/typeArguments/actualTypealiasOnObject.kt	skip	LANGUAGE	
+tests/typeArguments/actualTypealiasOnObject.kt	rejects invalid	on an expected line	
 tests/typeArguments/beforeSamConstructor.disabled.kt	accepts valid		
-tests/typeArguments/beforeSamConstructor.kt	skip	LANGUAGE_FEATURE_TOGGLED	
+tests/typeArguments/beforeSamConstructor.kt	rejects invalid	on an expected line	
 tests/typeArguments/inAnnotationsInPackages.disabled.kt	rejects invalid	on an expected line	
-tests/typeArguments/inAnnotationsInPackages.kt	skip	LANGUAGE_FEATURE_TOGGLED	
+tests/typeArguments/inAnnotationsInPackages.kt	rejects invalid	on an expected line	
 tests/typeArguments/inDelegation.disabled.kt	rejects invalid	on an expected line	
-tests/typeArguments/inDelegation.kt	skip	LANGUAGE_FEATURE_TOGGLED	
-tests/typeArguments/inGenericTypeAliasToClassWithCompanionObject.kt	skip	LANGUAGE	
-tests/typeArguments/inGenericTypealiasToObject.kt	skip	LANGUAGE	
+tests/typeArguments/inDelegation.kt	rejects invalid	on an expected line	
+tests/typeArguments/inGenericTypeAliasToClassWithCompanionObject.kt	rejects invalid	on an expected line	
+tests/typeArguments/inGenericTypealiasToObject.kt	rejects invalid	on an expected line	
 tests/typeArguments/inGetClassInTypeAliasToTypeAlias.kt	rejects invalid	on an expected line	
-tests/typeArguments/inLocalInnerInGetClass.kt	skip	LANGUAGE	
+tests/typeArguments/inLocalInnerInGetClass.kt	rejects invalid	on an expected line	
 tests/typeArguments/inNestedObject.disabled.kt	rejects invalid	on an expected line	
-tests/typeArguments/inNestedObject.kt	skip	LANGUAGE_FEATURE_TOGGLED	
+tests/typeArguments/inNestedObject.kt	rejects invalid	on an expected line	
 tests/typeArguments/inQualifiersBeforeStaticMembers.disabled.kt	accepts valid		
-tests/typeArguments/inQualifiersBeforeStaticMembers.kt	skip	LANGUAGE_FEATURE_TOGGLED	
+tests/typeArguments/inQualifiersBeforeStaticMembers.kt	rejects invalid	on an expected line	
 tests/typeArguments/inQualifiersInPackages.kt	skip	LANGUAGE_FEATURE_TOGGLED	
 tests/typeArguments/inReifiedTypeParameterInGetClass.disabled.kt	accepts valid		
-tests/typeArguments/inReifiedTypeParameterInGetClass.kt	skip	LANGUAGE_FEATURE_TOGGLED	
-tests/typeArguments/inTypeAliasChainToObject.kt	skip	LANGUAGE	
+tests/typeArguments/inReifiedTypeParameterInGetClass.kt	rejects invalid	on an expected line	
+tests/typeArguments/inTypeAliasChainToObject.kt	rejects invalid	on an expected line	
 tests/typeArguments/inTypeAliasInGetClass.disabled.kt	rejects invalid	on an expected line	
-tests/typeArguments/inTypeAliasInGetClass.kt	skip	LANGUAGE_FEATURE_TOGGLED	
+tests/typeArguments/inTypeAliasInGetClass.kt	rejects invalid	on an expected line	
 tests/typeArguments/inTypeAliasToArrayInGetClass.disabled.kt	rejects invalid	on an expected line	
-tests/typeArguments/inTypeAliasToArrayInGetClass.kt	skip	LANGUAGE_FEATURE_TOGGLED	
+tests/typeArguments/inTypeAliasToArrayInGetClass.kt	rejects invalid	on an expected line	
 tests/typeArguments/inTypeRefsInPackages.disabled.kt	rejects invalid	on an expected line	
-tests/typeArguments/inTypeRefsInPackages.kt	skip	LANGUAGE_FEATURE_TOGGLED	
+tests/typeArguments/inTypeRefsInPackages.kt	rejects invalid	on an expected line	
 tests/typeArguments/inTypeRefsInPackagesInternalError.kt	accepts valid		
 tests/typeArguments/inUnit.disabled.kt	rejects invalid	on an expected line	
-tests/typeArguments/inUnit.kt	skip	LANGUAGE_FEATURE_TOGGLED	
+tests/typeArguments/inUnit.kt	rejects invalid	on an expected line	
 tests/typeExposureAsABound.kt	skip	LANGUAGE	
 tests/typeExposureAsAnInternalBound.kt	skip	LANGUAGE	
 tests/typeFromGetter.kt	accepts valid		

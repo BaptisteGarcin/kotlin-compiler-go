@@ -494,11 +494,19 @@ func (u *unusedVars) unreadFromInline(sym *types.VarSym, v *localVar, loc stmtLo
 
 // inPlace reports whether lambda n runs only while the statement that
 // passes it runs, as kotlinc's graph has it: one passed to an inline
-// function, not for a crossinline parameter, which may run later. Its
-// uses of a variable are then judged where they are, so that the value
-// of n = true after xs.forEach { if (!n) ... } is never read.
+// function, not for a crossinline parameter, which may run later, or
+// for a parameter that the function's contract says it calls in place,
+// callsInPlace(f, kind). Its uses of a variable are then judged where
+// they are, so that the value of n = true after xs.forEach { if (!n) ...
+// } is never read.
 func inPlace(n *syntax.Lambda) bool {
-	return n.Inline && !n.Crossinline && !n.Anon && n.Ref == nil
+	return (n.Inline && !n.Crossinline || contractInPlace(n)) && !n.Anon && n.Ref == nil
+}
+
+// contractInPlace reports whether lambda n is passed for a parameter
+// that the function's contract says it calls in place.
+func contractInPlace(n *syntax.Lambda) bool {
+	return n.InPlace || n.Once || n.AtMostOnce || n.AtLeastOnce
 }
 
 // stmtOf returns the place of the statement that is if, when or try

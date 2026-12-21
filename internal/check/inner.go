@@ -988,7 +988,7 @@ func (c *Checker) argsOnPackage(ref *syntax.TypeRef) *syntax.TypeRef {
 		// The next name, of the segment within: a package, or a class.
 		next, _, _ := strings.Cut(strings.TrimPrefix(segs[i-1].Name, o.Name+"."), ".")
 		if c.u.isPackage(o.Name + "." + next) {
-			c.warnf(p, "TYPE_ARGUMENTS_NOT_ALLOWED_WARNING", "type arguments are not allowed for packages"+ktlc390)
+			c.uselessArgs(p, "TYPE_ARGUMENTS_NOT_ALLOWED_WARNING", "type arguments are not allowed for packages")
 		} else {
 			c.errorf(p, "TYPE_ARGUMENTS_NOT_ALLOWED", "type arguments are not allowed for packages")
 		}

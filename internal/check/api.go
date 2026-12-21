@@ -338,6 +338,10 @@ type Options struct {
 	// return values are reported, and the return value statuses of the
 	// program's declarations, which their metadata keeps.
 	ReturnValues ReturnValueMode
+	// EscapingFunctions is kotlinc's -Xescaping-functions: +fq.name adds
+	// a callable to those whose lambda arguments ESCAPING_CAPTURED_VARIABLE
+	// judges, -fq.name removes one (see escapingCaptures).
+	EscapingFunctions []string
 	// NotMultiplatform is set for a compilation that isn't multiplatform,
 	// as kotlinc's without -Xmulti-platform: the expect and actual
 	// modifiers are errors (NOT_A_MULTIPLATFORM_COMPILATION).

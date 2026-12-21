@@ -170,7 +170,7 @@ func (c *Checker) classLitType(ref *syntax.TypeRef, callable bool) types.Type {
 				if p == (syntax.Pos{}) {
 					p = ref.Args[0].P
 				}
-				c.warnf(p, "TYPE_ARGUMENTS_NOT_ALLOWED_WARNING", "type arguments are not allowed for type parameters"+ktlc390)
+				c.uselessArgs(p, "TYPE_ARGUMENTS_NOT_ALLOWED_WARNING", "type arguments are not allowed for type parameters")
 			}
 			return types.ParamType(tp) // known in each copy of the function
 		}
@@ -621,8 +621,11 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 				nested = cls
 				break
 			}
-			if cls := c.lookupClass(name); cls != nil && ensured(cls).Object {
-				// An object's members are bound to it: Registry::find.
+			if cls := c.lookupClass(name); cls != nil && ensured(cls).Object || c.unitObjectName(name) {
+				// An object's members are bound to it: Registry::find, and
+				// Unit::toString of the built-in object, also named by a
+				// typealias, as TUnit::toString of typealias TUnit<K> =
+				// Unit, whose type arguments it then doesn't need.
 				c.bindRef(r, c.value(r.X, noWant))
 				recv = func() syntax.Expr { return ident(r.Bound.Name) }
 				break
@@ -634,6 +637,9 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 				c.bindRef(r, c.value(r.X, noWant))
 				recv = func() syntax.Expr { return ident(r.Bound.Name) }
 				break
+			}
+			if c.bareAliasLHS(name, r) || c.bareClassLHS(name, r) {
+				return nil, types.InvalidType, false
 			}
 			if cls := c.lookupClass(name); cls != nil && len(cls.TypeParams) > 0 && c.companionStaticNamed(cls, r.Name) {
 				// A generic class's companion block member, A::f: the
@@ -1397,13 +1403,67 @@ func (c *Checker) memberExtRef(x *syntax.Lambda) bool {
 }
 
 // unitArgsLHS reports whether the left side of reference r is Unit, the
-// built-in object, written with type arguments: Unit<Int>::f.
+// built-in object, written with type arguments: Unit<Int>::f, and
+// TUnit<Int>::f or TUnit<Int, Int>::f of typealias TUnit<K> = Unit,
+// whose number of type arguments K2 doesn't check there.
 func (c *Checker) unitArgsLHS(r *syntax.CallableRef) bool {
 	ref := r.Type
 	if ref == nil || r.Bound != nil || ref.Nullable || len(ref.Args) == 0 || ref.Outer != nil {
 		return false
 	}
-	return (ref.Name == "Unit" || ref.Name == "kotlin.Unit") && c.lookupClass(ref.Name) == nil && c.lookupAlias(ref.Name) == nil
+	return c.unitObjectName(ref.Name)
+}
+
+// bareAliasLHS reports whether name, the left side of reference r, is a
+// typealias with type parameters written without type arguments, which
+// K2 resolves as a type that needs them, and reports it: L::size of
+// typealias L<T> = List<T>, P::p of typealias P<T> = Plain. Not one of an
+// object, TObj::toString, which is the object, nor C::f of a companion
+// block's member or a companion extension, which takes no receiver.
+func (c *Checker) bareAliasLHS(name string, r *syntax.CallableRef) bool {
+	a := c.lookupAlias(name)
+	if a == nil || len(a.TypeParams) == 0 {
+		return false
+	}
+	c.resolveAlias(a)
+	if a.Type.N || a.Type.K == types.Invalid {
+		return false
+	}
+	if cls := c.lookupClass(name); cls != nil && (ensured(cls).Object || c.companionStaticNamed(cls, r.Name)) {
+		return false
+	}
+	c.errorf(r.X.Pos(), "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for 'typealias %s%s = %s'.", countArgs(len(a.TypeParams)), a.Name, types.TypeParamsString(a.TypeParams), a.Type)
+	return true
+}
+
+// bareClassLHS reports whether name, the left side of reference r, is a
+// generic class written without type arguments, which K2 resolves as a
+// type that needs them, and reports it: G::foo, List::size and
+// Comparable::compareTo, whatever the expected type. Not Inner::f in the
+// outer class's code of an inner class without type parameters of its
+// own, nor a companion block's member or a companion extension, C::f,
+// which takes no receiver (see staticLHS for the other static-like ones).
+func (c *Checker) bareClassLHS(name string, r *syntax.CallableRef) bool {
+	if c.lookupAlias(name) != nil {
+		return false
+	}
+	cls := c.lookupClass(name)
+	if cls == nil || ensured(cls).Object || ownTypeParams(cls) == 0 || c.companionStaticNamed(cls, r.Name) {
+		return false
+	}
+	c.errorf(r.X.Pos(), "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s expected for '%s'.", countArgs(ownTypeParams(cls)), classSymText(cls))
+	return true
+}
+
+// unitObjectName reports whether name, on the left side of a reference,
+// names Unit, the built-in object: Unit, kotlin.Unit, or a typealias
+// of it that isn't nullable.
+func (c *Checker) unitObjectName(name string) bool {
+	if a := c.lookupAlias(name); a != nil {
+		c.resolveAlias(a)
+		return a.Type.K == types.Unit && !a.Type.N
+	}
+	return (name == "Unit" || name == "kotlin.Unit") && c.lookupClass(name) == nil
 }
 
 // refRecvType returns the receiver type of unbound reference r, C of
@@ -1424,7 +1484,7 @@ func (c *Checker) refRecvType(r *syntax.CallableRef) (types.Type, bool) {
 		if c.companionStaticNamed(cls, r.Name) {
 			return types.Type{}, false // may take no receiver: C::f of a companion block's f
 		}
-		if cls != nil && (ensured(cls).Object || cls.Companion != nil && !c.hasCallable(cls, r.Name) && len(c.extCallees(r.Name, cls.This())) == 0) {
+		if cls != nil && (ensured(cls).Object || cls.Companion != nil && !c.hasCallable(cls, r.Name) && len(c.extCallees(r.Name, cls.This())) == 0) || cls == nil && c.unitObjectName(name) {
 			return types.Type{}, false // may be bound to the object
 		}
 		if c.refNested(name, r.Name) != nil {

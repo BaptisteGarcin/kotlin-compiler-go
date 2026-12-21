@@ -91,6 +91,15 @@ const (
 	// LocalTypeAliases: typealias T = X in a block, and in a local class,
 	// which the block's code after it sees (experimental).
 	LocalTypeAliases
+	// ForbidUselessTypeArgumentsIn26: type arguments that mean nothing,
+	// Unit<Int>, C<Int>::class of a typealias, a package's p<Int>.C, are
+	// errors rather than warnings (since 2.6, KTLC-390).
+	ForbidUselessTypeArgumentsIn26
+	// ReportEscapingCapturedVariable: ESCAPING_CAPTURED_VARIABLE of a
+	// local var read in a lambda that a function such as Thread's
+	// constructor or Executor.execute runs later, and that is assigned
+	// while it may run (experimental, test-only in kotlinc 2.5).
+	ReportEscapingCapturedVariable
 	numFeatures
 )
 
@@ -115,6 +124,8 @@ var names = [numFeatures]string{
 	CallableReferencesToContextual:                           "CallableReferencesToContextual",
 	ProhibitGenericQualifiersOnConstructorCalls:              "ProhibitGenericQualifiersOnConstructorCalls",
 	LocalTypeAliases:                                         "LocalTypeAliases",
+	ForbidUselessTypeArgumentsIn26:                           "ForbidUselessTypeArgumentsIn26",
+	ReportEscapingCapturedVariable:                           "ReportEscapingCapturedVariable",
 }
 
 // String is kotlinc's name of the feature.

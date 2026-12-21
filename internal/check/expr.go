@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -1165,7 +1166,11 @@ func (c *Checker) propTypeArgs(x syntax.Expr, p syntax.Pos, nerrs int) bool {
 			c.uselessPropArgs = map[syntax.Expr]syntax.Pos{}
 		}
 		c.uselessPropArgs[x] = p
-		return true
+		// With ForbidUselessTypeArgumentsIn26, K2 resolves a typealias
+		// of an object written with type arguments to the object, as
+		// without them (KT-84281): val v by MyUnitT<Any> takes
+		// MyUnit's getValue, not Unit's.
+		return !c.u.features.On(langfeat.ForbidUselessTypeArgumentsIn26)
 	}
 	c.errorf(p, "EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS", "explicit type arguments are not allowed on a property access")
 	// As K2, which checks the projections too: size<*>.

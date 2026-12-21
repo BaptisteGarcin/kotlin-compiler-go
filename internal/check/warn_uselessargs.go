@@ -3,6 +3,8 @@ package check
 import (
 	"strings"
 
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
+
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 )
 
@@ -14,6 +16,26 @@ import (
 // ktlc390 ends the messages of the warnings that become errors in Kotlin
 // 2.6 with ForbidUselessTypeArgumentsIn26.
 const ktlc390 = ". This will become an error in language version 2.6. See: https://youtrack.jetbrains.com/issue/KTLC-390"
+
+// ktlc390Errors are the errors that the KTLC-390 warnings become with
+// ForbidUselessTypeArgumentsIn26.
+var ktlc390Errors = map[string]string{
+	"TYPE_ARGUMENTS_NOT_ALLOWED_WARNING":                  "TYPE_ARGUMENTS_NOT_ALLOWED",
+	"EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS_WARNING":  "EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS",
+	"WRONG_NUMBER_OF_TYPE_ARGUMENTS_IN_GET_CLASS_WARNING": "WRONG_NUMBER_OF_TYPE_ARGUMENTS",
+	"CLASS_LITERAL_LHS_NOT_A_CLASS_WARNING":               "CLASS_LITERAL_LHS_NOT_A_CLASS",
+}
+
+// uselessArgs reports name, one of the KTLC-390 warnings, with the
+// message format and args: kotlinc 2.5's warning, whose message ktlc390
+// ends, or, with ForbidUselessTypeArgumentsIn26, the error it becomes.
+func (c *Checker) uselessArgs(p syntax.Pos, name, format string, args ...any) {
+	if c.u.features.On(langfeat.ForbidUselessTypeArgumentsIn26) {
+		c.errorf(p, ktlc390Errors[name], format, args...)
+		return
+	}
+	c.warnf(p, name, format+ktlc390, args...)
+}
 
 // uselessPropTypeArgs reports whether x, a name written with type
 // arguments but without a call, Unit<Int>, is one whose type arguments
@@ -47,14 +69,14 @@ func (c *Checker) uselessPropTypeArgs(x syntax.Expr) bool {
 // and typedStatic found.
 func (c *Checker) uselessPropArgWarnings() {
 	for _, p := range c.uselessPropArgs {
-		c.warnf(p, "EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS_WARNING", "object access cannot have explicit type arguments"+ktlc390)
+		c.uselessArgs(p, "EXPLICIT_TYPE_ARGUMENTS_IN_PROPERTY_ACCESS_WARNING", "object access cannot have explicit type arguments")
 	}
 	for p, block := range c.typedStatics {
 		if block {
 			c.errorf(p, "TYPE_ARGUMENTS_NOT_ALLOWED", "type arguments are not allowed when static member is accessed")
 			continue
 		}
-		c.warnf(p, "TYPE_ARGUMENTS_NOT_ALLOWED_WARNING", "type arguments are not allowed when static member is accessed"+ktlc390)
+		c.uselessArgs(p, "TYPE_ARGUMENTS_NOT_ALLOWED_WARNING", "type arguments are not allowed when static member is accessed")
 	}
 }
 
@@ -70,7 +92,7 @@ func (c *Checker) annotationSegmentArgs(a *syntax.Annotation) []*syntax.TypeArg 
 		}
 		next, _, _ := strings.Cut(strings.TrimPrefix(a.Name, s.Name+"."), ".")
 		if c.u.isPackage(s.Name + "." + next) {
-			c.warnf(s.P, "TYPE_ARGUMENTS_NOT_ALLOWED_WARNING", "type arguments are not allowed for packages"+ktlc390)
+			c.uselessArgs(s.P, "TYPE_ARGUMENTS_NOT_ALLOWED_WARNING", "type arguments are not allowed for packages")
 		} else {
 			c.errorf(s.P, "TYPE_ARGUMENTS_NOT_ALLOWED", "type arguments are not allowed for packages")
 		}

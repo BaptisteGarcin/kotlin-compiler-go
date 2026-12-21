@@ -805,6 +805,13 @@ func checkerFlags(t *test, m *module) []string {
 	if has("WITH_EXPERIMENTAL_CHECKERS") || strings.HasPrefix(t.path, "tests/extraCheckers/") {
 		flags = append(flags, "-Xuse-fir-experimental-checkers")
 	}
+	// The UNSTABLE_CAPTURE directive's +fq.name and -fq.name change the
+	// functions whose lambdas ESCAPING_CAPTURED_VARIABLE judges, as
+	// kotlinc's -Xescaping-functions, which its test infrastructure sets
+	// from it.
+	if fs := t.values("UNSTABLE_CAPTURE"); len(fs) > 0 {
+		flags = append(flags, "-Xescaping-functions="+strings.Join(fs, ","))
+	}
 	return flags
 }
 

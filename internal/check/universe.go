@@ -160,6 +160,9 @@ type config struct {
 	// extraWarnings is Options.ExtraWarnings and experimentalWarnings
 	// Options.ExperimentalWarnings.
 	extraWarnings, experimentalWarnings bool
+	// escapingFunctions are the qualified names of the callables whose
+	// lambda arguments may run later, elsewhere (see escapingCaptures).
+	escapingFunctions map[string]bool
 	// explicitAPI is Options.ExplicitAPI and explicitReturnTypes
 	// Options.ExplicitReturnTypes.
 	explicitAPI, explicitReturnTypes APIMode

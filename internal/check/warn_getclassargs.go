@@ -48,6 +48,6 @@ func (c *Checker) getClassArgsWarning(ref *syntax.TypeRef) (types.Type, bool) {
 	if ref.ArgsP.Line > 0 {
 		p = ref.ArgsP
 	}
-	c.warnf(p, "WRONG_NUMBER_OF_TYPE_ARGUMENTS_IN_GET_CLASS_WARNING", "%s expected for 'typealias %s%s = %s'"+ktlc390, countArgs(len(a.TypeParams)), a.Name, types.TypeParamsString(a.TypeParams), a.Type)
+	c.uselessArgs(p, "WRONG_NUMBER_OF_TYPE_ARGUMENTS_IN_GET_CLASS_WARNING", "%s expected for 'typealias %s%s = %s'", countArgs(len(a.TypeParams)), a.Name, types.TypeParamsString(a.TypeParams), a.Type)
 	return t, true
 }

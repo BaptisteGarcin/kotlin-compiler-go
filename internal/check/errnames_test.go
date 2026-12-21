@@ -1314,6 +1314,17 @@ class Two<A, B> {
     typealias T2 = I
 }
 `, []string{"6:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "7:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "8:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "9:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "10:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "12:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "17:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS"}},
+		// Local typealiases of a reified type parameter without
+		// LocalTypeAliases: the feature's error, and the expansion's, as
+		// kotlinc 2.5.0 reports them (classLiteral/typealiases.kt marks an
+		// older kotlinc's UNSUPPORTED; 2.5.0 crashes at X::class).
+		{"local typealiases of a type parameter without the feature", `
+inline fun <reified T> f4(b: Boolean): Any {
+    typealias X = T
+    typealias Y = T?
+    return ""
+}
+`, []string{"3:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "3:TYPEALIAS_SHOULD_EXPAND_TO_CLASS", "3:UNSUPPORTED_FEATURE", "4:TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "4:TYPEALIAS_SHOULD_EXPAND_TO_CLASS", "4:UNSUPPORTED_FEATURE"}},
 		// A star whose parameter's bound names another parameter reads
 		// as the bound of that parameter's argument, as K2 bounds the
 		// star's capture: F of Impl<String, *> is a Foo<Out<String>>.

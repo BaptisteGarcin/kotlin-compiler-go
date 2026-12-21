@@ -356,6 +356,12 @@ func (g *gen) refReceiver(l *syntax.Lambda) {
 		return
 	}
 	v := r.Bound
+	if v.UnitLocal() && !v.Boxed() {
+		// Unit::toString: a Unit value is nothing on the stack, nor in
+		// a local (see ident).
+		g.exprAs(r.BoundExpr, v.Type)
+		return
+	}
 	g.setSlot(v, g.code.AllocLocal(desc(v.Type)))
 	g.exprAs(r.BoundExpr, v.Type)
 	g.code.Local(storeOp(v.Type), g.slot(v))

@@ -28,6 +28,7 @@ func (c *Checker) localWarnings() {
 	c.expectActualClassesInBeta()
 	if c.u.extraWarnings {
 		c.unusedVarWarnings()
+		c.escapingCaptures()
 		c.unusedLambdaParams()
 		c.redundantVisibilities()
 		c.expectRedundancies()

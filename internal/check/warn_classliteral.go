@@ -19,6 +19,6 @@ func (c *Checker) uselessAliasArgs(ref *syntax.TypeRef, t types.Type) bool {
 	if t.A.Len() > 0 && !(t.IsArray() && classLitArray(t)) {
 		return false
 	}
-	c.warnf(ref.P, "CLASS_LITERAL_LHS_NOT_A_CLASS_WARNING", "Only classes are allowed on the left-hand side of a class literal"+ktlc390)
+	c.uselessArgs(ref.P, "CLASS_LITERAL_LHS_NOT_A_CLASS_WARNING", "Only classes are allowed on the left-hand side of a class literal")
 	return true
 }

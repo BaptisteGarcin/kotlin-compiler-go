@@ -95,10 +95,24 @@ func diagSkip(t *test) string {
 	if r := foreignSkip(t); r != "" {
 		return r
 	}
-	if t.fails && !t.hasMarkup() {
+	if t.fails && (!t.hasMarkup() || resolveCrash[t.path]) {
 		return "kotlinc crashes"
 	}
 	return ""
+}
+
+// resolveCrash are the tests with a .fail file whose markup kotlinc 2.5.0
+// doesn't report: its frontend throws while it resolves the bodies,
+// before any checker runs, so the marks are an older kotlinc's.
+// classLiteral/typealiases.kt's local typealiases of a reified type
+// parameter throw "Expected some types" (KT-79187) at `X::class`; without
+// that line kotlinc reports the aliases' UNSUPPORTED_FEATURE,
+// TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS and
+// TYPEALIAS_SHOULD_EXPAND_TO_CLASS, as kc does, where the markup has
+// UNSUPPORTED (nestedTypeAliases/localTypeAliasesDisabled.kt marks
+// UNSUPPORTED_FEATURE).
+var resolveCrash = map[string]bool{
+	"tests/classLiteral/typealiases.kt": true,
 }
 
 // hasMarkup reports whether any of t's files marks a diagnostic. A test
@@ -110,7 +124,8 @@ func diagSkip(t *test) string {
 // chooses between (KT-86325), and for a lambda in an array literal with
 // collection literals off (KT-81777), and "flow ... not initialized" for
 // a lambda in a call in an annotation. A .fail test that marks errors is
-// run: its marks are those kotlinc reports before it crashes.
+// run: its marks are those kotlinc reports before it crashes, but for
+// resolveCrash's.
 func (t *test) hasMarkup() bool {
 	for _, m := range t.modules {
 		for _, f := range m.files {
