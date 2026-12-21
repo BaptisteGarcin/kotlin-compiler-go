@@ -694,7 +694,7 @@ tests/annotations/localBackingFieldWithAnnotatedType.kt	accepts valid
 tests/annotations/localImplicitTypeUnavailable.kt	accepts valid		
 tests/annotations/missingValOnParameter.kt	rejects invalid	on an expected line	
 tests/annotations/nestedAliasWithNestedAnnotation.kt	rejects invalid	on an expected line	
-tests/annotations/nestedAliasWithNestedAnnotationInLocalClass.kt	skip	LANGUAGE	
+tests/annotations/nestedAliasWithNestedAnnotationInLocalClass.kt	rejects invalid	on an expected line	
 tests/annotations/nestedAnnotationOnOuterClassDeclaration.kt	accepts valid		
 tests/annotations/nestedClassAsAnnotationParameter.kt	accepts valid		
 tests/annotations/nestedClassAsIsAsAnnotationParameter.kt	rejects invalid	on an expected line	
@@ -4164,8 +4164,8 @@ tests/generics/innerClasses/checkBoundsOuter.kt	rejects invalid	on an expected l
 tests/generics/innerClasses/implicitArguments/fromCompanionObject_after.kt	rejects invalid	on an expected line	
 tests/generics/innerClasses/implicitArguments/fromOuterClassInObjectLiteral.kt	accepts valid		
 tests/generics/innerClasses/implicitArguments/fromSuperClasses.kt	rejects invalid	on an expected line	
-tests/generics/innerClasses/implicitArguments/fromSuperClassesLocal.kt	skip	LANGUAGE	
-tests/generics/innerClasses/implicitArguments/fromSuperClassesLocalInsideInner.kt	skip	LANGUAGE	
+tests/generics/innerClasses/implicitArguments/fromSuperClassesLocal.kt	rejects invalid	on an expected line	
+tests/generics/innerClasses/implicitArguments/fromSuperClassesLocalInsideInner.kt	rejects invalid	on an expected line	
 tests/generics/innerClasses/implicitArguments/fromSuperClassesTransitive.kt	rejects invalid	on an expected line	
 tests/generics/innerClasses/implicitArguments/inStaticScope.kt	rejects invalid	on an expected line	
 tests/generics/innerClasses/implicitArguments/runtimeCrashOnInnerWithImplicitInArgument.kt	rejects invalid	on an expected line	
@@ -6500,10 +6500,10 @@ tests/localClasses/anonObject.kt	accepts valid
 tests/localClasses/anonymousInAnonymous.kt	accepts valid		
 tests/localClasses/implicitInAnonymous.kt	accepts valid		
 tests/localClasses/implicitInLocalClasses.kt	accepts valid		
-tests/localClasses/inCallableReferenceLHS/genericLocalTypeAliasToObject.kt	skip	LANGUAGE	
+tests/localClasses/inCallableReferenceLHS/genericLocalTypeAliasToObject.kt	accepts valid		
 tests/localClasses/inCallableReferenceLHS/insideGenericClass.kt	rejects invalid	on an expected line	
 tests/localClasses/inCallableReferenceLHS/outerNestedFuncLocalInner.kt	accepts valid		
-tests/localClasses/inCallableReferenceLHS/withLocalTypealias.kt	skip	LANGUAGE	
+tests/localClasses/inCallableReferenceLHS/withLocalTypealias.kt	rejects invalid	on an expected line	
 tests/localClasses/lambdaWithAnonymousObject.kt	accepts valid		
 tests/localClasses/localAnnotationClassError.kt	rejects invalid	on an expected line	
 tests/localClasses/localClassApproximationAfter.kt	accepts valid		
@@ -7205,14 +7205,14 @@ tests/nestedReturnType.kt	accepts valid
 tests/nestedTypeAliases/KJInterop.kt	rejects invalid	on an expected line	
 tests/nestedTypeAliases/annotations.kt	accepts valid		
 tests/nestedTypeAliases/companion.kt	rejects invalid	on an expected line	
-tests/nestedTypeAliases/declarationNegatives.kt	skip	LANGUAGE	
+tests/nestedTypeAliases/declarationNegatives.kt	rejects invalid	on an expected line	
 tests/nestedTypeAliases/deepInnerRHS.kt	rejects invalid	on an expected line	
 tests/nestedTypeAliases/expectClassWithNestedTypeAlias.kt	rejects invalid	on an expected line	
 tests/nestedTypeAliases/forFun.kt	accepts valid		
 tests/nestedTypeAliases/innerRHS.kt	rejects invalid	on an expected line	
 tests/nestedTypeAliases/innerRHSInGeneric.kt	rejects invalid	on an expected line	
 tests/nestedTypeAliases/kmp.kt	rejects invalid	on an expected line	
-tests/nestedTypeAliases/localTypeAliases.kt	skip	LANGUAGE	
+tests/nestedTypeAliases/localTypeAliases.kt	rejects invalid	on an expected line	
 tests/nestedTypeAliases/localTypeAliasesDisabled.kt	rejects invalid	on an expected line	
 tests/nestedTypeAliases/overrides.kt	accepts valid		
 tests/nestedTypeAliases/simple.kt	accepts valid		
@@ -8001,7 +8001,7 @@ tests/redeclarations/ConflictingExtensionProperties.kt	rejects invalid	on an exp
 tests/redeclarations/DuplicateParameterNamesInFunctionType.kt	rejects invalid	on an expected line	
 tests/redeclarations/EnumName.kt	rejects invalid	on an expected line	
 tests/redeclarations/FunVsCtorInDifferentFiles.kt	rejects invalid	on an expected line	
-tests/redeclarations/LocalDeclarations.kt	skip	LANGUAGE	
+tests/redeclarations/LocalDeclarations.kt	rejects invalid	on an expected line	
 tests/redeclarations/MultiFilePackageRedeclaration.kt	rejects invalid	on an expected line	
 tests/redeclarations/NoRedeclarationForClassesInDefaultObject.kt	accepts valid		
 tests/redeclarations/NoRedeclarationForEnumEntriesAndDefaultObjectMembers.kt	accepts valid		
@@ -9854,10 +9854,10 @@ tests/typealias/kt57065.kt	accepts valid
 tests/typealias/kt62099.kt	accepts valid		
 tests/typealias/kt67628.kt	accepts valid		
 tests/typealias/kt69227.kt	accepts valid		
-tests/typealias/localTypeAlias.kt	skip	LANGUAGE	
-tests/typealias/localTypeAliasConstructor.kt	skip	LANGUAGE	
-tests/typealias/localTypeAliasModifiers.kt	skip	LANGUAGE	
-tests/typealias/localTypeAliasRecursive.kt	skip	LANGUAGE	
+tests/typealias/localTypeAlias.kt	rejects invalid	on an expected line	
+tests/typealias/localTypeAliasConstructor.kt	rejects invalid	on an expected line	
+tests/typealias/localTypeAliasModifiers.kt	rejects invalid	on an expected line	
+tests/typealias/localTypeAliasRecursive.kt	rejects invalid	on an expected line	
 tests/typealias/methodReference.kt	accepts valid		
 tests/typealias/nested.kt	accepts valid		
 tests/typealias/nestedCapturingTypeParameters.kt	rejects invalid	on an expected line	
@@ -9877,10 +9877,10 @@ tests/typealias/starProjection.kt	rejects invalid	on an expected line
 tests/typealias/starProjectionInTypeAliasArgument.kt	accepts valid		
 tests/typealias/substitutionVariance.kt	rejects invalid	on an expected line	
 tests/typealias/throwJLException.kt	rejects invalid	on an expected line	
-tests/typealias/topLevelTypeAliasesOnly.kt	skip	LANGUAGE	
+tests/typealias/topLevelTypeAliasesOnly.kt	accepts valid		
 tests/typealias/typeAliasArgumentsInCompanionObject.kt	rejects invalid	on an expected line	
 tests/typealias/typeAliasArgumentsInConstructor.kt	accepts valid		
-tests/typealias/typeAliasAsBareType.kt	skip	LANGUAGE	
+tests/typealias/typeAliasAsBareType.kt	rejects invalid	on an expected line	
 tests/typealias/typeAliasAsQualifier.kt	rejects invalid	on an expected line	
 tests/typealias/typeAliasAsSuperQualifier.kt	rejects invalid	on an expected line	
 tests/typealias/typeAliasConstructor.kt	rejects invalid	on an expected line	

@@ -566,6 +566,8 @@ func (c *Checker) stmt(s syntax.Stmt, valueUsed bool, want types.Type) types.Typ
 		c.localFun(s)
 	case *syntax.LocalClass:
 		c.localClass(s)
+	case *syntax.LocalTypeAlias:
+		c.localTypeAlias(s)
 	case *syntax.While:
 		return c.while(s)
 	case *syntax.For:

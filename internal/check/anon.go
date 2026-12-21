@@ -164,6 +164,7 @@ func (c *Checker) localClass(s *syntax.LocalClass) {
 		c.localClasses[sym] = localClassFrame{frame, depth}
 	})
 	c.recursiveHeaderAnnotations(d)
+	c.localClassConflicts(d, scope)
 	// Its annotations are the statement's: classRules doesn't see them.
 	if a := c.findAnnotation(s.Annotations, "", "JvmRecord", "kotlin/jvm/JvmRecord"); a != nil && recordSuper(d) == nil {
 		c.jvmRecord(d, a)
@@ -307,6 +308,7 @@ func (c *Checker) anonClass(d *syntax.ClassDecl, what, whats string, name func()
 		c.resolveBounds(d.TypeParams)
 	}
 	c.tparams, c.lookupCls, c.noBoundChecks = savedT, savedL, savedChecks
+	c.localClassAliases()
 	// Cycles among the local classes, as findCycles finds the file's:
 	// open inner class A : C() { inner class Inner }; inner class C : A.Inner().
 	savedCyclic := c.cyclic

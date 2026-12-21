@@ -81,6 +81,7 @@ func TestArgsErrors(t *testing.T) {
 		{"+ExpectRefinement", 1, 1},
 		{"+FullValueClasses", 2, 0}, // and pre-release binaries
 		{"+CallableReferencesToContextual", 1, 0},
+		{"+LocalTypeAliases", 2, 0}, // and pre-release binaries
 		{"-ContextParameters", 1, 1},
 	} {
 		var a Args

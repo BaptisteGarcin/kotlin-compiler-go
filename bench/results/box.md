@@ -2,11 +2,11 @@
 
 The box tests of JetBrains/kotlin v2.5.0 (`compiler/testData/codegen/box`), each compiled by kc and run: its `box()` must return `"OK"`. `bench/kotlin-tests.sh box` writes this file, and [docs/conformance.md](../../docs/conformance.md) explains it.
 
-Of 7740 test files, 412 are skipped and 7328 run. 7328 pass (100.0%).
+Of 7740 test files, 411 are skipped and 7329 run. 7329 pass (100.0%).
 
 | Result | Tests | Share |
 |:---|---:|---:|
-| pass | 7328 | 100.0% |
+| pass | 7329 | 100.0% |
 | parse/unsupported | 0 | 0.0% |
 | check error | 0 | 0.0% |
 | crash | 0 | 0.0% |
@@ -25,7 +25,7 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 |:---|---:|:---|
 | `TARGET_BACKEND: WASM` | 121 | `casts/kt73931.kt`, `casts/wasmCastMessages.kt` |
 | `IGNORE_BACKEND: JVM_IR` | 62 | `annotations/instances/multiplatformInstantiation.kt`, `binaryOp/call.kt` |
-| `LANGUAGE` | 52 | `arithmetic/division.kt`, `arithmetic/divisionByZero.kt` |
+| `LANGUAGE` | 51 | `arithmetic/division.kt`, `arithmetic/divisionByZero.kt` |
 | `TARGET_BACKEND: JS_IR, JS_IR_ES6` | 37 | `builtins/stringTemplateWithValueOf.kt`, `casts/functions/isFunKSmallJS.kt` |
 | `TARGET_BACKEND: JS_IR` | 35 | `bridges/jsName.kt`, `bridges/jsNative.kt` |
 | `TARGET_BACKEND: NATIVE` | 33 | `annotations/nativeThrows.kt`, `argumentOrder/varargAndDefaultParameters_ForNative.kt` |
@@ -93,8 +93,8 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | function | 37 | 37 | 0 | 0 | 0 | 0 | 0 |
 | smartCasts | 37 | 37 | 0 | 0 | 0 | 0 | 0 |
 | operatorConventions | 35 | 35 | 0 | 0 | 0 | 0 | 0 |
+| typealias | 35 | 35 | 0 | 0 | 0 | 0 | 0 |
 | traits | 34 | 34 | 0 | 0 | 0 | 0 | 0 |
-| typealias | 34 | 34 | 0 | 0 | 0 | 0 | 0 |
 | typeErasure | 32 | 32 | 0 | 0 | 0 | 0 | 0 |
 | extensionProperties | 31 | 31 | 0 | 0 | 0 | 0 | 0 |
 | basics | 30 | 30 | 0 | 0 | 0 | 0 | 0 |

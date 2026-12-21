@@ -682,6 +682,8 @@ func (m *modChecker) visit(s modScope) func(any) bool {
 			}
 		case *syntax.VarStmt:
 			m.mods(n.Mods, tLocalVariable, tFunction, false)
+		case *syntax.LocalTypeAlias:
+			m.mods(n.Decl.Written, tTypealias, tFunction, false)
 		case *syntax.Lambda:
 			if n.Body != nil {
 				m.body(n.Body, nil, s, tFunction)

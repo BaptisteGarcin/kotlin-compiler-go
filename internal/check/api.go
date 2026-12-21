@@ -483,7 +483,9 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		c.versionOverloads()
 		c.exposeBoxed(c.file.Decls, nil, false, c.u.jvmExposeBoxed)
 		for _, d := range c.aliases {
-			c.aliasArrayNothing(d)
+			if d.Sym == nil || !d.Sym.Local { // checked where declared
+				c.aliasArrayNothing(d)
+			}
 		}
 		c.checkModifiers()
 		c.checkExplicitAPI()

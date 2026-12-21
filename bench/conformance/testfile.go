@@ -40,6 +40,9 @@ type module struct {
 	// directives are those after its // MODULE: line, which apply to it
 	// alone.
 	directives map[string][]string
+	// declared is set on a module of a // MODULE: line, whose files
+	// without a // FILE: line are named module_<name>_<test>.kt.
+	declared bool
 }
 
 type srcFile struct {
@@ -99,6 +102,7 @@ func readTest(abs, rel string) (*test, error) {
 				continue
 			}
 			newModule(spec[1])
+			mod.declared = true
 			groups := strings.Split(strings.TrimSuffix(strings.TrimPrefix(spec[2], "("), ")"), ")(")
 			lists := []*[]string{&mod.deps, &mod.friends, &mod.dependsOn}
 			for j, g := range groups {
@@ -162,12 +166,14 @@ func readTest(abs, rel string) (*test, error) {
 		if len(m.files) > 0 || mpp[m.name] {
 			mods = append(mods, m)
 		}
-		// As the test infrastructure names a module's file without a
-		// // FILE: line in a multiplatform test, whose fragments are
-		// compiled together: module_common_test.kt and
-		// module_jvm_test.kt, whose facades don't clash.
+		// As the test infrastructure names the file of a module of a
+		// // MODULE: line without a // FILE: line: module_common_test.kt
+		// and module_jvm_test.kt, whose facades don't clash, in a
+		// multiplatform test, whose fragments are compiled together, and
+		// module_lib_test.kt and module_main_test.kt, of two modules on
+		// one class path.
 		for _, f := range m.files {
-			if len(mpp) > 0 && f.name == defaultName {
+			if (len(mpp) > 0 || m.declared) && f.name == defaultName {
 				f.name = "module_" + m.name + "_" + defaultName
 			}
 		}

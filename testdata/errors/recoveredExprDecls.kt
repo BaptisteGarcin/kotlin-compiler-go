@@ -10,10 +10,10 @@ fun <T> bar(): T = null as T
 
 fun operands() {
     val b = 0 + object C { } // ERROR An object expression cannot bind a name
-    c(0 + typealias C = Anno) // ERROR the feature "local type aliases" is experimental
+    c(0 + typealias C = Anno) // ERROR The feature "local type aliases" is experimental
     val d = 0 && val D: Int = 5 // ERROR type mismatch: inferred type is Int but Boolean was expected
     val e = c(0) + var E: Any // ERROR unresolved reference: plus
-    val f = @Anno typealias F = Anno // ERROR the feature "local type aliases" is experimental
+    val f = @Anno typealias F = Anno // ERROR The feature "local type aliases" is experimental
 }
 
 class X {

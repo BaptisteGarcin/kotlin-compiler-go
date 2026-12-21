@@ -38,6 +38,7 @@ type scope struct {
 	vars    []*types.VarSym
 	funs    []*types.FunSym   // local functions
 	classes []*types.ClassSym // local classes
+	aliases []*types.AliasSym // local typealiases
 	narrows []narrow
 	depth   int // the number of lambdas the scope is in
 	// aliased has the locals declared outside the scope that it makes
@@ -166,6 +167,31 @@ func (s *scope) findClassPast(name string, skip func(*types.ClassSym) bool) *typ
 		}
 	}
 	return nil
+}
+
+// findClassifierPast finds a local class or a local typealias by its
+// simple name, in the innermost scope that declares one, past the classes
+// skip reports.
+func (s *scope) findClassifierPast(name string, skip func(*types.ClassSym) bool) classifier {
+	for sc := s; sc != nil; sc = sc.parent {
+		for _, k := range sc.classes {
+			if k.Decl.(*syntax.ClassDecl).Name == name && (skip == nil || !skip(k)) {
+				return classifier{cls: k}
+			}
+		}
+		for _, a := range sc.aliases {
+			if a.Name == name {
+				return classifier{alias: a}
+			}
+		}
+	}
+	return classifier{}
+}
+
+// hasClassifier reports whether a local class or typealias of the name
+// is in scope.
+func (s *scope) hasClassifier(name string) bool {
+	return s.findClassifierPast(name, nil) != (classifier{})
 }
 
 func (s *scope) find(name string) (*types.VarSym, int) {

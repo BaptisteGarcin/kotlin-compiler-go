@@ -88,6 +88,9 @@ const (
 	// a nested class's constructor called through a qualifier with type
 	// arguments, is an error (on since 2.5).
 	ProhibitGenericQualifiersOnConstructorCalls
+	// LocalTypeAliases: typealias T = X in a block, and in a local class,
+	// which the block's code after it sees (experimental).
+	LocalTypeAliases
 	numFeatures
 )
 
@@ -111,6 +114,7 @@ var names = [numFeatures]string{
 	FullValueClasses:                                         "FullValueClasses",
 	CallableReferencesToContextual:                           "CallableReferencesToContextual",
 	ProhibitGenericQualifiersOnConstructorCalls:              "ProhibitGenericQualifiersOnConstructorCalls",
+	LocalTypeAliases:                                         "LocalTypeAliases",
 }
 
 // String is kotlinc's name of the feature.
@@ -219,6 +223,11 @@ func (a *Args) CollectionLiteralsFlag() {
 	a.set = a.set.With(CollectionLiterals, true)
 }
 
+// LocalTypeAliasesFlag takes kotlinc's -Xlocal-type-aliases.
+func (a *Args) LocalTypeAliasesFlag() {
+	a.set = a.set.With(LocalTypeAliases, true)
+}
+
 // CallableReferencesToContextualFlag takes kotlinc's
 // -Xcallable-references-to-contextual.
 func (a *Args) CallableReferencesToContextualFlag() {
@@ -229,7 +238,7 @@ func (a *Args) CallableReferencesToContextualFlag() {
 // kotlinc 2.5 write pre-release binaries (LanguageFeature's
 // forcesPreReleaseBinaries before its forcesPreReleaseBinariesBefore
 // version): it warns of them.
-var preRelease = map[string]bool{"CompanionExtensions": true, "RichErrors": true, "FullValueClasses": true}
+var preRelease = map[string]bool{"CompanionExtensions": true, "RichErrors": true, "FullValueClasses": true, "LocalTypeAliases": true}
 
 // Set applies the -XXLanguage values and returns the features' state.
 // kotlinc warns of a value without + or - and of an unknown feature, and
@@ -274,10 +283,11 @@ func (a *Args) Set() Set {
 
 // PreRelease reports whether a compilation with the features s writes
 // pre-release binaries, and so may read them: kotlinc 2.5 does with the
-// features of preRelease on, companion extensions and rich errors, but no
-// longer with companion blocks alone (forcesPreReleaseBinariesBefore 2.5).
+// features of preRelease on, companion extensions, rich errors and local
+// typealiases (also with -Xlocal-type-aliases), but no longer with
+// companion blocks alone (forcesPreReleaseBinariesBefore 2.5).
 func (s Set) PreRelease() bool {
-	return s.On(CompanionExtensions) || s.On(RichErrors) || s.On(FullValueClasses)
+	return s.On(CompanionExtensions) || s.On(RichErrors) || s.On(FullValueClasses) || s.On(LocalTypeAliases)
 }
 
 func onOff(on bool) string {

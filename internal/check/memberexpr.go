@@ -438,6 +438,13 @@ func (c *Checker) outerInaccessible(outer *types.ClassSym) bool {
 // @Anno("$prop") class N<@Anno("$prop") T> : @Anno("$prop") A() of a
 // nested class N.
 func (c *Checker) headerInaccessibleOuters() []*types.ClassSym {
+	if c.cls == nil && c.aliasIn != nil {
+		var out []*types.ClassSym
+		for k := c.aliasIn; k != nil; k = k.Outer {
+			out = append(out, k)
+		}
+		return out
+	}
 	saved := c.cls
 	if c.cls == nil && c.annotCls != nil {
 		c.cls = c.annotCls

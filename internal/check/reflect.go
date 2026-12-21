@@ -236,7 +236,13 @@ func (c *Checker) classLitType(ref *syntax.TypeRef, callable bool) types.Type {
 	// even without arguments (see applyTypeArgs).
 	_, hidden := localOwnParams(c.lookupClass(ref.Name))
 	old, oldLit, oldRef := c.refLHS, c.classLitLHS, c.classLitRef
-	c.refLHS, c.classLitLHS = callable && (written || len(hidden) > 0), true
+	// So is a typealias nested in a class of a local class, which takes
+	// the classes' type parameters (see localOuterArgsRequired).
+	localNested := false
+	if a := c.lookupAlias(ref.Name); a != nil && a.Local && a.Outer != nil {
+		localNested = true
+	}
+	c.refLHS, c.classLitLHS = callable && (written || len(hidden) > 0 || localNested), true
 	if !callable {
 		c.classLitRef = ref
 	}

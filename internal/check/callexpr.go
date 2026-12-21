@@ -331,6 +331,12 @@ func (c *Checker) callIdent(x *syntax.Call, fn *syntax.Ident, want types.Type, s
 	if alias != nil && alias.ErrorArgs && len(fs) == 0 {
 		// Bad() of typealias Bad = Foo<Unresolved>: K2 calls Foo's
 		// constructor of the error type, reported at the typealias.
+		// A local one's class takes none of its type arguments.
+		if alias.Local && cls != nil {
+			for _, tp := range cls.TypeParams {
+				c.cannotInfer(fn.P, tp.Name)
+			}
+		}
 		c.args(x, nil)
 		return types.InvalidType
 	}

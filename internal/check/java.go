@@ -1949,8 +1949,8 @@ func (c *Checker) findClassifier(name string) classifier {
 		if c.skipClassifier != nil {
 			skip = func(k *types.ClassSym) bool { return c.skipClassifier(classifier{cls: k}) }
 		}
-		if k := c.scope.findClassPast(name, skip); k != nil {
-			return classifier{cls: k} // a local class
+		if k := c.scope.findClassifierPast(name, skip); k != (classifier{}) {
+			return k // a local class or typealias
 		}
 	}
 	if c.u.lookups != nil {

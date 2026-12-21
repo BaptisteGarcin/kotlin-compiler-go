@@ -307,7 +307,7 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 			continue
 		}
 		saved, savedLookup := c.state, c.lookupCls
-		c.state = state{scope: &scope{}, staticCls: annotationStatics(owner, site), annotCls: c.annotNested, fileAnnot: site.kind == siteFile, tparams: c.annotTParams}
+		c.state = state{scope: &scope{}, staticCls: annotationStatics(owner, site), annotCls: c.annotNested, aliasIn: c.annotAlias, fileAnnot: site.kind == siteFile, tparams: c.annotTParams}
 		if site.header && site.kind != siteCtor {
 			for _, p := range c.headerParams {
 				c.scope.declare(p)
@@ -1498,11 +1498,16 @@ func (c *Checker) declAnnotations(d syntax.Decl, owner *types.ClassSym) {
 		// (annotationArgumentScopeForNestedTypeAlias.kt).
 		site := typealiasSite
 		site.outerThis = d.Inner
+		savedAlias := c.annotAlias
+		if !d.Inner {
+			c.annotAlias = owner
+		}
 		c.annotations(d.Annotations, owner, site)
 		c.typeParamAnnotations(d.TypeParams, owner)
 		rhs := typeSite
 		rhs.outerThis = d.Inner
 		c.typeAnnotationsAt(owner, rhs, d.Type)
+		c.annotAlias = savedAlias
 	case *syntax.ClassDecl:
 		cls := d.Sym
 		if d.Annotation {

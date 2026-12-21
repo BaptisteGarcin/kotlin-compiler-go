@@ -398,6 +398,9 @@ func flagOptions(opts *Options, flags []string) {
 		if f == "-Xcallable-references-to-contextual" {
 			lang.CallableReferencesToContextualFlag()
 		}
+		if f == "-Xlocal-type-aliases" {
+			lang.LocalTypeAliasesFlag()
+		}
 	}
 	for _, f := range flags {
 		if v, ok := strings.CutPrefix(f, "-XXLanguage:"); ok {

@@ -61,6 +61,7 @@ var kcFeatures = map[string]bool{
 	"FullValueClasses":                                         true,
 	"CallableReferencesToContextual":                           true,
 	"ProhibitGenericQualifiersOnConstructorCalls":              true,
+	"LocalTypeAliases":                                         true,
 }
 
 // kcToggles reports whether kc can set the LANGUAGE directive's value f,

@@ -415,7 +415,11 @@ own tests.
   context parameters (`-Xcallable-references-to-contextual`, or
   `-XXLanguage:+CallableReferencesToContextual`), collection literals
   (`-Xcollection-literals`, or `-XXLanguage:+CollectionLiterals` with
-  `+CollectionLiteralsBasedAnnotationResolution`) and the error for
+  `+CollectionLiteralsBasedAnnotationResolution`), local typealiases
+  (`-Xlocal-type-aliases`, or `-XXLanguage:+LocalTypeAliases`:
+  `typealias` in a block or a local class, resolved where it is
+  declared, with pre-release binaries, as `kotlinc` writes them) and the
+  error for
   wrapped assignment targets
   (`-XXLanguage:+ForbidParenthesizedLhsInAssignments`): `(x) = v`,
   `l@ x = v`, `@A x = v` and `(x)++` report

@@ -358,6 +358,57 @@ func (c *Checker) localCtorConflicts(sym *types.FunSym, d *syntax.FunDecl, s *sc
 	}
 }
 
+// localClassConflicts reports local class d and the local classes and
+// typealiases of its name declared before it in scope s, as K2's
+// REDECLARATION, and the constructors of such classes with the same
+// signature as d's, as CONFLICTING_OVERLOADS.
+func (c *Checker) localClassConflicts(d *syntax.ClassDecl, s *scope) {
+	if d.Sym == nil || d.Name == noName {
+		return
+	}
+	for _, a := range s.aliases {
+		if a.Name == d.Name {
+			c.localRedeclaration(d.P, d.Name)
+			c.localRedeclaration(a.Decl.(*syntax.TypeAliasDecl).P, d.Name)
+		}
+	}
+	ctorPos := func(cd *syntax.ClassDecl, ctor *types.FunSym) syntax.Pos {
+		if sc, ok := ctor.Decl.(*syntax.SecondaryCtor); ok {
+			return sc.P
+		}
+		return cd.P
+	}
+	for _, cls := range s.classes {
+		od, ok := cls.Decl.(*syntax.ClassDecl)
+		if !ok || cls == d.Sym || od.Name != d.Name {
+			continue
+		}
+		c.localRedeclaration(d.P, d.Name)
+		c.localRedeclaration(od.P, d.Name)
+		if !ctorScoped(d) || !ctorScoped(od) {
+			continue
+		}
+		ownA, _ := localOwnParams(d.Sym)
+		ownB, _ := localOwnParams(cls)
+		for _, a := range userCtors(d.Sym) {
+			ao := funOverload(c, a, ctorPos(d, a), a.Decl)
+			ao.tparams = ownA
+			for _, b := range userCtors(cls) {
+				bo := funOverload(c, b, ctorPos(od, b), b.Decl)
+				bo.tparams = ownB
+				if !sameSignature(&ao, &bo) {
+					continue
+				}
+				for _, o := range []*overload{&ao, &bo} {
+					if !c.hasErrorAt(o.pos, "conflicting overloads") {
+						c.errorf(o.pos, "CONFLICTING_OVERLOADS", "conflicting overloads: %s", d.Name)
+					}
+				}
+			}
+		}
+	}
+}
+
 func declareLocalFun(s *scope, f *types.FunSym) *types.FunSym {
 	k := localKey(f)
 	for _, g := range s.funs {

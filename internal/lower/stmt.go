@@ -400,10 +400,13 @@ func (l *lowerer) stmt(n psi.NodeRef) syntax.Stmt {
 		lc.Annotations = append(as, lc.Annotations...)
 		return record(l, lc, n)
 	case psi.KindTYPEALIAS:
-		if !l.recovering {
-			l.fail(n, "unexpected typealias")
-		}
-		return &syntax.ExprStmt{X: l.localTypeAlias(n)}
+		// A local typealias, which the checker reports without
+		// LocalTypeAliases, as kc's parser takes it.
+		as, m, _, _ := l.stmtModifiers(n)
+		syntax.NoContexts(&m, "type aliases", l)
+		d := l.typeAlias(n, m)
+		d.Annotations = append(as, d.Annotations...)
+		return record(l, &syntax.LocalTypeAlias{Decl: d}, n)
 	}
 
 	as := l.hoist(n)
@@ -678,29 +681,11 @@ func changesFlow(n psi.NodeRef) bool {
 	return false
 }
 
-// inInlineFun reports whether n is in the body of an inline function,
-// the innermost function around it.
-func inInlineFun(n psi.NodeRef) bool {
-	for p := n.Parent(); p.Valid(); p = p.Parent() {
-		if p.NumericKind() == psi.KindFUN {
-			return p.ChildKind(psi.KindMODIFIER_LIST).ChildKind(psi.KindINLINE_KEYWORD).Valid()
-		}
-	}
-	return false
-}
-
-// localTypeAlias reports local typealias n, recovering, and returns the
-// expression of no type that stands for it.
+// localTypeAlias returns the expression of no type that stands for local
+// typealias n where an expression is expected, val b = typealias B = A,
+// which recovery keeps: the checker reports it without LocalTypeAliases
+// (File.LocalTypeAliases), and its annotations as a typealias's.
 func (l *lowerer) localTypeAlias(n psi.NodeRef) syntax.Expr {
-	// As kotlinc, without LocalTypeAliases, which kc doesn't support,
-	// a local typealias is reported and declares nothing. With it,
-	// as kotlinc's tests assume, one in an inline function is still
-	// unsupported.
-	if inInlineFun(n) {
-		l.errorLater(l.pos(n), "unsupported [local type aliases in inline functions]")
-	} else {
-		l.errorLater(l.pos(n), "%s", `the feature "local type aliases" is experimental and should be enabled explicitly. This can be done by supplying the compiler argument '-Xlocal-type-aliases', but note that no stability guarantees are provided`)
-	}
 	if t := child(n, psi.KindTYPE_REFERENCE); t.Valid() && l.typeParamOfOuter(n, t) {
 		l.errorLater(l.pos(t), "typealias should expand to a class, an interface or an object, not a type parameter")
 	}
@@ -709,10 +694,10 @@ func (l *lowerer) localTypeAlias(n psi.NodeRef) syntax.Expr {
 	// (incompleteCode/classesAndPropertiesAsExpressions.kt).
 	if as := l.modifiers(child(n, psi.KindMODIFIER_LIST)).Annotations; len(as) > 0 {
 		syntax.Annotate(&l.annotated, x, as)
-		if l.localAliases == nil {
-			l.localAliases = map[syntax.Expr]bool{}
-		}
-		l.localAliases[x] = true
 	}
+	if l.localAliases == nil {
+		l.localAliases = map[syntax.Expr]bool{}
+	}
+	l.localAliases[x] = true
 	return x
 }

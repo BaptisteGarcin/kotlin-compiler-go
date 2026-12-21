@@ -21,6 +21,7 @@ func (c *Checker) checkBodies() {
 		}
 	}()
 	c.allAnnotations()
+	c.exprTypeAliases()
 	if c.u.kotlinPackage && (c.file.Package == "kotlin" || strings.HasPrefix(c.file.Package, "kotlin.")) {
 		c.errorf(c.file.PackageP, "KOTLIN_PACKAGE_USAGE", "only the Kotlin standard library is allowed to use the 'kotlin' package")
 	}

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -27,6 +28,194 @@ func (c *Checker) declareAlias(d *syntax.TypeAliasDecl, outer *types.ClassSym) *
 	c.u.aliasFile[a] = c
 	c.aliases = append(c.aliases, d)
 	return a
+}
+
+// localTypeAlias declares typealias s of a block, which the code after it
+// in the block sees, and resolves its right side there, as K2 does with
+// LocalTypeAliases. Without it, as in K2, it is reported, and declared
+// all the same.
+func (c *Checker) localTypeAlias(s *syntax.LocalTypeAlias) {
+	d := s.Decl
+	if !c.u.features.On(langfeat.LocalTypeAliases) {
+		c.experimentalFeature(d.P, "local type aliases", "-Xlocal-type-aliases")
+	}
+	a := &types.AliasSym{Name: d.Name, Pkg: c.file.Package, Decl: d, Local: true}
+	for _, p := range d.TypeParams {
+		if len(p.Bounds) > 0 {
+			c.errorf(p.P, "BOUND_ON_TYPE_ALIAS_PARAMETER_NOT_ALLOWED", "bounds are not allowed on type alias parameters")
+		}
+		if p.Reified {
+			c.errorf(p.P, "REIFIED_TYPE_PARAMETER_ON_ALIAS_ERROR", "applying reified modifier to a type parameter of a type alias makes no sense")
+		}
+	}
+	a.TypeParams = c.declareTypeParams(d.TypeParams, a, false)
+	d.Sym = a
+	c.u.aliasFile[a] = c
+	if c.scope != nil {
+		// In scope in its own right side, typealias A = A, which is
+		// recursive, but not in those of the typealiases before it.
+		for _, k := range c.scope.classes {
+			if k.Decl.(*syntax.ClassDecl).Name == d.Name {
+				c.localRedeclaration(d.P, d.Name)
+				c.localRedeclaration(k.Decl.(*syntax.ClassDecl).P, d.Name)
+			}
+		}
+		for _, b := range c.scope.aliases {
+			if b.Name == d.Name {
+				c.localRedeclaration(d.P, d.Name)
+				c.localRedeclaration(b.Decl.(*syntax.TypeAliasDecl).P, d.Name)
+			}
+		}
+		c.scope.aliases = append(c.scope.aliases, a)
+	}
+	c.resolveAlias(a)
+	c.localAliasChecks(d)
+	c.declAnnotations(d, nil)
+}
+
+// localClassAliases checks the typealiases of the local class or object
+// expression's class being declared and of its nested classes (c.classes),
+// which are local, as K2's: without LocalTypeAliases, reported, and
+// resolved where the class is, before its members' types.
+func (c *Checker) localClassAliases() {
+	for _, cd := range c.classes {
+		for _, m := range cd.Members {
+			d, ok := m.(*syntax.TypeAliasDecl)
+			if !ok || d.Sym == nil {
+				continue
+			}
+			d.Sym.Local = true
+			if !c.u.features.On(langfeat.LocalTypeAliases) {
+				c.experimentalFeature(d.P, "local type aliases", "-Xlocal-type-aliases")
+			}
+		}
+	}
+	for _, cd := range c.classes {
+		for _, m := range cd.Members {
+			if d, ok := m.(*syntax.TypeAliasDecl); ok && d.Sym != nil {
+				c.resolveAlias(d.Sym)
+				c.localAliasChecks(d)
+			}
+		}
+	}
+}
+
+// exprTypeAliases reports, without LocalTypeAliases, the local typealiases
+// that recovery from a syntax error keeps where an expression is expected
+// (File.LocalTypeAliases), val b = typealias B = A, as K2 does.
+func (c *Checker) exprTypeAliases() {
+	if c.u.features.On(langfeat.LocalTypeAliases) || len(c.file.LocalTypeAliases) == 0 {
+		return
+	}
+	var ps []syntax.Pos
+	for x := range c.file.LocalTypeAliases {
+		ps = append(ps, x.Pos())
+	}
+	slices.SortFunc(ps, comparePos)
+	for _, p := range ps {
+		c.experimentalFeature(p, "local type aliases", "-Xlocal-type-aliases")
+	}
+}
+
+// localAliasCtor checks the constructor call x through local typealias a
+// of class cls whose expansion captures the type parameters of the code
+// around it, as K2: the class's own type arguments are inferred, as with
+// no type arguments written (C(x) of typealias C = Cell<T>), and one it
+// takes from the code around the class, of a local class, can't be
+// (CANNOT_INFER_PARAMETER_TYPE, LT() of typealias LT = L).
+func (c *Checker) localAliasCtor(x *syntax.Call, a *types.AliasSym, cls *types.ClassSym, p syntax.Pos, want types.Type, sink *system) (types.Type, bool) {
+	if !a.Local || a.Captures == "" || len(x.TypeArgs) > 0 || len(a.TypeParams) > 0 || a.Type.K != types.Class || a.Type.C != cls || a.Type.A == nil {
+		return types.Type{}, false
+	}
+	own := len(cls.TypeParams) - cls.OuterParams
+	outer := false
+	for i, arg := range a.Type.A.List {
+		if i >= own && i < len(cls.TypeParams) && arg.V != types.Star && arg.T.Has(func(u types.Type) bool { return u.IsParam() }) {
+			c.cannotInfer(p, cls.TypeParams[i].Name)
+			outer = true
+		}
+	}
+	if outer {
+		c.args(x, nil)
+		return types.InvalidType, true
+	}
+	return c.construct(x, cls, p, want, sink), true
+}
+
+// cannotInfer reports CANNOT_INFER_PARAMETER_TYPE of type parameter name
+// at p, once.
+func (c *Checker) cannotInfer(p syntax.Pos, name string) {
+	msg := fmt.Sprintf("cannot infer type for type parameter '%s'. Specify it explicitly.", name)
+	if !c.hasErrorAt(p, msg) {
+		c.errorf(p, "CANNOT_INFER_PARAMETER_TYPE", "%s", msg)
+	}
+}
+
+// localRedeclaration reports a local class or typealias at p whose name
+// another of its scope has, as K2's REDECLARATION, once.
+func (c *Checker) localRedeclaration(p syntax.Pos, name string) {
+	if !c.hasErrorAt(p, "conflicting declarations") {
+		c.errorf(p, "REDECLARATION", "conflicting declarations: %s", name)
+	}
+}
+
+// localAliasChecks checks typealias d of a block or of a local class, once
+// its right side is resolved where it is declared, as checkAliasBounds and
+// aliasArrayNothing check the file's: its expansion mustn't use the type
+// parameters of the code around it (TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS,
+// as K2 reports them, by the fully expanded type).
+func (c *Checker) localAliasChecks(d *syntax.TypeAliasDecl) {
+	a := d.Sym
+	if a == nil || !a.Resolved || a.Type.K == types.Invalid || d.Type == nil {
+		return
+	}
+	if !d.Inner && a.Captures == "" {
+		var captured []*types.TypeParamSym
+		a.Type.Has(func(t types.Type) bool {
+			if t.IsParam() && t.Param().Owner != any(a) && !slices.Contains(captured, t.Param()) {
+				captured = append(captured, t.Param())
+			}
+			return false
+		})
+		if len(captured) > 0 {
+			a.Captures = capturedParams(captured, func(*types.TypeParamSym) bool { return false })
+			c.errorf(d.Type.P, "TYPEALIAS_EXPANSION_CAPTURES_OUTER_TYPE_PARAMETERS", "type alias expansion captures outer type parameters: %s", a.Captures)
+		}
+	}
+	saved, savedCls := c.tparams, c.lookupCls
+	c.tparams, c.lookupCls = c.aliasParams(a), c.aliasLookup(a)
+	c.checkAliasBound(d)
+	c.tparams, c.lookupCls = saved, savedCls
+	c.aliasArrayNothing(d)
+}
+
+// aliasParams returns the type parameters typealias a's right side sees:
+// its own, and those of the code around a local one, which its expansion
+// captures (see localAliasChecks), and the class's of an inner one, an
+// error, as in K2.
+func (c *Checker) aliasParams(a *types.AliasSym) []*types.TypeParamSym {
+	d := a.Decl.(*syntax.TypeAliasDecl)
+	switch {
+	case d.Inner && a.Outer != nil:
+		return slices.Concat(a.TypeParams, a.Outer.TypeParams)
+	case a.Local && a.Outer == nil:
+		return slices.Concat(a.TypeParams, c.tparams)
+	case a.Local:
+		// Of a local class: the type parameters of the code around it,
+		// which the class sees last.
+		return slices.Concat(a.TypeParams, a.Outer.TypeParams[len(a.Outer.TypeParams)-a.Outer.OuterParams:])
+	}
+	return a.TypeParams
+}
+
+// aliasLookup returns the class whose nested classes typealias a's right
+// side sees by their simple names: its class's, or, for one of a block,
+// those of the code around it.
+func (c *Checker) aliasLookup(a *types.AliasSym) *types.ClassSym {
+	if a.Local && a.Outer == nil {
+		return c.lookupCls
+	}
+	return a.Outer
 }
 
 // resolveAliases resolves the right sides of the file's typealiases, in
@@ -70,15 +259,11 @@ func (c *Checker) resolveAlias(a *types.AliasSym) {
 	a.Resolving = true
 	c.u.aliasStack = append(c.u.aliasStack, a)
 	savedParams, savedCls, savedChecks, savedNested := c.tparams, c.lookupCls, c.noBoundChecks, c.nestedAlias
-	c.tparams, c.lookupCls, c.noBoundChecks, c.nestedAlias = a.TypeParams, a.Outer, true, nil
+	// An inner typealias, an error, sees its class's type parameters, as
+	// in K2: typealias TSDA = C<T>.D in a C<T> (see outerAliasType).
+	c.tparams, c.lookupCls, c.noBoundChecks, c.nestedAlias = c.aliasParams(a), c.aliasLookup(a), true, nil
 	if a.Outer != nil && !d.Inner {
 		c.nestedAlias = a
-	}
-	if d.Inner && a.Outer != nil {
-		// An inner typealias, an error, sees its class's type parameters,
-		// as in K2: typealias TSDA = C<T>.D in a C<T> (see
-		// outerAliasType).
-		c.tparams = slices.Concat(a.TypeParams, a.Outer.TypeParams)
 	}
 	n := len(c.errs)
 	t := c.resolveType(d.Type)
@@ -96,7 +281,7 @@ func (c *Checker) resolveAlias(a *types.AliasSym) {
 	// WRONG_NUMBER_OF_TYPE_ARGUMENTS of R too (boundsViolationRecursive.kt).
 	if slices.ContainsFunc(d.TypeParams, func(p *syntax.TypeParam) bool { return len(p.Bounds) > 0 }) {
 		savedParams, savedCls, savedChecks := c.tparams, c.lookupCls, c.noBoundChecks
-		c.tparams, c.lookupCls, c.noBoundChecks = a.TypeParams, a.Outer, true
+		c.tparams, c.lookupCls, c.noBoundChecks = c.aliasParams(a), c.aliasLookup(a), true
 		for _, p := range d.TypeParams {
 			for _, b := range p.Bounds {
 				c.resolveType(b)
@@ -199,8 +384,18 @@ func (c *Checker) expandAliasArgs(a *types.AliasSym, ref *syntax.TypeRef) (types
 		// captures: so does B's expansion.
 		c.aliasCaptures(a.Captures)
 	}
-	if ref.Args == nil && ref == c.bareRef && bareAlias(a) {
-		return c.bareType(a.Type.C, ref, c.bareSubject), nil
+	if ref.Args == nil && ref == c.bareRef && len(a.TypeParams) > 0 && a.Type.K == types.Class {
+		if !bareTypeAlias(a) {
+			// MMTT of typealias MMTT<T> = MutableMap<T, T>, whose
+			// arguments K2 can't infer from the subject's.
+			c.errorf(ref.P, "NO_TYPE_ARGUMENTS_ON_RHS", "%s expected for typealias %s; use %s<*> if you don't want to pass type arguments", countArgs(len(a.TypeParams)), a.Name, a.Name)
+			return types.InvalidType, nil
+		}
+		t := c.bareType(a.Type.C, ref, c.bareSubject)
+		if a.Type.N {
+			t = t.Nullable() // NL of typealias NL<T> = List<T>?
+		}
+		return t, nil
 	}
 	if len(ref.Args) != len(a.TypeParams) {
 		p := ref.P
@@ -267,6 +462,30 @@ func bareAlias(a *types.AliasSym) bool {
 	seen := map[*types.TypeParamSym]bool{}
 	for _, arg := range t.A.List {
 		if arg.V != types.Inv || !arg.T.IsParam() || arg.T.N || seen[arg.T.Param()] {
+			return false
+		}
+		seen[arg.T.Param()] = true
+	}
+	return true
+}
+
+// bareTypeAlias reports whether typealias a may be written without its
+// type arguments in an is or as, standing for its class written so, as in
+// K2: each type argument of its expansion is a star or one of its own
+// type parameters, unprojected and once. List<*> of typealias LStar<T>
+// and List<X> of typealias MyList<T, X> are, MutableMap<T, T>,
+// MutableMap<String, T> and MutableList<out T> aren't.
+func bareTypeAlias(a *types.AliasSym) bool {
+	t := a.Type
+	if t.K != types.Class || t.A == nil {
+		return false
+	}
+	seen := map[*types.TypeParamSym]bool{}
+	for _, arg := range t.A.List {
+		if arg.V == types.Star {
+			continue
+		}
+		if arg.V != types.Inv || !arg.T.IsParam() || arg.T.N || seen[arg.T.Param()] || !slices.Contains(a.TypeParams, arg.T.Param()) {
 			return false
 		}
 		seen[arg.T.Param()] = true
@@ -366,6 +585,9 @@ func (c *Checker) aliasConstruct(x *syntax.Call, a *types.AliasSym, cls *types.C
 		c.aliasCtors = map[*syntax.Call]*types.AliasSym{}
 	}
 	c.aliasCtors[x] = a
+	if t, ok := c.localAliasCtor(x, a, cls, p, want, sink); ok {
+		return t
+	}
 	if args, ok := c.aliasTypeArgs[x]; ok {
 		// Checked again: the class's type arguments, as rewritten.
 		x.TypeArgs = args
@@ -529,38 +751,47 @@ func (c *Checker) aliasUnderscores(x *syntax.Call, a *types.AliasSym, cls *types
 func (c *Checker) checkAliasBounds() {
 	savedParams, savedCls := c.tparams, c.lookupCls
 	for _, d := range c.aliases {
-		a := d.Sym
-		if r := d.Type; a != nil && a.Resolved && a.Type.D && r != nil && r.Name == "dynamic" && len(r.Args) == 0 && r.Outer == nil && r.Ret == nil {
-			// typealias Dyn = dynamic, which is UNSUPPORTED too.
-			c.errorf(r.P, "TYPEALIAS_SHOULD_EXPAND_TO_CLASS", "typealias should expand to a class, an interface or an object, not dynamic")
+		if d.Sym == nil || d.Sym.Local {
+			continue // checked where it is declared (localAliasChecks)
 		}
-		if a == nil || !a.Resolved || a.Type.K == types.Invalid || d.Type == nil {
-			continue
-		}
-		if d.Actual && !c.u.notMultiplatform {
-			c.actualAlias(d)
-		}
-		if a.Type.K == types.Class && compilerRequiredAnnotations[a.Type.C.Name] {
-			c.errorf(d.Type.P, "TYPEALIAS_EXPANDS_TO_COMPILER_REQUIRED_ANNOTATION_ERROR", "typealias to a compiler-required annotation '%s' is not allowed. Remove the typealias and use the annotation directly", strings.ReplaceAll(a.Type.C.Name, "/", "."))
-		}
-		own := func(t types.Type) bool {
-			return t.Has(func(u types.Type) bool { return u.IsParam() && u.Param().Owner == a })
-		}
-		// A bound that mentions them is met if some arguments meet it:
-		// List<String> is within List<T>, but Any isn't within
-		// Collection<T>.
-		stars := types.Subst{}
-		for _, p := range a.TypeParams {
-			stars[p] = types.Arg{V: types.Star}
-		}
-		c.tparams, c.lookupCls = a.TypeParams, a.Outer
-		if r := d.Type; a.Type.IsParam() && len(r.Args) == 0 && r.Ret == nil && r.Outer == nil && r.Known == nil && c.lookupTypeParam(r.Name) != nil {
-			c.errorf(r.P, "TYPEALIAS_SHOULD_EXPAND_TO_CLASS", "typealias should expand to a class, an interface or an object, not a type parameter")
-		}
-		c.refBounds(a.Type, d.Type, own, stars)
+		c.tparams, c.lookupCls = d.Sym.TypeParams, d.Sym.Outer
+		c.checkAliasBound(d)
 	}
 	c.tparams, c.lookupCls = savedParams, savedCls
 	c.abbreviatedNothing()
+}
+
+// checkAliasBound is checkAliasBounds of typealias d, in the scope of its
+// right side.
+func (c *Checker) checkAliasBound(d *syntax.TypeAliasDecl) {
+	a := d.Sym
+	if r := d.Type; a != nil && a.Resolved && a.Type.D && r != nil && r.Name == "dynamic" && len(r.Args) == 0 && r.Outer == nil && r.Ret == nil {
+		// typealias Dyn = dynamic, which is UNSUPPORTED too.
+		c.errorf(r.P, "TYPEALIAS_SHOULD_EXPAND_TO_CLASS", "typealias should expand to a class, an interface or an object, not dynamic")
+	}
+	if a == nil || !a.Resolved || a.Type.K == types.Invalid || d.Type == nil {
+		return
+	}
+	if d.Actual && !c.u.notMultiplatform {
+		c.actualAlias(d)
+	}
+	if a.Type.K == types.Class && compilerRequiredAnnotations[a.Type.C.Name] {
+		c.errorf(d.Type.P, "TYPEALIAS_EXPANDS_TO_COMPILER_REQUIRED_ANNOTATION_ERROR", "typealias to a compiler-required annotation '%s' is not allowed. Remove the typealias and use the annotation directly", strings.ReplaceAll(a.Type.C.Name, "/", "."))
+	}
+	own := func(t types.Type) bool {
+		return t.Has(func(u types.Type) bool { return u.IsParam() && u.Param().Owner == a })
+	}
+	// A bound that mentions them is met if some arguments meet it:
+	// List<String> is within List<T>, but Any isn't within
+	// Collection<T>.
+	stars := types.Subst{}
+	for _, p := range a.TypeParams {
+		stars[p] = types.Arg{V: types.Star}
+	}
+	if r := d.Type; a.Type.IsParam() && len(r.Args) == 0 && r.Ret == nil && r.Outer == nil && r.Known == nil && c.lookupTypeParam(r.Name) != nil {
+		c.errorf(r.P, "TYPEALIAS_SHOULD_EXPAND_TO_CLASS", "typealias should expand to a class, an interface or an object, not a type parameter")
+	}
+	c.refBounds(a.Type, d.Type, own, stars)
 }
 
 // compilerRequiredAnnotations are the annotations kotlinc reads before it

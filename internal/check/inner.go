@@ -316,6 +316,19 @@ func (c *Checker) outerAliasType(a *types.AliasSym, ref *syntax.TypeRef) types.T
 	return c.memberSubst(outer, a.Outer).Apply(t)
 }
 
+// localOuterArgsRequired reports OUTER_CLASS_ARGUMENTS_REQUIRED at p, of
+// name, for typealias a nested in a class of a local class whose type
+// parameters aren't all in scope there: Local.A.TA::f of an inner class
+// A of a local class Local<T>. Its type arguments can't be written, as
+// K2's local typealiases take those of the classes around them.
+func (c *Checker) localOuterArgsRequired(a *types.AliasSym, p syntax.Pos, name string) bool {
+	if !a.Local || a.Outer == nil || !slices.ContainsFunc(a.Outer.TypeParams, func(tp *types.TypeParamSym) bool { return !c.typeParamInScope(tp) }) {
+		return false
+	}
+	c.errorf(p, "OUTER_CLASS_ARGUMENTS_REQUIRED", "type arguments of the outer class of %s are needed here: write %s<...>.%s", a.Name, a.Outer.DisplayName(), a.Name)
+	return true
+}
+
 // innerAlias reports whether a is a typealias of the program declared
 // inner, which is an error.
 func innerAlias(a *types.AliasSym) bool {
@@ -412,6 +425,8 @@ func (c *Checker) innerType(ref *syntax.TypeRef) types.Type {
 				p = ref.Parts[len(ref.Parts)-1]
 			}
 			c.errorf(p, "WRONG_NUMBER_OF_TYPE_ARGUMENTS", "%s", aliasArgsMsg(a))
+		} else {
+			c.localOuterArgsRequired(a, ref.P, ref.Name)
 		}
 		return types.InvalidType
 	}

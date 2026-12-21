@@ -378,6 +378,10 @@ type annotState struct {
 	// annotNested is the class whose annotations, or whose supertypes',
 	// are checked, which checkAnnotations makes the state's annotCls.
 	annotNested *types.ClassSym
+	// annotAlias is the class a typealias nested in it, not inner, is
+	// declared in while the alias's annotations are checked (see
+	// state.aliasIn).
+	annotAlias *types.ClassSym
 	// annotTParams are the type parameters that the arguments of the
 	// annotations being checked see (see declTParams).
 	annotTParams []*types.TypeParamSym
@@ -1208,6 +1212,11 @@ type state struct {
 	// class's, whose arguments don't see its outer class's instance
 	// (see headerInaccessibleOuters).
 	annotCls *types.ClassSym
+	// aliasIn is the class a typealias whose annotations are checked is
+	// nested in, not inner: as K2, their arguments don't see the class's
+	// instance, which is INACCESSIBLE_OUTER_CLASS_RECEIVER, as of a
+	// nested class's (see headerInaccessibleOuters).
+	aliasIn *types.ClassSym
 	// fileAnnot is set while the arguments of a file's annotations are
 	// checked, where K2 reports no return as RETURN_NOT_ALLOWED.
 	fileAnnot bool

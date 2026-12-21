@@ -937,7 +937,11 @@ func aliasMeta(s *metaScope, d *syntax.TypeAliasDecl) *kmeta.TypeAlias {
 			as = append(as, annotationMeta(annotationOf(an)))
 		}
 	}
-	return &kmeta.TypeAlias{Flags: kmeta.MakeFlags(len(as) > 0, visibility(d.Visibility), kmeta.Final, 0), Name: a.Name, TypeParams: tps,
+	vis := visibility(d.Visibility)
+	if a.Local {
+		vis = kmeta.Local // nested in a local class, as kotlinc's
+	}
+	return &kmeta.TypeAlias{Flags: kmeta.MakeFlags(len(as) > 0, vis, kmeta.Final, 0), Name: a.Name, TypeParams: tps,
 		Underlying: underlying, Expanded: expanded, Annotations: as, Requirements: requirements(d.Annotations)}
 }
 

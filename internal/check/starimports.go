@@ -35,7 +35,7 @@ func (c *Checker) starNearest(name string) []classifier {
 	if strings.Contains(name, ".") {
 		return nil
 	}
-	if c.scope != nil && c.scope.findClass(name) != nil {
+	if c.scope != nil && c.scope.hasClassifier(name) {
 		return nil
 	}
 	if _, ok := c.imports[name]; ok {
@@ -125,7 +125,7 @@ func (c *Checker) invisibleStarsOnly(name string) bool {
 	if c.starFallback || kotlinTypes[name] || builtinClasses[name] || len(c.starNearest(name)) > 0 {
 		return false
 	}
-	if strings.Contains(name, ".") || c.scope != nil && c.scope.findClass(name) != nil || c.nestedClassifier(name) != (classifier{}) {
+	if strings.Contains(name, ".") || c.scope != nil && c.scope.hasClassifier(name) || c.nestedClassifier(name) != (classifier{}) {
 		return false
 	}
 	if _, ok := c.imports[name]; ok {
@@ -163,7 +163,7 @@ func (c *Checker) starAmbiguity(name string, p syntax.Pos) bool {
 // constructors. With import java.util.*, import some.* that both have a
 // HashMap, HashMap() is kotlin.collections.HashMap's.
 func (c *Checker) ambiguousCtor(name string) bool {
-	if c.scope != nil && c.scope.findClass(name) != nil || c.nestedClassifier(name) != (classifier{}) {
+	if c.scope != nil && c.scope.hasClassifier(name) || c.nestedClassifier(name) != (classifier{}) {
 		return false
 	}
 	// So of several none of which the file can see: Left() of

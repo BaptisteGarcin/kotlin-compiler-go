@@ -19,7 +19,7 @@ var unsupportedTypes = map[string]string{
 // local, nested in an enclosing class (or its supertypes), imported or of
 // the file's package, hides the built-in type of a name.
 func (c *Checker) hidesBuiltin(name string) bool {
-	if c.scope != nil && c.scope.findClass(name) != nil {
+	if c.scope != nil && c.scope.hasClassifier(name) {
 		return true
 	}
 	if k := c.nestedClassifier(name); k.cls != nil && !k.cls.External {
@@ -82,6 +82,9 @@ func (c *Checker) resolveTypeRef(ref *syntax.TypeRef) types.Type {
 		c.checkAliasVisible(a, ref.P)
 		c.recordAlias(ref, a)
 		c.aliasRepeatedAnnotations(ref, a)
+		if c.refLHS && strings.Contains(ref.Name, ".") && len(ref.Args) == len(a.TypeParams) && c.localOuterArgsRequired(a, ref.P, ref.Name) {
+			return types.InvalidType
+		}
 		t, args := c.expandAliasArgs(a, ref)
 		if t.K != types.Invalid && args != nil {
 			c.u.aliasUses.Store(ref, &syntax.AliasUse{Sym: a, Args: args})

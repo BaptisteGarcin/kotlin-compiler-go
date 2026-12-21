@@ -51,6 +51,8 @@ func TestOptionFlags(t *testing.T) {
 		{[]string{"-Xcompanion-blocks"}, 0, ""},
 		{[]string{"-Xcompanion-blocks-and-extensions"}, 0, ""},
 		{[]string{"-Xcollection-literals"}, 0, ""},
+		{[]string{"-Xlocal-type-aliases"}, 0, ""},
+		{[]string{"-nowarn", "-XXLanguage:+LocalTypeAliases"}, 0, ""},
 		{[]string{"-XXLanguage:+CompanionExtensions"}, 0, "kc: warning: following manually enabled features will force generation of pre-release binaries: CompanionExtensions"},
 		{[]string{"-nowarn", "-XXLanguage:+StrictEquals"}, 0, ""}, // test-only in kotlinc, which rejects it
 		{[]string{"-XXLanguage:+StrictEqualsForStructuralClasses"}, 2, "kc: error: -XXLanguage:+StrictEqualsForStructuralClasses: kc doesn't support turning the language feature StrictEqualsForStructuralClasses on"},

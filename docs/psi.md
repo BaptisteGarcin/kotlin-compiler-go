@@ -85,7 +85,8 @@ Medians of 6 runs, Go 1.27.2, 4-core Intel Xeon (linux/amd64), on
   isn't a name, a catch parameter's default value, a loop variable's or
   a star projection's modifiers, a `when` subject variable without an
   initializer, an object expression's constructor, a local extension
-  property's receiver, a local typealias (which declares nothing), a
+  property's receiver, a typealias where an expression is expected
+  (`val b = typealias B = A`, which declares nothing), a
   safe callable reference (`f()?::g`), a `when` entry with a stray comma
   or no arrow, an empty index (`a[i, , j]`), an annotation whose
   use-site target has no colon (`@file A`), a parameter without a

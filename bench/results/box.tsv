@@ -7313,7 +7313,7 @@ typealias/innerClassTypeAliasConstructor.kt	pass
 typealias/innerClassTypeAliasConstructorInSupertypes.kt	pass		
 typealias/kt15109.kt	pass		
 typealias/kt45308.kt	pass		
-typealias/localTypeAliases.kt	skip	LANGUAGE	
+typealias/localTypeAliases.kt	pass		
 typealias/nestedTypeAliasesAndStaticScope.kt	pass		
 typealias/nestedTypeAliasesAndTypeArguments.kt	pass		
 typealias/objectLiteralConstructor.kt	pass		

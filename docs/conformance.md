@@ -513,15 +513,15 @@ Kotlin 2.5.0's tests on `kc`, which the baselines in
 
 | Box tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 7,740) | 7,328 | |
-| pass | 7,328 | 100% |
+| run (of 7,740) | 7,329 | |
+| pass | 7,329 | 100% |
 | any other result | 0 | |
 
 | Diagnostics tests | Tests | Share of run |
 |:---|---:|---:|
-| run (of 11,608) | 10,862 | |
-| rejects invalid | 5,693 | 52.4% |
-| accepts valid | 5,169 | 47.6% |
+| run (of 11,608) | 10,876 | |
+| rejects invalid | 5,705 | 52.5% |
+| accepts valid | 5,171 | 47.5% |
 | rejects valid | 0 | |
 | parse/unsupported | 0 | |
 | accepts invalid | 0 | |
@@ -533,11 +533,16 @@ rejected. It misses 2 expected errors on their lines
 ([diagnostics-missed.tsv](../bench/results/diagnostics-missed.tsv)),
 both of the test environment.
 
-It reports 30,153 of the 30,155 expected errors (100.0%) on their
-lines, all of them under the names `kotlinc` gives them
+It reports 30,272 of the 30,274 expected errors (100.0%) on their
+lines, all but 4 of them under the names `kotlinc` gives them
 ([diagnostics-misnamed.tsv](../bench/results/diagnostics-misnamed.tsv)
-lists only the 2 it misses),
-and 5,899 of the 5,900 expected warnings (100.0%), with 2 warnings on
+lists those and the 2 it misses). The 4 are of
+`classLiteral/typealiases.kt`, whose markup no `kotlinc` 2.5 gives: it
+crashes on the test (KT-79187), and on the code without the crash it
+reports local typealiases in an inline function as `kc` does,
+`UNSUPPORTED_FEATURE` without the language feature, and resolves them,
+where the markup has `UNSUPPORTED` and `UNRESOLVED_REFERENCE`. It reports
+5,900 of the 5,901 expected warnings (100.0%), with 2 warnings on
 lines that expect none (see [unsupported.md](unsupported.md)). It
 reports 7 errors on lines that expect none
 ([diagnostics-stray.tsv](../bench/results/diagnostics-stray.tsv)), all
@@ -556,8 +561,8 @@ run: those that turn one on with `LANGUAGE`, as well as
 `tests/jvm/javaDirect/` (16 tests, `-Xjava-direct`). Those that turn
 on multiplatform projects, the name-based destructuring features,
 explicit context arguments, context-sensitive resolution, collection
-literals, rich errors, strict equality or full value classes run with
-them (`kcFeatures`), as do all 150 diagnostics tests
+literals, rich errors, strict equality, full value classes or local
+typealiases run with them (`kcFeatures`), as do all 150 diagnostics tests
 of `contextSensitiveResolutionUsingExpectedType/`, 244 of the
 249 of `collectionLiterals/` (the others need a JDK kind or an API
 version the harness doesn't give, or crash `kotlinc`) and the 11 box tests of

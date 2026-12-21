@@ -689,6 +689,35 @@ func TestTry(t *testing.T) {
 	}
 }
 
+// A typealias in a block is a statement of its own, with its
+// modifiers and annotations: the checker reports it without
+// LocalTypeAliases.
+func TestLocalTypeAlias(t *testing.T) {
+	f, errs := Parse("t.kt", `fun <T> f() {
+  typealias L = List<T>
+  @A private typealias M<K> = Map<K, T>
+  val x: L = listOf()
+}`)
+	if len(errs) > 0 {
+		t.Fatal(errs[0])
+	}
+	stmts := f.Decls[0].(*FunDecl).Body.Stmts
+	l, ok := stmts[0].(*LocalTypeAlias)
+	if !ok || l.Decl.Name != "L" || l.Decl.Type.Name != "List" {
+		t.Fatalf("typealias L: %#v", stmts[0])
+	}
+	m, ok := stmts[1].(*LocalTypeAlias)
+	if !ok || m.Decl.Name != "M" || len(m.Decl.TypeParams) != 1 || m.Decl.Visibility != Private || len(m.Decl.Annotations) != 1 {
+		t.Fatalf("typealias M: %#v", stmts[1])
+	}
+	if StmtPos(m) != m.Decl.P {
+		t.Errorf("position %v, want %v", StmtPos(m), m.Decl.P)
+	}
+	if _, ok := stmts[2].(*VarStmt); !ok {
+		t.Errorf("after the typealiases: %#v", stmts[2])
+	}
+}
+
 func TestObjects(t *testing.T) {
 	f, errs := Parse("t.kt", `object O : I {
   const val k = 1

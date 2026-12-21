@@ -170,8 +170,12 @@ func (s *metaScope) abbrev(use *syntax.AliasUse, ref *syntax.TypeRef, env *alias
 }
 
 // aliasID returns a typealias's class id: packages separated by '/',
-// nested in a class by '.'.
+// nested in a class by '.'. A local one's, declared in a block or a local
+// class, is <local>/ and its name, as kotlinc's.
 func aliasID(a *types.AliasSym) string {
+	if a.Local {
+		return "<local>/" + a.Name
+	}
 	if a.Outer != nil {
 		return classID(a.Outer) + "." + a.Name
 	}

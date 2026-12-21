@@ -18,7 +18,9 @@ func TestLanguageSkip(t *testing.T) {
 		{"// LANGUAGE: +ContextParameters +ExplicitContextArguments +ContractSyntaxV2\n", "LANGUAGE"},
 		{"// LANGUAGE: -ContextParameters\n", "LANGUAGE"},
 		{"// LANGUAGE: +NestedTypeAliases\n", ""},
-		{"// LANGUAGE: +NestedTypeAliases +LocalTypeAliases\n", "LANGUAGE"},
+		// Experimental in 2.5, but kc turns it on (kcFeatures).
+		{"// LANGUAGE: +NestedTypeAliases +LocalTypeAliases\n", ""},
+		{"// LANGUAGE: +LocalTypeAliases +ContractSyntaxV2\n", "LANGUAGE"},
 		{"// LANGUAGE: +ExplicitBackingFields\n", ""},
 		{"// LANGUAGE: -ExplicitBackingFields\n", "LANGUAGE"},
 		{"// LANGUAGE: +BreakContinueInInlineLambdas\n", ""},
@@ -96,7 +98,7 @@ func TestCodeBeforeFirstFile(t *testing.T) {
 		{"// RUN_PIPELINE_TILL: CODEGEN\n\n// FILE: A.java\nclass A {}\n",
 			[]string{"A.java"}, "class A {}\n", 4},
 		{"// MODULE: lib\nclass L\n// MODULE: main(lib)\n// FILE: m.kt\nfun m() {}\n",
-			[]string{"t.kt", "m.kt"}, "class L\n", 2},
+			[]string{"module_lib_t.kt", "m.kt"}, "class L\n", 2},
 	}
 	dir := t.TempDir()
 	for i, tt := range tests {

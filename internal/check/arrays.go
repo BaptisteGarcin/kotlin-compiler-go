@@ -281,7 +281,7 @@ func (c *Checker) aliasArrayNothing(d *syntax.TypeAliasDecl) {
 		return
 	}
 	saved, savedCls, savedChecks, n := c.tparams, c.lookupCls, c.noBoundChecks, len(c.errs)
-	c.tparams, c.lookupCls, c.noBoundChecks = a.TypeParams, a.Outer, true
+	c.tparams, c.lookupCls, c.noBoundChecks = c.aliasParams(a), c.aliasLookup(a), true
 	var refs []*syntax.TypeRef
 	var walk func(ref *syntax.TypeRef)
 	walk = func(ref *syntax.TypeRef) {

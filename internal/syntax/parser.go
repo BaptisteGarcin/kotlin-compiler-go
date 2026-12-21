@@ -2897,6 +2897,8 @@ func (p *parser) parseStmt() Stmt {
 		s.Annotations = append(as, s.Annotations...)
 	case *LocalFun:
 		s.Decl.Annotations = append(as, s.Decl.Annotations...)
+	case *LocalTypeAlias:
+		s.Decl.Annotations = append(as, s.Decl.Annotations...)
 	case *ExprStmt:
 		if l, ok := s.X.(*Lambda); ok {
 			for _, a := range as {
@@ -3099,6 +3101,9 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 			case CLASS, INTERFACE, OBJECT:
 				// data class, open class, ... in a block.
 				return p.localClass(p.modifiers())
+			case TYPEALIAS:
+				// companion typealias, which the checker reports.
+				return &LocalTypeAlias{Decl: p.parseTypeAlias(p.modifiers())}
 			case VAL, VAR:
 				// lateinit var x: T, or annotations and modifiers that
 				// mean nothing on locals.
@@ -3114,6 +3119,10 @@ func (p *parser) parseStmtAfterAnnotations() Stmt {
 		}
 	case CLASS, INTERFACE:
 		return p.localClass(Modifiers{})
+	case TYPEALIAS:
+		// A local typealias, which the checker reports without
+		// LocalTypeAliases.
+		return &LocalTypeAlias{Decl: p.parseTypeAlias(Modifiers{})}
 	case OBJECT:
 		if p.toks[p.i+1].Kind == IDENT {
 			p.failAt(t.Pos, "named object '%s' cannot be local: use an anonymous object instead", p.toks[p.i+1].Text)

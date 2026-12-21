@@ -189,6 +189,7 @@ func copyScopes(s *scope) *scope {
 	cp.vars = slices.Clip(s.vars)
 	cp.funs = slices.Clip(s.funs)
 	cp.classes = slices.Clip(s.classes)
+	cp.aliases = slices.Clip(s.aliases)
 	cp.narrows = slices.Clip(s.narrows)
 	cp.parent = copyScopes(s.parent)
 	return &cp

@@ -110,8 +110,10 @@ type File struct {
 	// a member is unresolved and a nested class is reported.
 	QualifierTypeArgs map[Expr]Pos
 	// LocalTypeAliases are the expressions of no type that stand for
-	// local typealiases (only in a file lowered from psi's tree), whose
-	// annotations, in Annotated, are a typealias's.
+	// local typealiases where an expression is expected, val b =
+	// typealias B = A (only in a file lowered from psi's tree), whose
+	// annotations, in Annotated, are a typealias's. The checker reports
+	// them without LocalTypeAliases.
 	LocalTypeAliases map[Expr]bool
 	// MissingOperands are, in a file with syntax errors, the operands
 	// of binary operators that are missing, a + or / b, each an
@@ -1338,6 +1340,8 @@ func StmtPos(s Stmt) Pos {
 		return StartPos(s.X)
 	case *LocalFun:
 		return s.Decl.P
+	case *LocalTypeAlias:
+		return s.Decl.P
 	case *VarStmt:
 		return s.P
 	case *Assign:
@@ -1390,6 +1394,12 @@ func (d *ClassDecl) AllAnnotations() []Annotation {
 		return d.Annotations
 	}
 	return append(slices.Clip(d.StmtAnnotations), d.Annotations...)
+}
+
+// LocalTypeAlias is a typealias declared in a block: typealias L =
+// List<String> (LocalTypeAliases). Its annotations are Decl's.
+type LocalTypeAlias struct {
+	Decl *TypeAliasDecl
 }
 
 type LocalFun struct {
@@ -1616,15 +1626,16 @@ func (f *DestructForm) Positional() bool {
 	return f != nil && f.Bracket.Line != 0
 }
 
-func (*Destructure) stmtNode() {}
-func (*Block) stmtNode()       {}
-func (*ExprStmt) stmtNode()    {}
-func (*VarStmt) stmtNode()     {}
-func (*Assign) stmtNode()      {}
-func (*While) stmtNode()       {}
-func (*For) stmtNode()         {}
-func (*LocalFun) stmtNode()    {}
-func (*LocalClass) stmtNode()  {}
+func (*Destructure) stmtNode()    {}
+func (*Block) stmtNode()          {}
+func (*ExprStmt) stmtNode()       {}
+func (*VarStmt) stmtNode()        {}
+func (*Assign) stmtNode()         {}
+func (*While) stmtNode()          {}
+func (*For) stmtNode()            {}
+func (*LocalFun) stmtNode()       {}
+func (*LocalClass) stmtNode()     {}
+func (*LocalTypeAlias) stmtNode() {}
 
 // Expressions.
 
