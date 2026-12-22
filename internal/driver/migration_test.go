@@ -133,9 +133,7 @@ class D(@param:TestAnn("m") val p: Int)
 
 // TestJavaSourceAnnotationInstances runs instances of an annotation of
 // the program's Java sources, J(x), which kotlinc creates as a Kotlin
-// annotation's, with the output of kotlinc 2.5.0's build. Omitting an
-// argument with a default value isn't supported: kc doesn't evaluate a
-// Java source's default values.
+// annotation's, with the output of kotlinc 2.5.0's build.
 func TestJavaSourceAnnotationInstances(t *testing.T) {
 	lib := stdlib()
 	if lib == "" {
@@ -213,11 +211,164 @@ false
 	if got := stdout.String(); got != want {
 		t.Errorf("output mismatch\n%s", diff(want, got))
 	}
+}
 
-	omit := write("omit.kt", "val j = p.J(\"x\")\n")
-	err = Compile([]string{omit, j}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}})
-	if err == nil || !strings.Contains(err.Error(), "omit.kt:1:11: omitting arguments of an annotation of the program's Java sources is not supported") {
-		t.Errorf("omitted argument: got %v", err)
+// TestJavaAnnotationDefaults runs instances of Java annotations, J(x),
+// that omit arguments whose default values are class literals and
+// annotations: of annotations of the program's Java sources, of the class
+// path, and in the default values of a Kotlin library's annotation. The
+// output is kotlinc 2.5.0's build's.
+func TestJavaAnnotationDefaults(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	java, err := exec.LookPath("java")
+	if err != nil {
+		t.Skip("java not found on PATH")
+	}
+	javac, err := exec.LookPath("javac")
+	if err != nil {
+		t.Skip("javac not found on PATH")
+	}
+	dir, write := migrationDir(t)
+	javas := []string{
+		write("p/J.java", `package p;
+
+import java.lang.annotation.*;
+import java.util.Map;
+
+@Retention(RetentionPolicy.RUNTIME)
+public @interface J {
+    String value();
+    Class<?> k() default String.class;
+    Class<?> prim() default int.class;
+    Class<?> v() default void.class;
+    Class<?> arr() default Map.Entry[][].class;
+    Class<?> fq() default java.util.List.class;
+    Class<?>[] ks() default {String.class, long.class};
+    Class<?>[] one() default Object.class;
+    Inner in() default @Inner(value = 1 + 2, s = "z");
+    Inner[] ins() default {@Inner(1), @Inner(2)};
+    Mark m() default @Mark;
+    @interface Mark {}
+}
+`),
+		write("p/Inner.java", `package p;
+
+import java.lang.annotation.*;
+
+@Retention(RetentionPolicy.RUNTIME)
+public @interface Inner {
+    int value();
+    String s() default "d";
+    Class<?> c() default Inner.class;
+    int[] a() default {4, 5};
+}
+`),
+		write("p/V.java", `package p;
+
+import java.lang.annotation.*;
+
+@Retention(RetentionPolicy.RUNTIME)
+public @interface V {
+    String[] value() default {"a", "b"};
+    Nest n() default @Nest(in = @Inner(9));
+    @interface Nest {
+        Inner in() default @Inner(8);
+        Class<?> c() default Nest.class;
+    }
+}
+`),
+	}
+	main := write("main.kt", `import p.*
+import kotlin.reflect.KClass
+
+@J("x") class T
+@Inner(1) class T2
+@V class T3
+annotation class S(val i: Inner = Inner(3), val n: V.Nest = V.Nest(), val k: KClass<*> = Int::class)
+
+fun main() {
+    val j = J("x")
+    println(j)
+    println(j.v)
+    println(j.ks.toList())
+    println(Inner(1) == T2::class.java.getAnnotation(Inner::class.java))
+    println(Inner(1).hashCode() == T2::class.java.getAnnotation(Inner::class.java).hashCode())
+    println(V())
+    println(V() == T3::class.java.getAnnotation(V::class.java))
+    println(V.Nest())
+    println(S())
+}
+`)
+	want := `@p.J(value=x, k=class java.lang.String, prim=int, v=class kotlin.Unit, arr=class [[Ljava.util.Map$Entry;, fq=interface java.util.List, ks=[class java.lang.String, long], one=[class java.lang.Object], in=@p.Inner(value=3, s=z, c=interface p.Inner, a=[4, 5]), ins=[@p.Inner(value=1, s=d, c=interface p.Inner, a=[4, 5]), @p.Inner(value=2, s=d, c=interface p.Inner, a=[4, 5])], m=@p.J.Mark())
+class kotlin.Unit (Kotlin reflection is not available)
+[class java.lang.String (Kotlin reflection is not available), long (Kotlin reflection is not available)]
+true
+true
+@p.V(value=[a, b], n=@p.V.Nest(in=@p.Inner(value=9, s=d, c=interface p.Inner, a=[4, 5]), c=interface p.V$Nest))
+true
+@p.V.Nest(in=@p.Inner(value=8, s=d, c=interface p.Inner, a=[4, 5]), c=interface p.V$Nest)
+@S(i=@p.Inner(value=3, s=d, c=interface p.Inner, a=[4, 5]), n=@p.V.Nest(in=@p.Inner(value=8, s=d, c=interface p.Inner, a=[4, 5]), c=interface p.V$Nest), k=int)
+`
+	classes := filepath.Join(dir, "classes")
+	if err := os.Mkdir(classes, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := exec.Command(javac, append([]string{"-d", classes}, javas...)...).CombinedOutput(); err != nil {
+		t.Fatalf("javac: %v\n%s", err, b)
+	}
+	compile := func(srcs []string, cp ...string) string {
+		t.Helper()
+		out := t.TempDir()
+		if err := Compile(srcs, Options{OutDir: out, Jobs: 1, ClassPath: append([]string{lib}, cp...)}); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	run := func(name, class, want string, cp ...string) {
+		t.Helper()
+		cmd := exec.Command(java, "-XX:-UsePerfData", "-Xverify:all", "-cp", strings.Join(append(cp, classes, lib), string(os.PathListSeparator)), class)
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		if err := cmd.Run(); err != nil {
+			t.Fatalf("%s: java: %v\n%s", name, err, stderr.String())
+		}
+		if got := stdout.String(); got != want {
+			t.Errorf("%s: output mismatch\n%s", name, diff(want, got))
+		}
+	}
+	run("sources", "MainKt", want, compile(append([]string{main}, javas...)))
+	run("class path", "MainKt", want, compile([]string{main}, classes))
+
+	ka := write("ka.kt", `package lib
+
+import p.*
+
+annotation class KA(val x: Int, val i: Inner = Inner(3), val a: Array<Inner> = [Inner(1), Inner(2, s = "q")])
+`)
+	use := write("use.kt", `import lib.*
+
+@KA(1) class T
+
+fun main() {
+    println(KA(1))
+    println(KA(1) == T::class.java.getAnnotation(KA::class.java))
+}
+`)
+	kaOut := compile([]string{ka}, classes)
+	run("library", "UseKt", `@lib.KA(x=1, i=@p.Inner(value=3, s=d, c=interface p.Inner, a=[4, 5]), a=[@p.Inner(value=1, s=d, c=interface p.Inner, a=[4, 5]), @p.Inner(value=2, s=q, c=interface p.Inner, a=[4, 5])])
+true
+`, compile([]string{use}, classes, kaOut), kaOut)
+
+	// kc doesn't know the elements of the program's Kotlin annotations
+	// where it reads the Java sources, nor a class it doesn't resolve.
+	kann := write("kann.kt", "annotation class K(val x: Int)\nval j = Q()\n")
+	q := write("Q.java", "public @interface Q {\n    K k() default @K(x = 1);\n}\n")
+	err = Compile([]string{kann, q}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib}})
+	if err == nil || !strings.Contains(err.Error(), "kann.kt:2:9: omitting arguments of an annotation of the program's Java sources is not supported: pass k") {
+		t.Errorf("a Kotlin annotation in a default value: got %v", err)
 	}
 }
 

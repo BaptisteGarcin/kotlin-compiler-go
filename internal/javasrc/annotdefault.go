@@ -1,6 +1,7 @@
 package javasrc
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
@@ -8,9 +9,11 @@ import (
 
 // annotationDefault returns the default value of annotation method m of
 // class c, whose descriptor is desc, as its class file's AnnotationDefault
-// holds it: a constant of a primitive type or String, an enum entry, or
-// an array of them. Another value, a class literal or an annotation, is
-// an element value of no kind, which says that there is one.
+// holds it: a constant of a primitive type or String, an enum entry, a
+// class literal, an annotation, or an array of them. One that names a
+// class the sources don't resolve, or an annotation whose elements they
+// don't know, as a Kotlin one compiled with them, is an element value of
+// no kind, which says that there is one.
 func (s *Set) annotationDefault(c *Class, m *Method, desc string) *classfile.ElementValue {
 	i := strings.IndexByte(desc, ')')
 	if i < 0 {
@@ -75,8 +78,15 @@ func (s *Set) defaultValue(c *Class, toks []token, t string, depth int) (classfi
 		}
 		return classfile.ElementValue{Tag: k, Const: cv.i}, true
 	}
-	if !strings.HasPrefix(t, "L") || t == "Ljava/lang/Class;" {
+	if !strings.HasPrefix(t, "L") {
 		return classfile.ElementValue{}, false
+	}
+	if t == "Ljava/lang/Class;" {
+		d := (&resolver{s: s, c: c}).classLiteralDesc(toks)
+		return classfile.ElementValue{Tag: 'c', Class: d}, d != ""
+	}
+	if toks[0].kind == tPunct && toks[0].text == "@" {
+		return s.annotationValue(c, toks, t, depth)
 	}
 	// An enum entry, E.A or A: names joined by dots.
 	for i, tok := range toks {
@@ -89,6 +99,100 @@ func (s *Set) defaultValue(c *Class, toks []token, t string, depth int) (classfi
 		return classfile.ElementValue{}, false
 	}
 	return classfile.ElementValue{Tag: 'e', Enum: [2]string{t, last.text}}, true
+}
+
+// AnnotationClasses is what an Outside that knows the methods of the class
+// path's annotations implements, whose types their arguments in a default
+// value have.
+type AnnotationClasses interface {
+	// Element returns the descriptor of the type of an annotation
+	// class's element, or "" if it knows none.
+	Element(class, name string) string
+}
+
+// elementDesc returns the descriptor of the type of annotation class's
+// element name, or "".
+func (s *Set) elementDesc(class, name string) string {
+	if c := s.classes[class]; c != nil {
+		for _, m := range c.Methods {
+			if c.Kind == KindAnnotation && m.Name == name && len(m.Params) == 0 && m.Ret != nil {
+				return (&resolver{s: s, c: c}).desc(m.Ret)
+			}
+		}
+		return ""
+	}
+	if o, ok := s.Outside.(AnnotationClasses); ok {
+		return o.Element(class, name)
+	}
+	return ""
+}
+
+// annotationValue returns the value of toks, an annotation, @A(x = 1), for
+// an element whose type's descriptor is t, the annotation's.
+func (s *Set) annotationValue(c *Class, toks []token, t string, depth int) (classfile.ElementValue, bool) {
+	args := []token(nil)
+	if i := slices.IndexFunc(toks, func(t token) bool { return t.kind == tPunct && t.text == "(" }); i >= 0 {
+		if last := toks[len(toks)-1]; last.kind != tPunct || last.text != ")" {
+			return classfile.ElementValue{}, false
+		}
+		args = toks[i+1 : len(toks)-1]
+	}
+	class := strings.TrimSuffix(t[1:], ";")
+	ann := &classfile.Annotation{Type: t}
+	for _, part := range splitElements(args) {
+		name := "value"
+		if len(part) > 2 && part[0].kind == tIdent && part[1].kind == tPunct && part[1].text == "=" {
+			name, part = part[0].text, part[2:]
+		}
+		d := s.elementDesc(class, name)
+		if d == "" {
+			return classfile.ElementValue{}, false
+		}
+		v, ok := s.defaultValue(c, part, d, depth+1)
+		if !ok {
+			return classfile.ElementValue{}, false
+		}
+		ann.Values = append(ann.Values, classfile.ElementPair{Name: name, Value: v})
+	}
+	return classfile.ElementValue{Tag: '@', Ann: ann}, true
+}
+
+// classLiteralDesc returns the descriptor of the type that class literal
+// toks, a.B[].class, names, or "" if it isn't one of a type r resolves.
+func (r *resolver) classLiteralDesc(toks []token) string {
+	n := len(toks) - 2
+	if n < 1 || toks[n].text != "." || toks[n+1].kind != tIdent || toks[n+1].text != "class" {
+		return ""
+	}
+	toks = toks[:n]
+	t := &Type{}
+	for len(toks) > 2 && toks[len(toks)-2].text == "[" && toks[len(toks)-1].text == "]" {
+		toks = toks[:len(toks)-2]
+		t.Dims++
+	}
+	if len(toks) == 1 && primDesc[toks[0].text] != "" {
+		t.Prim = toks[0].text
+		return r.desc(t)
+	}
+	if len(toks)%2 == 0 {
+		return ""
+	}
+	for i, tok := range toks {
+		switch {
+		case i%2 == 1:
+			if tok.kind != tPunct || tok.text != "." {
+				return ""
+			}
+		case tok.kind != tIdent:
+			return ""
+		default:
+			t.Segs = append(t.Segs, Seg{Name: tok.text})
+		}
+	}
+	if class, tp := r.classType(t); tp != nil || !r.s.known(class) {
+		return ""
+	}
+	return r.desc(t)
 }
 
 // splitElements splits toks, the elements of an array initializer, at

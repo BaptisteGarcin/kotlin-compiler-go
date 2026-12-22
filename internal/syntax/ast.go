@@ -2158,6 +2158,11 @@ type Call struct {
 	// Ungrouped is set on such a call that the checker writes for code
 	// a compiler plugin generates without one, which never gets a group.
 	Ungrouped bool
+	// Elements is set by the checker on an instance of an annotation of
+	// the class path or the program's Java sources, A(x): the parameters
+	// of the Java annotations in its default values, which codegen
+	// creates instances of.
+	Elements types.Elements
 	// ArgMap gives the parameter of Sym each argument is passed to, if
 	// that is not the one at its position: with varargs, omitted default
 	// arguments or a trailing lambda.

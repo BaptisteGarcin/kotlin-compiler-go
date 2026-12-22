@@ -44,6 +44,9 @@ type gen struct {
 	code    *cf.Code
 	owner   *types.ClassSym // class whose members are being generated
 	retType types.Type
+	// elements are, in a class that implements an annotation, those of
+	// its default values (see syntax.Call.Elements).
+	elements types.Elements
 	// plugin is set in the body of a function that a compiler plugin
 	// declares, whose code, as kotlinc's plugins' IR, has no checks of
 	// platform-typed values.

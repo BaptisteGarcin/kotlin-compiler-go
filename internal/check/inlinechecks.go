@@ -333,6 +333,14 @@ func (c *Checker) inlineUsage(d *syntax.FunDecl) {
 				switch n := n.(type) {
 				case *syntax.Call:
 					callArgs(n)
+				case *syntax.Binary:
+					if n.Call != nil {
+						callArgs(n.Call) // x = x.plus(p) of x += p
+					}
+				case *syntax.Index:
+					if n.Call != nil {
+						callArgs(n.Call)
+					}
 				case *syntax.Lambda, *syntax.LocalFun, *syntax.ObjectExpr, *syntax.LocalClass:
 					return false
 				}
@@ -370,6 +378,10 @@ func (c *Checker) inlineUsage(d *syntax.FunDecl) {
 		case *syntax.Binary:
 			if n.Call != nil {
 				callArgs(n.Call) // this..p is this.rangeTo(p)
+			}
+		case *syntax.Index:
+			if n.Call != nil {
+				callArgs(n.Call) // this[p] is this.get(p), this[i] = p is this.set(i, p)
 			}
 		case *syntax.Assign:
 			operatorCalls(n.Stmts) // this += p is this.plusAssign(p)

@@ -1125,6 +1125,25 @@ func (o *javaOutside) Constant(class, field string) (any, string) {
 	return nil, ""
 }
 
+// Element returns the descriptor of the type of an element of an
+// annotation class of the class path, or "" if it has none of the name or
+// is one of the program's Kotlin classes.
+func (o *javaOutside) Element(class, name string) string {
+	if o.kotlin[class] != nil {
+		return ""
+	}
+	info, err := o.cp.Load(class)
+	if err != nil {
+		return ""
+	}
+	for _, m := range info.Methods {
+		if ret, ok := strings.CutPrefix(m.Desc, "()"); ok && m.Name == name {
+			return ret
+		}
+	}
+	return ""
+}
+
 // kotlinClasses returns the program's classes by internal name, nested
 // ones too, and its files' facades.
 func kotlinClasses(files []*syntax.File) map[string]*kotlinClass {

@@ -829,10 +829,12 @@ Java classes directly for the rest. Also:
   error, as with `kotlinc` (`INLINE_FROM_HIGHER_PLATFORM`).
 - The program's inline function inlines the lambdas of a parameter that
   its body only invokes, as `c(x)` or `c.invoke(x)`, or passes on to
-  another inline function, or, for a crossinline parameter, only invokes
+  another inline function, an operator too (`a + c`), or, for a
+  crossinline parameter, only invokes
   or passes on in the lambdas and object expressions of its body, which
   each copy then copies the lambda into, as `kotlinc` does. A lambda for
-  a crossinline parameter that a local function or class uses, that a
+  a crossinline parameter that a local function or class uses, that is
+  passed on to an operator, that a
   nested suspend, composable, `@JvmSerializableLambda` or reflected
   lambda or an object expression with classes of its own invokes, or
   that uses the `this` of a value class, is a function object, where
@@ -1338,22 +1340,14 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   extension doesn't take). Their warnings aren't reported.
 - An instance of a Java annotation of the program's Java sources,
   `J(x)`, must be given the arguments of the elements whose default
-  value is a class literal (`default String.class`) or an annotation
-  (`default @Inner(7)`): `kc` evaluates only a Java source's constant,
-  enum and array defaults. Nor can an instance of a library's
-  annotation, Java or Kotlin, omit an argument whose default value is
-  an instance of a Java annotation.
+  value is, or holds, an annotation of the program's own Kotlin code
+  (`default @K(x = 1)`) or a class literal of a class that `kc` doesn't
+  find.
 - Where annotations are written isn't checked for Java annotations
   without `@Target` or from Java sources, nor whether they repeat on a
   property or with a use-site target, nor, for any annotation, for
   use-site targets on expressions other than `@all:`, nor across a typealias's expansion
   (`@A T` where `typealias T = @A Int`).
-- A class that inherits a member from a Java interface written first
-  and from a Kotlin class, `class X : Base, Derived()`, has the Java
-  method's parameter types, as in `kotlinc`, so `x.delete(s)` takes a
-  `String?` for Java's `String` (KT-50850), but only where neither
-  class nor the member is generic: otherwise it has the Kotlin
-  member's, which `kc` rejects the `String?` for.
 - A few diagnostics `kc` reports as the `kotlinc` command line does,
   where Kotlin's diagnostics tests expect otherwise:
   - `EXTENDING_AN_ANNOTATION_CLASS_ERROR` on each class that inherits

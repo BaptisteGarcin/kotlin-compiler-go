@@ -2,6 +2,7 @@ package check
 
 import (
 	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -3423,66 +3424,151 @@ func (c *Checker) javaMethods(cls *types.ClassSym, name string) []*types.FunSym 
 // intersection override takes the first supertype's signature: of class
 // X : Base, Derived(), where Derived overrides Java's Base.delete(String)
 // or only declares a delete(s: String), x.delete(s) takes Base's String!
-// and a String? (KT-50850). Only of classes without type parameters, and
-// not of a Kotlin parameter of a function type with context parameters,
-// which K2's intersection keeps whichever supertype is first (see
-// contextTypedKotlin).
+// and a String? (KT-50850). The parameters are the same as cls sees them,
+// with the type arguments it gives the supertypes: those of a Base<T>'s
+// delete(T) and a Derived's delete(s: String) in a class X : Base<String>,
+// Derived(). Not of a Kotlin parameter of a function type with context
+// parameters, which K2's intersection keeps whichever supertype is first
+// (see contextTypedKotlin).
 func (c *Checker) firstSuperParams(cls *types.ClassSym, ms []*types.FunSym) []*types.FunSym {
-	if cls.External || len(cls.Supers) < 2 {
+	if cls.External && !cls.FromKotlin {
 		return ms
 	}
 	var out []*types.FunSym
 	for i, f := range ms {
 		o := f.Owner
-		if f.Static || o == nil || o == cls || isJavaClass(o) || len(o.TypeParams) > 0 || len(f.TypeParams) > 0 || len(f.Params) == 0 {
+		if f.Static || o == nil || o == cls || isJavaClass(o) || len(f.Params) == 0 {
 			continue
 		}
-		key := paramKey(f)
-		var g *types.FunSym
+		var params []*types.VarSym
+	supers:
 		for _, st := range cls.Supers {
-			if st.K != types.Class || st.C == o || st.C.IsSubclassOf(o) {
-				break // f's supertype comes first
-			}
-			j := slices.IndexFunc(c.javaMethods(st.C, f.Name), func(h *types.FunSym) bool {
-				return !h.Static && h.Owner != nil && isJavaClass(h.Owner) && len(h.Owner.TypeParams) == 0 && len(h.TypeParams) == 0 && paramKey(h) == key
-			})
-			if j >= 0 {
-				g = c.javaMethods(st.C, f.Name)[j]
+			if st.K != types.Class || st.C == o {
 				break
 			}
-		}
-		if g == nil || len(g.Params) != len(f.Params) {
-			continue
-		}
-		differ := false
-		for j, p := range f.Params {
-			q := g.Params[j].Type
-			if p.Type != q && q.P && p.Type.NonNull().Contexts() == 0 && c.sameType(p.Type, q) {
-				differ = true
-			} else if p.Type != q {
-				differ = false
+			if st.C.IsSubclassOf(o) {
+				// f's supertype comes first: f is as that one has it.
+				if st.C.External && !st.C.FromKotlin {
+					break
+				}
+				for _, h := range c.javaMethods(st.C, f.Name) {
+					if h != f && h.Owner == o && paramKey(h) == paramKey(f) {
+						params = h.Params
+					}
+				}
 				break
 			}
+			for _, g := range c.javaMethods(st.C, f.Name) {
+				if g.Static || g.Owner == nil || !isJavaClass(g.Owner) {
+					continue
+				}
+				if ps, ok := c.javaParams(cls, f, g); ok {
+					params = ps
+					break supers
+				}
+			}
 		}
-		if !differ {
+		if params == nil {
 			continue
 		}
 		if out == nil {
 			out = slices.Clone(ms)
 		}
 		fo := *f
-		fo.Params = make([]*types.VarSym, len(f.Params))
-		for j, p := range f.Params {
-			q := *p
-			q.Type = g.Params[j].Type
-			fo.Params[j] = &q
-		}
+		fo.Params = params
 		out[i] = &fo
 	}
 	if out == nil {
 		return ms
 	}
 	return out
+}
+
+// javaParams returns the parameters of Kotlin method f with the platform
+// types of those of Java method g, and whether g's are the same as f's to
+// class cls, which inherits both. They are nil if g's types are no
+// different.
+func (c *Checker) javaParams(cls *types.ClassSym, f, g *types.FunSym) ([]*types.VarSym, bool) {
+	if len(g.Params) != len(f.Params) || len(g.TypeParams) != len(f.TypeParams) || g.Ext != f.Ext || len(f.Contexts) > 0 {
+		return nil, false
+	}
+	fs, gs := c.memberSubst(cls.This(), f.Owner), c.memberSubst(cls.This(), g.Owner)
+	if len(f.TypeParams) > 0 {
+		// g's type parameters are f's by position, with the same bounds.
+		gs = maps.Clone(gs)
+		if gs == nil {
+			gs = types.Subst{}
+		}
+		for j, p := range g.TypeParams {
+			gs[p] = types.Arg{T: types.ParamType(f.TypeParams[j])}
+		}
+		for j, p := range g.TypeParams {
+			if !c.sameType(fs.ApplyExact(f.TypeParams[j].Bound()), gs.ApplyExact(p.Bound())) {
+				return nil, false
+			}
+		}
+	}
+	params := make([]*types.VarSym, len(f.Params))
+	differ := false
+	for j, p := range f.Params {
+		q := g.Params[j].Type
+		if p.Type != q && (p.Type.NonNull().Contexts() > 0 || !c.sameType(fs.ApplyExact(p.Type), gs.ApplyExact(invariantArray(q)))) {
+			return nil, false
+		}
+		t := platformLike(p.Type, q)
+		if t != p.Type {
+			// An Int and Java's Integer aren't the same on the JVM.
+			dp, ok := types.ParamDesc(p.Type)
+			dt, tok := types.ParamDesc(t)
+			if !ok || !tok || dp != dt {
+				return nil, false
+			}
+			differ = true
+		}
+		v := *p
+		v.Type = t
+		params[j] = &v
+	}
+	if !differ {
+		return nil, true
+	}
+	return params, true
+}
+
+// invariantArray returns Java's array type t, an Array<(out) String!>!,
+// as the Array<String!>! it also is.
+func invariantArray(t types.Type) types.Type {
+	if !t.IsArray() || t.A.Len() != 1 || t.A.Get(0).V != types.Out {
+		return t
+	}
+	t.A = types.MakeArgs([]types.Arg{{T: invariantArray(t.A.Get(0).T)}})
+	return t
+}
+
+// platformLike returns Kotlin type t as the platform type that q, Java's
+// for the same type, is, and so for its type arguments: List<T!>! for a
+// List<T> and Java's List<String>, in terms of t's own type parameters.
+func platformLike(t, q types.Type) types.Type {
+	if t.K == types.Class && q.K == types.Class && t.A.Len() == q.A.Len() {
+		r := q
+		if t.A.Len() > 0 {
+			args := make([]types.Arg, t.A.Len())
+			for i := range args {
+				args[i] = q.A.Get(i)
+				if a := t.A.Get(i); a.V == types.Star {
+					args[i] = a
+				} else if args[i].V != types.Star {
+					args[i].T = platformLike(a.T, args[i].T)
+				}
+			}
+			r.A = types.MakeArgs(args)
+		}
+		return r
+	}
+	if q.P {
+		return t.Platform()
+	}
+	return t
 }
 
 // enhancedOverrides replaces each Java method of ms with a parameter of a

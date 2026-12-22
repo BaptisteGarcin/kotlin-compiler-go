@@ -413,6 +413,7 @@ func (c *Checker) annotationResolve(x *syntax.Call, cls *types.ClassSym, f *type
 	defer func() { c.ctorArgs = saved }()
 	t := c.resolve(x, []callee{{f: f, tparams: tparams}}, want, sink)
 	if x.Sym == f && cls.External {
+		x.Elements = c.annotationElements(cls, params)
 		passed := make([]bool, len(params))
 		for i := range x.Args {
 			j := i
@@ -424,7 +425,7 @@ func (c *Checker) annotationResolve(x *syntax.Call, cls *types.ClassSym, f *type
 			}
 		}
 		for j, q := range params {
-			if !passed[j] && q.Default && !q.Vararg && !completeDefault(cls.AnnotationDefaults[q.Name], q.Type) {
+			if !passed[j] && q.Default && !x.Elements.Known(cls.AnnotationDefaults[q.Name], q.Type) {
 				if v := cls.AnnotationDefaults[q.Name]; v != nil && v.Tag == 0 {
 					c.unsupported(p, "Java source annotation default", "omitting arguments of an annotation of the program's Java sources is not supported: pass %s", q.Name)
 				} else {
@@ -444,44 +445,61 @@ func (c *Checker) annotationResolve(x *syntax.Call, cls *types.ClassSym, f *type
 func (c *Checker) javaAnnotationDefault(x *syntax.Call, cls *types.ClassSym, want types.Type, sink *system) types.Type {
 	f := c.javaAnnotationCtor(cls)
 	x.Ctor = cls
+	x.Elements = c.annotationElements(cls, f.Params)
 	return c.resolve(x, []callee{{f: f}}, want, sink)
 }
 
-// completeDefault reports whether v, the AnnotationDefault of a class-path
-// annotation's parameter of type t, gives every value codegen creates: the
-// annotations in it have values, or default values, for all their
-// parameters.
-func completeDefault(v *classfile.ElementValue, t types.Type) bool {
-	if v == nil {
-		return false
+// annotationElements returns the parameters of the Java annotations whose
+// instances the default values of external annotation class cls, whose
+// parameters are params, hold, and those of the default values of the
+// annotations in them, whose classes codegen writes for all their uses.
+func (c *Checker) annotationElements(cls *types.ClassSym, params []*types.VarSym) types.Elements {
+	if !cls.External {
+		return nil
 	}
-	switch v.Tag {
-	case 0:
-		// A Java source's default, whose value kc doesn't evaluate.
-		return false
-	case '@':
-		if t.K != types.Class || v.Ann == nil || !t.C.KotlinAnnotation() {
-			return false
+	var out types.Elements
+	seen := map[*types.ClassSym]bool{cls: true}
+	var value func(v *classfile.ElementValue, t types.Type)
+	defaults := func(cls *types.ClassSym, params []*types.VarSym) {
+		for _, p := range params {
+			if v := cls.AnnotationDefaults[p.Name]; v != nil {
+				value(v, p.Type)
+			}
 		}
-		for _, p := range t.C.AnnotationParams {
-			pv := t.C.AnnotationDefaults[p.Name]
-			for i := range v.Ann.Values {
-				if v.Ann.Values[i].Name == p.Name {
-					pv = &v.Ann.Values[i].Value
+	}
+	value = func(v *classfile.ElementValue, t types.Type) {
+		switch {
+		case v.Tag == '[':
+			for i := range v.Elems {
+				value(&v.Elems[i], types.VarargElem(t))
+			}
+		case v.Tag == '@' && t.K == types.Class && v.Ann != nil && t.C.Java == nil:
+			params := t.C.AnnotationParams
+			if !t.C.KotlinAnnotation() {
+				params = c.javaAnnotationCtor(t.C).Params
+			}
+			for _, p := range params {
+				for i := range v.Ann.Values {
+					if v.Ann.Values[i].Name == p.Name {
+						value(&v.Ann.Values[i].Value, p.Type)
+					}
 				}
 			}
-			if !completeDefault(pv, p.Type) {
-				return false
+			if seen[t.C] {
+				return
 			}
-		}
-	case '[':
-		for i := range v.Elems {
-			if !completeDefault(&v.Elems[i], types.VarargElem(t)) {
-				return false
+			seen[t.C] = true
+			if !t.C.KotlinAnnotation() {
+				if out == nil {
+					out = types.Elements{}
+				}
+				out[t.C] = params
 			}
+			defaults(t.C, params)
 		}
 	}
-	return true
+	defaults(cls, params)
+	return out
 }
 
 // localAnnotationClass reports a local class d that is an annotation

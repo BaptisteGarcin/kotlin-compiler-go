@@ -569,8 +569,9 @@ func (c *Checker) annotationValues(cls *types.ClassSym, targs []*syntax.TypeArg,
 	for j, v := range params {
 		if len(byParam[j]) == 0 {
 			switch {
-			case v.Vararg:
-				// No arguments for a vararg parameter: kotlinc writes [].
+			case v.Vararg && !v.Default:
+				// No arguments for a vararg parameter: kotlinc writes [],
+				// unless it has a default value, which [] would hide.
 				values = append(values, syntax.AnnotationValue{Name: v.Name, Type: v.Type, Array: true, Omitted: true})
 			case !v.Default && (cls.Annotation || javaAnnotation(cls) || cls.External && cls.FromKotlin && cls.AnnotationParams != nil) &&
 				!(c.nestedAnnots == 0 && c.expectAliasDefault(c.annotName, v.Name)):

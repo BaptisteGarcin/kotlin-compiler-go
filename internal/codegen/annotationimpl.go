@@ -34,7 +34,7 @@ func javaAnnotationClass(cls *types.ClassSym) bool {
 
 // annotationNew creates an instance of annotation class x.Ctor.
 func (g *gen) annotationNew(x *syntax.Call) {
-	impl := g.annotationImpl(x.Ctor, x.Sym.Params, x.P.Line)
+	impl := g.annotationImpl(x.Ctor, x.Sym.Params, x.Elements, x.P.Line)
 	d := methodDesc(x.Sym.Params, types.UnitType)
 	g.code.New(impl)
 	g.code.Op(cf.DUP)
@@ -48,17 +48,18 @@ func (g *gen) annotationNew(x *syntax.Call) {
 
 // annotationImpl returns the class that implements annotation class ann,
 // which it writes the first time, with the line of that instantiation.
-// Its constructor takes params.
-func (g *gen) annotationImpl(ann *types.ClassSym, params []*types.VarSym, line int) string {
+// Its constructor takes params, and those of the Java annotations in its
+// default values elements.
+func (g *gen) annotationImpl(ann *types.ClassSym, params []*types.VarSym, elements types.Elements, line int) string {
 	outer := g.cls.Name
 	if g.owner != nil {
 		outer = g.owner.Name
 	}
-	return g.annotationImplIn(ann, params, outer, line)
+	return g.annotationImplIn(ann, params, elements, outer, line)
 }
 
 // annotationImplIn is annotationImpl in class outer.
-func (g *gen) annotationImplIn(ann *types.ClassSym, params []*types.VarSym, outer string, line int) string {
+func (g *gen) annotationImplIn(ann *types.ClassSym, params []*types.VarSym, elements types.Elements, outer string, line int) string {
 	if name, ok := g.shared.annImpls[ann]; ok {
 		return name
 	}
@@ -69,6 +70,7 @@ func (g *gen) annotationImplIn(ann *types.ClassSym, params []*types.VarSym, oute
 	}
 	g.shared.annImpls[ann] = name
 	ig := &gen{file: g.file, shared: g.shared, noLines: 1}
+	ig.elements = elements
 	ig.annotationClassImpl(name, outer, ann, params, line, false)
 	return name
 }
@@ -165,10 +167,9 @@ func (g *gen) annotationClassImpl(name, outer string, ann *types.ClassSym, param
 		masks := g.allocMasks(len(params), ctorMarker)
 		for j, p := range params {
 			lib := ann.AnnotationDefaults[p.Name] // a class-path annotation's
-			if !p.Default || lib == nil && (j >= len(defaults) || defaults[j].Default == nil) || lib != nil && lib.Tag == 0 {
-				// Tag 0: a default of the program's Java sources, whose
-				// value kc doesn't know, which the checker has every
-				// instantiation pass.
+			if !p.Default || lib == nil && (j >= len(defaults) || defaults[j].Default == nil) || lib != nil && !g.elements.Known(lib, p.Type) {
+				// A default whose value kc doesn't know, which the
+				// checker has every instantiation pass.
 				continue
 			}
 			skip := cf.NewLabel()
@@ -321,7 +322,7 @@ func (g *gen) elementValue(v cf.ElementValue, t types.Type, outer string, line i
 	case 'c':
 		switch d := v.Class; {
 		case d == "V":
-			g.code.FieldInsn(cf.GETSTATIC, "java/lang/Void", "TYPE", "Ljava/lang/Class;")
+			g.code.LdcClass("kotlin/Unit") // Java's void.class, as kotlinc reads it
 		case len(d) == 1:
 			g.code.FieldInsn(cf.GETSTATIC, boxClass(types.DescKind(d[0])), "TYPE", "Ljava/lang/Class;")
 		default:
@@ -332,21 +333,12 @@ func (g *gen) elementValue(v cf.ElementValue, t types.Type, outer string, line i
 	case '@':
 		cls := t.C
 		cls.Ensure()
-		params := cls.AnnotationParams
-		impl := g.annotationImplIn(cls, params, outer, line)
+		params, _ := g.elements.Params(cls)
+		impl := g.annotationImplIn(cls, params, g.elements, outer, line)
 		g.code.New(impl)
 		g.code.Op(cf.DUP)
 		for _, p := range params {
-			var pv *cf.ElementValue
-			for i := range v.Ann.Values {
-				if v.Ann.Values[i].Name == p.Name {
-					pv = &v.Ann.Values[i].Value
-				}
-			}
-			if pv == nil {
-				pv = cls.AnnotationDefaults[p.Name]
-			}
-			g.elementValue(*pv, p.Type, outer, line)
+			g.elementValue(*g.elements.Value(v.Ann, cls, p.Name), p.Type, outer, line)
 		}
 		g.code.Invoke(cf.INVOKESPECIAL, impl, "<init>", methodDesc(params, types.UnitType))
 	case '[':

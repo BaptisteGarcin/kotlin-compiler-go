@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -63,11 +64,13 @@ func invokeCall(x *syntax.Call, name string) *syntax.Ident {
 
 // invokeCalls rewrites the body of d's explicit invokes of its inlinable
 // parameter name, name.invoke(args), as name(args), the form the checker
-// and the copies of the body inline.
+// and the copies of the body inline. Not those of another variable of the
+// name.
 func invokeCalls(d *syntax.FunDecl, name string) {
+	others := shadowedUses(d, name)
 	visit := func(n any) bool {
 		if x, ok := n.(*syntax.Call); ok {
-			if id := invokeCall(x, name); id != nil {
+			if id := invokeCall(x, name); id != nil && !others[id] {
 				x.Fun = id
 			}
 		}
@@ -173,6 +176,7 @@ func forwardedToCopied(d *syntax.FunDecl, name string, byName map[string][]*synt
 // than d, and its parameter, that the body of d may pass its parameter
 // name to, by the call's name.
 func forwardTargets(d *syntax.FunDecl, name string, byName map[string][]*syntax.FunDecl, visit func(g *syntax.FunDecl, j int)) {
+	others := shadowedUses(d, name)
 	inspect := func(n any) bool {
 		x, ok := n.(*syntax.Call)
 		if !ok {
@@ -186,7 +190,7 @@ func forwardTargets(d *syntax.FunDecl, name string, byName map[string][]*syntax.
 			callee = f.Name
 		}
 		for k, a := range x.Args {
-			if id, ok := a.(*syntax.Ident); !ok || id.Name != name {
+			if id, ok := a.(*syntax.Ident); !ok || id.Name != name || others[id] {
 				continue
 			}
 			for _, g := range byName[callee] {
@@ -220,6 +224,7 @@ func forwardTargets(d *syntax.FunDecl, name string, byName map[string][]*syntax.
 // function object: one in byName, or one of the class path's.
 func forwardedToObject(d *syntax.FunDecl, name string, byName map[string][]*syntax.FunDecl, c *Checker) bool {
 	found := false
+	others := shadowedUses(d, name)
 	visit := func(n any) bool {
 		x, ok := n.(*syntax.Call)
 		if !ok || found {
@@ -233,7 +238,7 @@ func forwardedToObject(d *syntax.FunDecl, name string, byName map[string][]*synt
 			callee = f.Name
 		}
 		for k, a := range x.Args {
-			if id, ok := a.(*syntax.Ident); !ok || id.Name != name {
+			if id, ok := a.(*syntax.Ident); !ok || id.Name != name || others[id] {
 				continue
 			}
 			for _, g := range byName[callee] {
@@ -312,23 +317,33 @@ func (c *Checker) libTakesObject(name string, x *syntax.Call, k int, ext bool) b
 // parameter may be used so in a lambda or an object expression too,
 // whose copies the lambda passed for it is copied into, as kotlinc copies
 // it: nested reports whether it is. One used in a local function or a
-// local class is a function object.
+// local class is a function object. A variable of the name that the body
+// declares isn't the parameter (see shadowedUses).
 func onlyInvoked(d *syntax.FunDecl, name string, crossinline bool) (ok, nested bool) {
-	invoked := map[*syntax.Ident]bool{}
+	others := shadowedUses(d, name)
+	invoked := maps.Clone(others)
 	ok = true
+	// An argument, also of an operator's call, which inlineUsage reports
+	// if the function doesn't inline it. Not of an operator's for a
+	// crossinline parameter, whose callee forwardInlinable doesn't see.
+	forwarded := func(a syntax.Expr) {
+		if id, ok := a.(*syntax.Ident); ok && id.Name == name {
+			invoked[id] = true
+		}
+	}
 	var visit func(n any) bool
 	visit = func(n any) bool {
 		switch n := n.(type) {
 		case *syntax.LocalFun, *syntax.LocalClass:
-			if crossinline && mentions(n, name) {
+			if crossinline && mentions(n, name, others) {
 				ok = false
 			}
 		case *syntax.Lambda:
-			if crossinline && mentions(n, name) {
+			if crossinline && mentions(n, name, others) {
 				nested = true
 			}
 		case *syntax.ObjectExpr:
-			if crossinline && mentions(n, name) {
+			if crossinline && mentions(n, name, others) {
 				// syntax.Inspect doesn't enter the class's members.
 				nested = true
 				syntax.InspectClass(n.Decl, visit)
@@ -348,8 +363,21 @@ func onlyInvoked(d *syntax.FunDecl, name string, crossinline bool) (ok, nested b
 				}
 			}
 			for _, a := range n.Args {
-				if id, ok := a.(*syntax.Ident); ok && id.Name == name {
-					invoked[id] = true // forwarded: f(name)
+				forwarded(a) // f(name)
+			}
+		case *syntax.Binary:
+			if !crossinline {
+				forwarded(n.X) // name in x
+				forwarded(n.Y) // x + name
+			}
+		case *syntax.Assign:
+			if !crossinline {
+				forwarded(n.Value) // x += name, x[i] = name
+			}
+		case *syntax.Index:
+			if !crossinline {
+				for _, a := range n.Args {
+					forwarded(a) // x[name]
 				}
 			}
 		case *syntax.Ident:
@@ -368,16 +396,136 @@ func onlyInvoked(d *syntax.FunDecl, name string, crossinline bool) (ok, nested b
 	return ok, ok && nested
 }
 
+// shadowedUses returns the uses of name in the code of d that another
+// variable of the name takes, one that a declaration in d's code
+// declares around them: a local variable, a parameter of a lambda or of
+// an object expression's member, or the variable of a for loop, a catch
+// block or a when's subject. A call, name(args), isn't one, as it is the
+// parameter's where the variable has no invoke, nor is a use in an
+// object expression with a property of the name, before which K2 takes
+// the parameter. Local functions and classes, which an inline function
+// can't have, are left out.
+func shadowedUses(d *syntax.FunDecl, name string) map[*syntax.Ident]bool {
+	uses := map[*syntax.Ident]bool{}
+	callees := map[*syntax.Ident]bool{}
+	var mark func(n any) bool
+	mark = func(n any) bool {
+		switch n := n.(type) {
+		case *syntax.Call:
+			if id, ok := n.Fun.(*syntax.Ident); ok {
+				callees[id] = true
+			}
+		case *syntax.Ident:
+			if n.Name == name && !callees[n] {
+				uses[n] = true
+			}
+		case *syntax.ObjectExpr:
+			syntax.InspectClass(n.Decl, mark)
+		}
+		return true
+	}
+	fun := func(params []*syntax.Param, body *syntax.Block, expr syntax.Expr) {
+		if slices.ContainsFunc(params, func(p *syntax.Param) bool { return p.Name == name }) {
+			syntax.Inspect(body, mark)
+			if expr != nil {
+				syntax.Inspect(expr, mark)
+			}
+		}
+	}
+	var visit func(n any) bool
+	var class func(cd *syntax.ClassDecl)
+	class = func(cd *syntax.ClassDecl) {
+		for _, m := range cd.Members {
+			switch m := m.(type) {
+			case *syntax.FunDecl:
+				fun(m.Params, m.Body, m.ExprBody)
+			case *syntax.PropDecl:
+				if m.Setter != nil {
+					fun(m.Setter.Params, m.Setter.Body, m.Setter.ExprBody)
+				}
+			case *syntax.SecondaryCtor:
+				fun(m.Params, m.Body, nil)
+			case *syntax.ClassDecl:
+				class(m)
+			}
+		}
+		syntax.InspectClass(cd, visit)
+	}
+	visit = func(n any) bool {
+		switch n := n.(type) {
+		case *syntax.Block:
+			for i, st := range n.Stmts {
+				if declaresVar(st, name) {
+					for _, after := range n.Stmts[i+1:] {
+						syntax.Inspect(after, mark)
+					}
+					break
+				}
+			}
+		case *syntax.While:
+			// The condition of a do-while loop is in its body's scope.
+			if n.Do && n.Body != nil && slices.ContainsFunc(n.Body.Stmts, func(st syntax.Stmt) bool { return declaresVar(st, name) }) {
+				syntax.Inspect(n.Cond, mark)
+			}
+		case *syntax.For:
+			if n.Var == name || slices.Contains(n.Names, name) {
+				syntax.Inspect(n.Body, mark)
+			}
+		case *syntax.Try:
+			for _, cb := range n.Catches {
+				if cb.Name == name {
+					syntax.Inspect(cb.Body, mark)
+				}
+			}
+		case *syntax.When:
+			if n.SubjVar == name {
+				for _, b := range n.Branches {
+					for _, cond := range b.Conds {
+						if cond.X != nil {
+							syntax.Inspect(cond.X, mark)
+						}
+					}
+					if b.Guard != nil {
+						syntax.Inspect(b.Guard, mark)
+					}
+					syntax.Inspect(b.Body, mark)
+				}
+			}
+		case *syntax.Lambda:
+			if slices.ContainsFunc(n.Params, func(p *syntax.LambdaParam) bool { return p.Name == name || slices.Contains(p.Names, name) }) {
+				syntax.Inspect(n.Body, mark)
+			}
+		case *syntax.ObjectExpr:
+			class(n.Decl)
+		}
+		return true
+	}
+	inspectInline(d, visit)
+	return uses
+}
+
+// declaresVar reports whether statement st declares a local variable
+// name.
+func declaresVar(st syntax.Stmt, name string) bool {
+	switch st := st.(type) {
+	case *syntax.VarStmt:
+		return st.Name == name && !st.Unnamed
+	case *syntax.Destructure:
+		return slices.Contains(st.Names, name)
+	}
+	return false
+}
+
 // mentions reports whether name occurs in node as an identifier or the
 // name of a member call, also in the members of the object expressions
-// and local classes in it.
-func mentions(node any, name string) bool {
+// and local classes in it, but for the uses of another variable, others.
+func mentions(node any, name string, others map[*syntax.Ident]bool) bool {
 	found := false
 	var visit func(n any) bool
 	visit = func(n any) bool {
 		switch n := n.(type) {
 		case *syntax.Ident:
-			found = found || n.Name == name
+			found = found || n.Name == name && !others[n]
 		case *syntax.Member:
 			found = found || n.Name == name
 		case *syntax.ObjectExpr:
