@@ -452,6 +452,7 @@ type member struct {
 	anns               annotations
 	params             []annotations // the parameters', by index
 	synthetic          int           // leading parameters without annotations: see SyntheticParams
+	paramNames         []ParamName   // the MethodParameters set by NameParams, by index
 	deflt              *ElementValue // an annotation method's AnnotationDefault
 	deprecated         bool          // the Deprecated attribute
 	signature          string        // the Signature attribute, if any
@@ -498,6 +499,9 @@ type Class struct {
 	// of one uncast, create its arrays as Object arrays and declare its
 	// locals as Objects, as kotlinc does where Kotlin infers such a type.
 	Hidden func(name string) bool
+	// ParamNames says whether the class's methods get a MethodParameters
+	// attribute, which kotlinc writes with -java-parameters.
+	ParamNames bool
 	// Enclosing is set on a local or anonymous class declared in a
 	// method: the EnclosingMethod attribute's class, method name and
 	// descriptor.
@@ -749,6 +753,11 @@ func (c *Class) appendMemberAttrs(b []byte, m *member) ([]byte, int) {
 		}
 		params("RuntimeVisibleParameterAnnotations", true)
 		params("RuntimeInvisibleParameterAnnotations", false)
+	}
+	if c.ParamNames {
+		var k int
+		b, k = c.appendMethodParameters(b, m)
+		n += k
 	}
 	if m.deflt != nil {
 		name := c.Utf8("AnnotationDefault")

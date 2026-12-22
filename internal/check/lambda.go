@@ -940,10 +940,9 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 	}
 	if !x.Inline {
 		// An inlined lambda's body is part of the enclosing function: return,
-		// break and continue can leave it, and a try in it is in the
-		// arguments of a constructor call that the lambda is.
+		// break and continue can leave it.
 		c.loopsOutside = c.loopsOutside || len(c.loops) > 0
-		c.retAllowed, c.loops, c.ctorArgs = false, nil, false
+		c.retAllowed, c.loops = false, nil
 	}
 	c.allowRange = false
 	platUnit := w.ret.P && isUnitClass(w.ret)

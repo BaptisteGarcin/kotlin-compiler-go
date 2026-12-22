@@ -73,7 +73,7 @@ func safeUnitCall(x syntax.Expr, t types.Type) bool {
 // rangeExpr checks an expression in a position where ranges are allowed.
 func (c *Checker) rangeExpr(x syntax.Expr) types.Type {
 	c.allowRange = true
-	return c.expr(x, noWant)
+	return c.expr(c.standalone(x), noWant)
 }
 
 func (c *Checker) wantBool(x syntax.Expr) {
@@ -186,7 +186,7 @@ func (c *Checker) expr1(x syntax.Expr, want types.Type, allowRange bool, sink *s
 	case *syntax.StringLit:
 		for _, p := range x.Parts {
 			if p.X != nil {
-				c.value(p.X, noWant)
+				c.value(c.standalone(p.X), noWant)
 			}
 		}
 		return types.StringType
@@ -667,7 +667,7 @@ func (c *Checker) notNullExpr(x *syntax.NotNull, want types.Type, sink *system) 
 		}
 		return t.NonNull()
 	}
-	t := c.declaredIfNull(x.X, c.value(x.X, xw))
+	t := c.declaredIfNull(x.X, c.value(c.standalone(x.X), xw))
 	c.noteMaybeNull(x, t)
 	if t.K == types.Invalid {
 		return t

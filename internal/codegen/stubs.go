@@ -358,7 +358,7 @@ func (g *gen) implsClass(cd *syntax.ClassDecl, fds []*syntax.FunDecl) {
 	g.cls, g.implsThis = c, true
 	for _, fd := range fds {
 		access := uint16(cf.AccPublic | cf.AccStatic)
-		if fd.Visibility == syntax.Private {
+		if implsPrivate(fd.Sym) {
 			access = cf.AccPrivate | cf.AccStatic
 		}
 		g.function(fd, access)
@@ -638,6 +638,7 @@ func (g *gen) defaultImpls(cd *syntax.ClassDecl, iface *cf.Class) *cf.Class {
 			panic(err)
 		}
 		code = c.NewMethod(cf.AccPublic|cf.AccStatic|m.synthetic(), m.name, d)
+		c.LastMethod().NameParams(thisParam)
 		if !m.hidden && m.fun != nil {
 			g.signInherited(c.LastMethod(), cd.Sym, m.owner, m.fun, md)
 		}

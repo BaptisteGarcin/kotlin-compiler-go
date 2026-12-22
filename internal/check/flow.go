@@ -2074,6 +2074,10 @@ func (c *Checker) eitherNarrows(first, ctx, second []narrow) []narrow {
 // another file, a package-private Java interface of another package
 // (smartCasts/smartcastToInvisibleType_java.kt).
 func (c *Checker) invisibleSmartCast(t types.Type) bool {
+	if t.K == types.TypeParam {
+		// A type parameter of such a bound, or an intersection of one.
+		return slices.ContainsFunc(t.Param().Bounds, c.invisibleSmartCast)
+	}
 	return t.K == types.Class && t.C != nil && (!c.classVisible(t.C) || c.invisibleLibraryClass(t.C))
 }
 

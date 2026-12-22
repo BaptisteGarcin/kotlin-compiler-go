@@ -106,6 +106,7 @@ func (g *gen) samWrapperClass(name, outer string, iface *types.ClassSym, m *type
 	}
 
 	g.code = c.NewMethod(access, "<init>", "("+fn+")V")
+	c.LastMethod().NameParams(paramNamed("function")...)
 	g.code.AllocLocal(self)
 	g.code.AllocLocal(fn)
 	g.code.Local(cf.ALOAD, 1)
@@ -188,6 +189,7 @@ func (g *gen) samWrapperClass(name, outer string, iface *types.ClassSym, m *type
 func (g *gen) adapterEquality(c *cf.Class, iface string) {
 	self := "L" + c.Name + ";"
 	g.code = c.NewMethod(cf.AccPublic|cf.AccFinal, "equals", "(Ljava/lang/Object;)Z")
+	c.LastMethod().NameParams(paramNamed("other")...)
 	g.code.AllocLocal(self)
 	g.code.AllocLocal(objectDesc)
 	no := cf.NewLabel()

@@ -528,6 +528,9 @@ func (g *gen) continuationClass(sm *stateMachine) {
 	g.debugMetadata(c, sm, sm.name, owner)
 
 	code := c.NewMethod(access, "<init>", sm.ctorDesc(owner))
+	if sm.this {
+		c.LastMethod().NameParams(paramNamed("this$0", "$completion")...)
+	}
 	code.AllocLocal("L" + sm.cls + ";")
 	if sm.this {
 		code.Local(cf.ALOAD, 0)

@@ -550,7 +550,7 @@ func (c *Checker) stmt(s syntax.Stmt, valueUsed bool, want types.Type) types.Typ
 	switch s := s.(type) {
 	case *syntax.ExprStmt:
 		if valueUsed {
-			return c.value(s.X, want)
+			return c.value(c.standalone(s.X), want)
 		}
 		return c.exprStmt(s.X)
 	case *syntax.VarStmt:
@@ -752,7 +752,7 @@ func (c *Checker) exprStmt(x syntax.Expr) types.Type {
 		}
 		t = c.expr(x, noWant)
 	default:
-		t = c.expr(x, noWant)
+		t = c.expr(c.standalone(x), noWant)
 	}
 	if n := len(c.lrets); n > 0 && c.lrets[n-1].tail == x {
 		c.lrets[n-1].tailType = t
@@ -858,10 +858,8 @@ func (c *Checker) varStmt(s *syntax.VarStmt) {
 		}
 		c.noInferInit(s.Init, n)
 	default:
-		c.elvisFull, _ = s.Init.(*syntax.Binary) // see elvisHint
 		nerrs := len(c.errs)
-		t = types.ApproxFlexNothing(c.value(s.Init, noWant))
-		c.elvisFull = nil
+		t = types.ApproxFlexNothing(c.value(c.standalone(s.Init), noWant))
 		c.pclaInitLambda(s.Init)
 		uninferred = c.uninferredValue(s.Init, t, nerrs)
 		if d, ok := c.smartCastFrom(s.Init, t); ok && s.Mutable {

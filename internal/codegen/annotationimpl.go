@@ -36,14 +36,34 @@ func javaAnnotationClass(cls *types.ClassSym) bool {
 func (g *gen) annotationNew(x *syntax.Call) {
 	impl := g.annotationImpl(x.Ctor, x.Sym.Params, x.Elements, x.P.Line)
 	d := methodDesc(x.Sym.Params, types.UnitType)
-	g.code.New(impl)
-	g.code.Op(cf.DUP)
-	if mask := g.callArgs(x, x.Sym); mask.any() {
+	var mask argMask
+	if g.argsSuspend(x.Args) || inlinesCode(x.Args) {
+		mask = g.argsFirst(x, impl) // as a class's constructor call
+	} else {
+		g.code.New(impl)
+		g.code.Op(cf.DUP)
+		mask = g.callArgs(x, x.Sym)
+	}
+	if mask.any() {
 		g.pushMask(mask, len(x.Sym.Params))
 		d = defaultsDesc(d, len(x.Sym.Params), ctorMarker)
 	}
 	g.code.Invoke(cf.INVOKESPECIAL, impl, "<init>", d)
 	g.code.Checkcast(x.Ctor.Name)
+}
+
+// argsFirst evaluates the arguments of constructor call x before the new
+// of class name, whose object is below them on the stack, and returns the
+// mask of the omitted ones.
+func (g *gen) argsFirst(x *syntax.Call, name string) argMask {
+	depth := g.code.Depth()
+	g.outerArg(x)
+	mask := g.callArgs(x, x.Sym)
+	args, _ := g.code.SpillAbove(depth)
+	g.code.New(name)
+	g.code.Op(cf.DUP)
+	g.code.Unspill(args)
+	return mask
 }
 
 // annotationImpl returns the class that implements annotation class ann,
@@ -125,6 +145,7 @@ func (g *gen) annotationClassImpl(name, outer string, ann *types.ClassSym, param
 	slots := make([]int, len(params))
 	d := methodDesc(params, types.UnitType)
 	g.code = c.NewMethod(cf.AccPublic, "<init>", d)
+	g.nameFun(c.LastMethod(), &types.FunSym{}, nil, params, nil)
 	g.code.AllocLocal(self)
 	for i, p := range params {
 		slots[i] = g.code.AllocLocal(desc(p.Type))
@@ -214,6 +235,7 @@ func (g *gen) annotationClassImpl(name, outer string, ann *types.ClassSym, param
 	// equals compares the values of the annotation's methods, on both
 	// sides, so that an instance equals the JVM's of the same annotation.
 	g.code = c.NewMethod(cf.AccPublic|cf.AccFinal, "equals", "(Ljava/lang/Object;)Z")
+	c.LastMethod().NameParams(paramNamed("other")...)
 	g.code.AllocLocal(self)
 	g.code.AllocLocal("Ljava/lang/Object;")
 	other := g.code.AllocLocal("L" + ann.Name + ";")

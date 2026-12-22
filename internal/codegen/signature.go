@@ -541,6 +541,11 @@ func (g *gen) signFun(mr cf.MemberRef, f *types.FunSym, fd *syntax.FunDecl, desc
 // params, as an overload of @JvmOverloads, or for one of a member that
 // this inherits, whose types sub maps to those this sees.
 func (g *gen) signParams(mr cf.MemberRef, f *types.FunSym, fd *syntax.FunDecl, desc string, this types.Type, fparams []*types.VarSym, sub types.Subst) {
+	if this.K != types.Invalid {
+		g.nameFun(mr, f, fd, fparams, nil, thisParam)
+	} else {
+		g.nameFun(mr, f, fd, fparams, nil)
+	}
 	if s := g.funSig(f, fd, desc, this, fparams, sub, nil, nil); s != "" {
 		mr.SetSignature(s)
 	}
@@ -673,6 +678,7 @@ func (g *gen) signLocal(mr cf.MemberRef, lf *syntax.LocalFun, desc string) {
 	}
 	syntax.Inspect(fd.Body, body)
 	syntax.Inspect(fd.ExprBody, body)
+	g.nameFun(mr, f, fd, f.Params, frameParams(lf.Frame))
 	frame := g.frameParts(lf.Frame)
 	for _, p := range frame {
 		see(p.t)
@@ -738,8 +744,10 @@ func (g *gen) signAccessor(mr cf.MemberRef, t types.Type, ref *syntax.TypeRef, d
 		if composable {
 			parts = append(parts, sigPart{t: types.InvalidType}, sigPart{t: types.InvalidType})
 		}
+		g.nameAccessor(mr, ctx)
 		s = methodSig(nil, parts, typedPart(t, ref), d, 0, m)
 	} else {
+		g.nameAccessor(mr, ctx, "<set-?>")
 		s = methodSig(nil, append(parts, typedPart(t, ref)), sigPart{t: types.UnitType}, d, 0, m)
 	}
 	if s != "" {
@@ -769,6 +777,7 @@ func propRef(p *types.VarSym) *syntax.TypeRef {
 // class captures, which the constructor takes first. params are its
 // parameters' declarations, and as its annotations.
 func (g *gen) signCtor(mr cf.MemberRef, cls *types.ClassSym, f *types.FunSym, params []*syntax.Param, d string, as []syntax.Annotation) {
+	g.nameCtor(mr, cls, f.Params)
 	if len(f.Params) != len(params) {
 		return
 	}

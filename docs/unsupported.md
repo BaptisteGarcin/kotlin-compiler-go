@@ -596,6 +596,10 @@ own tests.
     (`deprecatedAnnotationOnlyOnActual_useInCommon`).
   - The experimental features `ExpectRefinement` and
     `DirectJavaActualization` can't be turned on.
+  - An actual declaration whose types are written with a typealias that
+    has type parameters (`typealias L<T> = List<T>`) doesn't match an
+    expect one written with what it stands for, and is reported; other
+    typealiases are expanded.
 
   Context-sensitive resolution differs from `kotlinc`'s in one shape
   (the conformance tests' gaps are listed in `bench/results/`): in an
@@ -759,8 +763,13 @@ own tests.
     `Unit`, where K2 infers a captured type.
   - The right side of an elvis gives the call on its left its
     variables before that call's lambda is analyzed, as K2's `K` of
-    `elvis(x: K?, y: K)` does, only in the initializer of a local
-    declared without a type: `val x = find { it.length } ?: ""`.
+    `elvis(x: K?, y: K)` does, where the elvis's type is inferred from
+    it alone: `val x = find { it.length } ?: ""`, an inferred body, a
+    receiver or a statement. Not where the elvis is a generic call's
+    argument, `listOf(find { it.length } ?: "")`, nor where the right
+    side has a lambda, an `if`, a `when` or a `try`, or is a call on a
+    literal, `1 to 2`. On the right of `==`, or in `"" + x`, `kc`
+    compiles it, where K2 expects an `Any?` and rejects it.
   - A call with two lambdas whose first returns a builder's call,
     `b(first = { buildList { add("") } }, second = { it.myExt() })`,
     infers the builder's variable before it checks the second lambda,
@@ -842,6 +851,11 @@ Java classes directly for the rest. Also:
   reference (`f(::bar)`) for such a parameter. A call
   of a suspend function in a lambda that `kotlinc` inlines into a suspend
   function or lambda and `kc` doesn't is reported as not supported.
+- A `return`, `break` or `continue` out of a lambda that a library's
+  inline function calls in a `try` with a `finally` isn't compiled if
+  the function's class file lacks the markers `kotlinc` writes around
+  the `finally` block, which it copies before the jump: neither the
+  jump nor passing such a parameter on as an inline one.
 - Open and interface inline members, which `kotlinc` accepts with
   `@Suppress("DECLARATION_CANT_BE_INLINED")`, are inlined from the
   declaration a call resolves to, as with `kotlinc`, and stay virtual
@@ -1045,9 +1059,10 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 - Intersection types (`A & B`) are inferred only for the shared
   supertypes of Kotlin classes and generic Java ones (a Java class's
   non-generic interfaces only when nothing else is shared), smart casts between a class type, `String` or a
-  primitive type and an unrelated interface (`Int & A`), or of such an intersection to another (`C & A & B`),
+  primitive type and an unrelated interface (`Int & A`, `Box<T> & A`), or of such an intersection to another (`C & A & B`),
   smart casts of a value of a type parameter's type to a class
-  type, a primitive type or `String` (`String & T`, `Int & T`), identity or safe equality of two
+  type, a primitive type, `String` or another type parameter
+  (`String & T`, `Int & T`, `T & R`), identity or safe equality of two
   generic class types or a cast of one to the other (`Box<T> & Box<A>`),
   an `is` check or cast of one to a subclass of another instance
   (`B & A<T>` for a `B : A<Int>`) or to a third instance of the class
@@ -1055,8 +1070,7 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   type with one of a class type that has another instance as a
   supertype (`C & MyList<E>` for a `C : MyList<String>`), and
   incomparable upper bounds of a variable. Other smart casts are to the
-  target type alone: a class type of a generic or Java type, a type
-  parameter to another. A member called on an intersection has the
+  target type alone. A member called on an intersection has the
   return type of the component it's taken from, where K2 intersects
   the components' return types: after `b as Box<Int>` of a
   `Box<String>`, `b.get()` is an `Int`, not `String & Int`. A call on an
@@ -1156,7 +1170,8 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   method's `r.set(r.get())` of an `AtomicReference<*>`, and
   `encodeToString(sv.serializer, sv.value)` for a callee's own type
   parameter). Not a value stored in a local first, nor one read through
-  `!!`, an `if` or a scope function's result. A function value passed
+  `!!`, an `if` or a scope function's result, most of which K2 rejects
+  too, as it approximates the capture. A function value passed
   for such a parameter can't return the capture, and a
   member's type parameter, explicit or inferred, is checked against a
   bound with a projection approximated as such a parameter is (`E :
@@ -1459,6 +1474,16 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   (`K$go$$inlined$action$2`), where `kotlinc` names it after the
   outermost call (`K$go$$inlined$twice$1`). The lines of a lambda copied
   into a nested lambda or object aren't mapped in its SMAP.
+- `-java-parameters` gives the parameters of the synthetic methods that
+  `kc` writes differently, those of lambdas and local functions, `kc`'s
+  own names.
+- Under `-jvm-default=disable`, the `DefaultImpls` method of an
+  interface that inherits a `suspend` member with a body from a generic
+  interface takes the member's own erased parameters,
+  `d(J, Object, Continuation)`, where `kotlinc` takes those of the
+  supertype's arguments, `d(J, String, Continuation)`. A class
+  that one compiler compiles can't inherit such a member from a
+  subinterface that the other does.
 - The `DefaultImpls` method of the program's interface inline member
   (under `-jvm-default=enable`) calls the default method through a
   synthetic `access$name$jd`; `kotlinc` copies the body there.

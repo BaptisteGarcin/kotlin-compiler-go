@@ -224,6 +224,12 @@ type fileState struct {
 	// lambdasIn are the lambdas of the inline functions the file copies,
 	// by function: see declaredInCopy.
 	lambdasIn map[*syntax.FunDecl]map[*syntax.Lambda]bool
+	// lambdaCopies are the names of the classes of suspend lambdas in
+	// the copies that reify: see nameCopy.
+	lambdaCopies map[lambdaCopy]string
+	// publicLambdas are the lambdas in the file's inline functions that
+	// aren't private: see copiedAbroad.
+	publicLambdas map[*syntax.Lambda]bool
 	// classes are the file's classes, written once all are generated:
 	// a class's static accessors of private properties are added when
 	// its nested classes use them.
@@ -326,6 +332,9 @@ type Options struct {
 	// sealed class or interface lists its subclasses in its
 	// PermittedSubclasses attribute.
 	JVMTarget uint16
+	// JavaParameters is kotlinc's -java-parameters: methods list their
+	// parameters' names for reflection (cf.Class.ParamNames).
+	JavaParameters bool
 	// StringConcat is kotlinc's -Xstring-concat: how string templates
 	// are concatenated from Java 9, ConcatIndyWithConstants (the default
 	// if ""), ConcatIndy or ConcatInline. Below 9 they are ConcatInline.
@@ -418,6 +427,7 @@ func (g *gen) hidden(name string) bool {
 func (g *gen) newClass(access uint16, name, super string) *cf.Class {
 	c := cf.NewClass(access, name, super)
 	c.Hidden = g.hidden
+	c.ParamNames = g.shared.opts.JavaParameters
 	return c
 }
 
@@ -1310,11 +1320,16 @@ func (g *gen) function(fd *syntax.FunDecl, access uint16) cf.MemberRef {
 	}
 	if sym.Suspend {
 		// The continuation calls the function to resume it.
-		facade, cls, name, d := g.cls.Name, g.owner, sym.JVM(), funDesc(sym)
+		facade, cls, name, d, implsThis, sd := g.cls.Name, g.owner, sym.JVM(), funDesc(sym), g.implsThis, d
 		g.resume = &resumeCall{this: access&cf.AccStatic == 0, public: objectForInline(g.owner, fd), call: func(g *gen) {
-			if access&cf.AccStatic != 0 {
+			switch {
+			case implsThis && implsPrivate(sym):
+				g.callImplsPrivate(facade, name, sd)
+			case implsThis:
+				g.code.Invoke(cf.INVOKESTATIC, facade, name, sd)
+			case access&cf.AccStatic != 0:
 				g.callStatic(sym, facade, name, d)
-			} else {
+			default:
 				g.callMethod(sym, cls, name, d)
 			}
 		}}
@@ -1686,7 +1701,15 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 				setAcc |= cf.AccStatic
 			}
 		}
-		if cls.HasDefaultImpls() && !p.Abstract && !p.Private && p.Getter != nil {
+		if cls.HasDefaultImpls() && p.Private && p.Getter != nil {
+			// Only the accessors' bodies.
+			bodies = append(bodies, p.Getter.Decl.(*syntax.FunDecl))
+			if p.Mutable && p.Setter != nil {
+				bodies = append(bodies, p.Setter.Decl.(*syntax.FunDecl))
+			}
+			continue
+		}
+		if cls.HasDefaultImpls() && !p.Abstract && p.Getter != nil {
 			// Abstract accessors, and their bodies in DefaultImpls.
 			gd := composeGetterDesc(p, "()"+desc(types.GetterType(p)))
 			c.AddAbstractMethod(acc&(cf.AccPublic|cf.AccProtected)|cf.AccAbstract, types.GetterJVM(p), gd)
@@ -2011,7 +2034,9 @@ func (g *gen) delegated(dl *syntax.Delegated) {
 	}
 	g.code = g.cls.NewMethod(acc, f.JVM(), md)
 	if m := g.cls.LastMethod(); true {
-		if !value {
+		if value {
+			g.nameFun(m, f, nil, f.Params, nil, valueParam)
+		} else {
 			g.signFun(m, f, nil, d, types.InvalidType)
 		}
 		nullability(methodAdder(m), f.Ret)
@@ -3282,6 +3307,7 @@ func (g *gen) enumMethods(cd *syntax.ClassDecl) {
 
 	g.code = g.cls.NewMethod(cf.AccPublic|cf.AccStatic, "valueOf", "(Ljava/lang/String;)"+self)
 	g.code.AllocLocal("Ljava/lang/String;")
+	g.cls.LastMethod().NameParams(cf.ParamName{Name: "value"})
 	g.code.LdcClass(cls.Name)
 	g.code.Local(cf.ALOAD, 0)
 	g.code.Invoke(cf.INVOKESTATIC, "java/lang/Enum", "valueOf", "(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/Enum;")
@@ -3423,6 +3449,9 @@ func (g *gen) bridge(nameDesc, targetName string, params []*types.VarSym, result
 		access |= cf.AccFinal // as kotlinc's
 	}
 	g.code = g.cls.NewMethod(access, name, d)
+	if name == "charAt" {
+		g.cls.LastMethod().NameParams(paramNamed("index")...)
+	}
 	g.cls.Throws(bridgeThrows(over, impl)...)
 	g.code.AllocLocal("L" + g.owner.Name + ";")
 	from, to := cf.DescParams(d), cf.DescParams(target)
@@ -3583,8 +3612,9 @@ func (g *gen) callMethod(f *types.FunSym, cls *types.ClassSym, name, d string) {
 	switch {
 	case implsPrivate(f):
 		// A private member of an interface compiled without JVM default
-		// methods: a static method of its DefaultImpls class.
-		g.code.Invoke(cf.INVOKESTATIC, f.Owner.Name+"$DefaultImpls", name, "(L"+f.Owner.Name+";"+d[1:])
+		// methods: a static method of its DefaultImpls class, which other
+		// classes call through its accessor.
+		g.callImplsPrivate(f.Owner.Name+"$DefaultImpls", name, "(L"+f.Owner.Name+";"+d[1:])
 	case selfStatic(f):
 		g.code.Invoke(cf.INVOKESTATIC, f.Owner.Name, name, "(L"+f.Owner.Name+";"+d[1:])
 	case f.Static && f.Owner != nil && f.Owner.Object:
@@ -3762,6 +3792,17 @@ func selfStatic(f *types.FunSym) bool {
 func implsPrivate(f *types.FunSym) bool {
 	fd, ok := f.Decl.(*syntax.FunDecl)
 	return ok && fd.Visibility == syntax.Private && f.Owner != nil && f.Owner.HasDefaultImpls()
+}
+
+// callImplsPrivate calls private static method name of DefaultImpls class
+// impls, of descriptor d with the instance, through its accessor from
+// another class.
+func (g *gen) callImplsPrivate(impls, name, d string) {
+	if g.cls.Name != impls {
+		g.shared.methods[privateMethod{class: impls, name: name, desc: d, static: true}] = true
+		name = "access$" + name
+	}
+	g.code.Invoke(cf.INVOKESTATIC, impls, name, d)
 }
 
 // callStatic calls a top-level function of the program, as callMethod a
@@ -4085,6 +4126,11 @@ func (g *gen) getProp(cls *types.ClassSym, p *types.VarSym) {
 		g.getField(p)
 		return
 	}
+	if p.Private && p.Getter != nil && implsPrivate(p.Getter) {
+		g.callMethod(p.Getter, cls, types.GetterJVM(p), "()"+desc(types.GetterType(p)))
+		g.coerce(types.GetterType(p), p.Type)
+		return
+	}
 	if p.Private {
 		g.shared.access[p] |= 1
 		if p.StaticField() {
@@ -4162,6 +4208,10 @@ func (g *gen) setProp(cls *types.ClassSym, p *types.VarSym) {
 	case p.StaticSetter && p.Owner.CompanionOf == nil && !p.Private && !p.SetterPrivate:
 		g.dropUnder(ft)
 		g.code.Invoke(cf.INVOKESTATIC, p.Owner.Name, types.SetterJVM(p), "("+d+")V")
+		return
+	}
+	if p.Private && p.Setter != nil && implsPrivate(p.Setter) {
+		g.callMethod(p.Setter, cls, types.SetterJVM(p), "("+d+")V")
 		return
 	}
 	if p.Private || p.SetterPrivate {

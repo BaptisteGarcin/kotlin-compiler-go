@@ -158,7 +158,9 @@ and null checks, `as`, `!!`, `&&`/`||`, early returns, `when` branches
 and guards, and the standard library's contracts. A `var`'s narrowing
 follows the flow (`internal/check/flow.go`): assignments narrow, branches
 join, and loops and `try`s drop what they assign. A value smart-cast to
-an unrelated type has both types' members (`castView`). The checker marks
+an unrelated type is of both, an intersection, `Box<T> & Named`
+(`narrowedIntersection`), or for the types `kc` doesn't intersect has both
+types' members (`castView`). The checker marks
 where a cast changes a value's class, and codegen casts there.
 
 **Lambdas and references.** An expected function type gives a lambda its
@@ -417,6 +419,15 @@ parameter that isn't inlinable. Reified type
 arguments (`syntax.Call.Reified`) are substituted in the copy. The
 function's own method, which other modules copy, marks reified operations
 with `Intrinsics.reifiedOperationMarker`, as `kotlinc` does.
+
+A suspend lambda in the body has a class of its own, which only the
+function's file generates: every copy, in any file, creates objects of
+it, so it is public unless the function is private. A copy with reified
+type arguments has them in the lambda's code, so it generates a class of
+its own instead, `Caller$method$$inlined$f$N` (`nameCopy`). The files of
+a program are generated in parallel, and each class must come from one of
+them: if two wrote a class of the same name, the last would count, and
+the output would depend on scheduling (`TestParallelInlineLambdas`).
 
 **Library inline functions** are copied from bytecode. The checker reads
 a body on the first call that resolves to it. `internal/inline` follows

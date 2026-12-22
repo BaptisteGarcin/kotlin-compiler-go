@@ -227,7 +227,7 @@ func (c *Checker) callReceiver(fn *syntax.Member, call *syntax.Call, want types.
 	c.entriesQualifier(fn.X)
 	c.dotRecv = fn
 	nerrs := len(c.errs)
-	vt := c.value(fn.X, want)
+	vt := c.value(c.standalone(fn.X), want)
 	c.dotRecv = nil
 	vt = c.smartStub(fn.X, vt)
 	t := c.recvStub(fn.X, c.declaredIfNull(fn.X, vt))
@@ -906,7 +906,7 @@ func (c *Checker) member1(x *syntax.Member) types.Type {
 	}
 	c.dotRecv = x
 	nerrs := len(c.errs)
-	xv := c.smartStub(x.X, c.value(x.X, noWant))
+	xv := c.smartStub(x.X, c.value(c.standalone(x.X), noWant))
 	c.dotRecv = nil
 	xt := c.recvStub(x.X, c.declaredIfNull(x.X, xv))
 	if xt.K == types.Invalid {

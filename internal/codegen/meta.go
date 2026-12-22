@@ -143,6 +143,7 @@ func (g *gen) annotateMeta(c *cf.Class, h kmeta.Header) {
 func MultifileFacade(name string, parts []*cf.Class) (Output, error) {
 	slices.SortFunc(parts, func(a, b *cf.Class) int { return strings.Compare(a.Name, b.Name) })
 	c := cf.NewClass(cf.AccPublic|cf.AccFinal|cf.AccSuper, name, "java/lang/Object")
+	c.ParamNames = len(parts) > 0 && parts[0].ParamNames
 	names := make([]string, len(parts))
 	for i, p := range parts {
 		names[i] = p.Name

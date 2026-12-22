@@ -336,7 +336,7 @@ func (c *Checker) checkFun(d *syntax.FunDecl, cls *types.ClassSym) {
 	c.retAllowed = false // `return` needs an explicit return type
 	rets := []exprRet{}
 	c.exprRets = &rets
-	t := c.safeUnit(d.ExprBody, types.ApproxFlexNothing(c.expr(d.ExprBody, noWant)))
+	t := c.safeUnit(d.ExprBody, types.ApproxFlexNothing(c.expr(c.standalone(d.ExprBody), noWant)))
 	defer func() { c.checkExprReturns(rets, sym.Ret) }()
 	if t.K == types.Range {
 		c.errorf(d.ExprBody.Pos(), "", "ranges are only supported in 'for' loops and 'in' checks")
@@ -422,7 +422,7 @@ func (c *Checker) checkPropInit(d *syntax.PropDecl, cls *types.ClassSym) {
 		}
 		t, provided = c.inferDelegate(d.Init, pt, owner, c.delegateThis(p), p.Mutable)
 	} else {
-		t = types.ApproxFlexNothing(c.delegateValueOf(d.Init, want))
+		t = types.ApproxFlexNothing(c.delegateValueOf(c.standalone(d.Init), want))
 	}
 	if p := d.DelegateOf; p != nil && p.Recv != nil && len(p.TypeParams) > 0 {
 		c.delegateUsesTypeParam(d.Init, p, t)

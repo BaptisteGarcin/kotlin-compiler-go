@@ -49,6 +49,9 @@ type srcInline struct {
 	// type parameters, which is checks, casts, class literals and arrays
 	// in the copy use.
 	reified types.Subst
+	// callerReified are those of the caller's code around the call, its
+	// lambdas' (see reifiedSubst).
+	callerReified types.Subst
 	// self is the local that holds the receiver of an inline member, which
 	// this is in the copy, or -1.
 	self int
@@ -80,8 +83,15 @@ func (g *gen) inlining(d *syntax.FunDecl) bool {
 
 // declaredInCopy reports whether lambda x is in an inline function that
 // a copy is being generated of, not in the caller's code.
-func (g *gen) declaredInCopy(x *syntax.Lambda) bool {
-	for _, s := range g.srcInl {
+func (g *gen) declaredInCopy(x *syntax.Lambda) bool { return g.copyDeclaring(x) != nil }
+
+// copyDeclaring returns the innermost copy of the inline function that
+// lambda x is in, or nil if x is the caller's: a copy being generated, or
+// one that the code being generated is nested in, as an object's method.
+func (g *gen) copyDeclaring(x *syntax.Lambda) *srcInline {
+	stack := g.copyStack()
+	for i := len(stack) - 1; i >= 0; i-- {
+		s := stack[i]
 		m := g.shared.lambdasIn[s.d]
 		if m == nil {
 			m = lambdasIn(s.d)
@@ -91,10 +101,10 @@ func (g *gen) declaredInCopy(x *syntax.Lambda) bool {
 			g.shared.lambdasIn[s.d] = m
 		}
 		if m[x] {
-			return true
+			return s
 		}
 	}
-	return false
+	return nil
 }
 
 // copiedFromPublicInline reports whether lambda x is in the body of an
@@ -103,7 +113,7 @@ func (g *gen) copiedFromPublicInline(x *syntax.Lambda) bool {
 	if !g.declaredInCopy(x) {
 		return false
 	}
-	for _, s := range g.srcInl {
+	for _, s := range g.copyStack() {
 		if g.shared.lambdasIn[s.d][x] && s.d.Inline && s.d.Sym != nil && !s.d.Sym.Private {
 			return true
 		}
@@ -111,21 +121,37 @@ func (g *gen) copiedFromPublicInline(x *syntax.Lambda) bool {
 	return false
 }
 
-// lambdasIn returns the lambdas in the declaration of function d.
+// lambdasIn returns the lambdas in the declaration of function d, those
+// in its object expressions' classes included.
 func lambdasIn(d *syntax.FunDecl) map[*syntax.Lambda]bool {
 	m := map[*syntax.Lambda]bool{}
-	visit := func(n any) bool {
-		if l, ok := n.(*syntax.Lambda); ok {
-			m[l] = true
+	var visit func(n any) bool
+	visit = func(n any) bool {
+		switch n := n.(type) {
+		case *syntax.Lambda:
+			m[n] = true
+		case *syntax.ObjectExpr:
+			syntax.InspectClass(n.Decl, visit)
 		}
 		return true
 	}
-	for _, p := range d.Params {
-		syntax.Inspect(p.Default, visit)
-	}
-	syntax.Inspect(d.Body, visit)
-	syntax.Inspect(d.ExprBody, visit)
+	inspectFun(d, visit)
 	return m
+}
+
+// copiedAbroad reports whether lambda x is in an inline function of the
+// file that isn't private: its copies, in other packages too, create
+// objects of the class the file generates for x, which must be public.
+func (g *gen) copiedAbroad(x *syntax.Lambda) bool {
+	if g.shared.publicLambdas == nil {
+		g.shared.publicLambdas = map[*syntax.Lambda]bool{}
+		for d := range InlineFiles([]*syntax.File{g.file}) {
+			if (d.Inline || inlineAccessor(d)) && d.Sym != nil && !d.Sym.Private {
+				maps.Copy(g.shared.publicLambdas, lambdasIn(d))
+			}
+		}
+	}
+	return g.shared.publicLambdas[x]
 }
 
 // inlineSource generates a call of the program's inline function d: a copy
@@ -363,8 +389,9 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 	if mask.any() {
 		fn += "$default"
 	}
+	callerReified := g.reifiedSubst()
 	defaults := &srcInline{d: d, end: join(f.Ret), depth: c.Depth(), tries: len(g.tries), lambdas: lambdas, owners: owners, outer: g.srcInl,
-		reified: g.reifiedArgs(x, f), noLines: g.noLines, lines: callerLines, fn: fn, self: self, defaults: true, inl: len(g.inl), scope: scope}
+		reified: g.reifiedArgs(x, f), callerReified: callerReified, noLines: g.noLines, lines: callerLines, fn: fn, self: self, defaults: true, inl: len(g.inl), scope: scope}
 	g.srcInl = append(g.srcInl, defaults)
 	if mapped {
 		g.lines = lines
@@ -395,7 +422,7 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 		panic("an inline function with a try can't be an argument of a constructor call")
 	}
 	ctx := &srcInline{d: d, end: join(f.Ret), depth: c.Depth(), tries: len(g.tries), lambdas: lambdas, owners: owners, outer: g.srcInl,
-		reified: g.reifiedArgs(x, f), noLines: g.noLines, lines: callerLines, fn: fn, self: self, groups: g.groupDepth(), inl: len(g.inl), scope: scope,
+		reified: g.reifiedArgs(x, f), callerReified: callerReified, noLines: g.noLines, lines: callerLines, fn: fn, self: self, groups: g.groupDepth(), inl: len(g.inl), scope: scope,
 		lambdaParams: lambdaParams}
 	g.srcInl = append(g.srcInl, ctx)
 	endMark := func() {}
@@ -968,9 +995,9 @@ func (g *gen) invokeInlined(x *syntax.Call, l *syntax.Lambda, ctx *srcInline) {
 	if remote {
 		// The lines of the caller's code are another class's.
 		g.noLines++
-		savedCopied, savedThis := g.copied, g.copyThis
-		g.copied, g.copyThis = ctx.outer, g.shared.copyThis[l]
-		defer func() { g.copied, g.copyThis = savedCopied, savedThis }()
+		savedCopied, savedThis, savedReified := g.copied, g.copyThis, g.lambdaReified
+		g.copied, g.copyThis, g.lambdaReified = ctx.outer, g.shared.copyThis[l], ctx.callerReified
+		defer func() { g.copied, g.copyThis, g.lambdaReified = savedCopied, savedThis, savedReified }()
 	} else {
 		g.noLines, g.lines = ctx.noLines, ctx.lines // the lambda is the caller's code
 	}

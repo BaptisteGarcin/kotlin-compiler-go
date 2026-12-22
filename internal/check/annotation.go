@@ -408,9 +408,6 @@ func (c *Checker) javaAnnotationCtor(cls *types.ClassSym) *types.FunSym {
 func (c *Checker) annotationResolve(x *syntax.Call, cls *types.ClassSym, f *types.FunSym, tparams []*types.TypeParamSym, p syntax.Pos, want types.Type, sink *system) types.Type {
 	params := f.Params
 	x.Ctor = cls
-	saved := c.ctorArgs
-	c.ctorArgs = true
-	defer func() { c.ctorArgs = saved }()
 	t := c.resolve(x, []callee{{f: f, tparams: tparams}}, want, sink)
 	if x.Sym == f && cls.External {
 		x.Elements = c.annotationElements(cls, params)

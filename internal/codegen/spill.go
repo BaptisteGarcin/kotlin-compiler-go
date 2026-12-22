@@ -38,7 +38,7 @@ func (g *gen) spillBase() int {
 // for unspill. An object that new created and isn't constructed yet
 // can't be stored: the values above the topmost one are moved, and it
 // reports false. Constructor calls whose arguments inline code evaluate
-// them before the new (see ctorArgsFirst), so that this is rare.
+// them before the new (see argsFirst), so that this is rare.
 func (g *gen) spillStack() ([]int, bool) {
 	c := g.code
 	if !c.Reachable() {

@@ -17,3 +17,7 @@ actual fun noExpect(): Int = 3 // ERROR 'noExpect' has no corresponding 'expect'
 actual class E {
     actual fun f(): Int = 1
 }
+
+private typealias Text = String
+expect fun aliased(s: Int): Int
+actual fun aliased(s: Text): Int = 4 // ERROR 'aliased' has no corresponding 'expect' declaration

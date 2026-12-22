@@ -31,3 +31,30 @@ fun <P> either(p: Slice<P>, a: Slice<SubA>, b: Slice<SubB>) {
         unbox<SubA>(p) // ERROR type mismatch
     }
 }
+
+open class Cell<T>(val v: T)
+fun <T> takeCell(c: Cell<T>): T = c.v
+fun <T> strings(c: Cell<String>) {}
+
+// A generic type's cast keeps the declared type, with its own argument.
+fun <T, U> cells(c: Cell<T>) {
+    if (c is A) {
+        val a: A = c
+        val t: T = takeCell(c)
+        val u: U = takeCell(c) // ERROR type mismatch
+        strings<T>(c) // ERROR type mismatch
+        val o: C = c // ERROR type mismatch
+    }
+    val a: A = c // ERROR type mismatch
+}
+
+// A type parameter's to another's.
+class Sink<T> { fun add(t: T) {} }
+inline fun <T, reified R, U> both(t: T, ts: Sink<T>, rs: Sink<R>, us: Sink<U>) {
+    if (t is R) {
+        ts.add(t)
+        rs.add(t)
+        us.add(t) // ERROR type mismatch
+    }
+    rs.add(t) // ERROR type mismatch
+}

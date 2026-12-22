@@ -58,6 +58,7 @@ func TestOptionFlags(t *testing.T) {
 		{[]string{"-XXLanguage:+StrictEqualsForStructuralClasses"}, 2, "kc: error: -XXLanguage:+StrictEqualsForStructuralClasses: kc doesn't support turning the language feature StrictEqualsForStructuralClasses on"},
 		{[]string{"-XXLanguage:+RichErrors"}, 0, "kc: warning: following manually enabled features will force generation of pre-release binaries: RichErrors"},
 		{[]string{"-XXLanguage:+FullValueClasses"}, 0, "kc: warning: following manually enabled features will force generation of pre-release binaries: FullValueClasses"},
+		{[]string{"-java-parameters"}, 0, ""},
 		{[]string{"-Xallow-kotlin-package"}, 0, ""},
 		{[]string{"-Xexpect-actual-classes"}, 0, ""},
 		{[]string{"-Xmulti-platform", "-Xexpect-actual-classes"}, 0, ""},

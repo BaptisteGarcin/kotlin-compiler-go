@@ -666,6 +666,7 @@ func collectionMarkers(cls *types.ClassSym) []string {
 // collection types.
 func (g *gen) collectionMembers(cls *types.ClassSym) {
 	for _, m := range g.cache().collectionMethods(cls) {
+		at := g.cls.NumMethods()
 		switch m.kind {
 		case collAbstract:
 			g.cls.AddAbstractMethod(cf.AccPublic|cf.AccAbstract, m.name, m.desc)
@@ -683,6 +684,9 @@ func (g *gen) collectionMembers(cls *types.ClassSym) {
 			g.markSynthetic(m)
 		case collToArray:
 			g.collToArray(m)
+		}
+		if g.shared.opts.JavaParameters && g.cls.NumMethods() == at+1 {
+			g.cls.LastMethod().NameParams(collParams(m.name, m.desc)...)
 		}
 	}
 }

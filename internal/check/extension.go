@@ -316,6 +316,7 @@ func (c *Checker) declareMemberExtProp(d *syntax.PropDecl, cls *types.ClassSym) 
 		}
 		cls.ExtProps[d.Name] = append(cls.ExtProps[d.Name], g.Sym)
 		c.declareExtSetter(d, cls, g.Sym.Module)
+		implsAccessors(d, cls)
 		c.composeGetter(d, d.Sym, cls, false)
 		c.jvmStaticExtProp(d, cls)
 	}

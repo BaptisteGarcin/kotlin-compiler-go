@@ -1,0 +1,60 @@
+Api
+  body[int p]
+  over[Object x]
+  setLevel[int <set-?>]
+Api$DefaultImpls
+  body[Api $this synthetic, int p]
+Impl
+  <init>[long l]
+  body[int p]
+  create[int seed]
+  ext[String $this$ext, int k]
+  getProp[String $this$prop]
+  more[int a, String[] rest]
+  more[int a, int b, String[] rest]
+  over[String x]
+  setCustom[int written]
+  setLevel[int <set-?>]
+Impl$In
+  <init>[Impl this$0 implicit, int i]
+Impl$Companion
+  create[int seed]
+Delegating
+  <init>[Api api]
+  body[int p]
+  over[String x]
+  setLevel[int <set-?>]
+Color
+  <init>[String $enum$name synthetic, int $enum$ordinal synthetic, int rgb]
+  mix[int with]
+  valueOf[String value]
+Color$BLUE
+  <init>[String $enum$name synthetic, int $enum$ordinal synthetic]
+  mix[int with]
+Point
+  <init>[int x, int y]
+  copy[int x, int y]
+  equals[Object other]
+Name
+  constructor-impl[String text]
+  equals-impl0[String p1, String p2]
+  equals-impl[String arg0 synthetic, Object other]
+  equals[Object other]
+  hashCode-impl[String arg0 synthetic]
+  plus-impl[String arg0 synthetic, String more]
+  toString-impl[String arg0 synthetic]
+StdlibJavaParametersKt$local$Local
+  <init>[int $captured synthetic, int own]
+Names
+  contains[Object element]
+  contains[String element]
+  get[int index]
+  indexOf[Object element]
+  indexOf[String element]
+  lastIndexOf[Object element]
+  lastIndexOf[String element]
+StdlibJavaParametersKt
+  later[int delay, Continuation $completion]
+  local[int captured]
+  show[Class cls]
+  top[List list, int[] xs]

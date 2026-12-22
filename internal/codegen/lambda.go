@@ -656,6 +656,7 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 	// The constructor takes the captures, in the order of frameDesc.
 	ctor := "(" + g.frameDesc(x) + ")V"
 	code := c.NewMethod(access&cf.AccPublic, "<init>", ctor)
+	c.LastMethod().NameParams(frameParams(x)...)
 	code.AllocLocal(self)
 	thisSlot := -1
 	if x.This {
@@ -1012,6 +1013,13 @@ func (g *gen) classMethod(c *cf.Class, l *syntax.Lambda, method, samDesc string,
 	code := lg.code
 	code.AllocLocal(self)
 	syms := l.ParamSyms()
+	if g.shared.opts.JavaParameters {
+		names := make([]cf.ParamName, len(syms))
+		for i, p := range syms {
+			names[i].Name = erasedName(p)
+		}
+		c.LastMethod().NameParams(names...)
+	}
 	args := -1 // FunctionN's invoke takes an array
 	if samDesc == types.VarArityDesc && len(in) > types.MaxArity {
 		args = code.AllocLocal("[Ljava/lang/Object;")

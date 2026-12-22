@@ -1282,19 +1282,40 @@ func (c *Checker) elvisHint(s *system, params []types.Type) {
 	}
 }
 
+// standalone returns x, an expression whose type is inferred from it
+// alone: the initializer of a property or local declared without a type,
+// an inferred function's body, a receiver, an operator's too, a when's
+// subject, a statement, a lambda's last expression or a part of a string
+// template, but not an argument, whose inference K2 completes with its
+// call's. If it is an elvis, elvisHint applies to it.
+func (c *Checker) standalone(x syntax.Expr) syntax.Expr {
+	c.elvisFull, _ = x.(*syntax.Binary)
+	return x
+}
+
 // elvisRightType is elvisRightFirst, for elvisHint: a literal's type is
-// known too.
+// known too, as is that of a string template or of "a" + b, and an elvis
+// in parentheses has its right side's if its left is a call with a
+// lambda, which takes its own from it.
 func (c *Checker) elvisRightType(y syntax.Expr) (types.Type, bool) {
 	switch y := y.(type) {
 	case *syntax.StringLit:
-		if !slices.ContainsFunc(y.Parts, func(p syntax.TmplPart) bool { return p.X != nil }) {
-			return types.StringType, true
-		}
-		return types.InvalidType, false
+		return types.StringType, true
 	case *syntax.BoolLit:
 		return types.BoolType, true
 	case *syntax.CharLit:
 		return types.CharType, true
+	case *syntax.Binary:
+		switch call, ok := y.X.(*syntax.Call); {
+		case y.Op != syntax.ELVIS:
+			if _, str := y.X.(*syntax.StringLit); str && y.Op == syntax.PLUS {
+				return types.StringType, true
+			}
+		case ok && hasLambda(call.Args):
+			return c.elvisRightType(y.Y)
+		case simpleExpr(y.X) && (simpleExpr(y.Y) || isLiteral(y.Y)):
+			return c.trialType(y)
+		}
 	}
 	return c.elvisRightFirst(y)
 }

@@ -37,11 +37,17 @@ const (
 // suspendLambda creates the object of a suspend lambda, generating its
 // class.
 func (g *gen) suspendLambda(x *syntax.Lambda) {
-	ctor := g.suspendLambdaCtor(x)
 	// A copy of the inline function that declares x creates an object of
-	// the class the function's file generates, unless the copy reifies or
-	// gave x a class of its own.
-	gen := !g.declaredInCopy(x) || len(g.reifiedSubst()) > 0 || g.ownClass == x
+	// the class the function's file generates, unless the copy has type
+	// arguments for reified type parameters, when the class is its own,
+	// or gave x one already.
+	gen := true
+	if s := g.copyDeclaring(x); s != nil && g.ownClass != x {
+		if gen = len(s.reified) > 0; gen {
+			defer g.nameCopy(x, s)()
+		}
+	}
+	ctor := g.suspendLambdaCtor(x)
 	reified := false
 	if x.SAM != nil || x.KFun != nil {
 		if gen {
@@ -81,6 +87,37 @@ func (g *gen) suspendLambda(x *syntax.Lambda) {
 	c.Invoke(cf.INVOKESPECIAL, x.Class, "<init>", ctor)
 }
 
+// lambdaCopy identifies the class of lambda x, declared in an inline
+// function, in the copy s of it.
+type lambdaCopy struct {
+	x *syntax.Lambda
+	s *srcInline
+}
+
+// nameCopy names the class of suspend lambda x for the copy s of the
+// inline function that declares it, as nameObjects names an object's,
+// until the function it returns is called: the copy's type arguments are
+// in its code, so that other copies, in this file or another, can't use
+// it. The methods of an object in the copy that both create x share it.
+func (g *gen) nameCopy(x *syntax.Lambda, s *srcInline) func() {
+	key := lambdaCopy{x, s}
+	name := g.shared.lambdaCopies[key]
+	if name == "" {
+		base := g.cls.Name + "$" + g.code.Name() + "$$inlined$" + s.d.Name
+		for name == "" || g.file.Named[name] {
+			g.shared.count[base]++
+			name = base + "$" + strconv.Itoa(g.shared.count[base])
+		}
+		if g.shared.lambdaCopies == nil {
+			g.shared.lambdaCopies = map[lambdaCopy]string{}
+		}
+		g.shared.lambdaCopies[key] = name
+	}
+	saved := x.Class
+	x.Class = name // the copy holds inlineMu
+	return func() { x.Class = saved }
+}
+
 // samRefSingleton reports whether suspend lambda x is a reference, to a
 // function or converted to a fun interface, that captures nothing, whose
 // class has a single instance, as kotlinc's.
@@ -105,7 +142,7 @@ func (g *gen) suspendSAM(x *syntax.Lambda) bool {
 	params := x.ParamSyms()
 	ref := x.SAM == nil // a FunctionReference
 	access := uint16(0)
-	if g.publicInline || ref {
+	if g.publicInline || ref || g.copiedAbroad(x) {
 		access = cf.AccPublic // as lambdaClass's
 	}
 	super, iface, method, desc := "java/lang/Object", "", "invoke", ""
@@ -139,6 +176,7 @@ func (g *gen) suspendSAM(x *syntax.Lambda) bool {
 	ctor := g.suspendLambdaCtor(x)
 	ctor = ctor[:strings.Index(ctor, types.ContinuationDesc)] + ")V"
 	code := c.NewMethod(access, "<init>", ctor)
+	c.LastMethod().NameParams(suspendFrameParams(x)...)
 	code.AllocLocal(self)
 	slots, thisSlot, bound := map[*types.VarSym]int{}, -1, -1
 	for _, v := range x.Captures {
@@ -472,7 +510,7 @@ func (g *gen) suspendLambdaClass(x *syntax.Lambda) bool {
 		super = restrictedSuspendLambda
 	}
 	access := uint16(0)
-	if g.publicInline {
+	if g.publicInline || g.copiedAbroad(x) {
 		access = cf.AccPublic // as lambdaClass's
 	}
 	c := g.newClass(access|cf.AccFinal|cf.AccSuper, name, super)
@@ -540,6 +578,7 @@ func (g *gen) suspendLambdaClass(x *syntax.Lambda) bool {
 	// The constructor.
 	ctor := g.suspendLambdaCtor(x)
 	code := c.NewMethod(access, "<init>", ctor)
+	c.LastMethod().NameParams(suspendFrameParams(x)...)
 	code.AllocLocal(self)
 	slots := map[*types.VarSym]int{}
 	for _, v := range x.Captures {
@@ -626,6 +665,7 @@ func (g *gen) suspendLambdaClass(x *syntax.Lambda) bool {
 		finishCode(code)
 
 		mg.code = c.NewMethod(cf.AccPublic|cf.AccFinal, "invoke", typed)
+		nameInvoke(c.LastMethod(), typed)
 		code = mg.code
 		code.AllocLocal(self)
 		code.Local(cf.ALOAD, 0)
@@ -641,6 +681,7 @@ func (g *gen) suspendLambdaClass(x *syntax.Lambda) bool {
 		code.Checkcast(name)
 	} else {
 		mg.code = c.NewMethod(cf.AccPublic|cf.AccFinal, "invoke", typed)
+		nameInvoke(c.LastMethod(), typed)
 		code = mg.code
 		code.AllocLocal(self)
 		args := make([]int, len(params))

@@ -33,6 +33,7 @@ func (c *Class) AddDelegates(part *Class) error {
 		d := c.methods[len(c.methods)-1]
 		d.anns = m.anns
 		d.params = m.params
+		d.paramNames = m.paramNames
 		d.deprecated = m.deprecated
 		if len(m.excNames) > 0 {
 			c.Throws(m.excNames...)

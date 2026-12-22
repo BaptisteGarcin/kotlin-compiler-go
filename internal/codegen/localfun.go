@@ -64,6 +64,7 @@ func (g *gen) localFun(lf *syntax.LocalFun) {
 		d := g.localDesc(lf)
 		lf.Desc, lf.This = d, g.thisClass()
 		g.cls.AddAbstractMethod(access|cf.AccNative, name, d)
+		g.nameFun(g.cls.LastMethod(), f, fd, f.Params, frameParams(lf.Frame))
 		if hasDefaults(fd.Params) {
 			g.localDefaults(lf)
 		}

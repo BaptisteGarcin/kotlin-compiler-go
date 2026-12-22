@@ -219,6 +219,7 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 			f := fd.Sym
 			declared[f.JVM()+funDesc(f)] = true
 			g.code = c.NewMethod(cf.AccPublic, f.JVM(), funDesc(f))
+			g.nameFun(c.LastMethod(), f, fd, f.Params, nil)
 			g.code.AllocLocal(self)
 			g.code.Local(cf.ALOAD, 0)
 			for _, p := range f.Params {
@@ -511,6 +512,14 @@ func (g *gen) valueSecondary(cd *syntax.ClassDecl, sc *syntax.SecondaryCtor) {
 // parameters.
 func (g *gen) valueMethod(access uint16, name, d string, body func(), more ...string) {
 	g.code = g.cls.NewMethod(access, name, d)
+	switch name {
+	case "equals-impl":
+		g.cls.LastMethod().NameParams(valueParam, cf.ParamName{Name: "other"})
+	case "equals-impl0":
+		g.cls.LastMethod().NameParams(paramNamed("p1", "p2")...)
+	default:
+		g.cls.LastMethod().NameParams(valueParam)
+	}
 	g.code.AllocLocal(desc(g.owner.Underlying.Type))
 	for _, l := range more {
 		g.code.AllocLocal(l)
@@ -530,6 +539,7 @@ func (g *gen) valueInherited(f *types.FunSym) {
 		name += "-impl" // unless mangled
 	}
 	g.code = g.cls.NewMethod(cf.AccPublic|cf.AccStatic, name, "("+ud+fd[1:])
+	g.nameFun(g.cls.LastMethod(), f, nil, f.Params, nil, valueParam)
 	g.code.AllocLocal(ud)
 	g.code.Local(loadOp(cls.Underlying.Type), 0)
 	g.boxValue(cls.This())
@@ -557,6 +567,7 @@ func (g *gen) valueMember(fd *syntax.FunDecl) {
 	d := "(" + ud + funDesc(f)[1:]
 	g.code = g.cls.NewMethod(access, f.JVM(), d)
 	m := g.cls.LastMethod()
+	g.nameFun(m, f, fd, f.Params, nil, valueParam)
 	g.code.AllocLocal(ud)
 	if f.Suspend {
 		g.code.NameLocal(0, "arg0") // as kotlinc names it
@@ -622,6 +633,7 @@ func (g *gen) valueBridge(name, d string, f *types.FunSym) {
 	u := cls.Underlying
 	ud := desc(u.Type)
 	g.code = g.cls.NewMethod(cf.AccPublic, name, d)
+	g.nameFun(g.cls.LastMethod(), f, nil, f.Params, nil)
 	g.code.AllocLocal("L" + cls.Name + ";")
 	fd := funDesc(f)
 	from, to := cf.DescParams(d), cf.DescParams(fd)

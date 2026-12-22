@@ -63,11 +63,6 @@ func (c *Checker) inlineCall(x *syntax.Call, cl *callee) {
 	if b == nil {
 		return
 	}
-	if c.ctorArgs && b.HasHandlers() {
-		// Its handlers would start with an empty stack, without the
-		// object under construction.
-		c.unsupported(x.P, "try in constructor argument", "'%s' can't be an argument of a constructor call: its inlined body has exception handlers", cl.f.Name)
-	}
 	// The parameters of the body that get lambdas, which a template's
 	// copy may inline together.
 	lits := map[int]bool{}

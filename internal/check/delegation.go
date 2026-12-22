@@ -401,24 +401,6 @@ func (c *Checker) forwarders(d *syntax.ClassDecl) {
 	})
 }
 
-// noDefaultsChecks reports the members of interface d, compiled without
-// JVM default methods, whose bodies kc can't move to its DefaultImpls
-// class: private property accessors and suspend functions.
-func (c *Checker) noDefaultsChecks(d *syntax.ClassDecl) {
-	for _, m := range d.Members {
-		switch m := m.(type) {
-		case *syntax.PropDecl:
-			if m.Visibility == syntax.Private && (m.Getter != nil || m.Setter != nil) {
-				c.unsupported(m.P, "interface property body without default methods", "private property accessors with bodies in interfaces aren't supported with -jvm-default=disable")
-			}
-		case *syntax.FunDecl:
-			if m.Suspend && (m.Body != nil || m.ExprBody != nil) {
-				c.unsupported(m.P, "interface suspend body without default methods", "suspend functions with bodies in interfaces aren't supported with -jvm-default=disable")
-			}
-		}
-	}
-}
-
 // hasImpl reports whether DefaultImpls class impls has the body of
 // interface member g: a static method with its name that takes the
 // instance and its parameters.
@@ -834,7 +816,7 @@ func memberProps(s *types.ClassSym) []memberProp {
 	if cd, ok := s.Decl.(*syntax.ClassDecl); ok && !s.External {
 		for _, m := range cd.Members {
 			pd, ok := m.(*syntax.PropDecl)
-			if !ok || pd.Recv != nil || pd.Sym == nil {
+			if !ok || pd.Recv != nil || pd.Sym == nil || pd.Visibility == syntax.Private {
 				continue
 			}
 			p := pd.Sym

@@ -12,6 +12,10 @@
 //   KC         kc binary (default: kc on PATH)
 //   KC_STRICT  1: a kc failure fails the build. Otherwise kotlinc compiles that module instead,
 //              from scratch, and the build log says so.
+//   KC_IGNORE_ARGS  comma-separated free compiler arguments, such as -Xlambdas or
+//              -Xlambdas=class, that kc may leave out. Otherwise a module with a free compiler
+//              argument that kc doesn't know, and that may change its class files, is left to
+//              kotlinc with a warning that names it, or fails the build under KC_STRICT=1.
 //   KC_SKIP    comma-separated task paths to leave to kotlinc, such as :app:compileDebugKotlin
 //   KC_ANY_KOTLIN  1: kc compiles a module whatever the project's Kotlin version. Otherwise a
 //              module whose Kotlin Gradle plugin is of another minor version than the kotlinc kc
@@ -202,6 +206,88 @@ object KcKotlin {
   @Synchronized fun once(key: String) = warned.add(key)
 }
 
+// kotlinc's arguments that a module's free compiler arguments may hold, by what kc does with
+// them. Any other argument may change the class files in a way kc doesn't know: unknown.
+object KcArgs {
+  // The experimental language features' own flags that kc takes too.
+  val features = setOf(
+    "-Xexplicit-context-arguments", "-Xcontext-sensitive-resolution", "-Xcollection-literals",
+    "-Xcallable-references-to-contextual", "-Xcompanion-blocks", "-Xcompanion-blocks-and-extensions",
+    "-Xlocal-type-aliases",
+  )
+
+  // Passed on to kc, below, under this name or another.
+  private val forwarded = features + setOf(
+    "-Xeager-lambda-analysis", "-Xfull-value-classes", "-Xname-based-destructuring",
+    "-Xexplicit-api", "-XXexplicit-return-types", "-Xreturn-value-checker", "-Xescaping-functions",
+    "-Xmulti-platform", "-Xexpect-actual-classes", "-Xjvm-expose-boxed", "-Xallow-kotlin-package",
+    "-Xjsr305", "-Xjspecify-annotations", "-Xnullability-annotations", "-Xstring-concat",
+    "-Xjdk-release", "-Xjvm-default", "-Xdebug", "-Xuse-fir-experimental-checkers",
+    "-java-parameters", "-Werror", "-Wextra", "-nowarn", "-no-jdk",
+  )
+
+  // Those whose value may be the next argument.
+  private val pairs = setOf("-opt-in", "-api-version", "-jvm-target", "-jvm-default", "-language-version", "-P")
+
+  // These don't change the class files: they tell kotlinc how to run or what to report, or turn
+  // on what Kotlin 2.5 does without them.
+  private val harmless = setOf(
+    "-verbose", "-no-stdlib", "-no-reflect",
+    "-Xreport-perf", "-Xdetailed-perf", "-Xdump-perf", "-Xprofile", "-Xprofile-phases", "-Xlist-phases",
+    "-Xverbose-phases", "-Xprint-configuration", "-Xreport-output-files", "-Xreport-all-warnings",
+    "-Xrender-internal-diagnostic-names", "-Xbackend-threads", "-Xverify-ir", "-Xvalidate-bytecode",
+    "-Xcheck-phase-conditions", "-Xuse-fast-jar-file-system", "-Xuse-old-class-files-reading",
+    "-Xuse-fir-lt", "-Xuse-fir-ic", "-Xenable-incremental-compilation", "-Xallow-no-source-files",
+    "-Xdisable-standard-script", "-Xdisable-default-scripting-plugin", "-Xno-reset-jar-timestamps",
+    "-Xallow-pre-17-runtime-jdk", "-Xdont-warn-on-error-suppression", "-Xsuppress-version-warnings",
+    "-Xsuppress-missing-builtins-error", "-Xskip-prerelease-check", "-Xskip-metadata-version-check",
+    "-Xallow-unstable-dependencies",
+    "-Xcontext-parameters", "-Xmulti-dollar-interpolation", "-Xnested-type-aliases",
+    "-Xnon-local-break-continue", "-Xwhen-guards", "-Xannotation-target-all",
+    "-Xannotation-default-target=param-property", "-Xexplicit-backing-fields",
+    "-Xdata-flow-based-exhaustiveness", "-Xallow-reified-type-in-catch", "-Xallow-returns-result-of",
+    "-Xallow-condition-implies-returns-contracts", "-Xallow-holdsin-contract",
+    "-Xintrinsic-const-evaluation", "-Xlambdas=indy", "-Xsam-conversions=indy",
+    // Where Compose's plugin writes its reports.
+    "-P plugin:androidx.compose.compiler.plugins.kotlin:reportsDestination",
+    "-P plugin:androidx.compose.compiler.plugins.kotlin:metricsDestination",
+  )
+
+  // kc does without these: a module is checked as Kotlin 2.5's default mode checks it, its
+  // warnings have their own levels, and its null checks stay.
+  private val without = setOf(
+    "-language-version", "-progressive", "-Xwarning-level",
+    "-Xno-param-assertions", "-Xno-call-assertions", "-Xno-receiver-assertions",
+  )
+
+  // each returns the arguments, each joined by a space with its value if that is the next one.
+  private fun each(args: List<String>): List<String> {
+    val out = mutableListOf<String>()
+    var i = 0
+    while (i < args.size) {
+      out += if (args[i] in pairs && i + 1 < args.size) "${args[i]} ${args[++i]}" else args[i]
+      i++
+    }
+    return out
+  }
+
+  private fun String.isOneOf(names: Set<String>) =
+    this in names || substringBefore('=') in names || substringBefore('=').substringBefore(' ') in names
+
+  // unknown returns the arguments kc doesn't know.
+  fun unknown(args: List<String>) = each(args).filterNot {
+    it.startsWith("-XXLanguage:") || it.isOneOf(forwarded) || it.isOneOf(harmless) || it.isOneOf(without) ||
+      it.isOneOf(pairs - "-P")
+  }
+
+  // leftOut returns the arguments whose modules kc compiles as if they weren't given.
+  fun leftOut(args: List<String>) = each(args).filter { it.isOneOf(without) }
+
+  // value returns the last value that args gives flag, as -flag=value or -flag value.
+  fun value(args: List<String>, flag: String): String? =
+    each(args).lastOrNull { it.startsWith("$flag=") || it.startsWith("$flag ") }?.substring(flag.length + 1)
+}
+
 if (gradle.parent == null) {
   // Kotlin/JVM compilations, Android's and a multiplatform module's JVM and Android targets'
   // included; not the multiplatform metadata (KotlinCompileCommon) or native ones.
@@ -292,6 +378,27 @@ if (gradle.parent == null) {
         logger.warn("kc: $why, so kotlinc compiles it")
         return@doFirst
       }
+      // The free compiler arguments, those of kotlinc's flags given a value, -Xdebug=true, as
+      // the flags alone.
+      val freeArgs = (option("getFreeCompilerArgs") as List<*>?).orEmpty().filterIsInstance<String>()
+        .filterNot { it.endsWith("=false") }.map { it.removeSuffix("=true") }
+      val ignoredArgs = System.getenv("KC_IGNORE_ARGS").orEmpty()
+        .split(',').map { it.trim() }.filter { it.isNotEmpty() }
+      val unknownArgs = KcArgs.unknown(freeArgs).filter { a -> ignoredArgs.none { a == it || a.substringBefore('=') == it } }
+      if (unknownArgs.isNotEmpty()) {
+        val why = "${task.path} uses compiler arguments kc does not know: ${unknownArgs.joinToString(" ")}"
+        if (strict) throw GradleException("kc: $why (KC_IGNORE_ARGS names arguments to leave out)")
+        logger.warn("kc: $why, so kotlinc compiles it")
+        return@doFirst
+      }
+      // Options kc has no counterpart of, whose modules it compiles as if they weren't given.
+      val language = option("getLanguageVersion")?.let { call(it, "getVersion") as String? }
+      val leftOut = KcArgs.leftOut(freeArgs) +
+        listOfNotNull(language?.takeIf { kcKotlin != null && !kcKotlin.startsWith("$it.") }?.let { "-language-version $it" }) +
+        listOfNotNull("-progressive".takeIf { option("getProgressiveMode") == true })
+      for (a in leftOut.distinct()) if (KcKotlin.once("$build $a")) {
+        logger.warn("kc: ${task.path} is compiled with $a, which kc leaves out (this is said once a build)")
+      }
 
       val args = mutableListOf(kc, "-d", dest.path)
       System.getenv("KC_JOBS")?.let { args += listOf("-j", it) }
@@ -305,20 +412,22 @@ if (gradle.parent == null) {
         java.get().asFile.canonicalFile.parentFile.parentFile.path
       }.getOrNull()
       when {
-        option("getNoJdk") == true -> args += "-no-jdk"
+        option("getNoJdk") == true || "-no-jdk" in freeArgs -> args += "-no-jdk"
         System.getenv("KC_JDK_HOME") != null -> args += listOf("-jdk-home", System.getenv("KC_JDK_HOME"))
         toolchainJdk != null -> args += listOf("-jdk-home", toolchainJdk)
       }
       // kotlinc's default is enable: interface default methods plus DefaultImpls classes.
       val jvmDefault = option("getJvmDefault")?.let { call(it, "getCompilerArgument") as String }
-        ?: (option("getFreeCompilerArgs") as List<*>?).orEmpty()
-          .firstNotNullOfOrNull { (it as? String)?.removePrefix("-jvm-default=")?.takeIf { v -> v != it } }
-        ?: "enable"
+        ?: KcArgs.value(freeArgs, "-jvm-default")
+        ?: when (KcArgs.value(freeArgs, "-Xjvm-default")) { // its name before Kotlin 2.2
+          "all" -> "no-compatibility"
+          "disable" -> "disable"
+          else -> "enable"
+        }
       args += listOf("-jvm-default", jvmDefault)
       // Explicit API mode, as kotlinc's -Xexplicit-api: kotlin { explicitApi() } sets the task's
       // explicitApiMode (an internal property, whose getter's name is mangled), and a module's
       // free compiler arguments may give it, or -XXexplicit-return-types, too.
-      val freeArgs = (option("getFreeCompilerArgs") as List<*>?).orEmpty().filterIsInstance<String>()
       val explicitApi = freeArgs.lastOrNull { it.startsWith("-Xexplicit-api=") }?.substringAfter('=')
         ?: runCatching {
           val mode = (callPrefixed(task, "getExplicitApiMode") as org.gradle.api.provider.Provider<*>?)?.orNull
@@ -356,12 +465,23 @@ if (gradle.parent == null) {
       if ("-Xjvm-expose-boxed" in freeArgs) args += "-Xjvm-expose-boxed"
       // Files in the kotlin package, which only the standard library may otherwise declare.
       if ("-Xallow-kotlin-package" in freeArgs) args += "-Xallow-kotlin-package"
+      // The names of the methods' parameters for Java reflection: the module's javaParameters.
+      if (option("getJavaParameters") == true || "-java-parameters" in freeArgs) args += "-java-parameters"
+      // Warnings: the module's allWarningsAsErrors and extraWarnings, and the checks that its
+      // free arguments ask for or leave out.
+      if (option("getAllWarningsAsErrors") == true || "-Werror" in freeArgs) args += "-Werror"
+      if (option("getExtraWarnings") == true || "-Wextra" in freeArgs) args += "-Wextra"
+      for (flag in listOf("-Xexpect-actual-classes", "-Xuse-fir-experimental-checkers", "-Xdebug")) {
+        if (flag in freeArgs) args += flag
+      }
+      freeArgs.filter { it.startsWith("-Xescaping-functions=") }.forEach { args += it }
       // The report levels of JSR-305's nicknames and defaults, as kotlinc's -Xjsr305, in order:
       // Spring's -Xjsr305=strict makes its @Nullable and @NonNullApi errors rather than warnings.
       freeArgs.filter { it.startsWith("-Xjsr305=") }.forEach { args += it }
       // The report level of jSpecify's annotations, as kotlinc's -Xjspecify-annotations: warn
       // or ignore for a module that isn't ready for their errors yet; the last one counts.
       freeArgs.filter { it.startsWith("-Xjspecify-annotations=") }.forEach { args += it }
+      freeArgs.filter { it.startsWith("-Xnullability-annotations=") }.forEach { args += it }
       // How string templates are concatenated, as kotlinc's -Xstring-concat: the last one counts.
       freeArgs.filter { it.startsWith("-Xstring-concat=") }.forEach { args += it }
       // The Java release whose API the JDK's classes are, as kotlinc's -Xjdk-release: the last
@@ -370,25 +490,23 @@ if (gradle.parent == null) {
       // Language features, as kotlinc's -XXLanguage:+Name and the experimental features' own
       // flags, in order. kc fails a compile that turns on a feature it can't, and kotlinc then
       // compiles the module (see KC_STRICT).
-      freeArgs.filter {
-        it.startsWith("-XXLanguage:") || it.startsWith("-Xname-based-destructuring=") || it == "-Xexplicit-context-arguments" || it == "-Xcontext-sensitive-resolution" ||
-          it == "-Xcollection-literals" || it == "-Xcallable-references-to-contextual"
-      }.forEach { args += it }
+      freeArgs.forEach {
+        when {
+          it.startsWith("-XXLanguage:") || it.startsWith("-Xname-based-destructuring=") || it in KcArgs.features -> args += it
+          it == "-Xeager-lambda-analysis" ->
+            args += listOf("-XXLanguage:+EagerLambdaAnalysis", "-XXLanguage:+InferThrowableTypeParameterToUpperBound")
+          it == "-Xfull-value-classes" -> args += "-XXLanguage:+FullValueClasses"
+        }
+      }
       // The API version the module may use of the libraries, its apiVersion (a KotlinVersion,
       // whose getVersion is "2.2"), or an -api-version of its free arguments, which come later.
-      val freeApi = freeArgs.indices.mapNotNull { i ->
-        when {
-          freeArgs[i].startsWith("-api-version=") -> freeArgs[i].substringAfter('=')
-          freeArgs[i] == "-api-version" -> freeArgs.getOrNull(i + 1)
-          else -> null
-        }
-      }.lastOrNull()
-      (freeApi ?: option("getApiVersion")?.let { call(it, "getVersion") as String? })
+      (KcArgs.value(freeArgs, "-api-version") ?: option("getApiVersion")?.let { call(it, "getVersion") as String? })
         ?.let { args += listOf("-api-version", it) }
       // The JVM version the class files are for, the module's jvmTarget, as kotlinc's -jvm-target:
       // a library's inline functions built for a higher one are errors, as with kotlinc.
-      option("getJvmTarget")?.let { call(it, "getTarget") as String }?.let { args += listOf("-jvm-target", it) }
-      if (option("getSuppressWarnings") == true) args += "-nowarn"
+      (KcArgs.value(freeArgs, "-jvm-target") ?: option("getJvmTarget")?.let { call(it, "getTarget") as String })
+        ?.let { args += listOf("-jvm-target", it) }
+      if (option("getSuppressWarnings") == true || "-nowarn" in freeArgs) args += "-nowarn"
       if (libraries.isNotEmpty()) args += listOf("-cp", libraries.joinToString(File.pathSeparator))
       // The build's earlier modules' outputs, which a server reads anew for each compile.
       val outputs = libraries.filter { path ->
@@ -437,9 +555,11 @@ if (gradle.parent == null) {
         logger.lifecycle("kc: ${task.path}: ${sources.size} files in $ms ms${if (served != null) " (kc -serve)" else ""}")
         throw StopExecutionException()
       }
-      // The errors, which follow the warnings of the files before them.
+      // The errors, which follow the warnings of the files before them, or with -Werror the
+      // warnings.
       val lines = output.lines().filter { it.isNotBlank() }
-      val excerpt = lines.filterNot { ": warning: " in it }.ifEmpty { lines }.take(20).joinToString("\n")
+      val excerpt = lines.filterNot { ": warning: " in it || it.endsWith("-Werror specified") }
+        .ifEmpty { lines }.take(20).joinToString("\n")
       if (strict) throw GradleException("kc failed on ${task.path}:\n$excerpt")
       logger.warn("kc failed on ${task.path}, so kotlinc compiles it:\n$excerpt")
       dest.deleteRecursively()

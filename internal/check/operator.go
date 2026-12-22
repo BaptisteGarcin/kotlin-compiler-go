@@ -376,7 +376,7 @@ func (c *Checker) binaryOp(x *syntax.Binary, xt types.Type, want types.Type) typ
 // containsOp checks x in y, or x !in y, for a y that isn't a range written
 // in place: y.contains(x).
 func (c *Checker) containsOp(x *syntax.Binary) types.Type {
-	yt := c.value(x.Y, noWant)
+	yt := c.value(c.standalone(x.Y), noWant)
 	if yt.K == types.Invalid {
 		c.value(x.X, noWant)
 		return types.BoolType
@@ -485,7 +485,7 @@ func tempRef(vs *syntax.VarStmt, p syntax.Pos) *syntax.Ident {
 // element read. It returns a function that makes another read of the
 // element, to check after the statements.
 func (c *Checker) indexCompound(p syntax.Pos, ix *syntax.Index, assignOp string, arg syntax.Expr, value func(read syntax.Expr) syntax.Expr) ([]syntax.Stmt, func() syntax.Expr, bool) {
-	xt := c.value(ix.X, noWant)
+	xt := c.value(c.standalone(ix.X), noWant)
 	ix.X = checked(ix.X, xt)
 	if xt.K == types.Invalid {
 		return nil, nil, false

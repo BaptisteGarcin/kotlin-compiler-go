@@ -322,19 +322,23 @@ func writeTypeRef(b *strings.Builder, t *syntax.TypeRef) {
 // matchExpects matches. Code generation leaves out the declarations it
 // puts in the program (Expect).
 func ExpectView(files []*syntax.File) {
-	actuals := map[matchKey][]syntax.Decl{}
+	type at struct {
+		d syntax.Decl
+		f *syntax.File
+	}
+	actuals := map[matchKey][]at{}
 	aliases := map[string]string{}
 	for _, f := range files {
 		for _, d := range f.Decls {
 			if k, ok := topKey(f.Package, d); ok && actual(d) {
-				actuals[k] = append(actuals[k], d)
+				actuals[k] = append(actuals[k], at{d, f})
 				if a, ok := d.(*syntax.TypeAliasDecl); ok && a.Type != nil {
 					aliases[a.Name] = lastPart(a.Type.Name)
 				}
 			}
 		}
 	}
-	m := &matcher{aliases: aliases}
+	m := &matcher{aliases: aliases, tops: topAliases(files)}
 	for _, f := range files {
 		for _, d := range f.Expects {
 			k, ok := topKey(f.Package, d)
@@ -347,7 +351,12 @@ func ExpectView(files []*syntax.File) {
 				case *syntax.ClassDecl, *syntax.TypeAliasDecl:
 					paired = true
 				default:
-					paired = paired || m.shape(a, nil) == m.shape(d, nil)
+					paired = paired || m.same(a.f, f, func(expect bool) string {
+						if expect {
+							return m.shape(d, nil)
+						}
+						return m.shape(a.d, nil)
+					})
 				}
 			}
 			if paired {
@@ -470,7 +479,7 @@ func unhideActuals(checkers []*Checker) {
 		return
 	}
 	u := checkers[0].u
-	m := &matcher{aliases: map[string]string{}}
+	m := &matcher{aliases: map[string]string{}, tops: topAliases(checkerFiles(checkers))}
 	visible := map[matchKey]map[string]bool{}
 	for _, c := range checkers {
 		for _, d := range c.file.Expects {
@@ -482,6 +491,7 @@ func unhideActuals(checkers []*Checker) {
 				if visible[k] == nil {
 					visible[k] = map[string]bool{}
 				}
+				m.in = c.file
 				visible[k][m.shape(d, nil)] = true
 			}
 		}
@@ -495,6 +505,7 @@ func unhideActuals(checkers []*Checker) {
 			if !ok || !fd.Actual || fd.Sym == nil || !fd.Sym.Hidden {
 				continue
 			}
+			m.in = c.file
 			if k, ok := topKey(c.file.Package, d); ok && visible[k][m.shape(d, nil)] {
 				fd.Sym.Hidden = false
 				if u.hiddenActuals == nil {

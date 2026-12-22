@@ -48,11 +48,24 @@ type matcher struct {
 	// type parameters, by their class's and their own names, Outer.A: a
 	// type written so is what it expands to, as K2 compares types.
 	nested    map[string]*syntax.TypeRef
-	expanding int // the nested typealiases writeType is expanding
+	expanding int // the typealiases writeType is expanding
+	// tops are the program's top-level typealiases without type
+	// parameters, by their qualified names, and those private to their
+	// files by theirs. in is the file that writes the type writeType
+	// writes, if it expands them (see same).
+	tops map[string]*topAlias
+	in   *syntax.File
 	// renamed are the methods memberMatches last counted for an expect
 	// function, if one is a built-in member the JVM names otherwise: the
 	// Java class's own method of its name, and that one.
 	renamed [2]*types.FunSym
+}
+
+// topAlias is a top-level typealias, of what type t written in file
+// stands for.
+type topAlias struct {
+	file *syntax.File
+	t    *syntax.TypeRef
 }
 
 // expectPair is an expect declaration and the actual one it matches,
@@ -190,7 +203,7 @@ func matchExpects(checkers []*Checker, fragments []Fragment) []lateError {
 	if len(checkers) == 0 || checkers[0].u.notMultiplatform || !checkers[0].u.matchExpects {
 		return nil
 	}
-	m := &matcher{aliases: map[string]string{}, owner: map[syntax.Decl]*Checker{}, nested: nestedAliases(checkers)}
+	m := &matcher{aliases: map[string]string{}, owner: map[syntax.Decl]*Checker{}, nested: nestedAliases(checkers), tops: topAliases(checkerFiles(checkers))}
 	type at struct {
 		d syntax.Decl
 		c *Checker
@@ -340,10 +353,14 @@ func (m *matcher) matchOne(c *Checker, a syntax.Decl, cands []syntax.Decl, tps [
 		}
 		return cands[0]
 	}
-	sig := m.shape(a, tps)
 	for _, e := range cands {
-		if m.shape(e, tps) == sig {
-			m.compatible(c, e, a, tps, tps)
+		if m.same(c.file, m.owner[e].file, func(expect bool) string {
+			if expect {
+				return m.shape(e, tps)
+			}
+			return m.shape(a, tps)
+		}) {
+			m.compatible(c, m.owner[e], e, a, tps, tps)
 			m.pair(c, m.owner[e], e, a, nil, actualPos(a))
 			return e
 		}
@@ -462,6 +479,21 @@ func (m *matcher) writeType(b *strings.Builder, tps []*syntax.TypeParam, t *synt
 		}
 		return
 	}
+	param := slices.IndexFunc(tps, func(tp *syntax.TypeParam) bool { return tp.Name == t.Name })
+	if x := m.topAlias(t); x != nil && param < 0 && m.expanding < 8 {
+		saved, y := m.in, x.t
+		if t.Nullable && !y.Nullable {
+			z := *y
+			z.Nullable = true
+			y = &z
+		}
+		m.expanding++
+		m.in = x.file
+		m.writeType(b, nil, y)
+		m.in = saved
+		m.expanding--
+		return
+	}
 	if x := m.nestedAlias(t); x != nil && m.expanding < 8 {
 		m.expanding++
 		m.writeType(b, tps, x)
@@ -469,8 +501,8 @@ func (m *matcher) writeType(b *strings.Builder, tps []*syntax.TypeParam, t *synt
 		return
 	}
 	name := lastPart(t.Name)
-	if i := slices.IndexFunc(tps, func(tp *syntax.TypeParam) bool { return tp.Name == t.Name }); i >= 0 {
-		name = "#" + strconv.Itoa(i)
+	if param >= 0 {
+		name = "#" + strconv.Itoa(param)
 	} else if a, ok := m.aliases[name]; ok {
 		name = a
 	}
@@ -495,8 +527,8 @@ func lastPart(name string) string { return name[strings.LastIndexByte(name, '.')
 
 // compatible reports what K2 checks of expect declaration e and actual
 // declaration a once they match: their return types, and the names of
-// their context parameters.
-func (m *matcher) compatible(c *Checker, e, a syntax.Decl, eouter, aouter []*syntax.TypeParam) {
+// their context parameters. c and ec are the checkers of their files.
+func (m *matcher) compatible(c, ec *Checker, e, a syntax.Decl, eouter, aouter []*syntax.TypeParam) {
 	var et, at *syntax.TypeRef
 	var em, am syntax.Modifiers
 	var etps, atps []*syntax.TypeParam
@@ -525,7 +557,12 @@ func (m *matcher) compatible(c *Checker, e, a syntax.Decl, eouter, aouter []*syn
 			c.inferredActuals = append(c.inferredActuals, inferredActual{ec, e, et, a}) // see inferredActualTypes
 		}
 	}
-	if et != nil && at != nil && m.typeString(append(slices.Clip(eouter), etps...), et) != m.typeString(append(slices.Clip(aouter), atps...), at) {
+	if et != nil && at != nil && !m.same(c.file, ec.file, func(expect bool) string {
+		if expect {
+			return m.typeString(append(slices.Clip(eouter), etps...), et)
+		}
+		return m.typeString(append(slices.Clip(aouter), atps...), at)
+	}) {
 		c.errorf(declNamePos(a), "EXPECT_ACTUAL_INCOMPATIBLE_RETURN_TYPE", "the return type of %s is different from its expected declaration's", declDesc(a))
 		return
 	}
@@ -629,9 +666,13 @@ func (m *matcher) matchClass(c, ec *Checker, e, a *syntax.ClassDecl, inner bool,
 					found = as[k][0]
 				}
 			} else {
-				sig := m.shape(em, tps)
 				for _, am := range as[k] {
-					if m.shape(am, atps) == sig {
+					if m.same(c.file, ec.file, func(expect bool) string {
+						if expect {
+							return m.shape(em, tps)
+						}
+						return m.shape(am, atps)
+					}) {
 						found = am
 						break
 					}
@@ -661,7 +702,7 @@ func (m *matcher) matchClass(c, ec *Checker, e, a *syntax.ClassDecl, inner bool,
 					m.matchClass(c, ec, nested, ac, nested.Inner, tps, atps)
 				}
 			} else if isActualDecl(found) {
-				m.compatible(c, em, found, tps, atps)
+				m.compatible(c, ec, em, found, tps, atps)
 				m.pair(c, ec, em, found, a, actualPos(found))
 			} else if found == syntax.Decl(aprimary) {
 				// The actual class's primary constructor, not marked
@@ -757,7 +798,8 @@ func (m *matcher) renamedClash(em syntax.Decl) (plain, special *types.FunSym) {
 // parameters of its types by their classes' names, counted once for each
 // JVM method, in the closest class that has any, with the built-in
 // members of its supertypes of another JVM name, and the first of them:
-// a *types.FunSym, a *types.VarSym, or nil for a Java field or a class.
+// a *types.FunSym, a *types.VarSym, or nil for a Java field, a library's
+// Kotlin property or a class.
 func (m *matcher) memberMatches(s *types.ClassSym, k matchKey, em syntax.Decl, tps []*syntax.TypeParam) (int, any) {
 	n := 0
 	var first any
@@ -815,7 +857,7 @@ func (m *matcher) memberMatches(s *types.ClassSym, k matchKey, em syntax.Decl, t
 			if n == 0 && cs.Prop(k.name) != nil {
 				n, first = 1, cs.Prop(k.name)
 			}
-			if n == 0 && cs.JavaFields[k.name] != nil {
+			if n == 0 && (cs.JavaFields[k.name] != nil || cs.KProps[k.name] != nil) {
 				n = 1
 			}
 			if n == 0 {
@@ -842,6 +884,76 @@ func renamedBuiltin(s *types.ClassSym, name string) string {
 		return "charAt"
 	}
 	return ""
+}
+
+// same reports whether write writes the same for an expect declaration, of
+// file ef, as for an actual one, of file af: as they are written, or with
+// the top-level typealiases that their files see expanded, as K2 compares
+// types: next: Node, for a private typealias Node = LinkedNode, is the
+// actual next: LinkedNode.
+func (m *matcher) same(af, ef *syntax.File, write func(expect bool) string) bool {
+	if write(true) == write(false) {
+		return true
+	}
+	if len(m.tops) == 0 {
+		return false
+	}
+	defer func() { m.in = nil }()
+	m.in = ef
+	e := write(true)
+	m.in = af
+	return e == write(false)
+}
+
+// checkerFiles returns the checkers' files.
+func checkerFiles(checkers []*Checker) []*syntax.File {
+	files := make([]*syntax.File, len(checkers))
+	for i, c := range checkers {
+		files[i] = c.file
+	}
+	return files
+}
+
+// topAliases returns the top-level typealiases of files (matcher.tops).
+func topAliases(files []*syntax.File) map[string]*topAlias {
+	out := map[string]*topAlias{}
+	for _, f := range files {
+		for _, d := range f.Decls {
+			if a, ok := d.(*syntax.TypeAliasDecl); ok && a.Type != nil && len(a.TypeParams) == 0 && !a.Expect && !a.Actual {
+				k := qualify(f.Package, a.Name)
+				if a.Visibility == syntax.Private {
+					k = f.Path + ":" + a.Name
+				}
+				out[k] = &topAlias{f, a.Type}
+			}
+		}
+	}
+	return out
+}
+
+// topAlias returns the top-level typealias that type t names in file
+// m.in, or nil: one of the file, of an import or of its package.
+func (m *matcher) topAlias(t *syntax.TypeRef) *topAlias {
+	if m.in == nil || t.Args != nil {
+		return nil
+	}
+	if x := m.tops[m.in.Path+":"+t.Name]; x != nil {
+		return x
+	}
+	for _, i := range m.in.Imports {
+		if !i.Star && (i.Alias == t.Name || i.Alias == "" && lastPart(i.Path) == t.Name) {
+			return m.tops[i.Path]
+		}
+	}
+	if x := m.tops[qualify(m.in.Package, t.Name)]; x != nil {
+		return x
+	}
+	for _, i := range m.in.Imports {
+		if x := m.tops[i.Path+"."+t.Name]; i.Star && x != nil {
+			return x
+		}
+	}
+	return m.tops[t.Name]
 }
 
 // nestedAliases returns the typealiases nested in the classes of the

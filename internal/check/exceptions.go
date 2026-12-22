@@ -13,11 +13,6 @@ import (
 // finally block's value is discarded.
 func (c *Checker) tryExpr(x *syntax.Try, want types.Type, valueUsed bool) types.Type {
 	sink := c.takeBranchSink()
-	if valueUsed && c.ctorArgs {
-		// Its handlers would start with an empty stack, without the
-		// object under construction.
-		c.unsupported(x.P, "try in constructor argument", "a try expression can't be an argument of a constructor call")
-	}
 	// The catch and finally blocks don't know how far the body got: its
 	// assignments drop the vars' narrowing there, and after the try.
 	bodyVars := c.watchedVars(x.Body)
@@ -368,7 +363,7 @@ func (c *Checker) throwable(t types.Type) bool {
 // throw checks throw e.
 func (c *Checker) throw(x *syntax.Jump) {
 	n := len(c.errs)
-	t := c.value(x.X, noWant)
+	t := c.value(c.standalone(x.X), noWant)
 	if th := c.u.ext.class("java/lang/Throwable"); th != nil && c.cannotInferSince(n) && retryableCall(x.X) {
 		// throw a() for fun <T> a(): T is a's T Throwable.
 		c.errs = c.errs[:n]

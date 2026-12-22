@@ -22,7 +22,7 @@ import (
 // castOperand checks the operand of x as T or x as? T.
 func (c *Checker) castOperand(x *syntax.As) types.Type {
 	n := len(c.errs)
-	t := c.value(x.X, noWant)
+	t := c.value(c.standalone(x.X), noWant)
 	if !c.cannotInferSince(n) || !retryableCall(x.X) || !castExpectable(x.X.(*syntax.Call).Sym) {
 		return t
 	}
@@ -212,6 +212,12 @@ func (c *Checker) elvisRightFirst(y syntax.Expr) (types.Type, bool) {
 			return types.InvalidType, false
 		}
 	}
+	return c.trialType(y)
+}
+
+// trialType returns the type of y, which may be checked twice, on its
+// own, if it has one, without reporting its errors.
+func (c *Checker) trialType(y syntax.Expr) (types.Type, bool) {
 	m := len(c.errs)
 	t := c.value(y, noWant)
 	ok := len(c.errs) == m && t.K != types.Invalid && !t.HasVars()

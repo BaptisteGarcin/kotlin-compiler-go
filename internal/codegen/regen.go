@@ -148,6 +148,7 @@ func (in *inliner) regenerate(ru *regenUse) {
 		super = "java/lang/Object"
 	}
 	c := g.newClass(cf.AccPublic|cf.AccFinal|cf.AccSuper, ru.name, super)
+	c.ParamNames = false // as kotlinc writes the classes it copies
 	c.Interfaces = slices.Clone(r.Info.Interfaces)
 	c.Signature = r.Info.Sig
 	for _, f := range r.Info.Fields {

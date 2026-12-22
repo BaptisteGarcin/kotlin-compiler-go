@@ -12,7 +12,7 @@ import (
 // casts that follow from them.
 
 func (c *Checker) isExpr(x *syntax.Is) types.Type {
-	st := c.value(x.X, noWant)
+	st := c.value(c.standalone(x.X), noWant)
 	declared := types.InvalidType
 	var known []types.Type
 	if v := c.narrowSym(x.X); v != nil {
@@ -845,6 +845,9 @@ func (c *Checker) narrowedTo(cur, t types.Type, subclass bool) types.Type {
 		}
 		return cur.NonNull()
 	}
+	if i, ok := c.castToParam(cur, t); ok {
+		return i
+	}
 	if t.IsParam() && !types.MayBeNull(cur) {
 		return t.NonNull()
 	}
@@ -912,22 +915,59 @@ func (c *Checker) paramIntersection(cur, t types.Type) (types.Type, bool) {
 	return i, true
 }
 
+// castToParam returns t & cur for a smart cast of a value of type cur,
+// a type parameter's or a class type, to a type parameter's type t: x of
+// type T is an R & T after x is R, for a reified R, which both listOf(x)
+// for a List<T> and a call that takes an R need. Not of a primitive type
+// or a value class, whose values are represented otherwise.
+func (c *Checker) castToParam(cur, t types.Type) (types.Type, bool) {
+	a, b := cur.Flex().NonNull(), t.NonNull()
+	if b.K != types.TypeParam || b.IsIntersection() || types.IsValue(a) {
+		return types.InvalidType, false
+	}
+	if !intersectableCast(a) && (a.K != types.TypeParam || a.IsIntersection()) {
+		return types.InvalidType, false
+	}
+	if types.MayBeNull(t) && types.MayBeNull(cur) {
+		if t.N {
+			return c.intersect([]types.Type{b.Nullable(), a.Nullable()}), true
+		}
+		// Null only if both type arguments are nullable: an R, which
+		// isn't an (R & T)?.
+		if c.subtype(t, cur) {
+			return t, true
+		}
+		return c.internIntersection([]types.Type{t, cur}), true
+	}
+	return c.intersect([]types.Type{b, a}), true
+}
+
+// intersectableCast reports whether a smart cast can intersect class or
+// builtin type t with another: also Box<T> of a type parameter T of the
+// code, but no type with a variable of a call that is being inferred.
+func intersectableCast(t types.Type) bool {
+	if t = t.Flex().NonNull(); t.K == types.Class {
+		return !t.HasVars()
+	}
+	return intersectable(t)
+}
+
 // narrowedIntersection returns cur & t for a smart cast of a value of
 // type cur to an unrelated t, where one of them is an interface, both are
-// Kotlin or Java class types without type parameters, or final builtin
+// Kotlin or Java class types, or final builtin
 // types (String, Int), and t is no subclass of cur's class: t & cur. An
 // intersection of a final class with an unrelated one has no values, but
 // K2 types it so: after x !is A, x !is B and x is Int, x is an Int & A &
 // B, and after a as UByte, a String a is a UByte & String.
 func (c *Checker) narrowedIntersection(cur, t types.Type) (types.Type, bool) {
 	a, b := cur.Flex().NonNull(), t.NonNull()
-	if a.IsIntersection() && (b.K == types.Class && intersectable(b) && !b.C.Func || finalBuiltin(b)) && !c.subtype(b, a) {
+	if a.IsIntersection() && (b.K == types.Class && intersectableCast(b) && !b.C.Func || finalBuiltin(b)) && !c.subtype(b, a) {
 		// A further smart cast of an intersection adds to it: b of a
 		// class B that is an A and a C is a C & A & B. Each component
 		// must be intersectable with the target.
 		ensureClass(b)
 		for _, u := range a.Param().Bounds {
-			if !(u.K == types.Class && intersectable(u) || finalBuiltin(u)) {
+			if !(u.K == types.Class && intersectableCast(u) || finalBuiltin(u)) {
 				return types.InvalidType, false
 			}
 			if c.subtype(u, b) {
@@ -945,7 +985,7 @@ func (c *Checker) narrowedIntersection(cur, t types.Type) (types.Type, bool) {
 		return i, true
 	}
 	classLike := func(t types.Type) bool {
-		return t.K == types.Class && intersectable(t) && !t.C.Func || finalBuiltin(t)
+		return t.K == types.Class && intersectableCast(t) && !t.C.Func || finalBuiltin(t)
 	}
 	if !classLike(a) || !classLike(b) || c.subtype(b, a) {
 		return types.InvalidType, false

@@ -41,6 +41,9 @@ func (g *gen) dataMembers(cd *syntax.ClassDecl) {
 		if name == "toString" {
 			nullability(methodAdder(g.cls.LastMethod()), types.StringType)
 		}
+		if name == "equals" {
+			g.cls.LastMethod().NameParams(paramNamed("other")...)
+		}
 	}
 	if cd.Object {
 		if !declared("toString", 0) {

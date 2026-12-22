@@ -645,7 +645,7 @@ func (c *Checker) whenSubject(x *syntax.When) (st types.Type, subj narrow, hasSu
 			c.assignable(c.value(x.Subject, declared), declared, x.Subject.Pos(), "INITIALIZER_TYPE_MISMATCH")
 			st = declared
 		} else {
-			st = c.value(x.Subject, noWant)
+			st = c.value(c.standalone(x.Subject), noWant)
 		}
 		// when (val y: Any), recovered: as kotlinc, y has no value.
 		x.SubjSym = &types.VarSym{Name: x.SubjVar, Type: st, Kind: types.Local, Deferred: syntax.IsInvalid(x.Subject)}
@@ -656,7 +656,7 @@ func (c *Checker) whenSubject(x *syntax.When) (st types.Type, subj narrow, hasSu
 		c.bindValue(x.SubjSym, x.Subject, x.SubjType != nil)
 		subj, hasSubj = narrow{sym: x.SubjSym, t: st}, true
 	} else {
-		st = c.value(x.Subject, noWant)
+		st = c.value(c.standalone(x.Subject), noWant)
 		x.SubjSym = &types.VarSym{Name: "<subject>", Type: st, Kind: types.Local}
 		subj, hasSubj = c.narrowKeyOf(x.Subject)
 		if sk, ok := c.shadowKeyOf(x.Subject); !hasSubj && ok {

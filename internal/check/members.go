@@ -701,6 +701,23 @@ func (c *Checker) resolveProp(d *syntax.PropDecl, owner *types.ClassSym) {
 	}
 	c.backingFieldType(d, owner)
 	c.accessorEffects(d)
+	implsAccessors(d, owner)
+}
+
+// implsAccessors makes the accessors of private property d of an
+// interface compiled without JVM default methods private: the methods of
+// its DefaultImpls class are, though those of the interface can't be (see
+// privateMethod).
+func implsAccessors(d *syntax.PropDecl, owner *types.ClassSym) {
+	if owner == nil || !owner.HasDefaultImpls() || d.Visibility != syntax.Private {
+		return
+	}
+	if d.Getter != nil {
+		d.Getter.Visibility = syntax.Private
+	}
+	if d.Setter != nil {
+		d.Setter.Visibility = syntax.Private
+	}
 }
 
 // privateMethod reports whether a function or accessor declared with

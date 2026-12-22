@@ -150,9 +150,6 @@ func (c *Checker) declareClass(d *syntax.ClassDecl, name string, outer *types.Cl
 		sym.JVMCompat = c.u.jvmDefaultCompat && d.Find("", "JvmDefaultWithoutCompatibility") == nil ||
 			d.Find("", "JvmDefaultWithCompatibility") != nil
 	}
-	if sym.HasDefaultImpls() {
-		c.noDefaultsChecks(d)
-	}
 	if d.Enum {
 		sym.Entries = []string{}
 		for _, e := range d.Entries {

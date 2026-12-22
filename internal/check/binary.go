@@ -47,7 +47,7 @@ func (c *Checker) unary(x *syntax.Unary, want types.Type) types.Type {
 				return t
 			}
 		}
-		t := c.fixedStub(c.value(x.X, want)).Flex()
+		t := c.fixedStub(c.value(c.standalone(x.X), want)).Flex()
 		x.X, t = builtinBound(x.X, t)
 		if !builtinOperand(t) || c.unaryExt(x, t) {
 			return c.unaryOp(x, t, want)
@@ -377,6 +377,8 @@ func (c *Checker) elvisExpr(x *syntax.Binary, want types.Type) types.Type {
 		if yt, ok := c.elvisRightType(x.Y); ok {
 			c.elvisCall, c.elvisWant = call, starsBounded(yt).Nullable()
 		}
+	} else if x == c.elvisFull {
+		c.standalone(x.X) // a ?: b of a ?: b ?: c
 	}
 	xt := c.safeUnit(x.X, c.value(x.X, xw)) // x?.f() ?: y for a Unit f
 	c.elvisCall = nil
@@ -695,7 +697,7 @@ func (c *Checker) binaryIn(x *syntax.Binary) types.Type {
 
 // binaryEquality checks ==, !=, === and !==.
 func (c *Checker) binaryEquality(x *syntax.Binary) types.Type {
-	xt := c.value(x.X, noWant)
+	xt := c.value(c.standalone(x.X), noWant)
 	yWant := xt
 	if l, ok := x.Y.(*syntax.Lambda); ok && l.Ref != nil {
 		// As in Kotlin, a reference compared is checked on its own,
@@ -755,7 +757,7 @@ func (c *Checker) binaryOperator(x *syntax.Binary, want types.Type) types.Type {
 	// A builder's element is its type, which may be a built-in one:
 	// get(0) + "y" in buildList { add("x") } (see fixedStub).
 	nx := len(c.errs)
-	xt := c.fixedStub(c.value(x.X, opWant)).Flex()
+	xt := c.fixedStub(c.value(c.standalone(x.X), opWant)).Flex()
 	x.X, xt = c.opBound(x.X, xt, binaryOpName(x.Op))
 	x.X, xt = builtinBound(x.X, xt)
 	recursive := xt.K == types.Invalid && binaryOpName(x.Op) != "" && c.recursiveRecv(nx, x.X)

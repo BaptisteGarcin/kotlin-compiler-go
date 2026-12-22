@@ -2288,13 +2288,7 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 			// arguments suspend, or in the locals that inlined code
 			// moves the stack to (see spillStack): they are evaluated
 			// first, as kotlinc does.
-			depth := g.code.Depth()
-			g.outerArg(x)
-			mask = g.callArgs(x, x.Sym)
-			args, _ := g.code.SpillAbove(depth)
-			g.code.New(x.Ctor.Name)
-			g.code.Op(cf.DUP)
-			g.code.Unspill(args)
+			mask = g.argsFirst(x, x.Ctor.Name)
 		} else {
 			g.code.New(x.Ctor.Name)
 			g.code.Op(cf.DUP)
