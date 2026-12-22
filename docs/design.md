@@ -170,7 +170,13 @@ reference is parsed as a lambda with an empty body, which the checker
 fills in once it knows the parameter types (`::f` is `{ p0 -> f(p0) }`),
 so overloads, inference, defaults, SAM conversion and inlining treat it
 as a lambda. Codegen then gives it its own `FunctionReferenceImpl` or
-`PropertyReference1Impl` class, as `kotlinc` does.
+`PropertyReference1Impl` class, as `kotlinc` does, whatever its expected
+type, so that references to the same function or property are equal. It
+names the class written before `::`, or for a function `kc` builds in,
+the library's (`LibFun`). `::f` of a member of `this` or of an implicit
+receiver is bound to it, as `this::f`. A reference to a suspend function
+whose `invoke` may be a state machine is generated as a suspend lambda
+converted to a fun interface is (`suspendSAM`).
 
 **Operators** on numbers, `Char`, `Boolean` and `String` are JVM
 instructions; otherwise the checker builds Kotlin's call (`a.plus(b)`) as

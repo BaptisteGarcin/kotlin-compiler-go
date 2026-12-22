@@ -637,6 +637,9 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 	if adapted {
 		c.Interfaces = append(c.Interfaces, adapter)
 	}
+	if x.KFun != nil && x.SAM == nil && x.KFunClass != "" && !x.KFun.SAM && !x.Composable {
+		c.Signature = refSignature(x, super, iface)
+	}
 	if x.KFun != nil && x.Suspend {
 		c.Interfaces = append(c.Interfaces, "kotlin/coroutines/jvm/internal/SuspendFunction")
 	}
@@ -809,6 +812,88 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 	wrap()
 }
 
+// refSignature returns the generic signature of the class of function
+// reference x, as kotlinc's, whose superclass is super and which
+// implements function type iface: an adapted reference's toString is its
+// Function1<A, B>, with the function's own types.
+func refSignature(x *syntax.Lambda, super, iface string) string {
+	ps := x.T.A.List[:x.T.A.Len()-1]
+	ret := x.T.A.Get(x.T.A.Len() - 1).T
+	params := make([]types.Type, len(ps))
+	for i, p := range ps {
+		params[i] = p.T
+	}
+	if syms := x.ParamSyms(); len(syms) == len(params) {
+		for i, p := range syms {
+			params[i] = p.Type
+		}
+	}
+	if f := x.KFun.Sym; f != nil {
+		// Its parameters', and its result's unless that is ignored, where
+		// they don't depend on its type arguments.
+		own := params
+		if x.Ref.Bound == nil && x.Ref.Recv.K != types.Invalid && len(own) > 0 {
+			own = own[1:]
+		}
+		for i := range own {
+			k := i
+			if x.KFun.ArgMap != nil && i < len(x.KFun.ArgMap) {
+				k = x.KFun.ArgMap[i]
+			}
+			if n := len(f.Params); k >= n && n > 0 && f.Params[n-1].Vararg {
+				k = n - 1
+			}
+			if k < 0 || k >= len(f.Params) || hasTypeParam(f.Params[k].Type) {
+				continue
+			}
+			p := f.Params[k]
+			if own[i] = p.Type; p.Vararg && x.KFunFlags&2 != 0 {
+				own[i] = types.ArrayElem(p.Type)
+			}
+		}
+		if ret.K != types.Unit && x.KFun.T.K != types.Invalid && x.KFun.T.K != types.Nothing {
+			ret = x.KFun.T
+		}
+	}
+	var w sigWriter
+	w.WriteString("L" + super + ";L" + iface + "<")
+	arg := func(t types.Type) {
+		if t.K == types.Unit {
+			w.WriteString("Lkotlin/Unit;")
+			return
+		}
+		w.typ(t, nil, declared)
+	}
+	for _, p := range params {
+		arg(p)
+	}
+	if x.Suspend {
+		w.WriteString("Lkotlin/coroutines/Continuation<-")
+		arg(ret)
+		w.WriteString(">;Ljava/lang/Object;")
+	} else {
+		arg(ret)
+	}
+	w.WriteString(">;")
+	if x.Suspend {
+		w.WriteString("Lkotlin/coroutines/jvm/internal/SuspendFunction;")
+	}
+	return w.String()
+}
+
+// hasTypeParam reports whether type t names a type parameter.
+func hasTypeParam(t types.Type) bool {
+	if t.K == types.TypeParam || t.K == types.TypeVar {
+		return true
+	}
+	for i := range t.A.Len() {
+		if hasTypeParam(t.A.Get(i).T) {
+			return true
+		}
+	}
+	return false
+}
+
 // ownTypes returns the types that the invoke of the class of lambda x, of
 // a function type with n parameters, takes and returns, as kotlinc's:
 // the lambda's parameters' types and its result's, which is a box if a
@@ -976,7 +1061,7 @@ func (g *gen) classMethod(c *cf.Class, l *syntax.Lambda, method, samDesc string,
 	if l.Composable {
 		lg.composeLambdaStart(l, slots[len(syms):])
 	}
-	if l.KFun != nil && l.Suspend && l.KFun.Sym.Suspend {
+	if l.KFun != nil && l.Suspend && l.KFun.Sym != nil && l.KFun.Sym.Suspend {
 		// A reference to a suspend function, whose invoke passes the
 		// function its continuation, the last parameter, and returns
 		// what it returns, as a suspend function in tail form does.

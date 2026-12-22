@@ -23,6 +23,11 @@ import (
 // refShapes returns the types reference l may have, nil if kc can't tell.
 func (c *Checker) refShapes(l *syntax.Lambda) []types.Type {
 	r := l.Ref
+	if r != nil && r.Bound == nil {
+		if _, comp := c.builtinCompanionLHS(r); comp != nil {
+			return c.builtinCompanionShapes(comp, r)
+		}
+	}
 	if r == nil || r.Type != nil || r.Bound != nil {
 		return nil
 	}
@@ -57,6 +62,22 @@ func (c *Checker) refShapes(l *syntax.Lambda) []types.Type {
 		return nil
 	}
 	return c.memberRefShapes(cls, r.Name)
+}
+
+// builtinCompanionShapes returns the types of reference r, X?::m of a
+// built-in type whose companion comp has an m (see builtinCompanionRef):
+// of toString and hashCode, Any's, which nullable values have too, bound
+// to the companion and taking an X?.
+func (c *Checker) builtinCompanionShapes(comp *types.ClassSym, r *syntax.CallableRef) []types.Type {
+	if r.Name != "toString" && r.Name != "hashCode" {
+		return c.boundRefShapes(comp.This(), r.Name)
+	}
+	rt, ok := c.refRecvType(r)
+	if !ok {
+		return nil
+	}
+	ret, _ := builtinRefResult(rt, r.Name)
+	return []types.Type{c.u.ext.funcs.Type(nil, ret), c.u.ext.funcs.Type([]types.Type{rt}, ret)}
 }
 
 // builtinRefRecv returns the builtin type, String or a primitive, that C

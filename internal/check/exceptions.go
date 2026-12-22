@@ -401,6 +401,30 @@ func (c *Checker) assertionBuiltin(name string) bool {
 	return c.u.ext.class(facade) != nil || c.u.ext.class("kotlin/StandardKt") == nil
 }
 
+// assertionLib returns the standard library's assertion name of n
+// arguments.
+func assertionLib(name string, n int) *types.LibFun {
+	lib, params, ret := &types.LibFun{Owner: "kotlin/PreconditionsKt"}, "", "V"
+	switch name {
+	case "require", "check":
+		params = "Z"
+	case "requireNotNull", "checkNotNull":
+		params, ret = "Ljava/lang/Object;", "Ljava/lang/Object;"
+	case "error":
+		params, ret = "Ljava/lang/Object;", "Ljava/lang/Void;"
+	case "TODO":
+		lib.Owner, ret = "kotlin/StandardKt", "Ljava/lang/Void;"
+		if n > 0 {
+			params = "Ljava/lang/String;"
+		}
+	}
+	if name != "TODO" && n > 1 {
+		params += "Lkotlin/jvm/functions/Function0;" // the lazy message
+	}
+	lib.Sig = name + "(" + params + ")" + ret
+	return lib
+}
+
 // assertCall checks a call of require, check, error, TODO, requireNotNull
 // or checkNotNull. The call's Sym names the exception class it throws, in
 // Facade. As requireNotNull(value: T?): T, an expected T expects a T? of
@@ -420,7 +444,7 @@ func (c *Checker) assertCall(x *syntax.Call, b types.Builtin, name string, want 
 	if b == types.Todo && c.u.ext.kotlin {
 		exc = "kotlin/NotImplementedError"
 	}
-	x.Sym = &types.FunSym{Name: name, Facade: exc, Resolved: true}
+	x.Sym = &types.FunSym{Name: name, Facade: exc, Resolved: true, Lib: assertionLib(name, len(x.Args))}
 	wrong := func() types.Type {
 		c.errorf(x.P, "TOO_MANY_ARGUMENTS", "no function '%s' takes %d arguments", name, len(x.Args))
 		c.args(x, nil)

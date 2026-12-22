@@ -3607,6 +3607,7 @@ func intrinsic(f *types.FunSym, facade string, jvm kmeta.JVMSig) {
 		}
 	}
 	f.Unsupported, f.Why = false, ""
+	f.Lib = &types.LibFun{Owner: facade, Sig: jvm.Name + jvm.Desc}
 	switch {
 	case in.redirect != "":
 		i := strings.IndexByte(in.redirect, '(')

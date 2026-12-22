@@ -707,6 +707,18 @@ type Exposure struct {
 	Arg *string
 }
 
+// IntrinsicsKotlin is the class that kotlinc names as the owner of the
+// built-in functions no class file declares: arrayOfNulls, or
+// Any?.toString.
+const IntrinsicsKotlin = "kotlin/jvm/internal/Intrinsics$Kotlin"
+
+// LibFun is a top-level function that kc builds in, as the standard
+// library declares it: what a FunctionReference to it names.
+type LibFun struct {
+	Owner string // the facade class, or IntrinsicsKotlin
+	Sig   string // the JVM name and descriptor
+}
+
 type FunSym struct {
 	Name string
 	// ReturnValue is the status of the value a call returns, as kotlinc's
@@ -721,6 +733,9 @@ type FunSym struct {
 	Pkg         string    // a library top-level function's Kotlin package, if not Facade's (@JvmPackageName)
 	Builtin     Builtin
 	Decl        any
+	// Lib is what a reference to the function names, if kc builds it in
+	// and its own class and descriptor aren't that; else nil.
+	Lib *LibFun
 
 	// Java methods and Kotlin declarations read from class files.
 	Static   bool

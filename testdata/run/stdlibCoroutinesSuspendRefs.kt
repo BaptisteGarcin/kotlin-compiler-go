@@ -1,7 +1,7 @@
 // Callable references passed for suspend function types, as a test's
-// flow.onEach(results::add): each, but String::uppercase, an inline
-// function, is a FunctionReference, an object of a class of its own whose
-// invoke calls the referenced function, as kotlinc's. Two to the same
+// flow.onEach(results::add): each is a FunctionReference, an object of a
+// class of its own whose invoke calls the referenced function, as
+// kotlinc's, String::uppercase, an inline function, included. Two to the same
 // function, on the same receiver, are equal and have the same hash code.
 // So are two converted to a fun interface with a suspend method, whose
 // objects wrap FunctionReferences. Without an expected type, a reference to

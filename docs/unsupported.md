@@ -852,13 +852,6 @@ Java classes directly for the rest. Also:
   compiled without JVM default methods (`-jvm-default=disable`), whose
   body is only in `DefaultImpls`.
 
-## Coroutines
-
-- Two references of a suspend function type to the same suspend
-  function aren't equal if they ignore its result, or are to an inline
-  suspend function or to one that returns a value class of a reference
-  or nullable type (not `Int` or `Long`).
-
 ## kotlinx.serialization (`-serialization`)
 
 Not supported: properties of composable function types. `kc` reports
@@ -1394,22 +1387,16 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `kc` inlines an inline function from source, a serializable lambda in
   it gets a class of the caller's, as other classes there do, where
   `kotlinc` uses the function's own.
-- A reference to a library's inline function (`String::uppercase`), or
-  a property reference used as a function value (`val f: (P) -> Int =
-  P::x`), is a lambda, with a lambda's `toString()` and `equals()`, and
-  so is a suspend reference whose `invoke` `kotlinc` makes a state machine (one
-  that ignores the result, or to an inline suspend function or one
-  returning a value class).
+- A property reference converted to a fun interface
+  (`FunInterface(String::length)`) is a lambda, so two of the same
+  property aren't equal, where `kotlinc`'s object is a `FunctionAdapter`
+  that compares them.
 - A reference to a declaration with context parameters
   (`-Xcallable-references-to-contextual`) passes its context arguments
   to its superclass's constructor, so `equals` and
   `boundContextArguments` see them as in `kotlinc`, but it also keeps
   them in capture fields of its own, which its `invoke`, `get` and `set`
   read, where `kotlinc`'s read `boundContextArguments`.
-- A reference to a library function that `kc` compiles as built in,
-  as `String::toInt`, names the receiver's class (`String`) as its
-  owner, where `kotlinc`'s names the library's file facade
-  (`StringsKt`).
 - A `when` in an inline function of the program, which `kc` copies from
   source, maps enum entries in the caller's `$WhenMappings`, not the
   function's class's, which `kotlinc`'s copied bytecode reads.

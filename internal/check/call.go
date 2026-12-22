@@ -6344,7 +6344,7 @@ func (c *Checker) argAssignable(from, want types.Type, x *syntax.Call, cl *calle
 		// K2's inapplicable candidate: takeS(::callable) for a String.
 		// Not an element of an array literal: [::skip] for an IntArray.
 		name = "INAPPLICABLE_CANDIDATE"
-		if l.KProp != nil && !c.subtype(from, want) {
+		if l.KProp != nil && !from.Flex().IsFunc() && !c.subtype(from, want) {
 			name = c.propRefMismatch(l, from)
 		}
 	}

@@ -43,7 +43,7 @@ func (g *gen) suspendLambda(x *syntax.Lambda) {
 	// gave x a class of its own.
 	gen := !g.declaredInCopy(x) || len(g.reifiedSubst()) > 0 || g.ownClass == x
 	reified := false
-	if x.SAM != nil {
+	if x.SAM != nil || x.KFun != nil {
 		if gen {
 			reified = g.suspendSAM(x)
 		}
@@ -75,17 +75,17 @@ func (g *gen) suspendLambda(x *syntax.Lambda) {
 			g.boxValue(g.thisClass().This())
 		}
 	}
-	if x.SAM == nil {
+	if x.SAM == nil && x.KFun == nil {
 		c.Op(cf.ACONST_NULL)
 	}
 	c.Invoke(cf.INVOKESPECIAL, x.Class, "<init>", ctor)
 }
 
-// samRefSingleton reports whether suspend lambda x is a reference
-// converted to a fun interface that captures nothing, whose class has a
-// single instance, as kotlinc's.
+// samRefSingleton reports whether suspend lambda x is a reference, to a
+// function or converted to a fun interface, that captures nothing, whose
+// class has a single instance, as kotlinc's.
 func samRefSingleton(x *syntax.Lambda) bool {
-	return x.SAM != nil && x.KFun != nil && len(x.Captures) == 0 && !x.This
+	return x.KFun != nil && len(x.Captures) == 0 && !x.This
 }
 
 // suspendSAM generates the class of a lambda converted to a fun
@@ -93,19 +93,35 @@ func samRefSingleton(x *syntax.Lambda) bool {
 // does: it implements the interface, with what the lambda captures in
 // fields, and its method is a suspend member, with a continuation class
 // of its own if it is a state machine. A reference's implements
-// FunctionAdapter too, as funAdapter writes it. It reports whether the
-// method operates on reified type parameters.
+// FunctionAdapter too, as funAdapter writes it.
+//
+// A reference of a suspend function type whose invoke may be a state
+// machine is of such a class too, which extends FunctionReferenceImpl or
+// AdaptedFunctionReference and whose method is invoke. It reports whether
+// the method operates on reified type parameters.
 func (g *gen) suspendSAM(x *syntax.Lambda) bool {
 	name := x.Class
 	self := "L" + name + ";"
-	m := x.SAM
+	params := x.ParamSyms()
+	ref := x.SAM == nil // a FunctionReference
 	access := uint16(0)
-	if g.publicInline {
+	if g.publicInline || ref {
 		access = cf.AccPublic // as lambdaClass's
 	}
-	c := g.newClass(access|cf.AccFinal|cf.AccSuper, name, "java/lang/Object")
-	c.Interfaces = []string{samIface(x)}
-	if x.KFun != nil {
+	super, iface, method, desc := "java/lang/Object", "", "invoke", ""
+	if ref {
+		super, method = kfunSuper(x), suspendRefMethod(x)
+		iface = types.KotlinFunctionPackage + "Function" + strconv.Itoa(len(params)+1)
+		desc = "(" + strings.Repeat(objectDesc, len(params)+1) + ")" + objectDesc
+	} else {
+		iface, method, desc = samIface(x), x.SAM.JVM(), samMethodDesc(x.SAM)
+	}
+	c := g.newClass(access|cf.AccFinal|cf.AccSuper, name, super)
+	c.Interfaces = []string{iface}
+	if ref {
+		c.Interfaces = append(c.Interfaces, "kotlin/coroutines/jvm/internal/SuspendFunction")
+		c.Signature = refSignature(x, super, iface)
+	} else if x.KFun != nil {
 		c.Interfaces = append(c.Interfaces, adapter)
 	}
 	owner := ""
@@ -124,20 +140,36 @@ func (g *gen) suspendSAM(x *syntax.Lambda) bool {
 	ctor = ctor[:strings.Index(ctor, types.ContinuationDesc)] + ")V"
 	code := c.NewMethod(access, "<init>", ctor)
 	code.AllocLocal(self)
+	slots, thisSlot, bound := map[*types.VarSym]int{}, -1, -1
 	for _, v := range x.Captures {
 		slot := code.AllocLocal(storageDesc(v))
+		if slots[v] = slot; ref && v == x.Ref.Bound {
+			bound = slot
+		}
 		code.Local(cf.ALOAD, 0)
 		code.Local(loadOpOf(storageDesc(v)), slot)
 		code.FieldInsn(cf.PUTFIELD, name, "$"+v.Name, storageDesc(v))
 	}
 	if x.This {
-		slot := code.AllocLocal(owner)
+		thisSlot = code.AllocLocal(owner)
 		code.Local(cf.ALOAD, 0)
-		code.Local(cf.ALOAD, slot)
+		code.Local(cf.ALOAD, thisSlot)
 		code.FieldInsn(cf.PUTFIELD, name, "this$0", owner)
 	}
 	code.Local(cf.ALOAD, 0)
-	code.Invoke(cf.INVOKESPECIAL, "java/lang/Object", "<init>", "()V")
+	if ref {
+		var ctx func() // the context arguments it binds, as lambdaClass's
+		if args := refContextArgs(x); len(args) > 0 {
+			ctx = func() {
+				g.refContextArray(code, args, func(v *types.VarSym) {
+					code.Local(loadOpOf(storageDesc(v)), slots[v])
+				}, func() { code.Local(cf.ALOAD, thisSlot) })
+			}
+		}
+		g.kfunInit(code, x, super, bound, ctx)
+	} else {
+		code.Invoke(cf.INVOKESPECIAL, "java/lang/Object", "<init>", "()V")
+	}
 	code.Op(cf.RETURN)
 	finishCode(code)
 	if samRefSingleton(x) {
@@ -152,7 +184,6 @@ func (g *gen) suspendSAM(x *syntax.Lambda) bool {
 	}
 
 	// The method, with the lambda's parameter types.
-	params := x.ParamSyms()
 	typed := "("
 	for _, p := range params {
 		typed += paramDesc(p.Type)
@@ -164,9 +195,13 @@ func (g *gen) suspendSAM(x *syntax.Lambda) bool {
 	}
 
 	// The interface's method, if its erasure differs.
-	if desc := samMethodDesc(m); typed != desc {
+	if typed != desc {
+		erased := method
+		if ref {
+			erased = "invoke"
+		}
 		mg := &gen{file: g.file, cls: c, owner: g.thisClass(), shared: g.shared, copied: g.copyStack(), noLines: g.noLines, lines: g.lines.inLambda()}
-		mg.code = c.NewMethod(cf.AccPublic|cf.AccBridge|cf.AccSynthetic, m.JVM(), desc)
+		mg.code = c.NewMethod(cf.AccPublic|cf.AccBridge|cf.AccSynthetic, erased, desc)
 		code = mg.code
 		code.AllocLocal(self)
 		code.Local(cf.ALOAD, 0)
@@ -179,16 +214,23 @@ func (g *gen) suspendSAM(x *syntax.Lambda) bool {
 				mg.fromObject(p.Type)
 			}
 		}
-		code.Local(cf.ALOAD, code.AllocLocal(types.ContinuationDesc))
-		code.Invoke(cf.INVOKEVIRTUAL, name, m.JVM(), typed)
+		code.Local(cf.ALOAD, code.AllocLocal(jvm[len(jvm)-1]))
+		if ref {
+			code.Checkcast(className(types.ContinuationDesc))
+		}
+		code.Invoke(cf.INVOKEVIRTUAL, name, method, typed)
 		code.Op(cf.ARETURN)
 		finishCode(code)
 	}
-	if x.KFun != nil {
+	if x.KFun != nil && !ref {
 		ag := &gen{file: g.file, cls: c, owner: g.owner, shared: g.shared, noLines: 1}
 		ag.funAdapter(c, x, func(v *types.VarSym) string { return "$" + v.Name })
 	}
-	g.localClass(c, g.cls, g.code.Name(), g.code.Desc(), x.P.Line, g.inlineXI(kmeta.WriteLambda(g.lambdaMeta(x)), kmeta.XIInlineLambda))
+	h := kmeta.WriteSynthetic()
+	if h.XI = kmeta.XILambda; !ref {
+		h = kmeta.WriteLambda(g.lambdaMeta(x))
+	}
+	g.localClass(c, g.cls, g.code.Name(), g.code.Desc(), x.P.Line, g.inlineXI(h, kmeta.XIInlineLambda))
 	c.InnerClasses[len(c.InnerClasses)-1].Access |= access
 	g.cls.InnerClasses[len(g.cls.InnerClasses)-1].Access |= access
 	return reified
@@ -295,23 +337,29 @@ func capturesCrossinline(x *syntax.Lambda) bool {
 func (g *gen) suspendSAMMethod(c *cf.Class, x *syntax.Lambda, typed, cont string, reified *bool) string {
 	forInline := cont != ""
 	name := x.Class
-	m := x.SAM
+	mname, method := "invoke", ""
+	if x.SAM != nil {
+		mname, method = x.SAM.Name, x.SAM.JVM() // with a hash if it returns a value class, as Result
+	} else {
+		method = suspendRefMethod(x)
+		mname = method
+	}
 	owner := ""
 	if x.This {
 		owner = "L" + g.thisClass().Name + ";"
 	}
 	params := x.ParamSyms()
 	lc := &lambdaCtx{slots: map[*types.VarSym]int{}, out: types.AnyType.Nullable(), unit: true}
-	if rawSuspendRet(x.Ret) {
+	if x.SAM != nil && rawSuspendRet(x.Ret) {
 		lc.out = x.Ret // unboxed, as kotlinc returns a value class over a reference, as Result
 	}
-	lg := &gen{file: g.file, cls: c, owner: g.thisClass(), shared: g.shared, copied: g.copyStack(), prefix: m.Name + "$lambda", lam: lc, noLines: g.noLines, lines: g.lines.inLambda(),
+	lg := &gen{file: g.file, cls: c, owner: g.thisClass(), shared: g.shared, copied: g.copyStack(), prefix: mname + "$lambda", lam: lc, noLines: g.noLines, lines: g.lines.inLambda(),
 		publicInline: g.publicInline, reifiedUse: reified, lambdaReified: g.reifiedSubst()}
-	method := m.JVM() // with a hash if it returns a value class, as Result
+	impl := method
 	if forInline {
-		method += "$$forInline"
+		impl += "$$forInline"
 	}
-	lg.code = c.NewMethod(cf.AccPublic|cf.AccFinal, method, typed)
+	lg.code = c.NewMethod(cf.AccPublic|cf.AccFinal, impl, typed)
 	lg.retType = x.Ret
 	code := lg.code
 	code.AllocLocal("L" + name + ";")
@@ -344,10 +392,13 @@ func (g *gen) suspendSAMMethod(c *cf.Class, x *syntax.Lambda, typed, cont string
 		code.Local(cf.ASTORE, lc.this)
 		skip[lc.this] = true
 	}
-	fd := &syntax.FunDecl{P: x.P, Name: m.Name, Body: x.Body, Continuation: name + "$" + m.Name + "$1",
-		Sym: &types.FunSym{Name: m.Name, Ret: x.Ret, Suspend: true}}
-	lg.suspendFun(fd, m.Name, typed, k, &resumeCall{this: true, forInline: forInline, lambda: x, call: func(g *gen) {
-		g.code.Invoke(cf.INVOKEVIRTUAL, name, m.JVM(), typed)
+	fd := &syntax.FunDecl{P: x.P, Name: mname, Body: x.Body, Continuation: name + "$" + mname + "$1",
+		Sym: &types.FunSym{Name: mname, Ret: x.Ret, Suspend: true}}
+	if x.SAM == nil && types.IsValue(x.Ret) {
+		fd.Sym.Ret = lc.out // boxed, as the function type's result
+	}
+	lg.suspendFun(fd, mname, typed, k, &resumeCall{this: true, forInline: forInline, lambda: x, call: func(g *gen) {
+		g.code.Invoke(cf.INVOKEVIRTUAL, name, method, typed)
 	}})
 	if lg.sm.cls != "" {
 		for s := range skip {
@@ -369,6 +420,26 @@ func (g *gen) suspendSAMMethod(c *cf.Class, x *syntax.Lambda, typed, cont string
 	lg.endSuspend()
 	lg.check()
 	return cls
+}
+
+// suspendRefMethod returns the JVM name of the invoke of reference x, of
+// a suspend function type, with its parameters' types: as kotlinc's, with
+// a hash if one, or the result, is of a value class.
+func suspendRefMethod(x *syntax.Lambda) string {
+	mangle := types.IsValue(x.Ret)
+	var ps []types.Type
+	for _, p := range x.ParamSyms() {
+		mangle = mangle || types.Mangles(p.Type)
+		ps = append(ps, p.Type)
+	}
+	if !mangle {
+		return "invoke"
+	}
+	var ret *types.Type
+	if types.IsValue(x.Ret) {
+		ret = &x.Ret
+	}
+	return "invoke-" + types.Mangle(append(ps, types.AnyType), ret)
 }
 
 // suspendLambdaCtor returns the descriptor of the constructor of a

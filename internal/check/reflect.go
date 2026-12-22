@@ -436,6 +436,20 @@ func samConvertedArg(x *syntax.Lambda) bool {
 	return false
 }
 
+// refPastVar reports whether x, the call that a reference's lambda makes,
+// ::name, goes past variables of the name to a function: a reference
+// names no variable to invoke, as fun g(x: Int) is ::g's in val g: (Int)
+// -> Int = ::g.
+func (c *Checker) refPastVar(name string, x *syntax.Call) bool {
+	if !x.FromRef {
+		return false
+	}
+	if c.anyMayTake(c.topFuns(name), x) || c.anyMayTake(c.kotlinFuns(name, false), x) || c.ownCls() != nil && c.anyMayTake(c.javaMethods(c.cls, name), x) {
+		return true
+	}
+	return slices.ContainsFunc(c.recvs, func(r implicitRecv) bool { return c.memberFun(c.scope.narrowed(r.sym), name, x) })
+}
+
 // refForm is a way to read a reference: its lambda's parameter types and
 // a builder of its body.
 type refForm struct {
@@ -450,8 +464,62 @@ type refForm struct {
 
 // checkRef checks a callable reference, as checkLambda does a lambda.
 func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.Type, bool) {
+	if r := x.Ref; r.Implied {
+		r.Bound, r.BoundExpr, r.Implied = nil, nil, false // of the check before
+	}
+	return c.checkRef1(x, w)
+}
+
+// builtinLHS is how the left side of a reference String?::m, of a
+// built-in type whose companion has an m, is read.
+type builtinLHS uint8
+
+const (
+	lhsEither    builtinLHS = iota // as builtinCompanionRef chooses
+	lhsCompanion                   // the companion, which the reference is bound to
+	lhsType                        // the nullable type, whose value it takes
+)
+
+// builtinCompanionRef checks reference x, X?::m of a built-in type X whose
+// companion has an m, against expected function type w: as in K2, it is
+// bound to the companion, String?::toString for a () -> String, unless
+// only a reference that takes an X? fits, for a (String?) -> String.
+func (c *Checker) builtinCompanionRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.Type, bool) {
+	r, n, nw := x.Ref, len(c.errs), len(c.warns)
+	w.builtinLHS = lhsCompanion
+	ps, rt, ok := c.checkRef1(x, w)
+	if len(c.errs) == n {
+		return ps, rt, ok
+	}
+	undo := func() {
+		c.errs = c.errs[:n]
+		for _, e := range c.warns[nw:] {
+			delete(c.warned, warnKey{e.Pos, e.Name, e.Msg})
+		}
+		c.warns = c.warns[:nw]
+		r.Bound, r.BoundExpr = nil, nil
+	}
+	undo()
+	w.builtinLHS = lhsType
+	if ps, rt, ok := c.checkRef1(x, w); len(c.errs) == n {
+		return ps, rt, ok
+	}
+	undo()
+	// Neither fits: the companion's errors, or for an argument, that
+	// none of the candidates does.
+	w.builtinLHS = lhsCompanion
+	ps, rt, ok = c.checkRef1(x, w)
+	if c.lambdaMismatch(x) == "ARGUMENT_TYPE_MISMATCH" {
+		c.noneApplicableRef(n, x.P, r, 2)
+	}
+	return ps, rt, ok
+}
+
+// checkRef1 is checkRef, of a reference whose receiver may be implied.
+func (c *Checker) checkRef1(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.Type, bool) {
 	r := x.Ref
-	x.KProp, x.KFun = nil, nil
+	x.KProp, x.KFun, r.Prop, r.Lib, r.Recv = nil, nil, nil, nil, types.Type{}
+	want := w
 	c.inRef++
 	savedWant := c.refWant
 	c.refWant = nil
@@ -502,6 +570,10 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			// stubInference.
 			r.Bound, r.BoundExpr = nil, nil
 		}
+	}
+	var companion syntax.Expr // the companion of a built-in type, String?::hashCode's
+	if r.Bound == nil && w.builtinLHS != lhsType {
+		companion, _ = c.builtinCompanionLHS(r)
 	}
 	var st staticLHS
 	isStatic := false
@@ -568,12 +640,16 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			recvType = c.classLitType(&syntax.TypeRef{P: st.namePos(), Name: st.name}, true).NonNull()
 			static = st.cls
 		}
-	case r.Type != nil && r.Bound == nil && c.builtinCompanionLHS(r) != nil:
+	case companion != nil:
 		// String?::hashCode, bound to String's companion (see
 		// builtinCompanionLHS).
-		obj := c.builtinCompanionLHS(r)
-		c.bindRef(r, c.value(obj, noWant))
-		r.BoundExpr = obj
+		if w.known && w.builtinLHS == lhsEither {
+			return c.builtinCompanionRef(x, want)
+		}
+		c.warnf(r.Type.P, "INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_WARNING",
+			"qualifiers in left-hand side of bound callable reference cannot have type arguments or '?'. This will become an error in a future release. See: https://youtrack.jetbrains.com/issue/KT-84956")
+		c.bindRef(r, c.value(companion, noWant))
+		r.BoundExpr = companion
 		recv = func() syntax.Expr { return ident(r.Bound.Name) }
 	case st.kind == staticObject && st.args && !st.nullMark && st.alias == nil || c.unitArgsLHS(r):
 		// Obj<Int>::f, an object named with type arguments: K2 resolves
@@ -702,6 +778,7 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 		}
 	}
 	unbound := recvType.K != types.Invalid
+	r.Recv = recvType
 	reported, oneCtx := c.contextualRef(x, r, w, recvType, static, recv != nil)
 	if reported {
 		return nil, types.InvalidType, false
@@ -869,10 +946,17 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 			}
 			forms = append(forms, funForm(ps))
 		case len(ps) > 0 && c.subtype(ps[0], recvType):
-			if len(ps) == 1 {
-				forms = append(forms, propForm(ps))
+			own := ps
+			if !w.sam && ps[0].K != types.Invalid && !ps[0].HasVars() && !recvType.HasVars() {
+				// It takes C of C::f, whose members and extensions it
+				// names, not the subclass expected.
+				own = slices.Clone(ps)
+				own[0] = recvType
 			}
-			forms = append(forms, funForm(ps))
+			if len(own) == 1 {
+				forms = append(forms, propForm(own))
+			}
+			forms = append(forms, funForm(own))
 		case len(ps) == 0 && staticProp:
 			forms = append(forms, staticPropForm)
 		}
@@ -1168,6 +1252,35 @@ func (c *Checker) checkRef(x *syntax.Lambda, w lambdaWant) ([]types.Type, types.
 				for _, tp := range f.TypeParams {
 					c.errorf(p, "CANNOT_INFER_PARAMETER_TYPE", "cannot infer type for type parameter '%s'. Specify it explicitly.", tp.Name)
 				}
+			}
+		}
+		if ok && len(c.errs) == n && !x.Inline && c.u.ext.kotlin {
+			k, mutable, this := c.refProperty(x, recv != nil)
+			if k == nil && this == nil && r.X == nil && r.Type == nil {
+				this = c.impliedReceiver(x)
+			}
+			if this != nil && !want.noThis {
+				// ::f of this class's or an implicit receiver's member is
+				// this::f, whose object holds the receiver.
+				r.X, r.Implied = this, true
+				ps, rt, ok := c.checkRef1(x, want)
+				r.X = nil // it is still written ::f; BoundExpr is the receiver
+				if ok && len(c.errs) == n {
+					return ps, rt, ok
+				}
+				c.errs = c.errs[:n]
+				r.Bound, r.BoundExpr, r.Implied = nil, nil, false
+				want.noThis = true
+				return c.checkRef1(x, want)
+			} else if k != nil && !w.sam {
+				if mutable {
+					body := x.Body.Stmts[0].(*syntax.ExprStmt).X
+					t := body.Type()
+					if t.K != types.Invalid && !t.HasVars() {
+						c.refSetter(x, k, f, t)
+					}
+				}
+				r.Prop = k
 			}
 		}
 		if len(c.errs) == n || i == len(forms)-1 {
@@ -1875,7 +1988,36 @@ func (c *Checker) refFuns(r *syntax.CallableRef, recvType types.Type, static *ty
 			fs = calleeFuns(c.extCallees(r.Name, rt))
 		}
 	default:
+		// The members of an implicit receiver, the innermost first, or of
+		// this.
+		members := func() []*types.FunSym {
+			for i := len(c.recvs) - 1; i >= 0; i-- {
+				cls := c.classOf(c.scope.narrowed(c.recvs[i].sym).NonNull())
+				if cls == nil {
+					continue
+				}
+				if ms := c.accessible(cls, c.javaMethods(cls, r.Name)); len(ms) > 0 {
+					return ms
+				}
+				if n, _ := c.innerNamed(cls, r.Name); n != nil && !c.recvs[i].outer {
+					// An inner class's constructor, which takes the
+					// receiver as its outer instance: ::Inner in a fun
+					// Outer.f().
+					n.Ensure()
+					return userCtors(n)
+				}
+			}
+			if c.ownCls() != nil {
+				return c.accessible(c.cls, c.javaMethods(c.cls, r.Name))
+			}
+			return nil
+		}
 		fs, _ = c.scope.findFuns(r.Name) // local functions first
+		if len(fs) == 0 && c.refWant == nil && c.lookupClass(r.Name) == nil {
+			// Without an expected type, the closest level's: a member
+			// before a top-level function.
+			fs = slices.DeleteFunc(slices.Clone(members()), func(f *types.FunSym) bool { return f.Hidden })
+		}
 		if len(fs) == 0 {
 			fs = append(fs, c.topFuns(r.Name)...)
 		} else if c.refPastLocals(fs, r.Name) {
@@ -1898,22 +2040,8 @@ func (c *Checker) refFuns(r *syntax.CallableRef, recvType types.Type, static *ty
 				fs = append(fs, cls.Ctors...)
 			}
 		}
-		// A member of an implicit receiver, the innermost first, or of
-		// this.
-		for i := len(c.recvs) - 1; i >= 0 && len(fs) == 0; i-- {
-			if cls := c.classOf(c.scope.narrowed(c.recvs[i].sym).NonNull()); cls != nil {
-				fs = c.accessible(cls, c.javaMethods(cls, r.Name))
-				if n, _ := c.innerNamed(cls, r.Name); len(fs) == 0 && n != nil && !c.recvs[i].outer {
-					// An inner class's constructor, which takes the
-					// receiver as its outer instance: ::Inner in a fun
-					// Outer.f().
-					n.Ensure()
-					fs = userCtors(n)
-				}
-			}
-		}
-		if len(fs) == 0 && c.ownCls() != nil {
-			fs = c.accessible(c.cls, c.javaMethods(c.cls, r.Name))
+		if len(fs) == 0 {
+			fs = members()
 		}
 		// An extension of an implicit receiver, the innermost first, or of
 		// this or an inner class's outer instances: ::f for fun A.f() in
@@ -2281,15 +2409,7 @@ func (c *Checker) takeRefShadow() {
 
 func (c *Checker) kpropLambda1(x *syntax.Lambda, f refForm, bound bool) ([]types.Type, types.Type, bool) {
 	p := x.P
-	lambdaOf := func(params []types.Type, body syntax.Stmt) *syntax.Lambda {
-		l := &syntax.Lambda{Arrow: true, Body: &syntax.Block{P: p, Stmts: []syntax.Stmt{body}}}
-		l.P = p
-		for k := range params {
-			l.Params = append(l.Params, &syntax.LambdaParam{P: p, Name: refParam(k)})
-		}
-		return l
-	}
-	get := lambdaOf(f.params, &syntax.ExprStmt{X: f.body()})
+	get := refLambda(p, f.params, &syntax.ExprStmt{X: f.body()})
 	x.Arrow, x.Params, x.Body, x.Captures, x.This = true, get.Params, get.Body, nil, false
 	savedProp := c.refProp
 	c.refProp = &refPropUse{}
@@ -2298,9 +2418,45 @@ func (c *Checker) kpropLambda1(x *syntax.Lambda, f refForm, bound bool) ([]types
 	if !ok || rt.K == types.Invalid || c.memberExtRef(x) || c.refContexts(x, p) {
 		return ps, rt, false
 	}
-	k := &syntax.KProp{Bound: bound}
-	mutable := false
-	switch e := x.Body.Stmts[0].(*syntax.ExprStmt).X.(type) {
+	k, mutable, this := c.refProperty(x, bound)
+	if this != nil {
+		x.Ref.X = this
+		return c.checkRef(x, lambdaWant{ret: noWant, prop: true})
+	}
+	if k == nil {
+		c.unsupported(p, "property reference", "%s as a kotlin.reflect object: only references to properties of classes, top-level properties and top-level extension properties are supported", refString(x.Ref))
+		return ps, rt, false
+	}
+	if mutable {
+		c.refSetter(x, k, f, rt)
+	}
+	x.KProp = k
+	return ps, rt, true
+}
+
+// refLambda returns a lambda at p that takes params, named as a
+// reference's, and runs body.
+func refLambda(p syntax.Pos, params []types.Type, body syntax.Stmt) *syntax.Lambda {
+	l := &syntax.Lambda{Arrow: true, Body: &syntax.Block{P: p, Stmts: []syntax.Stmt{body}}}
+	l.P = p
+	for k := range params {
+		l.Params = append(l.Params, &syntax.LambdaParam{P: p, Name: refParam(k)})
+	}
+	return l
+}
+
+// refProperty returns the property that reference x, whose lambda is
+// checked, names, and whether it can be set, or nil if its lambda reads
+// none that a kotlin.reflect object can name. bound is set on x::p. For
+// a ::p of this class's or an implicit receiver's property, which is that
+// this::p, it returns the receiver instead.
+func (c *Checker) refProperty(x *syntax.Lambda, bound bool) (k *syntax.KProp, mutable bool, this *syntax.This) {
+	k = &syntax.KProp{Bound: bound}
+	s, ok := x.Body.Stmts[0].(*syntax.ExprStmt)
+	if !ok {
+		return nil, false, nil
+	}
+	switch e := s.X.(type) {
 	case *syntax.Member:
 		switch {
 		case e.Dispatch != nil:
@@ -2323,6 +2479,10 @@ func (c *Checker) kpropLambda1(x *syntax.Lambda, f refForm, bound bool) ([]types
 		case e.Field != nil:
 			// A Java class's static field.
 			k.Prop, mutable = e.Field, e.Field.Mutable
+		case e.Builtin == types.CharCode:
+			if c.u.ext.class("kotlin/CharCodeKt") != nil {
+				k.Getter = &types.FunSym{Name: "getCode", Facade: "kotlin/CharCodeKt", Desc: "(C)I", Ext: true, Recv: types.CharType, Ret: types.IntType, Resolved: true}
+			}
 		case e.Builtin == types.StrLength:
 			if s := c.u.ext.class("java/lang/String"); s != nil {
 				k.Getter = &types.FunSym{Name: "length", Owner: s, Desc: "()I", Ret: types.IntType, Resolved: true}
@@ -2340,62 +2500,154 @@ func (c *Checker) kpropLambda1(x *syntax.Lambda, f refForm, bound bool) ([]types
 				e.Sym != nil && e.Sym.Kind == types.Param && c.userProp(c.cls, e.Name) != nil && c.userProp(c.cls, e.Name).Kind == types.Prop):
 			// ::p for a property of this class is this::p, also where p
 			// is a constructor's parameter, which a reference can't name.
-			this := &syntax.This{Class: true}
-			this.P = p
-			x.Ref.X = this
-			return c.checkRef(x, lambdaWant{ret: noWant, prop: true})
+			this = &syntax.This{Class: true}
 		case !bound && e.Member != nil && implicitRecvThis(e.Member.X) != nil:
 			// ::p for a property of an implicit receiver, a lambda's, is
 			// that receiver's this::p: bar(::a) in myBuilder { }.
 			r := implicitRecvThis(e.Member.X)
-			this := &syntax.This{Recv: r.Recv, Implicit: true, Label: r.Label}
-			this.P = p
-			x.Ref.X = this
-			return c.checkRef(x, lambdaWant{ret: noWant, prop: true})
+			this = &syntax.This{Recv: r.Recv, Implicit: true, Label: r.Label}
 		case !bound && c.outerPropLabel(e) != "":
-			this := &syntax.This{Label: c.outerPropLabel(e)} // this@Outer::p in an inner class
-			this.P = p
-			x.Ref.X = this
-			return c.checkRef(x, lambdaWant{ret: noWant, prop: true})
+			this = &syntax.This{Label: c.outerPropLabel(e)} // this@Outer::p in an inner class
+		case !bound:
+			this = c.impliedReceiver(x) // an object's or a companion's
 		}
+	}
+	if this != nil {
+		this.P = x.P
+		return nil, false, this
 	}
 	if k.Prop == nil && k.Getter == nil {
-		c.unsupported(p, "property reference", "%s as a kotlin.reflect object: only references to properties of classes, top-level properties and top-level extension properties are supported", refString(x.Ref))
-		return ps, rt, false
+		return nil, false, nil
 	}
-	if mutable {
-		// Its set: the value is the last parameter.
-		params := append(slices.Clone(f.params), rt)
-		recvs := []types.Type{{}}
+	return k, mutable, nil
+}
+
+// impliedReceiver returns the receiver of the member or extension that
+// reference x, ::f, checked, names, as an expression for the code around
+// x: this, an outer class's or a lambda's, or an object; or nil if it has
+// none. For ::Inner, it is the outer class's instance.
+func (c *Checker) impliedReceiver(x *syntax.Lambda) *syntax.This {
+	s, ok := x.Body.Stmts[0].(*syntax.ExprStmt)
+	if !ok {
+		return nil
+	}
+	var recv syntax.Expr
+	var owner *types.ClassSym
+	e := s.X
+	if call, ok := e.(*syntax.Call); ok {
+		switch f := call.Sym; {
+		case call.Invoke:
+			return nil
+		case call.Ctor != nil:
+			recv = call.Outer
+			if recv == nil {
+				return nil
+			}
+		case f != nil && f.Owner != nil && (!f.Static || f.Owner.Object):
+			owner = f.Owner
+		}
+		if recv == nil {
+			e = call.Fun
+		}
+	}
+	switch e := e.(type) {
+	case *syntax.Member:
+		recv = e.X
+	case *syntax.Ident:
 		switch {
-		case !bound && len(f.params) > 0 && capturedMutable(f.params[0], k):
-			// Klass<out N>::p: kotlinc's KMutableProperty1<Klass<out
-			// N>, Generic<out N>>, whose set takes a Generic<out N> it
-			// may not hold, and sets it as Klass<*>'s, or for a var t:
-			// T, Klass<N>'s, of which the JVM sees no difference.
-			k.Captured, recvs = true, []types.Type{starredArgs(f.params[0]), c.boundArgs(f.params[0])}
-		case bound && x.Ref.Bound != nil && capturedMutable(x.Ref.Bound.Type, k):
-			k.Captured = true // k::p of k: Klass<*>
+		case e.Member != nil:
+			recv = e.Member.X
+		case e.Sym != nil && e.Sym.Kind == types.Prop:
+			owner = e.Sym.Owner
+		case e.Getter != nil && !e.Getter.Static:
+			owner = e.Getter.Owner
 		}
-		for _, recv := range recvs {
-			if recv.K != types.Invalid {
-				params[0] = recv
-			}
-			value := &syntax.Ident{Name: refParam(len(f.params))}
-			value.P = p
-			set := lambdaOf(params, &syntax.Assign{P: p, Op: syntax.ASSIGN, Target: f.body(), Value: value})
-			n := len(c.errs)
-			_, _, ok := c.checkLambda1(set, lambdaWant{params: params, known: true, ret: types.UnitType, check: true})
-			if ok && len(c.errs) == n {
-				set.Ret, k.Set = types.UnitType, set
-				break
-			}
-			c.errs = c.errs[:n] // a setter it can't call: a KProperty
-		}
-		k.Captured = k.Captured && k.Set != nil
 	}
-	x.KProp = k
-	return ps, rt, true
+	this := &syntax.This{}
+	this.P = x.P
+	object := func(o *types.ClassSym) *syntax.This {
+		if c.cls != nil && c.cls.IsSubclassOf(o) {
+			this.Class = true
+		} else {
+			this.Obj, this.Implicit = o, true
+		}
+		return this
+	}
+	switch e := recv.(type) {
+	case *syntax.This:
+		switch {
+		case e.Recv != nil:
+			this.Recv, this.Label, this.Implicit = e.Recv, e.Label, true
+		case e.Obj != nil:
+			this.Obj, this.Implicit = e.Obj, true
+		default:
+			this.Label, this.Class = e.Label, e.Class
+		}
+		return this
+	case *syntax.Ident:
+		if e.Object != nil {
+			return object(e.Object)
+		}
+		return nil
+	case nil:
+	default:
+		return nil
+	}
+	switch {
+	case owner == nil:
+	case owner.Object:
+		return object(owner)
+	case c.cls != nil && c.cls.IsSubclassOf(owner):
+		this.Class = true
+		return this
+	case c.cls != nil:
+		for k := c.cls; k.Inner && k.Outer != nil; k = k.Outer {
+			if d, ok := k.Outer.Decl.(*syntax.ClassDecl); ok && k.Outer.IsSubclassOf(owner) {
+				this.Label = d.Name
+				if d.Name == "" {
+					return nil
+				}
+				return this
+			}
+		}
+	}
+	return nil
+}
+
+// refSetter sets k.Set, the setter of the property of type rt that
+// reference x, of form f, names, whose value is its last parameter, unless
+// it can't be called.
+func (c *Checker) refSetter(x *syntax.Lambda, k *syntax.KProp, f refForm, rt types.Type) {
+	p, bound := x.P, k.Bound
+	// Its set: the value is the last parameter.
+	params := append(slices.Clone(f.params), rt)
+	recvs := []types.Type{{}}
+	switch {
+	case !bound && len(f.params) > 0 && capturedMutable(f.params[0], k):
+		// Klass<out N>::p: kotlinc's KMutableProperty1<Klass<out
+		// N>, Generic<out N>>, whose set takes a Generic<out N> it
+		// may not hold, and sets it as Klass<*>'s, or for a var t:
+		// T, Klass<N>'s, of which the JVM sees no difference.
+		k.Captured, recvs = true, []types.Type{starredArgs(f.params[0]), c.boundArgs(f.params[0])}
+	case bound && x.Ref.Bound != nil && capturedMutable(x.Ref.Bound.Type, k):
+		k.Captured = true // k::p of k: Klass<*>
+	}
+	for _, recv := range recvs {
+		if recv.K != types.Invalid {
+			params[0] = recv
+		}
+		value := &syntax.Ident{Name: refParam(len(f.params))}
+		value.P = p
+		set := refLambda(p, params, &syntax.Assign{P: p, Op: syntax.ASSIGN, Target: f.body(), Value: value})
+		n := len(c.errs)
+		_, _, ok := c.checkLambda1(set, lambdaWant{params: params, known: true, ret: types.UnitType, check: true})
+		if ok && len(c.errs) == n {
+			set.Ret, k.Set = types.UnitType, set
+			break
+		}
+		c.errs = c.errs[:n] // a setter it can't call: a KProperty
+	}
+	k.Captured = k.Captured && k.Set != nil
 }
 
 // capturedMutable reports whether recv, the receiver type of a
@@ -2502,6 +2754,9 @@ func (c *Checker) kfunRef(x *syntax.Lambda, want, fn types.Type) types.Type {
 		return t // a KComposableFunctionN, which doesn't fit want
 	}
 	call := kfunCall(x)
+	if call == nil {
+		call = builtinKFunCall(x)
+	}
 	if call != nil {
 		if adapted, _ := refAdaptation(x, call); adapted {
 			// As kotlinc: a reference that leaves parameters to their
@@ -2516,9 +2771,6 @@ func (c *Checker) kfunRef(x *syntax.Lambda, want, fn types.Type) types.Type {
 			}
 			return types.InvalidType
 		}
-	}
-	if call == nil {
-		call = builtinKFunCall(x)
 	}
 	if call == nil {
 		c.unsupported(x.P, "callable reference", "%s as a kotlin.reflect object: only references to functions and constructors of classes are supported", refString(x.Ref))
@@ -2555,9 +2807,15 @@ func (c *Checker) initResult(x syntax.Expr) bool {
 }
 
 // setKFun makes reference x, to the function that call calls, a
-// kotlin.reflect object, of a class of its own.
+// kotlin.reflect object, of a class of its own. One whose invoke may be a
+// state machine keeps its Class, as a suspend lambda.
 func (c *Checker) setKFun(x *syntax.Lambda, call *syntax.Call) {
 	x.KFun = call
+	x.Ref.Lib = c.refLib(x, call)
+	if x.Suspend && x.SAM == nil && x.Class != "" && call.Sym != nil && call.Sym.Suspend && refStateMachine(x, call.Sym) {
+		x.KFunClass = ""
+		return
+	}
 	if x.KFunClass == "" && x.Class != "" {
 		// A suspend conversion's, named as a suspend lambda's: its object
 		// is a reference whose invoke calls the function instead.
@@ -2569,19 +2827,52 @@ func (c *Checker) setKFun(x *syntax.Lambda, call *syntax.Call) {
 	}
 }
 
+// refLib returns the standard library's function that reference x names
+// if call, its lambda's, is of one that kc builds in, or nil.
+func (c *Checker) refLib(x *syntax.Lambda, call *syntax.Call) *types.LibFun {
+	if f := call.Sym; f != nil {
+		return f.Lib
+	}
+	recv := x.Ref.Recv
+	if x.Ref.Bound != nil {
+		recv = x.Ref.Bound.Type
+	}
+	if recv = recv.Flex(); !stdlibExt(recv, x.Ref.Name) && (recv != types.StringType || x.Ref.Name != "isEmpty" && x.Ref.Name != "substring") {
+		return nil // a member
+	}
+	for _, cl := range c.extCallees(x.Ref.Name, recv) {
+		if f := cl.f; strings.HasPrefix(f.Facade, "kotlin/") && len(f.Params) == len(call.Args) && !f.Hidden && !deprecatedHidden(f) {
+			if f.Lib != nil {
+				return f.Lib
+			}
+			return &types.LibFun{Owner: f.Facade, Sig: f.JVM() + f.Desc}
+		}
+	}
+	return nil
+}
+
+// refCall returns the call of the function that reference x, checked, is
+// to, if its object can be a FunctionReference: kfunCall's, or
+// builtinKFunCall's.
+func refCall(x *syntax.Lambda) *syntax.Call {
+	if call := kfunCall(x); call != nil {
+		if !hasJVMOwner(call) {
+			return nil
+		}
+		return call
+	}
+	return builtinKFunCall(x)
+}
+
 // kfunCall returns the call of the function that reference x, checked,
 // is to, if it can be a kotlin.reflect object: a function's or a class's
-// constructor's, but for one of a suspend function type whose invoke
-// needs a state machine (see refStateMachine).
+// constructor's.
 func kfunCall(x *syntax.Lambda) *syntax.Call {
 	if len(x.Body.Stmts) == 0 {
 		return nil // not resolved
 	}
 	call, ok := x.Body.Stmts[0].(*syntax.ExprStmt).X.(*syntax.Call)
-	if !ok || call.Sym == nil || call.Invoke || x.KProp != nil || call.Ctor != nil && (call.Ctor.Value || call.Ctor.Annotation) {
-		return nil
-	}
-	if x.Suspend && x.SAM == nil && call.Sym.Suspend && refStateMachine(x, call.Sym) {
+	if !ok || call.Sym == nil || call.Invoke || x.KProp != nil || call.Ctor != nil && call.Ctor.Annotation {
 		return nil
 	}
 	return call
@@ -2592,7 +2883,7 @@ func kfunCall(x *syntax.Lambda) *syntax.Call {
 // kotlin.reflect object names the receiver's class (see kfunArgs in
 // internal/codegen), as kotlinc's names kotlin.Int.
 func builtinKFunCall(x *syntax.Lambda) *syntax.Call {
-	if len(x.Body.Stmts) == 0 || x.Suspend || x.SAM != nil || x.KProp != nil {
+	if len(x.Body.Stmts) == 0 || x.KProp != nil || x.Ref.Prop != nil {
 		return nil
 	}
 	s, ok := x.Body.Stmts[0].(*syntax.ExprStmt)
@@ -2603,13 +2894,14 @@ func builtinKFunCall(x *syntax.Lambda) *syntax.Call {
 	if !ok || call.Sym != nil || call.Builtin == 0 || call.Invoke || call.Ctor != nil {
 		return nil
 	}
-	var recv types.Type
-	switch ps := x.ParamSyms(); {
-	case x.Ref.Bound != nil:
+	if call.Builtin == types.NewString {
+		return call // ::String
+	}
+	recv := x.Ref.Recv
+	if x.Ref.Bound != nil {
 		recv = x.Ref.Bound.Type
-	case x.Ref.X != nil && len(ps) > 0:
-		recv = ps[0].Type
-	default:
+	}
+	if recv.K == types.Invalid {
 		return nil
 	}
 	if _, ok := types.Desc(types.Erase(recv.NonNull())); !ok {
@@ -2626,7 +2918,7 @@ func builtinKFunCall(x *syntax.Lambda) *syntax.Call {
 func refStateMachine(x *syntax.Lambda, f *types.FunSym) bool {
 	r := f.Ret
 	return x.Ret.K == types.Unit && r.K != types.Unit || syntax.SourceInline(f) != nil || f.Inline != nil ||
-		types.Unboxed(r) && !r.N && !types.Repr(r).IsPrimitive()
+		types.Unboxed(r) && !types.Repr(r).IsPrimitive()
 }
 
 // hasCallable reports whether cls has a member function or a property

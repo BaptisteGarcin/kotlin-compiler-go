@@ -281,25 +281,31 @@ func (st staticLHS) objectLHS() syntax.Expr {
 }
 
 // builtinCompanionLHS returns the expression naming the companion of a
-// built-in type that reference r, X?::m, is bound to, with the warning
-// reported, or nil if r isn't one: String?::hashCode is String.Companion's
-// hashCode.
-func (c *Checker) builtinCompanionLHS(r *syntax.CallableRef) syntax.Expr {
+// built-in type that reference r, X?::m, is bound to, and the companion,
+// or nil if r isn't one: String?::hashCode is String.Companion's
+// hashCode, unless the expected type wants a String? (see
+// builtinCompanionRef).
+func (c *Checker) builtinCompanionLHS(r *syntax.CallableRef) (syntax.Expr, *types.ClassSym) {
 	ref := r.Type
 	if ref == nil || !ref.Nullable || len(ref.Args) > 0 || ref.Outer != nil || ref.Name == "" {
-		return nil
+		return nil, nil
 	}
 	if c.lookupClass(ref.Name) != nil || c.lookupAlias(ref.Name) != nil {
-		return nil
+		return nil, nil
 	}
 	name := strings.TrimPrefix(ref.Name, "kotlin.")
 	obj := c.builtinCompanion(name)
 	if obj == nil || !c.hasCallable(obj, r.Name) || name != ref.Name && (c.lookupClass(name) != nil || c.lookupAlias(name) != nil) {
-		return nil
+		return nil, nil
 	}
-	c.warnf(ref.P, "INVALID_QUALIFIER_IN_LHS_OF_CALLABLE_REFERENCE_TO_STATIC_WARNING",
-		"qualifiers in left-hand side of bound callable reference cannot have type arguments or '?'. This will become an error in a future release. See: https://youtrack.jetbrains.com/issue/KT-84956")
-	return qualifiedExpr(name, ref.P)
+	return qualifiedExpr(name, ref.P), obj
+}
+
+// mayBindBuiltinCompanion reports whether reference r may be bound to a
+// built-in type's companion (see builtinCompanionLHS).
+func (c *Checker) mayBindBuiltinCompanion(r *syntax.CallableRef) bool {
+	_, comp := c.builtinCompanionLHS(r)
+	return comp != nil
 }
 
 // javaQualifier returns the expression that names Java class cls as a

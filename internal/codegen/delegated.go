@@ -108,7 +108,11 @@ func (g *gen) kpropInit(c *cf.Code, x *syntax.Lambda, super string, bound int, c
 	flags := int32(1)
 	switch {
 	case k.Getter != nil && k.Getter.Owner != nil:
-		owner, sig, flags = refOwner(x, k.Getter.Owner), k.Getter.JVM()+funDesc(k.Getter), 0
+		owner, sig, flags = g.kfunOf(k.Getter)
+		owner = refOwner(x, k.Getter.Owner)
+		if x.Ref.Name == "size" && refRecv(x).NonNull().IsArray() {
+			sig = "getSize()I" // of a class no class file declares
+		}
 	case k.Getter != nil:
 		owner, sig = k.Getter.Facade, k.Getter.JVM()+funDesc(k.Getter)
 	case k.Prop.Kind == types.Global:
@@ -143,6 +147,9 @@ func propRefGetter(p *types.VarSym) string {
 	name := types.GetterJVM(p)
 	if p.Private || p.Const || p.JvmField {
 		name = types.GetterName(p.Name)
+	}
+	if o := p.Owner; o != nil && o.Value && p != o.Underlying {
+		return name + "(" + desc(o.Underlying.Type) + ")" + desc(types.GetterType(p)) // its static method, which takes the value
 	}
 	return name + "()" + desc(types.GetterType(p))
 }
@@ -189,15 +196,31 @@ func (g *gen) kfunArgs(c *cf.Code, x *syntax.Lambda, super string, ctx, load fun
 	var owner, sig string
 	var flags int32
 	prim := false
-	if f == nil {
+	ctor := x.KFun.Ctor
+	switch lib := x.Ref.Lib; {
+	case lib != nil:
+		owner, sig = lib.Owner, lib.Sig
+		if owner != types.IntrinsicsKotlin && !strings.HasPrefix(sig, "<init>") {
+			flags = 1
+		}
+	case builtinMemberRef(x):
 		owner, sig, prim = builtinRefOwner(x)
-	} else {
+		ctor = nil // Int::rangeTo's
+	default:
 		owner, sig, flags = g.kfunOf(f)
 		if f.Owner != nil && localOf(f) == nil {
 			owner = refOwner(x, f.Owner)
 		}
 	}
-	if x.KFun.Ctor != nil {
+	if strings.HasPrefix(sig, "<init>") {
+		name = "<init>" // IntArray's, or String's
+	}
+	if ctor != nil && ctor.Value {
+		// A value class's: its static constructor-impl, as kotlinc's.
+		u := desc(ctor.Underlying.Type)
+		owner, name, sig, flags = ctor.Name, "<init>", "constructor-impl("+strings.TrimPrefix(ctorJVMDesc(f), "("), 0
+		sig = strings.TrimSuffix(sig, "V") + u
+	} else if ctor != nil {
 		owner, name, sig, flags = x.KFun.Ctor.Name, "<init>", "<init>"+ctorJVMDesc(f), 0
 		if f.Desc == "" && hasValueParam(f) && !f.Private && !f.Owner.Sealed && !f.Owner.Value {
 			// One that takes a value class: the metadata's signature,
@@ -299,32 +322,123 @@ func (g *gen) refContextArray(c *cf.Code, ctx []syntax.Expr, capture func(*types
 	}
 }
 
+// refRecv returns the type of the receiver of reference x, C of C::f or
+// the type of x::f's x, or the invalid type if it has none.
+func refRecv(x *syntax.Lambda) types.Type {
+	if x.Ref.Bound != nil {
+		return x.Ref.Bound.Type
+	}
+	return x.Ref.Recv
+}
+
+// builtinMemberRef reports whether reference x names a member of a
+// built-in class that no class file declares, whose call the checker
+// made one of an operation or of another function: Int::and, or
+// Any::hashCode, which HashCodeKt.hashCode computes.
+func builtinMemberRef(x *syntax.Lambda) bool {
+	f, recv := x.KFun.Sym, refRecv(x)
+	if f == nil {
+		return true
+	}
+	switch f.Builtin {
+	case types.ArrayGet, types.ArraySet, types.ArrayClone:
+		return true
+	}
+	if recv.K == types.Invalid || types.MayBeNull(recv) && !recv.P {
+		return false
+	}
+	prim := recv.NonNull().IsPrimitive()
+	if types.Unboxed(recv) && f.Owner != nil && (f.Owner.Name == "java/lang/Object" || f.Owner.External) {
+		switch x.Ref.Name {
+		case "hashCode", "equals", "toString":
+			return true
+		}
+	}
+	switch x.Ref.Name {
+	case "hashCode":
+		return f.Facade == "kotlin/HashCodeKt" || f.Owner != nil && f.Owner.Name == "java/lang/Object" && recv.NonNull().K != types.Class
+	case "equals":
+		return f.Owner != nil && f.Owner.Name == "java/lang/Object" && recv.NonNull().K != types.Class
+	case "compareTo":
+		return f.Facade == "kotlin/CompareToKt" && prim
+	case "iterator":
+		return recv.NonNull().IsArray()
+	case "rangeTo":
+		return prim && x.KFun.Ctor != nil
+	case "rangeUntil":
+		return prim && f.Name == "until"
+	}
+	return false
+}
+
 // builtinRefOwner returns the class and the signature that reference x
 // to a built-in member of its receiver, as Int::and, names: the
 // receiver's class, as kotlinc's kotlin.Int, and the member's name and
 // descriptor without the receiver, and(I)I. prim is set for a primitive
-// type's class, which is the box's TYPE.
+// type's class, which is the box's TYPE. The built-in extensions of
+// nullable types, Any?.toString and String?.plus, are
+// types.IntrinsicsKotlin's.
 func builtinRefOwner(x *syntax.Lambda) (owner, sig string, prim bool) {
+	const object, str = "Ljava/lang/Object;", "Ljava/lang/String;"
 	ps := x.ParamSyms()
-	var recv types.Type
-	if x.Ref.Bound != nil {
-		recv = x.Ref.Bound.Type
-	} else {
-		recv, ps = ps[0].Type, ps[1:]
+	if x.Ref.Bound == nil && x.Ref.Recv.K != types.Invalid {
+		ps = ps[1:]
+	}
+	recv, name := refRecv(x), x.Ref.Name
+	if x.KFun.Builtin == types.NewString {
+		return "java/lang/String", "<init>()V", false // ::String
+	}
+	if types.MayBeNull(recv) && !recv.P {
+		switch name {
+		case "toString":
+			return types.IntrinsicsKotlin, "toString(" + object + ")" + str, false
+		case "plus":
+			return types.IntrinsicsKotlin, "plus(" + str + object + ")" + str, false
+		}
 	}
 	recv = types.Erase(recv.NonNull())
-	if recv.IsPrimitive() {
+	if types.Unboxed(recv) {
+		// A value class's, its static method, which takes the value
+		// first: UInt::hashCode.
+		ret := map[string]string{"hashCode": ")I", "equals": object + ")Z", "toString": ")" + str}[name]
+		return recv.C.Name, name + "-impl(" + desc(recv) + ret, false
+	}
+	array := recv.IsArray()
+	switch d := desc(recv); {
+	case recv.IsPrimitive():
 		owner, prim = boxClass(recv.K), true
-	} else {
-		owner = strings.TrimSuffix(strings.TrimPrefix(desc(recv), "L"), ";")
+	case strings.HasPrefix(d, "[L") || strings.HasPrefix(d, "[["):
+		owner = "[" + object
+	case array:
+		owner = d
+	default:
+		owner = strings.TrimSuffix(d[1:], ";")
 	}
-	var sb strings.Builder
-	sb.WriteString(x.Ref.Name + "(")
+	params, ret := "", desc(types.Erase(x.KFun.Type()))
 	for _, p := range ps {
-		sb.WriteString(desc(types.Erase(p.Type)))
+		params += desc(types.Erase(p.Type))
 	}
-	sb.WriteString(")" + desc(types.Erase(x.Ret)))
-	return owner, sb.String(), prim
+	switch {
+	case name == "equals":
+		params = object
+	case array && name == "get":
+		ret = owner[1:]
+	case array && name == "set":
+		params, ret = "I"+owner[1:], "V"
+	case array && name == "clone":
+		ret = owner
+	case name == "get": // String's
+		name = "charAt"
+	case name == "plus" && recv.K == types.String:
+		params = object
+	case recv.IsNumeric() && len(ps) == 0:
+		// Number's conversions, by their names in java.lang.Number.
+		switch name {
+		case "toByte", "toShort", "toInt", "toLong", "toFloat", "toDouble":
+			name = strings.ToLower(name[2:]) + "Value"
+		}
+	}
+	return owner, name + "(" + params + ")" + ret, prim
 }
 
 // kfunSuper returns the superclass of reference x's FunctionReference:
@@ -346,13 +460,7 @@ func kfunSuper(x *syntax.Lambda) string {
 // it is made on, whose member it is, maybe as a fake override with the
 // supertype's type arguments, rather than the supertype that declares it.
 func refOwner(x *syntax.Lambda, declaring *types.ClassSym) string {
-	var t types.Type
-	switch ps := x.ParamSyms(); {
-	case x.Ref.Bound != nil:
-		t = x.Ref.Bound.Type
-	case x.Ref.X != nil && len(ps) > 0:
-		t = ps[0].Type // A::f's receiver
-	}
+	t := refRecv(x)
 	if t = t.NonNull(); t.K == types.Class && t.C != declaring && t.C.IsSubclassOf(declaring) {
 		return t.C.Name
 	}

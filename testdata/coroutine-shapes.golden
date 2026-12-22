@@ -732,23 +732,10 @@
 - StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$2$1 field result Ljava/lang/Object; 0x1000
 - StdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$2$1 field this$0 LStdlibCoroutinesCombineManyKt$main$1$invokeSuspend$$inlined$map$1$2; 0x1010
 
-# A callable reference to an inline function passed for a suspend
-# function type (map(String::uppercase)): kc makes it a SuspendLambda
-# class, main$1$4, whose body calls the function, where kotlinc inlines
-# the function into its copy of map's object. kc's main$1 also saves the
-# locals of the inlined map and onEach calls across collect() and
-# toList().
-+ StdlibCoroutinesSuspendRefsKt$main$1$4 debug c=StdlibCoroutinesSuspendRefsKt$main$1$4
-+ StdlibCoroutinesSuspendRefsKt$main$1$4 debug f=stdlibCoroutinesSuspendRefs.kt
-+ StdlibCoroutinesSuspendRefsKt$main$1$4 debug i=
-+ StdlibCoroutinesSuspendRefsKt$main$1$4 debug l=
-+ StdlibCoroutinesSuspendRefsKt$main$1$4 debug m=invokeSuspend
-+ StdlibCoroutinesSuspendRefsKt$main$1$4 debug n=
-+ StdlibCoroutinesSuspendRefsKt$main$1$4 debug s=
-+ StdlibCoroutinesSuspendRefsKt$main$1$4 debug v=2
-+ StdlibCoroutinesSuspendRefsKt$main$1$4 extends kotlin/coroutines/jvm/internal/SuspendLambda
-+ StdlibCoroutinesSuspendRefsKt$main$1$4 field L$0 Ljava/lang/Object; 0x1000
-+ StdlibCoroutinesSuspendRefsKt$main$1$4 field label I 0x0
+# A callable reference passed for a crossinline suspend function type
+# (map(String::uppercase)), whose function kotlinc inlines into its copy
+# of map's object: kc's main$1 saves the locals of the inlined map and
+# onEach calls across collect() and toList().
 
 # Builders whose types are inferred (stdlibCoroutinesBuilders.kt): kc
 # saves the locals of the inlined buildMap and suspendCancellableCoroutine
@@ -969,3 +956,18 @@
 - StdlibCoroutinesSuspendRefsKt$main$1$local$1 field I$0 I 0x0
 - StdlibCoroutinesSuspendRefsKt$main$1$local$1 field label I 0x0
 - StdlibCoroutinesSuspendRefsKt$main$1$local$1 field result Ljava/lang/Object; 0x1000
+
+# References to inline suspend functions (stdlibCoroutinesReferenceIdentity.kt's
+# twice and times): in kc the suspensions in invoke, which is a copy of
+# the function's body, have the line of the reference, where kotlinc's
+# are the inlined body's. kc's main$1 also saves a local of the inlined
+# onEach call across toList(), as above.
++ StdlibCoroutinesReferenceIdentityKt$main$1 field L$15 Ljava/lang/Object; 0x0
++ StdlibCoroutinesReferenceIdentityKt$main$1$1$invoke$1 debug l=117,117
++ StdlibCoroutinesReferenceIdentityKt$main$1$t$1$invoke$1 debug l=102,102
++ StdlibCoroutinesReferenceIdentityKt$main$1$t2$1$invoke$1 debug l=103,103
++ StdlibCoroutinesReferenceIdentityKt$main$1$times$1$invoke$1 debug l=116,116
+- StdlibCoroutinesReferenceIdentityKt$main$1$1$invoke$1 debug l=128,129
+- StdlibCoroutinesReferenceIdentityKt$main$1$t$1$invoke$1 debug l=128,130
+- StdlibCoroutinesReferenceIdentityKt$main$1$t2$1$invoke$1 debug l=128,130
+- StdlibCoroutinesReferenceIdentityKt$main$1$times$1$invoke$1 debug l=128,129

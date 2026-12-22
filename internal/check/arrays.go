@@ -20,6 +20,7 @@ func init() {
 		tp := &types.TypeParamSym{Name: "T", Owner: f, Global: true}
 		t := types.ParamType(tp)
 		f.TypeParams, f.Params, f.Ret = []*types.TypeParamSym{tp}, params(t), ret(t)
+		f.Lib = intrinsicLib(f)
 		arrayFuns[name] = f
 	}
 	elements := func(t types.Type) []*types.VarSym {
@@ -37,6 +38,7 @@ func init() {
 		"charArrayOf": types.CharType, "floatArrayOf": types.FloatType, "byteArrayOf": types.ByteType, "shortArrayOf": types.ShortType,
 	} {
 		arrayFuns[name] = &types.FunSym{Name: name, Builtin: types.ArrayLiteral, Resolved: true, Params: elements(elem), Ret: types.ArrayOf(elem)}
+		arrayFuns[name].Lib = intrinsicLib(arrayFuns[name])
 	}
 	// enumValues and enumValueOf are intrinsics with a reified type
 	// parameter, an enum class.
@@ -47,9 +49,23 @@ func init() {
 		},
 		func(t types.Type) types.Type { return t })
 	arrayFuns["Char"] = &types.FunSym{Name: "Char", Builtin: types.ToChar, Resolved: true,
-		Params: []*types.VarSym{{Name: "code", Type: types.IntType, Kind: types.Param}}, Ret: types.CharType}
+		Params: []*types.VarSym{{Name: "code", Type: types.IntType, Kind: types.Param}}, Ret: types.CharType,
+		Lib: &types.LibFun{Owner: "kotlin/CharCodeKt", Sig: "Char(I)C"}}
 	arrayFuns["String"] = &types.FunSym{Name: "String", Builtin: types.NewString, Resolved: true,
-		Params: []*types.VarSym{{Name: "chars", Type: types.ArrayOf(types.CharType), Kind: types.Param}}, Ret: types.StringType}
+		Params: []*types.VarSym{{Name: "chars", Type: types.ArrayOf(types.CharType), Kind: types.Param}}, Ret: types.StringType,
+		Lib: &types.LibFun{Owner: "kotlin/text/StringsKt", Sig: "String([C)Ljava/lang/String;"}}
+}
+
+// intrinsicLib returns what a reference to f, a function that the
+// kotlin package declares and no class file does, names.
+func intrinsicLib(f *types.FunSym) *types.LibFun {
+	sig := f.Name + "("
+	for _, p := range f.Params {
+		d, _ := types.Desc(types.Erase(p.Type))
+		sig += d
+	}
+	d, _ := types.Desc(types.Erase(f.Ret))
+	return &types.LibFun{Owner: types.IntrinsicsKotlin, Sig: sig + ")" + d}
 }
 
 // arrayCall checks a call of an array factory.
@@ -106,7 +122,8 @@ func (c *Checker) arrayConstruct(x *syntax.Call, cls *types.ClassSym, want types
 	} else {
 		t := types.ClassType(cls)
 		cands = []callee{
-			{f: &types.FunSym{Name: name, Builtin: types.ArrayNew, Resolved: true, Params: []*types.VarSym{size}, Ret: t}},
+			{f: &types.FunSym{Name: name, Builtin: types.ArrayNew, Resolved: true, Params: []*types.VarSym{size}, Ret: t,
+				Lib: &types.LibFun{Owner: cls.Name, Sig: "<init>(I)V"}}},
 			{f: &types.FunSym{Name: name, Builtin: types.ArrayInit, Resolved: true, Params: []*types.VarSym{size, init(cls.Elem)}, Ret: t}},
 		}
 	}

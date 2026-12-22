@@ -2569,7 +2569,7 @@ func (c *Checker) refResult(x syntax.Expr) (types.Type, bool) {
 	var blocks []*syntax.Block
 	switch x := unchecked(x).(type) {
 	case *syntax.Lambda:
-		if x.Ref == nil || x.KProp != nil || x.Body == nil {
+		if x.Ref == nil || x.KProp != nil && !x.T.IsFunc() || x.Body == nil {
 			return types.InvalidType, false
 		}
 		return x.Body.T, true

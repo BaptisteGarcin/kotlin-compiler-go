@@ -1,0 +1,14 @@
+name true true true
+size true true true
+label true true true
+short true true true
+long true true true
+uppercase true true true
+plus true true true
+println true true true
+ignored true true true
+work true true true
+inline true true true
+bound true true true
+bound function true true true
+true false 1

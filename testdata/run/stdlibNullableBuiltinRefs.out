@@ -1,0 +1,22 @@
+null s
+null 1
+null true
+0 115
+0 7
+x
+null y
+null
+null 5
+[a, null]
+[1, 0]
+[b, null]
+null
+null
+bound unbound unbound bound one
+String?::toString true true
+Any?::toString true true
+String?::hashCode false false
+function toString (Kotlin reflection is not available)
+bound true true
+true true
+true

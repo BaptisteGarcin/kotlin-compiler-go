@@ -1,0 +1,16 @@
+val Person.name: kotlin.String name 1 kotlin.String
+private final java.lang.String Person.name
+true
+true
+var Person.age: kotlin.Int age 1 kotlin.Int
+true
+val Person.name: kotlin.String name 1 kotlin.String
+val kotlin.String.length: kotlin.Int length 1 kotlin.Int
+fun Person.greet(kotlin.String): kotlin.String greet 1 kotlin.String
+b: c
+fun kotlin.String.uppercase(): kotlin.String uppercase 1 kotlin.String
+private static final java.lang.String kotlin.text.StringsKt__StringsJVMKt.uppercase(java.lang.String)
+fun kotlin.String.toInt(): kotlin.Int toInt 1 kotlin.Int
+private static final int kotlin.text.StringsKt__StringNumberConversionsJVMKt.toInt(java.lang.String)
+val Id.double: kotlin.Int double 1 kotlin.Int
+fun `<init>`(kotlin.Int): Id <init> 1 Id

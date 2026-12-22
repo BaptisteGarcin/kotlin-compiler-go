@@ -1,0 +1,9 @@
+Top(t=1)
+N(t=1)
+N(t=2) Deep(s=null) C(x=3)
+Key(name=k)
+11
+[Side(n=1.5), own 4]
+D(n=N(t=5), m=Deep(s=d))
+D(n=N(t=5), m=null)
+Wrap(n=N(t=6))

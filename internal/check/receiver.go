@@ -408,6 +408,7 @@ func propParam(v *types.VarSym) *types.VarSym {
 func (c *Checker) recvCall(x *syntax.Call, id *syntax.Ident) bool {
 	var inner *syntax.Member
 	var ts []types.Type
+	refFun := c.refPastVar(id.Name, x)
 	for i := len(c.recvs) - 1; i >= 0; i-- {
 		r := &c.recvs[i]
 		if r.outer && c.ownCls() != nil && (c.hasFun(c.cls.This(), id.Name, x) || c.ownStaticTakes(id.Name, x)) {
@@ -431,7 +432,7 @@ func (c *Checker) recvCall(x *syntax.Call, id *syntax.Ident) bool {
 		m := &syntax.Member{X: recvThis(r, id.P), Name: id.Name}
 		m.P = id.P
 		t := c.scope.narrowed(r.sym)
-		if !c.hasFun(t, id.Name, x) && !c.hasFunProp(t, id.Name, x) && !c.extPropInvoked(m, t, c.classOf(t), x) {
+		if !c.hasFun(t, id.Name, x) && (refFun || !c.hasFunProp(t, id.Name, x) && !c.extPropInvoked(m, t, c.classOf(t), x)) {
 			continue
 		}
 		if c.protectedOnly(t, id.Name, x) && c.outerRecvHasFun(i, id.Name, x) {

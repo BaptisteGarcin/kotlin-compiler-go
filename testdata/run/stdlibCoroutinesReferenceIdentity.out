@@ -1,0 +1,22 @@
+count: true true Function2<java.lang.String, kotlin.coroutines.Continuation<? super kotlin.Unit>, java.lang.Object> null
+count x
+kotlin.Unit
+sum: true true Function3<java.lang.Integer, java.lang.Integer, kotlin.coroutines.Continuation<? super kotlin.Unit>, java.lang.Object> null
+sum 3
+named: true true function named (Kotlin reflection is not available) named
+Name(s=n) n
+Success(1) 2
+Name(s=m) null
+twice: true true function twice (Kotlin reflection is not available) twice
+18
+add: true true Function2<java.lang.Integer, kotlin.coroutines.Continuation<? super kotlin.Unit>, java.lang.Object> null
+false
+add 1
+add 2
+box10
+times: true true function times (Kotlin reflection is not available) times
+30
+failed
+add 1
+add 2
+[1, 2]

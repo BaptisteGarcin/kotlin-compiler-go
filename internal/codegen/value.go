@@ -249,7 +249,7 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 		g.valueMethod(cf.AccPublic|cf.AccStatic, "toString-impl", "("+ud+")Ljava/lang/String;", func() {
 			g.signImpl(cls, "("+ud+")Ljava/lang/String;", nil, types.StringType, false, false)
 			g.concat([]concatItem{
-				constItem(cls.DisplayName() + "(" + u.Name + "="),
+				constItem(cd.Name + "(" + u.Name + "="), // without its outer classes' names
 				valueItem(u.Type, func() { g.code.Local(loadOp(u.Type), 0) }),
 				constItem(")"),
 			}, false)

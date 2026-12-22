@@ -2356,9 +2356,9 @@ type Lambda struct {
 	// checker gives it parameters and a body that calls the function, or
 	// reads the property, it names.
 	Ref *CallableRef
-	// KProp is set on a reference to a property whose expected type is
-	// one of kotlin.reflect's, or isn't a function type: its object is a
-	// KProperty, whose get is the lambda.
+	// KProp is set on a reference to a property: its object is a
+	// KProperty, whose get is the lambda. Its type may be a function
+	// type, which a KProperty implements: val f: (C) -> Int = C::p.
 	KProp *KProp
 	// KFun is set on a reference to a function whose expected type is
 	// kotlin.reflect's KFunctionN: its object is a FunctionReference,
@@ -2366,7 +2366,8 @@ type Lambda struct {
 	// It is the function's call, the body of the lambda. On a reference
 	// converted to a fun interface, its object implements the interface
 	// and FunctionAdapter, whose function delegate is a FunctionReference;
-	// one whose method is suspend keeps its Class, without a KFunClass.
+	// one whose method is suspend, or whose invoke may be a state
+	// machine, keeps its Class, without a KFunClass.
 	KFun *Call
 	// KFunClass is set by the checker with KFun: the name of the
 	// reference's class, after the declarations it is in, as kotlinc
@@ -2432,6 +2433,17 @@ type CallableRef struct {
 	// Set by the checker.
 	Bound     *types.VarSym // a local holding a bound receiver, x in x::m
 	BoundExpr Expr          // the value it is initialized with, evaluated once
+	// Implied is set where X isn't written: the this of ::p, a property
+	// of an implicit receiver, checked against a function type.
+	Implied bool
+	// Recv is the type X or Type names, of an unbound reference.
+	Recv types.Type
+	// Lib is set with Lambda.KFun where the function is one of the
+	// standard library's that the compiler builds in.
+	Lib *types.LibFun
+	// Prop is the property a reference checked against a function type
+	// names, if its object can be a KProperty: see Lambda.KProp.
+	Prop *KProp
 }
 
 // KProp is the property a property reference names, and how its

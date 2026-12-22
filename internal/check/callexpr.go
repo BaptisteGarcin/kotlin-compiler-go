@@ -107,6 +107,8 @@ func (c *Checker) callIdent(x *syntax.Call, fn *syntax.Ident, want types.Type, s
 	// A variable that can't be invoked doesn't hide functions, as in
 	// fun tag(tag: Any?) = tag(Any::class, tag).
 	_, t, isVar := c.scope.lookup(name)
+	refFun := c.refPastVar(name, x)
+	isVar = isVar && !refFun
 	if !isVar && c.unknownRecvCall(x, fn) {
 		return types.InvalidType
 	}
@@ -251,12 +253,12 @@ func (c *Checker) callIdent(x *syntax.Call, fn *syntax.Ident, want types.Type, s
 			return c.resolve(x, methodCallees(fs, nil), want, sink)
 		}
 	}
-	if v := c.topVar(name); v != nil && !(c.libraryVar(v) && len(c.kotlinFuns(name, false)) > 0) && !c.importedCtorFirst(name, x) && !c.uninvokable(v, name) {
+	if v := c.topVar(name); v != nil && !refFun && !(c.libraryVar(v) && len(c.kotlinFuns(name, false)) > 0) && !c.importedCtorFirst(name, x) && !c.uninvokable(v, name) {
 		// A property of function type, invoked; a library's function
 		// of the same name comes first: EmptySerializersModule().
 		return c.invoke(x, want, sink)
 	}
-	if c.valueImport(name) {
+	if c.valueImport(name) && !refFun {
 		// An imported property or enum entry, invoked: import A.ONE,
 		// then ONE(42) is A.ONE.invoke(42).
 		return c.invoke(x, want, sink)
@@ -413,6 +415,7 @@ func (c *Checker) callInClass(x *syntax.Call, fn *syntax.Ident, name string, wan
 	// this does.
 	// None of a composable lambda's object (see ownCls).
 	own := c.ownCls() != nil
+	refFun := c.refPastVar(name, x)
 	var ms []*types.FunSym
 	if own {
 		ms = c.lowPriorityGivesWay(c.accessible(c.cls, c.javaMethods(c.cls, name)), name, c.cls.This(), x)
@@ -463,7 +466,7 @@ func (c *Checker) callInClass(x *syntax.Call, fn *syntax.Ident, name string, wan
 		c.captureThis()
 		return c.resolve(x, c.memberCallees(ms, c.cls.This()), want, sink), true
 	}
-	if p := c.userProp(c.cls, name); own && p != nil && !(inferring(p) && (c.namesCallee(name) || c.thisExtension(name, x))) {
+	if p := c.userProp(c.cls, name); own && p != nil && !refFun && !(inferring(p) && (c.namesCallee(name) || c.thisExtension(name, x))) {
 		// One being inferred gives way to a function of its name:
 		// val navOptions = navOptions { }.
 		ensureVar(p)
@@ -473,7 +476,7 @@ func (c *Checker) callInClass(x *syntax.Call, fn *syntax.Ident, name string, wan
 			// test() next to val test = bar().
 			return c.invoke(x, want, sink), true
 		}
-	} else if own && p != nil {
+	} else if own && p != nil && !refFun {
 		c.inferSyntheticGetter(c.cls, name)
 	}
 	if own && c.thisExtension(name, x) {

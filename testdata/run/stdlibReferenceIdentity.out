@@ -1,0 +1,65 @@
+x: true true
+KProperty1: true true
+y: false false
+x: property x (Kotlin reflection is not available) x
+true false
+true true
+5 5
+bound: true true
+another: false true
+this: true true
+implied this: true true
+outer: true true
+with: true true
+true true
+top: true true
+false true
+passed: true true
+returned: true true
+2
+length: true true
+code: true true
+[1, 2]
+Base::x: true true
+Sub::x: false false
+Base::m: true true
+Sub::m: false false
+Base Sub Base Sub
+Base Sub Base
+m: true true
+m of another: false true
+outer m: true true
+toString: true true
+toString of another: false true
+Inner: true true
+Inner of another: false true
+3
+companion property: true true
+companion function: true true
+uppercase: true true
+uppercase: function uppercase (Kotlin reflection is not available) uppercase
+A
+Int::plus: true true
+Int::plus: function plus (Kotlin reflection is not available) plus
+toInt: true true
+get: function get (Kotlin reflection is not available) get
+4 5
+println: true true
+toString: true true
+require: true true
+Failed requirement.
+UInt::hashCode: function hashCode (Kotlin reflection is not available) hashCode
+IntArray: constructor (Kotlin reflection is not available) <init>
+2
+Id: true true
+Id(s=a)
+size: true true
+3 abab
+ignored: true true
+Function1<java.lang.Object, kotlin.Unit>
+defaults: true true
+Function1<java.lang.Integer, java.lang.Integer> 2
+numbers: false false
+Function2<java.lang.Integer, java.lang.Integer, java.lang.Integer> 3
+Function1<T, kotlin.Unit>
+true true 0
