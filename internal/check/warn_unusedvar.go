@@ -468,7 +468,8 @@ func (u *unusedVars) unreadFromInline(sym *types.VarSym, v *localVar, loc stmtLo
 	for b := loc.block; b != v.block; {
 		switch n := u.blockParent[b].(type) {
 		case *syntax.Lambda:
-			if !n.Inline || n.Ref != nil || n.Anon {
+			// A crossinline one may run later, as kotlinc's graph has it.
+			if !n.Inline || n.Crossinline || n.Ref != nil || n.Anon {
 				return false
 			}
 			l, ok := u.lambdaLoc[n]

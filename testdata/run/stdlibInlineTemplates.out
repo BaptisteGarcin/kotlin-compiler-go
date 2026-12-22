@@ -1,0 +1,17 @@
+[al, bob, cy, dee, true]
+[dee, al, cy, bob]
+[bob, al, dee, cy]
+[cy, dee, bob, al]
+{a=2, b=2, c=1}
+[bob, al, dee, cy]
+1
+[bob, al, dee, cy]
+[dee, cy, bob, al]
+[1, 2, 3, 1, 2, 3]
+[x, y]
+[5, 3, 1, 4, 2]
+[a, bb, ccc]
+[, a, b]
+[[cy, al, dee, bob], [cy, dee, al, bob]]
+[al, bob, cy, dee]
+[al, bob, cy, dee]

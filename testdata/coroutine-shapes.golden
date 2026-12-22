@@ -552,12 +552,6 @@
 + StdlibSuspendMembersKt$take$1 debug s=L$0,L$1,I$0,I$3
 + StdlibSuspendMembersKt$take$1 field I$3 I 0x0
 + StdlibSuspendMembersKt$take$1 field L$3 Ljava/lang/Object; 0x0
-- StdlibSuspendSharedVarsKt$own$1 debug i=0
-+ StdlibSuspendSharedVarsKt$own$1 debug i=0,0
-- StdlibSuspendSharedVarsKt$own$1 debug n=n
-+ StdlibSuspendSharedVarsKt$own$1 debug n=n,f$iv
-- StdlibSuspendSharedVarsKt$own$1 debug s=L$0
-+ StdlibSuspendSharedVarsKt$own$1 debug s=L$0,L$1
 
 # A function whose only suspend calls are of inline suspend functions
 # without suspension points in their bodies, as named() calls
@@ -818,12 +812,10 @@
 
 # A crossinline lambda that an inline function invokes in the lambda of
 # suspendCoroutineUninterceptedOrReturn (stdlibSuspendSharedVars.kt's
-# parked): kc passes it as a function object, which own() saves across
-# the suspension, where kotlinc copies it into the intrinsic's lambda. The
+# parked): both copy it into the intrinsic's lambda, but in kc the
 # suspension has the line of the call, as for suspendCancellableCoroutine
 # above.
 + StdlibSuspendSharedVarsKt$own$1 debug l=42
-+ StdlibSuspendSharedVarsKt$own$1 field L$1 Ljava/lang/Object; 0x0
 - StdlibSuspendSharedVarsKt$own$1 debug l=69
 
 # Function values passed for suspend function types (stdlibSuspendConversion.kt):

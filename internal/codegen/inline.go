@@ -163,6 +163,10 @@ type inliner struct {
 	renamed map[string]string
 	// typed are the parameters whose locals have their arguments' types.
 	typed map[int]bool
+	// regens are the templates the copy regenerates, by the index of
+	// their new instruction, and regenAt by that of their constructor's
+	// call: see findRegens.
+	regens, regenAt map[int]*regenUse
 
 	// cont is the local that holds the caller's continuation, the body's
 	// last parameter, and contParam the parameter's slot in the body; -1
@@ -213,8 +217,7 @@ func (in *inliner) desc(d string) string {
 // arguments, as kotlinc's are.
 func (in *inliner) instantiate(t *inline.Template) bool {
 	g := in.g
-	method := strings.TrimSuffix(g.prefix, "$lambda")
-	key := g.cls.Name + "$" + method + "$$inlined$" + in.b.Name
+	key := in.copyClassPrefix()
 	g.shared.count[key]++
 	name := key + "$" + strconv.Itoa(g.shared.count[key])
 	reified, cloned := in.reified, false
@@ -277,6 +280,13 @@ func (in *inliner) instantiate(t *inline.Template) bool {
 // type of b's descriptor. The call's lambdas marked Inline are inlined;
 // x is nil for a body inlined into another.
 func (g *gen) inline(b *inline.Body, x *syntax.Call) {
+	g.inlineWith(b, x, nil)
+}
+
+// inlineWith copies the body b as inline does, after preset sets up the
+// inliner: the lambdas of a template's field parameters (see
+// regenMethod).
+func (g *gen) inlineWith(b *inline.Body, x *syntax.Call, preset func(*inliner)) {
 	c := g.code
 	if !c.Reachable() {
 		return // the call is never reached
@@ -306,10 +316,15 @@ func (g *gen) inline(b *inline.Body, x *syntax.Call) {
 		lambdas: map[int]*syntax.Lambda{}, invokes: map[int]*syntax.Lambda{}, skip: map[int]bool{}, typed: map[int]bool{},
 		callerLocals: c.MaxLocals(), cont: -1, contParam: -1}
 	in.inlineLambdas()
+	if preset != nil {
+		preset(in)
+	}
 	for i := len(b.Params) - 1; i >= 0; i-- {
 		p := b.Params[i]
 		if in.lambdas[i] != nil {
-			c.Op(cf.POP) // the placeholder of an inlined lambda
+			if p.Field == "" {
+				c.Op(cf.POP) // the placeholder of an inlined lambda
+			}
 			continue
 		}
 		k := kind(p.Desc)
@@ -377,8 +392,8 @@ func (in *inliner) inlineLambdas() {
 	}
 	for k, a := range x.Args {
 		l, ok := a.(*syntax.Lambda)
-		if ok && !l.Inline {
-			continue
+		if ok && (!l.Inline || l.Template && !in.g.regenerates()) {
+			continue // an object: see regenerates
 		}
 		if !ok {
 			var owner *srcInline
@@ -395,7 +410,7 @@ func (in *inliner) inlineLambdas() {
 			i = x.ArgMap[k]
 		}
 		p := in.b.Params[first+i]
-		if !p.Inlinable {
+		if !p.Inlinable && !(p.IntoTemplate && ok && l.Template) {
 			panic("a lambda is inlined for a parameter its function doesn't only invoke")
 		}
 		in.lambdas[first+i] = l
@@ -406,6 +421,7 @@ func (in *inliner) inlineLambdas() {
 			in.invokes[inv] = l
 		}
 	}
+	in.findRegens()
 }
 
 // kind returns the kind of local that holds a value of a JVM type.
@@ -471,7 +487,12 @@ func (in *inliner) label(off int) *cf.Label {
 			if !ok {
 				panic("inlined code refers to an object it hasn't created")
 			}
-			t = cf.UninitType(in.cls(in.b.Insns[in.b.Index[t.Off()]].Class), pos)
+			n := in.b.Index[t.Off()]
+			cls := in.cls(in.b.Insns[n].Class)
+			if ru := in.regens[n]; ru != nil {
+				cls = ru.name
+			}
+			t = cf.UninitType(cls, pos)
 		} else if t.Tag() == cf.VObject && in.renamed[t.Class()] != "" {
 			t = cf.ObjectType(in.cls(t.Class()))
 		}
@@ -680,6 +701,9 @@ func (in *inliner) insn(i int) {
 			return
 		}
 		in.g.mark(inline.FakeContinuation) // still a placeholder, in a copy that is inlined in turn
+	}
+	if in.regenInsn(i) {
+		return
 	}
 	if t := b.Templates[i]; t != nil && in.instantiate(t) {
 		c.Invoke(cf.INVOKESTATIC, intrinsics, "needClassReification", "()V")
@@ -926,6 +950,10 @@ func (in *inliner) lambdaSlot(slot int) bool {
 		if in.b.Params[j].Slot == slot {
 			return true
 		}
+	}
+	// A local that holds a template's field parameter.
+	if pi, ok := in.b.Aliases[slot]; ok && in.lambdas[pi] != nil {
+		return true
 	}
 	return false
 }

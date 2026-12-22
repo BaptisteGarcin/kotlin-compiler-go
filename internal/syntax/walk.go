@@ -167,3 +167,51 @@ func isNil(x Expr) bool {
 	}
 	return false
 }
+
+// InspectClass inspects the code of class d, which Inspect
+// doesn't enter: its supertypes' constructor calls and delegates, and its
+// members' bodies and initializers.
+func InspectClass(d *ClassDecl, f func(any) bool) {
+	for _, st := range d.Supers {
+		if st.Call != nil {
+			Inspect(st.Call, f)
+		}
+		if st.Delegate != nil {
+			Inspect(st.Delegate, f)
+		}
+	}
+	fun := func(fd *FunDecl) {
+		if fd == nil {
+			return
+		}
+		if fd.Body != nil {
+			Inspect(fd.Body, f)
+		}
+		if fd.ExprBody != nil {
+			Inspect(fd.ExprBody, f)
+		}
+	}
+	for _, m := range d.Members {
+		switch m := m.(type) {
+		case *FunDecl:
+			fun(m)
+		case *PropDecl:
+			if m.Init != nil {
+				Inspect(m.Init, f)
+			}
+			fun(m.Getter)
+			fun(m.Setter)
+		case *InitBlock:
+			Inspect(m.Body, f)
+		case *SecondaryCtor:
+			if m.Delegation != nil {
+				Inspect(m.Delegation, f)
+			}
+			if m.Body != nil {
+				Inspect(m.Body, f)
+			}
+		case *ClassDecl:
+			InspectClass(m, f)
+		}
+	}
+}

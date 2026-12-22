@@ -108,6 +108,7 @@ func (b *Body) LoadTemplates(read func(class string) ([]byte, error)) error {
 		}
 		b.Copies[i] = t
 	}
+	b.regens(read)
 	for _, sub := range b.Calls {
 		if err := sub.LoadTemplates(read); err != nil {
 			return err

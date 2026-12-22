@@ -39,8 +39,9 @@ const (
 func (g *gen) suspendLambda(x *syntax.Lambda) {
 	ctor := g.suspendLambdaCtor(x)
 	// A copy of the inline function that declares x creates an object of
-	// the class the function's file generates, unless the copy reifies.
-	gen := !g.declaredInCopy(x) || len(g.reifiedSubst()) > 0
+	// the class the function's file generates, unless the copy reifies or
+	// gave x a class of its own.
+	gen := !g.declaredInCopy(x) || len(g.reifiedSubst()) > 0 || g.ownClass == x
 	reified := false
 	if x.SAM != nil {
 		if gen {
@@ -164,7 +165,7 @@ func (g *gen) suspendSAM(x *syntax.Lambda) bool {
 
 	// The interface's method, if its erasure differs.
 	if desc := samMethodDesc(m); typed != desc {
-		mg := &gen{file: g.file, cls: c, owner: g.thisClass(), shared: g.shared, noLines: g.noLines, lines: g.lines.inLambda()}
+		mg := &gen{file: g.file, cls: c, owner: g.thisClass(), shared: g.shared, copied: g.copyStack(), noLines: g.noLines, lines: g.lines.inLambda()}
 		mg.code = c.NewMethod(cf.AccPublic|cf.AccBridge|cf.AccSynthetic, m.JVM(), desc)
 		code = mg.code
 		code.AllocLocal(self)
@@ -201,7 +202,7 @@ func (g *gen) suspendSAM(x *syntax.Lambda) bool {
 func (g *gen) suspendLambdaBody(c *cf.Class, x *syntax.Lambda, ps []lambdaParam, sm *stateMachine, method string, reified *bool) {
 	name := x.Class
 	lc := &lambdaCtx{slots: map[*types.VarSym]int{}, out: types.AnyType.Nullable(), unit: true}
-	lg := &gen{file: g.file, cls: c, owner: g.thisClass(), shared: g.shared, prefix: "invokeSuspend$lambda", lam: lc, noLines: g.noLines, lines: g.lines.inLambda(),
+	lg := &gen{file: g.file, cls: c, owner: g.thisClass(), shared: g.shared, copied: g.copyStack(), prefix: "invokeSuspend$lambda", lam: lc, noLines: g.noLines, lines: g.lines.inLambda(),
 		publicInline: g.publicInline, reifiedUse: reified, lambdaReified: g.reifiedSubst()}
 	lg.code = c.NewMethod(cf.AccPublic|cf.AccFinal, method, "(Ljava/lang/Object;)Ljava/lang/Object;")
 	lg.retType = x.Ret
@@ -304,7 +305,7 @@ func (g *gen) suspendSAMMethod(c *cf.Class, x *syntax.Lambda, typed, cont string
 	if rawSuspendRet(x.Ret) {
 		lc.out = x.Ret // unboxed, as kotlinc returns a value class over a reference, as Result
 	}
-	lg := &gen{file: g.file, cls: c, owner: g.thisClass(), shared: g.shared, prefix: m.Name + "$lambda", lam: lc, noLines: g.noLines, lines: g.lines.inLambda(),
+	lg := &gen{file: g.file, cls: c, owner: g.thisClass(), shared: g.shared, copied: g.copyStack(), prefix: m.Name + "$lambda", lam: lc, noLines: g.noLines, lines: g.lines.inLambda(),
 		publicInline: g.publicInline, reifiedUse: reified, lambdaReified: g.reifiedSubst()}
 	method := m.JVM() // with a hash if it returns a value class, as Result
 	if forInline {
@@ -513,7 +514,7 @@ func (g *gen) suspendLambdaClass(x *syntax.Lambda) bool {
 		code.Invoke(cf.INVOKESPECIAL, name, "<init>", ctor)
 	}
 	// mg generates code in the class's other methods.
-	mg := &gen{file: g.file, cls: c, owner: g.thisClass(), shared: g.shared, noLines: g.noLines, lines: g.lines.inLambda()}
+	mg := &gen{file: g.file, cls: c, owner: g.thisClass(), shared: g.shared, copied: g.copyStack(), noLines: g.noLines, lines: g.lines.inLambda()}
 
 	// create, and the typed invoke.
 	typed := "("

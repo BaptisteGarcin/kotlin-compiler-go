@@ -3620,7 +3620,7 @@ func (c *Checker) byLambdaResult(x *syntax.Call, match []*candidate) *candidate 
 				continue
 			}
 			b, _ := inlineBody(cd.f, cd.omitted(len(x.Args)) > 0)
-			c.markInline(l, cd.f, b, cd.paramIndex(li))
+			c.markInline(l, cd.f, b, cd.paramIndex(li), nil)
 		}
 	}
 	if cd := c.byLambdaResultClass(l, li, match, params); cd != nil {

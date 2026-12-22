@@ -34,12 +34,13 @@ func (c *Checker) inlineFun(d *syntax.FunDecl, owner *types.ClassSym) {
 		return // an ordinary method
 	}
 	d.Inlinable = make([]bool, len(d.Params))
+	d.CopiedNested = make([]bool, len(d.Params))
 	for i, p := range d.Params {
 		t := p.Sym.Type
 		if p.Noinline || p.Vararg || t.N || !t.Flex().IsFunc() {
 			continue
 		}
-		d.Inlinable[i] = onlyInvoked(d, p.Name, p.Crossinline)
+		d.Inlinable[i], d.CopiedNested[i] = onlyInvoked(d, p.Name, p.Crossinline)
 		if d.Inlinable[i] {
 			invokeCalls(d, p.Name)
 		}
@@ -136,11 +137,81 @@ func forwardInlinable(checkers []*Checker) {
 		for _, d := range all {
 			for i, p := range d.Params {
 				if d.Inlinable[i] && p.Crossinline && forwardedToObject(d, p.Name, byName, checkerOf[d]) {
-					d.Inlinable[i] = false
+					d.Inlinable[i], d.CopiedNested[i] = false, false
 					changed = true
 				}
 			}
 		}
+	}
+	// A crossinline parameter passed on to one whose lambda is copied
+	// into nested code is copied there too.
+	for changed := true; changed; {
+		changed = false
+		for _, d := range all {
+			for i, p := range d.Params {
+				if d.Inlinable[i] && p.Crossinline && !d.CopiedNested[i] && forwardedToCopied(d, p.Name, byName) {
+					d.CopiedNested[i] = true
+					changed = true
+				}
+			}
+		}
+	}
+}
+
+// forwardedToCopied reports whether the body of d passes its parameter
+// name to a parameter of an inline function in byName whose lambda is
+// copied into nested code (see FunDecl.CopiedNested).
+func forwardedToCopied(d *syntax.FunDecl, name string, byName map[string][]*syntax.FunDecl) bool {
+	found := false
+	forwardTargets(d, name, byName, func(g *syntax.FunDecl, j int) {
+		found = found || j < len(g.CopiedNested) && g.CopiedNested[j]
+	})
+	return found
+}
+
+// forwardTargets calls visit with each inline function in byName, other
+// than d, and its parameter, that the body of d may pass its parameter
+// name to, by the call's name.
+func forwardTargets(d *syntax.FunDecl, name string, byName map[string][]*syntax.FunDecl, visit func(g *syntax.FunDecl, j int)) {
+	inspect := func(n any) bool {
+		x, ok := n.(*syntax.Call)
+		if !ok {
+			return true
+		}
+		callee := ""
+		switch f := x.Fun.(type) {
+		case *syntax.Ident:
+			callee = f.Name
+		case *syntax.Member:
+			callee = f.Name
+		}
+		for k, a := range x.Args {
+			if id, ok := a.(*syntax.Ident); !ok || id.Name != name {
+				continue
+			}
+			for _, g := range byName[callee] {
+				if g == d {
+					continue
+				}
+				j := k
+				switch {
+				case k < len(x.Names) && x.Names[k] != "":
+					j = slices.IndexFunc(g.Params, func(p *syntax.Param) bool { return p.Name == x.Names[k] })
+				case x.Trailing() && k == len(x.Args)-1:
+					j = len(g.Params) - 1
+				}
+				if j >= 0 {
+					visit(g, j)
+				}
+			}
+		}
+		return true
+	}
+	if d.Body != nil {
+		syntax.Inspect(d.Body, inspect)
+	}
+	if d.ExprBody != nil {
+		syntax.Inspect(d.ExprBody, inspect)
 	}
 }
 
@@ -238,17 +309,29 @@ func (c *Checker) libTakesObject(name string, x *syntax.Call, k int, ext bool) b
 // to invoke it: name(args), name.invoke(args) or, for a function type
 // with a receiver, x.name(args), or to pass it to a call, which must be of an inline
 // function that inlines it in turn (see forwardedArgs). A crossinline
-// parameter used in a lambda, which may not be inlined, an object
-// expression or a local function is a function object: kc doesn't copy
-// its lambda into theirs, as kotlinc does.
-func onlyInvoked(d *syntax.FunDecl, name string, crossinline bool) bool {
+// parameter may be used so in a lambda or an object expression too,
+// whose copies the lambda passed for it is copied into, as kotlinc copies
+// it: nested reports whether it is. One used in a local function or a
+// local class is a function object.
+func onlyInvoked(d *syntax.FunDecl, name string, crossinline bool) (ok, nested bool) {
 	invoked := map[*syntax.Ident]bool{}
-	ok := true
-	visit := func(n any) bool {
-		switch n.(type) {
-		case *syntax.Lambda, *syntax.ObjectExpr, *syntax.LocalFun, *syntax.LocalClass:
+	ok = true
+	var visit func(n any) bool
+	visit = func(n any) bool {
+		switch n := n.(type) {
+		case *syntax.LocalFun, *syntax.LocalClass:
 			if crossinline && mentions(n, name) {
 				ok = false
+			}
+		case *syntax.Lambda:
+			if crossinline && mentions(n, name) {
+				nested = true
+			}
+		case *syntax.ObjectExpr:
+			if crossinline && mentions(n, name) {
+				// syntax.Inspect doesn't enter the class's members.
+				nested = true
+				syntax.InspectClass(n.Decl, visit)
 			}
 		}
 		switch n := n.(type) {
@@ -282,7 +365,7 @@ func onlyInvoked(d *syntax.FunDecl, name string, crossinline bool) bool {
 	if d.ExprBody != nil {
 		syntax.Inspect(d.ExprBody, visit)
 	}
-	return ok
+	return ok, ok && nested
 }
 
 // mentions reports whether name occurs in node as an identifier or the
@@ -298,62 +381,14 @@ func mentions(node any, name string) bool {
 		case *syntax.Member:
 			found = found || n.Name == name
 		case *syntax.ObjectExpr:
-			inspectClass(n.Decl, visit)
+			syntax.InspectClass(n.Decl, visit)
 		case *syntax.LocalClass:
-			inspectClass(n.Decl, visit)
+			syntax.InspectClass(n.Decl, visit)
 		}
 		return !found
 	}
 	syntax.Inspect(node, visit)
 	return found
-}
-
-// inspectClass inspects the code of class d, which syntax.Inspect
-// doesn't enter: its supertypes' constructor calls and delegates, and its
-// members' bodies and initializers.
-func inspectClass(d *syntax.ClassDecl, f func(any) bool) {
-	for _, st := range d.Supers {
-		if st.Call != nil {
-			syntax.Inspect(st.Call, f)
-		}
-		if st.Delegate != nil {
-			syntax.Inspect(st.Delegate, f)
-		}
-	}
-	fun := func(fd *syntax.FunDecl) {
-		if fd == nil {
-			return
-		}
-		if fd.Body != nil {
-			syntax.Inspect(fd.Body, f)
-		}
-		if fd.ExprBody != nil {
-			syntax.Inspect(fd.ExprBody, f)
-		}
-	}
-	for _, m := range d.Members {
-		switch m := m.(type) {
-		case *syntax.FunDecl:
-			fun(m)
-		case *syntax.PropDecl:
-			if m.Init != nil {
-				syntax.Inspect(m.Init, f)
-			}
-			fun(m.Getter)
-			fun(m.Setter)
-		case *syntax.InitBlock:
-			syntax.Inspect(m.Body, f)
-		case *syntax.SecondaryCtor:
-			if m.Delegation != nil {
-				syntax.Inspect(m.Delegation, f)
-			}
-			if m.Body != nil {
-				syntax.Inspect(m.Body, f)
-			}
-		case *syntax.ClassDecl:
-			inspectClass(m, f)
-		}
-	}
 }
 
 // sourceInlineCall marks the lambdas that a call of the program's inline
@@ -370,7 +405,9 @@ func (c *Checker) sourceInlineCall(x *syntax.Call, cl *callee, d *syntax.FunDecl
 		if !ok || i < 0 || i >= len(d.Inlinable) {
 			continue
 		}
-		if !d.Inlinable[i] {
+		// A callable reference, whose bound receiver the call evaluates,
+		// is passed as an object to a parameter that nested code invokes.
+		if !d.Inlinable[i] || l.Ref != nil && i < len(d.CopiedNested) && d.CopiedNested[i] {
 			c.markFrontInline(l, inlineParam(cl.f, i), d.Params[i].Crossinline)
 			continue
 		}
@@ -383,6 +420,7 @@ func (c *Checker) sourceInlineCall(x *syntax.Call, cl *callee, d *syntax.FunDecl
 // body d.Inlinable says it is.
 func (c *Checker) markSourceInline(l *syntax.Lambda, f *types.FunSym, d *syntax.FunDecl, i int) {
 	l.Inline = true
+	l.Copied = i >= 0 && i < len(d.CopiedNested) && d.CopiedNested[i]
 	j := c.jumps[l]
 	j.callee, j.composable, j.suspends = f.Name, f.Composable, f.Suspend
 	j.crossinline = j.crossinline || d.Params[i].Crossinline
@@ -685,7 +723,7 @@ func (c *Checker) publicInline(d *syntax.FunDecl, cls *types.ClassSym) {
 	visit = func(n any) bool {
 		switch n := n.(type) {
 		case *syntax.ObjectExpr:
-			inspectClass(n.Decl, visit) // its class is copied too
+			syntax.InspectClass(n.Decl, visit) // its class is copied too
 			return false
 		case *syntax.Destructure:
 			// A data class's componentN of an internal or private

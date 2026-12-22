@@ -826,7 +826,7 @@ func (a *assignment) assign(v *types.VarSym, p syntax.Pos, s *daState) {
 	}
 	if !v.Mutable && v.Kind == types.Local {
 		for _, o := range a.once {
-			if !o.l.Inline && slices.Contains(o.l.Captures, v) {
+			if (!o.l.Inline || o.l.Copied) && slices.Contains(o.l.Captures, v) {
 				v.InitInLambda = true
 			}
 		}

@@ -390,7 +390,24 @@ parts:
 parameters become, and a lambda the body only invokes (decided from the
 body's syntax) isn't created but generated at the invoke, as the
 caller's code. Since the AST is shared, a copy saves and restores its
-variables' locals, for copies nested through lambdas. Reified type
+variables' locals, for copies nested through lambdas.
+
+A crossinline parameter may also be invoked in the body's lambdas and
+object expressions (`FunDecl.CopiedNested`); its lambda is then
+`Lambda.Copied`, and the checker records its captures as a closure's,
+boxing the vars it assigns. Each copy, under `inlineMu`, replaces the
+parameter in the nested code's captures by the lambda's captures, and
+by a synthetic `this$0` local holding the caller's `this` when the
+lambda uses it (`codegen/copied.go`). The object expressions' classes
+are already renamed per copy (`nameObjects`), so they get those as
+fields. A gen for that nested code inherits the copies around it
+(`gen.copied`), and an invoke of the parameter there generates the
+lambda's body, reading the caller's variables from the captures and its
+`this` from `this$0`. Where that can't work (a local function or class
+uses the parameter, a nested suspend or composable lambda or an object
+with classes of its own invokes it, or the lambda uses a value class's
+`this`), the copy makes the lambda an object in a local first, as for a
+parameter that isn't inlinable. Reified type
 arguments (`syntax.Call.Reified`) are substituted in the copy. The
 function's own method, which other modules copy, marks reified operations
 with `Intrinsics.reifiedOperationMarker`, as `kotlinc` does.
@@ -400,9 +417,25 @@ a body on the first call that resolves to it. `internal/inline` follows
 its control flow: a function-typed parameter the body only loads and
 invokes is inlinable; one that is stored or passed on gets a lambda
 object. Bodies already contain their own inline calls, so one level is
-enough. A test analyzes the 2,739 inline functions of the default
-imports: all can be inlined, and 1,909 of their 1,954 function-typed
+enough. A test analyzes the 2,742 inline functions of the default
+imports: all can be inlined, and 1,912 of their 1,957 function-typed
 parameters are inlinable.
+
+Another 43 (`sortedBy`'s, `thenBy`'s, `Iterable { }`'s) go into the
+constructor of a lambda or object, a template (`inline.Regen`), as
+kotlinc's inliner sees them: `LoadTemplates` reads its class, whose
+constructor must only store its parameters and call its superclass's,
+and analyzes its methods with a field parameter for each field that
+keeps a lambda, loaded by `aload_0; getfield` or from a local that only
+holds it. A parameter whose fields they only invoke is `IntoTemplate`;
+the checker marks its lambda `Template` when the call passes lambdas for
+all the template's such parameters, and records its captures, as a
+closure's. The copy then regenerates the class (`codegen/regen.go`),
+`Caller$f$$inlined$name$N`: the template's other fields, `this$0` and
+the captures, `$x$inlined`, are its fields, its constructor's call takes
+the captures in place of the lambdas, and its methods are the template's
+copied as inline bodies whose field parameters are the lambdas, in a gen
+that reads the captures from the fields, as a lambda class's methods do.
 
 Copying a body (`codegen/inline.go`):
 

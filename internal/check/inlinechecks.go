@@ -120,13 +120,13 @@ func (c *Checker) inlineAccess(d *syntax.FunDecl, protectedAPI bool) {
 		switch n := n.(type) {
 		case *syntax.ObjectExpr:
 			depth++
-			inspectClass(n.Decl, visit)
+			syntax.InspectClass(n.Decl, visit)
 			depth--
 			return false
 		case *syntax.LocalClass:
 			locals[n.Decl.Name] = true
 			depth++
-			inspectClass(n.Decl, visit)
+			syntax.InspectClass(n.Decl, visit)
 			depth--
 			return false
 		case *syntax.Assign:
@@ -396,10 +396,10 @@ func (c *Checker) inlineUsage(d *syntax.FunDecl) {
 			})
 			return false
 		case *syntax.ObjectExpr:
-			in(nlForbidden, func() { inspectClass(n.Decl, visit) })
+			in(nlForbidden, func() { syntax.InspectClass(n.Decl, visit) })
 			return false
 		case *syntax.LocalClass:
-			in(nlForbidden, func() { inspectClass(n.Decl, visit) })
+			in(nlForbidden, func() { syntax.InspectClass(n.Decl, visit) })
 			return false
 		case *syntax.Ident:
 			if param(n) != nil && inlineDefault {

@@ -348,6 +348,8 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 			c.Op(cf.POP)
 		}
 	}
+	// The lambdas that nested code invokes are copied there.
+	defer g.copyLambdas(d, lambdas, owners)()
 	// A composable's copy is a flag scope of its own.
 	scope := g.scope()
 	if f.Composable && scope != nil {
@@ -897,17 +899,33 @@ func (g *gen) srcReturn(x *syntax.Jump, ctx *srcInline) {
 }
 
 // inlinedInvoke returns the lambda that an invoke in the body being copied
-// invokes, if it is an inlined lambda's parameter.
+// invokes, if it is an inlined lambda's parameter: also in a lambda or
+// an object expression of the body, whose code is generated elsewhere
+// (see copyLambdas).
 func (g *gen) inlinedInvoke(x *syntax.Call) (*syntax.Lambda, *srcInline) {
-	if len(g.srcInl) == 0 {
-		return nil, nil
-	}
 	id, ok := x.Fun.(*syntax.Ident)
 	if !ok || id.Sym == nil {
 		return nil, nil
 	}
-	ctx := g.srcInl[len(g.srcInl)-1]
+	var ctx *srcInline
+	switch {
+	case len(g.srcInl) > 0:
+		ctx = g.srcInl[len(g.srcInl)-1]
+	case len(g.copied) > 0:
+		ctx = g.copied[len(g.copied)-1]
+	default:
+		return nil, nil
+	}
 	return ctx.lambdas[id.Sym], ctx
+}
+
+// copyStack returns the copies that the code of a lambda or an object
+// expression nested in the code being generated is in (see gen.copied).
+func (g *gen) copyStack() []*srcInline {
+	if len(g.srcInl) == 0 {
+		return g.copied
+	}
+	return append(slices.Clip(g.copied), g.srcInl...)
 }
 
 // invokeInlined generates an invoke of an inlined lambda: its arguments go
@@ -939,11 +957,23 @@ func (g *gen) invokeInlined(x *syntax.Call, l *syntax.Lambda, ctx *srcInline) {
 		}
 	}
 	fn := ctx.fn
+	// In a nested lambda's or object's code, the lambda's body reads what
+	// it uses of the code around it from the captures that copyLambdas
+	// gave them, and its this from its own.
+	remote := !slices.Contains(g.srcInl, ctx)
 	if owner := ctx.owners[l]; owner != nil {
 		ctx = owner // a forwarded lambda: the code of that copy's caller
 	}
 	savedNoLines, savedLines, line := g.noLines, g.lines, c.LastLine()
-	g.noLines, g.lines = ctx.noLines, ctx.lines // the lambda is the caller's code
+	if remote {
+		// The lines of the caller's code are another class's.
+		g.noLines++
+		savedCopied, savedThis := g.copied, g.copyThis
+		g.copied, g.copyThis = ctx.outer, g.shared.copyThis[l]
+		defer func() { g.copied, g.copyThis = savedCopied, savedThis }()
+	} else {
+		g.noLines, g.lines = ctx.noLines, ctx.lines // the lambda is the caller's code
+	}
 	defer func() {
 		g.noLines, g.lines = savedNoLines, savedLines
 		if savedLines != nil {
@@ -958,13 +988,20 @@ func (g *gen) invokeInlined(x *syntax.Call, l *syntax.Lambda, ctx *srcInline) {
 	}
 	saved := g.srcInl
 	g.srcInl = ctx.outer
+	if remote {
+		g.srcInl = nil
+	}
 	// The copy's values on the stack, as s in s += f(i), go to locals
 	// meanwhile: see spillStack.
 	spilled, _ := g.spillStack()
 	lc := &inlineLambda{l: l, end: join(l.Ret), depth: c.Depth(), tries: len(g.tries), direct: true}
 	g.inl = append(g.inl, lc)
-	back := g.inScope(ctx.scope)
-	restore := g.composeInlineStart(lc, -1, flags, ctx.scope) // the copy's Composer is the caller's
+	flagScope := ctx.scope
+	if remote {
+		flagScope = nil
+	}
+	back := g.inScope(flagScope)
+	restore := g.composeInlineStart(lc, -1, flags, flagScope) // the copy's Composer is the caller's
 	if l.Ret.K == types.Unit {
 		g.block(l.Body, types.UnitType, false)
 	} else {

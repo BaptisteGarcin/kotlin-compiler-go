@@ -208,6 +208,9 @@ func (g *gen) loadThis() {
 		// underlying value.
 		inl := g.srcInl[n-1]
 		g.code.Local(loadOp(selfType(inl.d.Sym.Owner)), inl.self)
+	case g.copyThis != nil:
+		// A copied lambda's, in a nested lambda's or object's code.
+		g.loadStorage(g.copyThis)
 	case g.lam != nil:
 		g.code.Local(cf.ALOAD, g.lam.this)
 		if g.owner != nil && g.owner.Value {
@@ -237,6 +240,9 @@ func (g *gen) inInterface() bool {
 func (g *gen) thisClass() *types.ClassSym {
 	if n := len(g.srcInl); n > 0 && g.srcInl[n-1].self >= 0 {
 		return g.srcInl[n-1].d.Sym.Owner
+	}
+	if g.copyThis != nil {
+		return g.copyThis.Type.C
 	}
 	return g.owner
 }
@@ -425,7 +431,7 @@ func (g *gen) lambdaMethod(x *syntax.Lambda, name string) (method, samDesc, impl
 	// lambdas do; kc's own return null.
 	unit := x.SAM == nil && strings.HasPrefix(x.T.C.Name, types.KotlinFunctionPackage)
 	lc := &lambdaCtx{slots: map[*types.VarSym]int{}, out: out, unit: unit}
-	lg := &gen{file: g.file, cls: g.cls, owner: g.thisClass(), shared: g.shared, prefix: name, lam: lc, noLines: g.noLines, lines: g.lines.inLambda(),
+	lg := &gen{file: g.file, cls: g.cls, owner: g.thisClass(), shared: g.shared, copied: g.copyStack(), prefix: name, lam: lc, noLines: g.noLines, lines: g.lines.inLambda(),
 		publicInline: g.publicInline, reifiedUse: g.reifiedUse, // copies of an inline function copy its lambdas
 		lambdaReified: g.reifiedSubst(), inlineSingletons: g.inlineSingletons}
 	access := uint16(cf.AccPrivate | cf.AccStatic | cf.AccFinal | cf.AccSynthetic)
@@ -914,7 +920,7 @@ func lambdaField(v *types.VarSym) string {
 func (g *gen) classMethod(c *cf.Class, l *syntax.Lambda, method, samDesc string, in []types.Type, out types.Type, unit bool, reified *bool) {
 	name, self := c.Name, "L"+c.Name+";"
 	lc := &lambdaCtx{slots: map[*types.VarSym]int{}, out: out, unit: unit, class: true}
-	lg := &gen{file: g.file, cls: c, owner: g.thisClass(), shared: g.shared, prefix: "invoke$lambda", lam: lc, noLines: g.noLines, lines: g.lines.inLambda(),
+	lg := &gen{file: g.file, cls: c, owner: g.thisClass(), shared: g.shared, copied: g.copyStack(), prefix: "invoke$lambda", lam: lc, noLines: g.noLines, lines: g.lines.inLambda(),
 		publicInline: true, reifiedUse: reified, lambdaReified: g.reifiedSubst()}
 	lg.code = c.NewMethod(cf.AccPublic|cf.AccFinal, method, samDesc)
 	lg.retType = l.Ret

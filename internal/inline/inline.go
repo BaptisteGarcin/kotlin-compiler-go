@@ -68,8 +68,18 @@ type Body struct {
 	// the caller's continuation in their place, as for the continuation
 	// of a suspend call in the body, or for coroutineContext.
 	Fakes map[int]bool
-	reify map[int]string
-	copy  map[int]string
+	// Regens are the templates whose copies the body's IntoTemplate
+	// parameters are passed to, by the index of their new instruction.
+	Regens map[int]*Regen
+	// Aliases are the locals of a template's method that hold one of its
+	// field parameters, by slot: the parameters' indexes.
+	Aliases map[int]int
+	reify   map[int]string
+	copy    map[int]string
+	// anon are the lambdas and objects of other classes that
+	// instructions create, as sortedBy's compareBy comparator, by index:
+	// classes that Regens may regenerate.
+	anon map[int]string
 }
 
 // CatchReified returns the reified operation of handler h, which catches a
@@ -148,6 +158,24 @@ type Param struct {
 	// monitorexit, as in synchronized(lock) { f() }: a suspension point
 	// in the lambda inlined there would hold the monitor.
 	InMonitor bool
+	// IntoTemplate is set on a function-typed parameter that the body
+	// passes to the constructors of classes that kotlinc's inliner
+	// regenerates with the lambda inlined (see Regen), as thenBy's
+	// selector, and otherwise only invokes. Its Loads are those of both.
+	IntoTemplate bool
+	// Field is set on a parameter that stands for a field of a template
+	// whose method the body is (see Regen): its Loads are the field's
+	// aload_0 and getfield, and the stores and loads of the locals that
+	// hold it.
+	Field string
+	into  []intoUse
+}
+
+// intoUse is the passing of a function-typed parameter to the
+// constructor of a class: the class's new and the constructor's
+// invokespecial, by index, and the argument's index.
+type intoUse struct {
+	new, init, arg int
 }
 
 // Finally is the finally block of a handler of any exception, which a
@@ -330,11 +358,33 @@ func (b *Body) anonymousObjects() {
 		default:
 			continue
 		}
-		if _, ok := b.reify[i]; ok || !anonymousOf(b.Class, name) {
+		if _, ok := b.reify[i]; ok {
 			continue
 		}
-		b.copy[i] = name
+		if anonymousOf(b.Class, name) {
+			b.copy[i] = name
+		} else if in.Op == cf.NEW && anonymousName(name) {
+			if b.anon == nil {
+				b.anon = map[int]string{}
+			}
+			b.anon[i] = name
+		}
 	}
+}
+
+// anonymousName reports whether a class is named as kotlinc names
+// lambdas and objects: Outer$f$1.
+func anonymousName(name string) bool {
+	k := strings.LastIndexByte(name, '$')
+	if k <= 0 || k == len(name)-1 || strings.LastIndexByte(name[:k], '/') > k {
+		return false
+	}
+	for _, r := range name[k+1:] {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return strings.ContainsRune(name[strings.LastIndexByte(name, '/')+1:k], '$')
 }
 
 // anonymousOf reports whether class name is a lambda or object of class
@@ -354,6 +404,92 @@ func anonymousOf(owner, name string) bool {
 		}
 	}
 	return true
+}
+
+// copiesClass reports whether class is one of the lambdas and objects
+// that the body creates (see Copies and anon).
+func (b *Body) copiesClass(class string) bool {
+	for _, c := range b.copy {
+		if c == class {
+			return true
+		}
+	}
+	for _, c := range b.anon {
+		if c == class {
+			return true
+		}
+	}
+	return false
+}
+
+// fieldParam returns the field parameter that instruction i, a getfield,
+// loads, or -1: a getfield of a template's field that a Param stands
+// for, of this, right after the aload_0, which no jump targets.
+func (b *Body) fieldParam(i int) int {
+	in := &b.Insns[i]
+	if in.Op != cf.GETFIELD || in.Owner != b.Class || !b.This || i == 0 {
+		return -1
+	}
+	prev := &b.Insns[i-1]
+	if prev.Op != cf.ALOAD || prev.Local != 0 || b.Frames[in.Off] != nil || b.stores(0) {
+		return -1
+	}
+	for k, p := range b.Params {
+		if p.Field == in.Name && p.Desc == in.Desc {
+			return k
+		}
+	}
+	return -1
+}
+
+// aliasStore reports whether instruction i stores the field parameter on
+// top of stack st in the local that Aliases says holds it.
+func (b *Body) aliasStore(i int, st []val) bool {
+	pi, ok := b.Aliases[b.Insns[i].Local]
+	return ok && len(st) > 0 && int(st[len(st)-1].param) == pi
+}
+
+// findAliases sets b.Aliases: the locals that each store of which stores
+// a field parameter that the getfield right before loads, the same one,
+// and that are no parameters' slots.
+func (b *Body) findAliases() {
+	params := 0
+	for _, p := range b.Params {
+		if p.Field == "" {
+			params = max(params, p.Slot+cf.KindOf(p.Desc).Size)
+		}
+	}
+	alias, bad := map[int]int{}, map[int]bool{}
+	for i, in := range b.Insns {
+		if !isStore(in.Op) && in.Op != cf.IINC {
+			continue
+		}
+		pi := -1
+		if in.Op == cf.ASTORE && i > 0 {
+			pi = b.fieldParam(i - 1)
+		}
+		if in.Op == cf.LSTORE || in.Op == cf.DSTORE {
+			bad[in.Local+1] = true
+		}
+		if prev, ok := alias[in.Local]; pi < 0 || in.Local < params || ok && prev != pi {
+			bad[in.Local] = true
+			continue
+		}
+		alias[in.Local] = pi
+	}
+	for slot, pi := range alias {
+		if !bad[slot] {
+			if b.Aliases == nil {
+				b.Aliases = map[int]int{}
+			}
+			b.Aliases[slot] = pi
+		}
+	}
+}
+
+// isStore reports whether op stores a local.
+func isStore(op byte) bool {
+	return cf.ISTORE <= op && op <= cf.ASTORE
 }
 
 // Error is a body that can't be inlined.
@@ -384,6 +520,18 @@ func Analyze(m *cf.Method, read func(name, desc string) (*cf.Method, error)) (*B
 }
 
 func analyze(m *cf.Method, read func(name, desc string) (*cf.Method, error), depth int) (*Body, error) {
+	return analyzeWith(m, read, depth, nil)
+}
+
+// templateField is a function-typed field of a template that kotlinc's
+// inliner regenerates with a lambda inlined in place of the field.
+type templateField struct {
+	name, desc string
+}
+
+// analyzeWith analyzes the body of m, and of a template's method, with a
+// field parameter for each of fields (see Param.Field).
+func analyzeWith(m *cf.Method, read func(name, desc string) (*cf.Method, error), depth int, fields []templateField) (*Body, error) {
 	// Its name goes into the names of the classes its copies make,
 	// Caller$method$$inlined$name$N, and so into the paths of their files.
 	if !validMethodName(m.Name) {
@@ -425,6 +573,13 @@ func analyze(m *cf.Method, read func(name, desc string) (*cf.Method, error), dep
 		if d == "J" || d == "D" {
 			slot++
 		}
+	}
+	for _, f := range fields {
+		n, _ := functionArity(f.desc)
+		b.Params = append(b.Params, &Param{Slot: -1, Desc: f.desc, Arity: n, Field: f.name})
+	}
+	if len(fields) > 0 {
+		b.findAliases()
 	}
 	for _, in := range insns {
 		targets := in.Targets
@@ -494,10 +649,15 @@ func analyze(m *cf.Method, read func(name, desc string) (*cf.Method, error), dep
 		}
 		if why, ok := escaped[i]; ok {
 			p.Why = why
-			p.Loads, p.Invokes, p.Swaps, p.InTry = nil, nil, nil, nil
+			p.Loads, p.Invokes, p.Swaps, p.InTry, p.into = nil, nil, nil, nil, nil
 			continue
 		}
-		p.Inlinable = true
+		if len(p.into) > 0 {
+			// LoadTemplates decides whether the classes are regenerated.
+			p.Why = "the body passes it to a class's constructor"
+		} else {
+			p.Inlinable = true
+		}
 		for _, inv := range p.Invokes {
 			_, ok := b.Finallies(insns[inv].Off)
 			p.InTry = append(p.InTry, !ok)
@@ -782,6 +942,9 @@ func isConst(in *cf.Insn) bool {
 type val struct {
 	size  int8
 	param int8
+	// newAt is 1 + the index of the new instruction that created the
+	// object under construction, or 0.
+	newAt int32
 }
 
 // flow runs the analysis: it follows the control flow from the start
@@ -790,7 +953,7 @@ type val struct {
 // invoke is added to escaped, with the reason.
 func (b *Body) flow(escaped map[int]string) error {
 	for _, p := range b.Params {
-		p.Loads, p.Invokes, p.Swaps = nil, nil, nil
+		p.Loads, p.Invokes, p.Swaps, p.into = nil, nil, nil, nil
 	}
 	bySlot := map[int]int{}
 	for i, p := range b.Params {
@@ -844,7 +1007,7 @@ func (b *Body) flow(escaped map[int]string) error {
 		st := append([]val(nil), states[in.Off]...)
 		for _, h := range b.Handlers {
 			if h.Start <= in.Off && in.Off < h.End {
-				if err := reach(h.Handler, []val{{1, -1}}); err != nil {
+				if err := reach(h.Handler, []val{{1, -1, 0}}); err != nil {
 					return err
 				}
 			}
@@ -881,15 +1044,70 @@ func (b *Body) flow(escaped map[int]string) error {
 				return err
 			}
 			if pushes > 0 {
-				st = append(st, val{int8(pushes), -1})
+				st = append(st, val{int8(pushes), -1, 0})
 			}
 		case op == cf.ALOAD:
-			v := val{1, -1}
+			v := val{1, -1, 0}
 			if pi, ok := bySlot[in.Local]; ok {
 				v.param = int8(pi)
 				b.Params[pi].Loads = append(b.Params[pi].Loads, i)
+			} else if pi, ok := b.Aliases[in.Local]; ok {
+				if _, esc := escaped[pi]; !esc {
+					v.param = int8(pi)
+					b.Params[pi].Loads = append(b.Params[pi].Loads, i)
+				}
 			}
 			st = append(st, v)
+		case op == cf.ASTORE && b.aliasStore(i, st):
+			// A field parameter's local (see Aliases).
+			pi := int(st[len(st)-1].param)
+			b.Params[pi].Loads = append(b.Params[pi].Loads, i)
+			st = st[:len(st)-1]
+		case op == cf.GETFIELD && b.fieldParam(i) >= 0:
+			pi := b.fieldParam(i)
+			if len(st) == 0 {
+				return fmt.Errorf("stack underflow at %d", in.Off)
+			}
+			st = st[:len(st)-1] // this, of the aload_0 before
+			v := val{1, -1, 0}
+			if _, esc := escaped[pi]; !esc {
+				v.param = int8(pi)
+				b.Params[pi].Loads = append(b.Params[pi].Loads, i-1, i)
+			}
+			st = append(st, v)
+		case op == cf.INVOKESPECIAL && in.Name == "<init>" && b.copiesClass(in.Owner):
+			// The constructor of a lambda or object of the function's
+			// class, which a function-typed parameter may be passed to
+			// (see Regen).
+			ds := cf.DescParams(in.Desc)
+			for k := len(ds) - 1; k >= 0; k-- {
+				if len(st) == 0 {
+					return fmt.Errorf("stack underflow at %d", in.Off)
+				}
+				v := st[len(st)-1]
+				st = st[:len(st)-1]
+				if v.size != int8(cf.KindOf(ds[k]).Size) {
+					return fmt.Errorf("inconsistent stack at %d", in.Off)
+				}
+				if v.param < 0 || b.Params[v.param].Arity < 0 || b.Params[v.param].Field != "" {
+					escape(v, "the body passes it on or stores it")
+					continue
+				}
+				p := b.Params[v.param]
+				p.into = append(p.into, intoUse{arg: k, init: i, new: -1})
+			}
+			if len(st) == 0 {
+				return fmt.Errorf("stack underflow at %d", in.Off)
+			}
+			recv := st[len(st)-1]
+			st = st[:len(st)-1]
+			for _, p := range b.Params {
+				for k := range p.into {
+					if u := &p.into[k]; u.init == i && u.new < 0 {
+						u.new = int(recv.newAt) - 1
+					}
+				}
+			}
 		case op == cf.INVOKEINTERFACE:
 			n, ok := isInvoke(in)
 			if ok {
@@ -903,7 +1121,7 @@ func (b *Body) flow(escaped map[int]string) error {
 					for _, v := range st[len(st)-n:] {
 						escape(v, "the body passes it to another function")
 					}
-					st = append(st[:len(st)-n-1], val{1, -1})
+					st = append(st[:len(st)-n-1], val{1, -1, 0})
 					break
 				}
 			}
@@ -929,7 +1147,10 @@ func (b *Body) flow(escaped map[int]string) error {
 					return err
 				}
 				if pushes > 0 {
-					st = append(st, val{int8(pushes), -1})
+					st = append(st, val{int8(pushes), -1, 0})
+				}
+				if op == cf.NEW {
+					st[len(st)-1].newAt = int32(i + 1)
 				}
 			}
 			switch {

@@ -108,6 +108,16 @@ type gen struct {
 	// srcInl are the copies of the program's inline functions being
 	// generated, innermost last.
 	srcInl []*srcInline
+	// copied are the copies the code being generated is nested in, as a
+	// lambda's method or an object expression's class in a copy's body,
+	// whose inlined lambdas it may invoke there (see copyLambdas), the
+	// innermost last; and copyThis, while such a lambda's body is
+	// generated there, the capture that holds the this of its code.
+	copied   []*srcInline
+	copyThis *types.VarSym
+	// ownClass is the suspend lambda that materialize gave a class of
+	// the copy's, which its object's creation generates.
+	ownClass *syntax.Lambda
 	// inlineParams are, in the method of an inline function, its
 	// parameters whose lambdas its copies inline, and passedOn the
 	// arguments that pass one of them on to another inline function:
@@ -193,6 +203,9 @@ type fileState struct {
 	renamed     []renamed             // see nameObjects
 	slots       map[*types.VarSym]int // the variables' locals: see slot
 	copies      map[*types.ClassSym]*objectCopy
+	// copyThis are the captures that hold the this of the code around
+	// the copied lambdas that use it, by lambda (see copyLambdas).
+	copyThis map[*syntax.Lambda]*types.VarSym
 	// inlinedConvs holds the suspend conversions passed to the copies
 	// being generated whose lambdas are inlined, by their $f: see
 	// convertedArg.

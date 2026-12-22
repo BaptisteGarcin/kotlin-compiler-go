@@ -204,7 +204,7 @@ func (s *inPlaceScan) class(d *syntax.ClassDecl) {
 			s.mark(p.Init)
 		}
 	}
-	inspectClass(d, func(n any) bool {
+	syntax.InspectClass(d, func(n any) bool {
 		s.node(n, false)
 		return false
 	})

@@ -884,3 +884,10 @@ fun il18(xs: List<Int>, c: Boolean): Int {
     }
     return 0
 }
+inline fun directCross(crossinline block: () -> Unit) { block() }
+fun inlCross() {
+    var foo = 0 // VARIABLE_INITIALIZER_IS_REDUNDANT
+    directCross { foo = 3 }
+    foo = 1
+    use(foo)
+}

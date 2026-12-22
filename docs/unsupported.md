@@ -829,9 +829,15 @@ Java classes directly for the rest. Also:
   error, as with `kotlinc` (`INLINE_FROM_HIGHER_PLATFORM`).
 - The program's inline function inlines the lambdas of a parameter that
   its body only invokes, as `c(x)` or `c.invoke(x)`, or passes on to
-  another inline function. A lambda for a crossinline parameter that it
-  uses in a lambda, an object expression or a local function is a
-  function object, where `kotlinc` copies the lambda into theirs. A call
+  another inline function, or, for a crossinline parameter, only invokes
+  or passes on in the lambdas and object expressions of its body, which
+  each copy then copies the lambda into, as `kotlinc` does. A lambda for
+  a crossinline parameter that a local function or class uses, that a
+  nested suspend, composable, `@JvmSerializableLambda` or reflected
+  lambda or an object expression with classes of its own invokes, or
+  that uses the `this` of a value class, is a function object, where
+  `kotlinc` copies the lambda into theirs too, and so is a callable
+  reference (`f(::bar)`) for such a parameter. A call
   of a suspend function in a lambda that `kotlinc` inlines into a suspend
   function or lambda and `kc` doesn't is reported as not supported.
 - Open and interface inline members, which `kotlinc` accepts with
@@ -1451,16 +1457,27 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   lambdas take and return boxed `Object`s, their arguments always go
   through locals, with a cast after each reference load, and their
   `$default` bodies' masks tested at run time rather than folded.
-- Lambdas passed for crossinline parameters are objects of the library's
-  template classes (`ComparisonsKt__ComparisonsKt$thenBy$1`); `kotlinc`
-  regenerates those classes with the lambda inlined. `kc` copies
-  template classes only for reified type parameters and in public inline
-  functions' methods. The same goes for a crossinline suspend lambda an
-  object captures (`Flow.map`): it is a `SuspendLambda` passed to the
-  copy.
-- An object expression in the program's inline function is one class for
-  all copies, using a crossinline lambda as a function object; `kotlinc`
-  copies the class per call.
+- A lambda passed for a crossinline parameter that a library's inline
+  function keeps in a lambda or object of its own, a template
+  (`ComparisonsKt__ComparisonsKt$thenBy$1`, `sortedBy`'s and `Iterable { }`'s
+  too), is inlined into a copy of that class that the call regenerates,
+  `Caller$f$$inlined$thenBy$1`, as `kotlinc` does, if the class's code only
+  invokes it. The copy's source file is the caller's, whose SMAP maps the
+  template's lines; `kotlinc` keeps the template's. The lambda is an object
+  of the template's class where the template creates classes of its own,
+  where its constructor does more than store fields and call its
+  superclass's, and in a public inline function's method, where
+  `kotlinc` regenerates it too. So is a crossinline suspend lambda that
+  an object captures (`Flow.map`): a `SuspendLambda` passed to the copy
+  of the template.
+- The lambdas of a copy of the program's inline function, the copied
+  crossinline lambdas' included, are `invokedynamic` lambdas, where
+  `kotlinc` regenerates the function's lambda classes per call site
+  (`Caller$f$$inlined$lambdaOf$1`). A copy of an object expression that
+  a nested copy makes is named after the innermost function
+  (`K$go$$inlined$action$2`), where `kotlinc` names it after the
+  outermost call (`K$go$$inlined$twice$1`). The lines of a lambda copied
+  into a nested lambda or object aren't mapped in its SMAP.
 - The `DefaultImpls` method of the program's interface inline member
   (under `-jvm-default=enable`) calls the default method through a
   synthetic `access$name$jd`; `kotlinc` copies the body there.
@@ -1474,9 +1491,9 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 
 **Debug information and metadata**
 
-- A template class that a library inline function's copy copies
-  (`filterIsInstance`'s, `sortedBy`'s comparator) keeps the library's
-  SMAP and gets no `$i$a$` markers for the lambdas inlined into it.
+- A template class that a library inline function's copy copies for its
+  reified type parameters, or in a public inline function's method,
+  keeps the library's SMAP and gets no `$i$a$` markers.
 - A copy keeps some locals that `kotlinc`'s doesn't, such as the
   arguments of omitted parameters, so state machines save them as well.
 - The metadata version is 1.9, which `kotlinc` 1.9 and later read, and

@@ -34,7 +34,7 @@ func (g *gen) anonClasses(out []Output) []Output {
 // captureField returns the field that holds a capture of an object
 // expression's class.
 func captureField(cd *syntax.ClassDecl, v *types.VarSym) string {
-	if v == cd.OuterThis {
+	if v == cd.OuterThis || v.Name == copiedThis && cd.OuterThis == nil {
 		return "this$0"
 	}
 	return "$" + v.Name
@@ -216,7 +216,7 @@ func (g *gen) copyObject(cd *syntax.ClassDecl) bool {
 	}
 	defer g.restoreSlots(saved)
 	used := false
-	cg := &gen{file: g.file, shared: g.shared, lambdaReified: g.reifiedSubst(), reifiedUse: &used}
+	cg := &gen{file: g.file, shared: g.shared, copied: g.copyStack(), lambdaReified: g.reifiedSubst(), reifiedUse: &used}
 	out := cg.classes(cd, nil)
 	c := g.shared.classes[cd.Sym.Name]
 	h := kmeta.WriteClass(cg.classMeta(cd))

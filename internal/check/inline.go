@@ -1,6 +1,8 @@
 package check
 
 import (
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/inline"
@@ -66,9 +68,17 @@ func (c *Checker) inlineCall(x *syntax.Call, cl *callee) {
 		// object under construction.
 		c.unsupported(x.P, "try in constructor argument", "'%s' can't be an argument of a constructor call: its inlined body has exception handlers", cl.f.Name)
 	}
+	// The parameters of the body that get lambdas, which a template's
+	// copy may inline together.
+	lits := map[int]bool{}
+	for k, a := range x.Args {
+		if _, ok := a.(*syntax.Lambda); ok {
+			lits[jvmParam(cl.f, b, cl.paramIndex(k))] = true
+		}
+	}
 	for k, a := range x.Args {
 		if l, ok := a.(*syntax.Lambda); ok {
-			c.markInline(l, cl.f, b, cl.paramIndex(k))
+			c.markInline(l, cl.f, b, cl.paramIndex(k), lits)
 		}
 	}
 }
@@ -111,10 +121,20 @@ func (c *Checker) siblings(lambdas []*syntax.Lambda) {
 }
 
 // markInline marks a lambda passed for f's parameter i inlined if f's body
-// b only invokes the parameter, and records whether non-local jumps can
-// leave it.
-func (c *Checker) markInline(l *syntax.Lambda, f *types.FunSym, b *inline.Body, i int) {
+// b only invokes the parameter, or passes it to templates whose copies
+// inline it, and records whether non-local jumps can leave it. lits are
+// the body's parameters that the call passes lambdas.
+func (c *Checker) markInline(l *syntax.Lambda, f *types.FunSym, b *inline.Body, i int, lits map[int]bool) {
 	l.Inline = inlinable(f, b, i)
+	if !l.Inline && intoTemplate(f, b, i, lits) {
+		// Copied into a class's methods, which run later: its captures
+		// are recorded, and the vars it assigns shared, as a closure's.
+		l.Inline, l.Template, l.Copied, l.Crossinline = true, true, true, true
+		j := c.jumps[l]
+		j.callee, j.crossinline = f.Name, true
+		c.jumps[l] = j
+		return
+	}
 	if !l.Inline {
 		c.markFrontInline(l, inlineParam(f, i), i >= 0 && i < len(f.Inline.Crossinline) && f.Inline.Crossinline[i])
 		return
@@ -181,6 +201,27 @@ func inlinable(f *types.FunSym, b *inline.Body, i int) bool {
 		return false
 	}
 	return b.Params[j].Inlinable && !f.Inline.Noinline[i]
+}
+
+// intoTemplate reports whether a lambda passed for f's crossinline
+// parameter i is inlined into the copies of the templates f's body b
+// passes it to: each gets a lambda for each of its parameters' (lits).
+func intoTemplate(f *types.FunSym, b *inline.Body, i int, lits map[int]bool) bool {
+	j := jvmParam(f, b, i)
+	if j >= len(b.Params) || i >= len(f.Inline.Noinline) || f.Inline.Noinline[i] || !f.Inline.Crossinline[i] || !b.Params[j].IntoTemplate {
+		return false
+	}
+	for _, r := range b.Regens {
+		if !slices.Contains(slices.Collect(maps.Values(r.Args)), j) {
+			continue
+		}
+		for _, p := range r.Args {
+			if !lits[p] {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // paramIndex returns the index of the parameter argument i is passed to.

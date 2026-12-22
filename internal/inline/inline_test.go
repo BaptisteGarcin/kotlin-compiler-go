@@ -97,8 +97,9 @@ func TestStdlibBodies(t *testing.T) {
 	defer cp.Close()
 	funcs := inlineFunctions(t, cp)
 	classes := map[string][]byte{}
-	var total, private, reified, ok, okPrivate, okReified, lambdas, inlinable int
+	var total, private, reified, ok, okPrivate, okReified, lambdas, inlinable, regen int
 	why := map[string][]string{}
+	var regenNames, notRegen []string
 	for _, f := range funcs {
 		total++
 		if f.private {
@@ -134,15 +135,26 @@ func TestStdlibBodies(t *testing.T) {
 		if f.reified {
 			okReified++
 		}
+		if err := b.LoadTemplates(cp.Bytes); err != nil {
+			t.Fatalf("%s.%s%s: %v", f.class, f.sig.Name, f.sig.Desc, err)
+		}
 		for _, p := range b.Params {
 			if p.Arity >= 0 {
 				lambdas++
-				if p.Inlinable {
+				switch {
+				case p.Inlinable:
 					inlinable++
+				case p.IntoTemplate:
+					regen++
+					regenNames = append(regenNames, f.name)
+				case p.Why == "the body passes it to a class's constructor":
+					notRegen = append(notRegen, f.name)
 				}
 			}
 		}
 	}
+	t.Logf("%d function-typed parameters go into classes that copies regenerate (%v); %d into ones they don't (%v)",
+		regen, first(slices.Compact(slices.Sorted(slices.Values(regenNames))), 40), len(notRegen), first(slices.Compact(slices.Sorted(slices.Values(notRegen))), 40))
 	t.Logf("%d inline functions in the default imports, %d of them inline-only, %d reified", total, private, reified)
 	t.Logf("%d bodies can be inlined (%d inline-only, %d reified); %d of their %d function-typed parameters are inlinable",
 		ok, okPrivate, okReified, inlinable, lambdas)
@@ -235,11 +247,32 @@ func TestAnalyze(t *testing.T) {
 		t.Errorf("%d instructions dropped from use, want 11: 4 markers and their constants, and a null check", markers)
 	}
 
-	// thenBy captures its selector in an object of a template class.
+	// thenBy captures its selector in an object of a template class,
+	// which a copy regenerates with the lambda inlined: its compare keeps
+	// the field in a local, which it invokes twice.
 	thenBy := body("kotlin/comparisons/ComparisonsKt__ComparisonsKt", "thenBy",
 		"(Ljava/util/Comparator;Lkotlin/jvm/functions/Function1;)Ljava/util/Comparator;")
-	if p := thenBy.Params[1]; p.Inlinable || p.Why == "" {
+	if p := thenBy.Params[1]; p.Inlinable || p.Why == "" || len(p.into) != 1 {
 		t.Errorf("thenBy's selector: %+v", p)
+	}
+	if err := thenBy.LoadTemplates(cp.Bytes); err != nil {
+		t.Fatal(err)
+	}
+	p := thenBy.Params[1]
+	if !p.IntoTemplate || len(p.Loads) != 1 || len(thenBy.Regens) != 1 {
+		t.Fatalf("thenBy's selector: %+v, regens %v", p, thenBy.Regens)
+	}
+	for _, r := range thenBy.Regens {
+		if r.Name != "kotlin/comparisons/ComparisonsKt__ComparisonsKt$thenBy$1" || r.Fields[1] != "$selector" ||
+			len(r.Stores) != 1 || r.Stores[0].Field != "$this_thenBy" || len(r.Methods) != 1 {
+			t.Errorf("thenBy's template: %+v", r)
+			continue
+		}
+		m := r.Methods[0].Body
+		f := m.Params[len(m.Params)-1]
+		if m.Name != "compare" || f.Field != "$selector" || !f.Inlinable || len(f.Invokes) != 2 || len(m.Aliases) != 1 {
+			t.Errorf("thenBy's compare: %+v, field %+v, aliases %v", m.Method.Name, f, m.Aliases)
+		}
 	}
 }
 

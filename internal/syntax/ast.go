@@ -804,6 +804,13 @@ type FunDecl struct {
 	// inline: whether the lambda passed for each parameter is inlined,
 	// which the function only invokes.
 	Inlinable []bool
+	// CopiedNested is set by the checker beside Inlinable: whether the
+	// lambda inlined for a crossinline parameter is copied into the
+	// nested lambdas and object expressions of the function's copies that
+	// invoke it, or into those of another inline function it is passed
+	// on to, as kotlinc copies it. Its Captures are then recorded (see
+	// Lambda.Copied).
+	CopiedNested []bool
 	// Continuation is set by the checker on a suspend function: the name
 	// of the class of its continuations, numbered as object expressions
 	// are, before those in its body. Entry is set on suspend fun main():
@@ -2306,6 +2313,18 @@ type Lambda struct {
 	// parameter, whose body isn't the code around the call's: Compose's
 	// plugin doesn't remember lambdas in it.
 	Crossinline bool
+	// Copied is set on an inlined lambda passed for a parameter that
+	// FunDecl.CopiedNested marks: its body may be generated in the code
+	// of a nested lambda or object of the copy, so its Captures and This
+	// are recorded as a lambda object's are, and the vars it captures
+	// are shared.
+	Copied bool
+	// Template is set by the checker, with Inline and Copied, on a lambda
+	// passed for a parameter of a library's inline function that the
+	// function passes to the constructor of a lambda or object of its
+	// own, which the copy regenerates with the lambda inlined in its
+	// methods (see inline.Regen).
+	Template bool
 	// Marked is set by the checker on a composable lambda that a return
 	// from the lambda of an inline composable returns from (see
 	// Jump.ToMarker): its body takes the Composer's marker first.

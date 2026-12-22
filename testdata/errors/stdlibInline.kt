@@ -15,7 +15,7 @@ fun fromObject(): Int {
     // AutoCloseable { } keeps its lambda in an object.
     val c = AutoCloseable { return } // ERROR 'return' is not allowed here
     for (i in 0..1) {
-        compareBy<Int> { if (it > i) continue; it } // ERROR 'continue' crosses a function boundary
+        compareBy<Int> { if (it > i) continue; it } // ERROR 'continue' is not allowed here: 'compareBy' takes the lambda as crossinline
     }
     return 0
 }

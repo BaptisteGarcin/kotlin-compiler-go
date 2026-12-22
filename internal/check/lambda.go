@@ -1903,14 +1903,15 @@ func (c *Checker) leave(from int, x *syntax.Jump) bool {
 }
 
 // capture records that the lambdas inside scope depth use v. An inlined
-// lambda's body is part of the enclosing function: it captures nothing.
+// lambda's body is part of the enclosing function: it captures nothing,
+// unless it is copied into nested code (see Lambda.Copied).
 func (c *Checker) capture(v *types.VarSym, depth int) {
 	if depth >= len(c.lambdas) {
 		return
 	}
 	for _, l := range c.lambdas[depth:] {
 		switch {
-		case !l.Inline && !slices.Contains(l.Captures, v):
+		case (!l.Inline || l.Copied) && !slices.Contains(l.Captures, v):
 			c.addCapture(l, v)
 		case l.Inline && c.jumps[l].suspends:
 			// A suspend inline function may save the locals in the
@@ -1926,7 +1927,7 @@ func (c *Checker) capture(v *types.VarSym, depth int) {
 // captureThis records that the enclosing lambdas use this.
 func (c *Checker) captureThis() {
 	for _, l := range c.lambdas[min(c.thisBase, len(c.lambdas)):] {
-		if !l.Inline {
+		if !l.Inline || l.Copied {
 			c.setThis(l)
 		}
 	}
@@ -6347,13 +6348,13 @@ func (c *Checker) argLambda(x *syntax.Lambda) bool {
 					mark(ct.Body)
 				}
 			case *syntax.ObjectExpr:
-				inspectClass(n.Decl, visit)
+				syntax.InspectClass(n.Decl, visit)
 			case *syntax.LocalClass:
-				inspectClass(n.Decl, visit)
+				syntax.InspectClass(n.Decl, visit)
 			}
 			return true
 		}
-		inspectClass(&syntax.ClassDecl{Members: c.file.Decls}, visit)
+		syntax.InspectClass(&syntax.ClassDecl{Members: c.file.Decls}, visit)
 	}
 	return c.argLambdas[x]
 }

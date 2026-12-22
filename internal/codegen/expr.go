@@ -314,6 +314,17 @@ func (g *gen) expr(x syntax.Expr) {
 		g.try(x, x.T, true)
 	case *syntax.Lambda:
 		g.refReceiver(x)
+		if x.Inline && x.Template && !g.regenerates() {
+			// Passed as an object to the template it would be inlined
+			// into. The AST may be shared with other files' copies of an
+			// inline function: see inlineMu.
+			g.lockInline()
+			x.Inline = false
+			g.lambda(x)
+			x.Inline = true
+			g.unlockInline()
+			return
+		}
 		if x.Inline {
 			// Inlined where the function invokes it: the argument is unused.
 			g.code.Op(cf.ACONST_NULL)
