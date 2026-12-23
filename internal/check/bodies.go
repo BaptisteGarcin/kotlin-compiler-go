@@ -51,6 +51,7 @@ func (c *Checker) checkBodies() {
 		c.placeSAMObjects(reflect.ValueOf(d))
 	}
 	c.unplacedSAMObjects()
+	c.settleSAMImpls()
 	c.propRefs()
 	c.inlineFileChecks()
 	c.inlinedLambdaAnnotations()

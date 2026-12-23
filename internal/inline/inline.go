@@ -63,6 +63,9 @@ type Body struct {
 	// before its call, AfterSuspend after it, where the call's result,
 	// possibly COROUTINE_SUSPENDED, is on the stack.
 	Suspends map[int]int
+	// Finals are the InlineMarker.finallyStart and finallyEnd calls, by
+	// index, which a copy in an inline function's method has too.
+	Finals map[int]FinallyMark
 	// Fakes are the aconst_null instructions that follow an
 	// InlineMarker.mark(FakeContinuation) call, by index: a copy loads
 	// the caller's continuation in their place, as for the continuation
@@ -80,6 +83,14 @@ type Body struct {
 	// instructions create, as sortedBy's compareBy comparator, by index:
 	// classes that Regens may regenerate.
 	anon map[int]string
+}
+
+// FinallyMark is a marker of the start or the end of a copy of a finally
+// block, with the depth it takes: one of a finally block inside another
+// is greater.
+type FinallyMark struct {
+	Start bool
+	Depth int
 }
 
 // CatchReified returns the reified operation of handler h, which catches a
@@ -214,38 +225,34 @@ func (b *Body) Finallies(off int) ([]Finally, bool) {
 // finallyAt finds the finally block of the handler at offset off: it
 // stores the exception, runs the block between the markers, then loads
 // and rethrows the exception. The block may branch within itself, as the
-// loops of ReentrantReadWriteLock.write's do, and have trys of its own,
-// as stdlib 2.0's use does.
+// loops of ReentrantReadWriteLock.write's do, throw, and have trys of its
+// own, as stdlib 2.0's use does, whose finally blocks' markers have a
+// greater depth, or the same if kotlinc inlined them there: those of an
+// end that the exception's rethrow doesn't follow.
 func (b *Body) finallyAt(off int) (Finally, bool) {
 	i, ok := b.Index[off]
 	if !ok || b.Insns[i].Op != cf.ASTORE {
 		return Finally{}, false
 	}
 	exc := b.Insns[i].Local
-	marker := func(k int, name string) bool {
-		in := &b.Insns[k]
-		return in.Op == cf.INVOKESTATIC && in.Owner == "kotlin/jvm/internal/InlineMarker" && in.Name == name
-	}
-	start := -1
+	start, depth := -1, 0
 	for k := i + 1; k < len(b.Insns); k++ {
 		in := &b.Insns[k]
+		m, ok := b.Finals[k]
 		switch {
-		case marker(k, "finallyStart"):
-			start = k + 1
-		case marker(k, "finallyEnd"):
-			if start < 0 || k+2 >= len(b.Insns) || b.Insns[k+1].Op != cf.ALOAD || b.Insns[k+1].Local != exc || b.Insns[k+2].Op != cf.ATHROW {
+		case start < 0 && ok && m.Start:
+			start, depth = k+1, m.Depth
+		case start < 0:
+			if isBranch(in.Op) || in.Op >= cf.JSR && in.Op <= cf.RETURN || in.Op == cf.ATHROW || in.Op == cf.GOTO_W || in.Op == cf.JSR_W {
 				return Finally{}, false
 			}
+		case ok && !m.Start && m.Depth == depth && k+2 < len(b.Insns) && b.Insns[k+1].Op == cf.ALOAD && b.Insns[k+1].Local == exc && b.Insns[k+2].Op == cf.ATHROW:
 			f := Finally{Start: start, End: k, Frame: off}
 			if !b.innerHandlers(&f) {
 				return Finally{}, false
 			}
 			return f, b.closed(i+1, f)
-		case in.Op >= cf.IFEQ && in.Op <= cf.IF_ACMPNE, in.Op == cf.GOTO, in.Op == cf.IFNULL, in.Op == cf.IFNONNULL:
-			if start < 0 {
-				return Finally{}, false
-			}
-		case in.Op >= cf.JSR && in.Op <= cf.RETURN, in.Op == cf.ATHROW, in.Op == cf.GOTO_W, in.Op == cf.JSR_W:
+		case in.Op == cf.JSR, in.Op == cf.RET, in.Op >= cf.IRETURN && in.Op <= cf.RETURN, in.Op == cf.GOTO_W, in.Op == cf.JSR_W:
 			return Finally{}, false
 		}
 	}
@@ -261,6 +268,9 @@ func (b *Body) innerHandlers(f *Finally) bool {
 	in := func(off int) bool { return start <= off && off < end }
 	for _, h := range b.Handlers {
 		switch {
+		case in(h.Start) && h.Start == h.Handler:
+			// A finally block's in the block, which protects the store
+			// it starts with, that can't throw.
 		case in(h.Start) && h.End <= end && in(h.Handler) && h.Handler >= h.End:
 			f.Handlers = append(f.Handlers, h)
 		case in(h.Handler), in(h.Start), h.Start < start && h.End > start && h.End < end:
@@ -271,33 +281,41 @@ func (b *Body) innerHandlers(f *Finally) bool {
 }
 
 // closed reports whether the finally block f only branches within
-// itself, to targets with an empty stack, but for the exception at the
-// targets of its handlers, and nothing else jumps into it or into its
-// handler's code before it, from index from: a copy of the block has
-// labels of its own.
+// itself, and nothing else jumps into it or into its handler's code
+// before it, from index from: a copy of the block has labels of its own.
 func (b *Body) closed(from int, f Finally) bool {
 	inside := func(off int) bool {
 		k, ok := b.Index[off]
 		return ok && f.Start <= k && k < f.End
 	}
-	handler := func(off int) bool {
-		return slices.ContainsFunc(f.Handlers, func(h cf.Handler) bool { return h.Handler == off })
-	}
 	for k := from; k < f.End; k++ {
 		in := &b.Insns[k]
-		if fr := b.Frames[in.Off]; fr != nil && (k < f.Start || len(fr.Stack) > 0 && !(len(fr.Stack) == 1 && handler(in.Off))) {
+		if b.Frames[in.Off] != nil && k < f.Start {
 			return false
 		}
-		if isBranch(in.Op) && !inside(in.Target) {
-			return false
+		for _, off := range targets(in) {
+			if !inside(off) {
+				return false
+			}
 		}
 	}
 	for k := range b.Insns {
-		if in := &b.Insns[k]; (k < f.Start || k >= f.End) && isBranch(in.Op) && inside(in.Target) {
+		if in := &b.Insns[k]; (k < f.Start || k >= f.End) && slices.ContainsFunc(targets(in), inside) {
 			return false
 		}
 	}
 	return true
+}
+
+// targets returns the offsets that instruction in may jump to.
+func targets(in *cf.Insn) []int {
+	switch {
+	case isBranch(in.Op):
+		return []int{in.Target}
+	case in.Op == cf.TABLESWITCH, in.Op == cf.LOOKUPSWITCH:
+		return append([]int{in.Target}, in.Targets...)
+	}
+	return nil
 }
 
 // isBranch reports whether op is a conditional branch or a goto.
@@ -849,6 +867,12 @@ func (b *Body) markers() error {
 				return fail("its InlineMarker.%s call doesn't follow a constant", in.Name)
 			}
 			b.Drop[i-1] = true
+			if start := in.Name == "finallyStart"; (start || in.Name == "finallyEnd") && in.Desc == "(I)V" {
+				if b.Finals == nil {
+					b.Finals = map[int]FinallyMark{}
+				}
+				b.Finals[i] = FinallyMark{start, constInt(&b.Insns[i-1])}
+			}
 			if k := constInt(&b.Insns[i-1]); in.Name == "mark" && in.Desc == "(I)V" && (k == BeforeSuspend || k == AfterSuspend) {
 				if b.Suspends == nil {
 					b.Suspends = map[int]int{}

@@ -44,28 +44,42 @@ type matcher struct {
 	// eclasses are the expect classes whose members matchClass or
 	// matchAlias matches, outermost first.
 	eclasses []*syntax.ClassDecl
-	// nested are the program's typealiases nested in classes, without
-	// type parameters, by their class's and their own names, Outer.A: a
-	// type written so is what it expands to, as K2 compares types.
-	nested    map[string]*syntax.TypeRef
+	// nested are the program's typealiases nested in classes, by their
+	// class's and their own names, Outer.A: a type written so is what it
+	// expands to, as K2 compares types.
+	nested    map[string]*syntax.TypeAliasDecl
 	expanding int // the typealiases writeType is expanding
-	// tops are the program's top-level typealiases without type
-	// parameters, by their qualified names, and those private to their
-	// files by theirs. in is the file that writes the type writeType
-	// writes, if it expands them (see same).
+	// tops are the program's top-level typealiases, by their qualified
+	// names, and those private to their files by theirs. in is the file
+	// that writes the type writeType writes, if it expands them (see
+	// same).
 	tops map[string]*topAlias
 	in   *syntax.File
+	// written are the type arguments of the typealias whose right side
+	// writeType writes, if it has type parameters.
+	written *writtenArgs
 	// renamed are the methods memberMatches last counted for an expect
 	// function, if one is a built-in member the JVM names otherwise: the
 	// Java class's own method of its name, and that one.
 	renamed [2]*types.FunSym
 }
 
-// topAlias is a top-level typealias, of what type t written in file
-// stands for.
+// topAlias is a top-level typealias, written in file.
 type topAlias struct {
 	file *syntax.File
-	t    *syntax.TypeRef
+	d    *syntax.TypeAliasDecl
+}
+
+// writtenArgs are the type arguments, as written, of a typealias, by its
+// type parameters' names, and where the type that has them is written: its
+// file, the type parameters in scope there, and the arguments of the
+// typealias whose right side it is in.
+type writtenArgs struct {
+	args      map[string]*syntax.TypeArg
+	in        *syntax.File
+	tps       []*syntax.TypeParam
+	outer     *writtenArgs
+	expanding int
 }
 
 // expectPair is an expect declaration and the actual one it matches,
@@ -203,7 +217,7 @@ func matchExpects(checkers []*Checker, fragments []Fragment) []lateError {
 	if len(checkers) == 0 || checkers[0].u.notMultiplatform || !checkers[0].u.matchExpects {
 		return nil
 	}
-	m := &matcher{aliases: map[string]string{}, owner: map[syntax.Decl]*Checker{}, nested: nestedAliases(checkers), tops: topAliases(checkerFiles(checkers))}
+	m := &matcher{aliases: map[string]string{}, owner: map[syntax.Decl]*Checker{}, nested: nestedAliases(checkerFiles(checkers)), tops: topAliases(checkerFiles(checkers))}
 	type at struct {
 		d syntax.Decl
 		c *Checker
@@ -479,25 +493,26 @@ func (m *matcher) writeType(b *strings.Builder, tps []*syntax.TypeParam, t *synt
 		}
 		return
 	}
+	if env := m.written; env != nil {
+		if a, ok := env.args[t.Name]; ok {
+			// The argument, where it is written.
+			saved, in, n := env, m.in, m.expanding
+			m.written, m.in, m.expanding = env.outer, env.in, env.expanding
+			if a.Type == nil {
+				b.WriteByte('*')
+			}
+			m.writeType(b, env.tps, nullableRef(a.Type, t.Nullable))
+			m.written, m.in, m.expanding = saved, in, n
+			return
+		}
+	}
 	param := slices.IndexFunc(tps, func(tp *syntax.TypeParam) bool { return tp.Name == t.Name })
 	if x := m.topAlias(t); x != nil && param < 0 && m.expanding < 8 {
-		saved, y := m.in, x.t
-		if t.Nullable && !y.Nullable {
-			z := *y
-			z.Nullable = true
-			y = &z
-		}
-		m.expanding++
-		m.in = x.file
-		m.writeType(b, nil, y)
-		m.in = saved
-		m.expanding--
+		m.expandAlias(b, tps, t, x.d, x.file, nil)
 		return
 	}
 	if x := m.nestedAlias(t); x != nil && m.expanding < 8 {
-		m.expanding++
-		m.writeType(b, tps, x)
-		m.expanding--
+		m.expandAlias(b, tps, t, x, m.in, tps)
 		return
 	}
 	name := lastPart(t.Name)
@@ -521,6 +536,35 @@ func (m *matcher) writeType(b *strings.Builder, tps []*syntax.TypeParam, t *synt
 	if t.Nullable {
 		b.WriteByte('?')
 	}
+}
+
+// expandAlias writes what type t, written where the type parameters tps
+// are, expands to: the right side of typealias d in file, where the type
+// parameters dtps are too, with t's type arguments.
+func (m *matcher) expandAlias(b *strings.Builder, tps []*syntax.TypeParam, t *syntax.TypeRef, d *syntax.TypeAliasDecl, file *syntax.File, dtps []*syntax.TypeParam) {
+	in, args := m.in, m.written
+	env := &writtenArgs{in: in, tps: tps, outer: args, expanding: m.expanding}
+	if len(d.TypeParams) > 0 {
+		env.args = map[string]*syntax.TypeArg{}
+		for i, tp := range d.TypeParams {
+			env.args[tp.Name] = t.Args[i]
+		}
+	}
+	m.expanding++
+	m.in, m.written = file, env
+	m.writeType(b, dtps, nullableRef(d.Type, t.Nullable))
+	m.in, m.written = in, args
+	m.expanding--
+}
+
+// nullableRef returns t, or t? if nullable is set.
+func nullableRef(t *syntax.TypeRef, nullable bool) *syntax.TypeRef {
+	if t == nil || !nullable || t.Nullable {
+		return t
+	}
+	y := *t
+	y.Nullable = true
+	return &y
 }
 
 func lastPart(name string) string { return name[strings.LastIndexByte(name, '.')+1:] }
@@ -919,12 +963,12 @@ func topAliases(files []*syntax.File) map[string]*topAlias {
 	out := map[string]*topAlias{}
 	for _, f := range files {
 		for _, d := range f.Decls {
-			if a, ok := d.(*syntax.TypeAliasDecl); ok && a.Type != nil && len(a.TypeParams) == 0 && !a.Expect && !a.Actual {
+			if a, ok := d.(*syntax.TypeAliasDecl); ok && a.Type != nil && !a.Expect && !a.Actual {
 				k := qualify(f.Package, a.Name)
 				if a.Visibility == syntax.Private {
 					k = f.Path + ":" + a.Name
 				}
-				out[k] = &topAlias{f, a.Type}
+				out[k] = &topAlias{f, a}
 			}
 		}
 	}
@@ -932,35 +976,44 @@ func topAliases(files []*syntax.File) map[string]*topAlias {
 }
 
 // topAlias returns the top-level typealias that type t names in file
-// m.in, or nil: one of the file, of an import or of its package.
+// m.in, with as many type arguments as it has type parameters, or nil.
 func (m *matcher) topAlias(t *syntax.TypeRef) *topAlias {
-	if m.in == nil || t.Args != nil {
+	if m.in == nil {
 		return nil
 	}
-	if x := m.tops[m.in.Path+":"+t.Name]; x != nil {
+	if x := m.topNamed(t.Name); x != nil && len(x.d.TypeParams) == len(t.Args) {
+		return x
+	}
+	return nil
+}
+
+// topNamed returns the top-level typealias that name is in file m.in, or
+// nil: one of the file, of an import or of its package.
+func (m *matcher) topNamed(name string) *topAlias {
+	if x := m.tops[m.in.Path+":"+name]; x != nil {
 		return x
 	}
 	for _, i := range m.in.Imports {
-		if !i.Star && (i.Alias == t.Name || i.Alias == "" && lastPart(i.Path) == t.Name) {
+		if !i.Star && (i.Alias == name || i.Alias == "" && lastPart(i.Path) == name) {
 			return m.tops[i.Path]
 		}
 	}
-	if x := m.tops[qualify(m.in.Package, t.Name)]; x != nil {
+	if x := m.tops[qualify(m.in.Package, name)]; x != nil {
 		return x
 	}
 	for _, i := range m.in.Imports {
-		if x := m.tops[i.Path+"."+t.Name]; i.Star && x != nil {
+		if x := m.tops[i.Path+"."+name]; i.Star && x != nil {
 			return x
 		}
 	}
-	return m.tops[t.Name]
+	return m.tops[name]
 }
 
-// nestedAliases returns the typealiases nested in the classes of the
-// checkers' files, without type parameters, by their class's and their
-// own names (matcher.nested), nil for a name two of them have.
-func nestedAliases(checkers []*Checker) map[string]*syntax.TypeRef {
-	var out map[string]*syntax.TypeRef
+// nestedAliases returns the typealiases nested in the classes of
+// files, by their class's and their own names
+// (matcher.nested), nil for a name two of them have.
+func nestedAliases(files []*syntax.File) map[string]*syntax.TypeAliasDecl {
+	var out map[string]*syntax.TypeAliasDecl
 	var walk func(cd *syntax.ClassDecl)
 	walk = func(cd *syntax.ClassDecl) {
 		for _, d := range cd.Members {
@@ -968,9 +1021,9 @@ func nestedAliases(checkers []*Checker) map[string]*syntax.TypeRef {
 			case *syntax.ClassDecl:
 				walk(d)
 			case *syntax.TypeAliasDecl:
-				if d.Type != nil && len(d.TypeParams) == 0 && !d.Expect && !d.Actual {
+				if d.Type != nil && !d.Expect && !d.Actual {
 					if out == nil {
-						out = map[string]*syntax.TypeRef{}
+						out = map[string]*syntax.TypeAliasDecl{}
 					}
 					// Two classes of a name may both nest one: then
 					// neither expands (nil).
@@ -978,14 +1031,14 @@ func nestedAliases(checkers []*Checker) map[string]*syntax.TypeRef {
 					if _, ok := out[k]; ok {
 						out[k] = nil
 					} else {
-						out[k] = d.Type
+						out[k] = d
 					}
 				}
 			}
 		}
 	}
-	for _, c := range checkers {
-		for _, d := range c.file.Decls {
+	for _, f := range files {
+		for _, d := range f.Decls {
 			if cd, ok := d.(*syntax.ClassDecl); ok {
 				walk(cd)
 			}
@@ -994,23 +1047,19 @@ func nestedAliases(checkers []*Checker) map[string]*syntax.TypeRef {
 	return out
 }
 
-// nestedAlias returns what written type t expands to if it names a
-// nested typealias (matcher.nested) by its class, Outer.A, or nil.
-func (m *matcher) nestedAlias(t *syntax.TypeRef) *syntax.TypeRef {
-	if len(m.nested) == 0 || t.Args != nil || !strings.Contains(t.Name, ".") {
+// nestedAlias returns the typealias nested in a class (matcher.nested)
+// that written type t names by its class, Outer.A, with as many type
+// arguments as it has type parameters, or nil.
+func (m *matcher) nestedAlias(t *syntax.TypeRef) *syntax.TypeAliasDecl {
+	if len(m.nested) == 0 || !strings.Contains(t.Name, ".") {
 		return nil
 	}
 	parts := strings.Split(t.Name, ".")
-	x := m.nested[parts[len(parts)-2]+"."+parts[len(parts)-1]]
-	if x == nil || x == t || x.Ret == nil && x.Name == t.Name {
+	d := m.nested[parts[len(parts)-2]+"."+parts[len(parts)-1]]
+	if d == nil || len(d.TypeParams) != len(t.Args) || d.Type == t || d.Type.Ret == nil && d.Type.Name == t.Name {
 		return nil
 	}
-	if t.Nullable && !x.Nullable {
-		y := *x
-		y.Nullable = true
-		x = &y
-	}
-	return x
+	return d
 }
 
 // sameClass reports whether written type w, of a declaration with type

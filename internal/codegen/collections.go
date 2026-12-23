@@ -59,7 +59,7 @@ var typeSafe = map[string][]namedSafeBridge{
 		{"get", safeBridge{[]int{0}, nullResult}}, {"getOrDefault", safeBridge{[]int{0}, defaultArg}},
 	},
 	"kotlin/collections/MutableCollection": {{"remove", safeBridge{[]int{0}, falseResult}}},
-	"kotlin/collections/MutableMap":        {{"remove", safeBridge{[]int{0}, nullResult}}},
+	"kotlin/collections/MutableMap":        {{"remove", safeBridge{[]int{0}, nullResult}}, {"remove", safeBridge{[]int{0, 1}, falseResult}}},
 }
 
 // namedSafeBridge is a type-safe bridge of a member by its name.
@@ -430,11 +430,14 @@ func (cc *Cache) collectionMethods(cls *types.ClassSym) []collMethod {
 		s := argSubst(st)
 		for _, nb := range safe {
 			name, sb := nb.name, nb.safeBridge
-			if name == "getOrDefault" && !bySuper[st.C] {
-				continue // a default method of Java's Map: only a superclass implements it
+			// Default methods of Java's Map: only a superclass
+			// implements them.
+			platform := name == "getOrDefault" || name == "remove" && len(sb.params) == 2
+			if platform && !bySuper[st.C] {
+				continue
 			}
 			for _, f := range st.C.Methods[name] {
-				if f.Platform || f.Static || name == "remove" && len(f.Params) != 1 {
+				if f.Platform && !platform || f.Static || name == "remove" && len(f.Params) != len(sb.params) {
 					continue
 				}
 				java := funDesc(f)
@@ -443,9 +446,10 @@ func (cc *Cache) collectionMethods(cls *types.ClassSym) []collMethod {
 				for i, p := range f.Params {
 					q := *p
 					q.Type = s.ApplyIn(p.Type)
-					if name == "remove" && q.Type.IsPrimitive() {
+					if name == "remove" && q.Type == types.IntType {
 						// remove(Integer), not remove(int), which is
-						// removeAt's on the JVM.
+						// removeAt's on the JVM, as with kotlinc also for a
+						// set. The other primitives' stay: remove(long).
 						q.Type = q.Type.Nullable()
 					}
 					if name == "remove" && list && types.HeldAs(q.Type) == types.IntType && hasInherited(inherited, name+java) {
@@ -472,7 +476,7 @@ func (cc *Cache) collectionMethods(cls *types.ClassSym) []collMethod {
 				}
 				if !has(name + view) {
 					switch {
-					case hasInherited(inherited, name+java) || name == "getOrDefault":
+					case hasInherited(inherited, name+java) || platform:
 						add(collMethod{kind: collSpecialized, name: name, desc: view, target: name + java})
 					case cls.Abstract:
 						add(collMethod{kind: collAbstract, name: name, desc: view})
@@ -535,6 +539,9 @@ func (cc *Cache) collectionMethods(cls *types.ClassSym) []collMethod {
 				for i, p := range f.Params {
 					q := *p
 					q.Type = s.ApplyIn(p.Type)
+					if f.Platform && p.Type.IsParam() && q.Type.IsPrimitive() {
+						q.Type = q.Type.Nullable() // Java's K, a platform type
+					}
 					params[i] = &q
 				}
 				erased := funDesc(f)
@@ -736,6 +743,9 @@ func (g *gen) collBridge(m collMethod, access uint16) {
 	}
 	g.invokeVirtual(g.owner, m.target[:strings.IndexByte(m.target, '(')], target)
 	ret, tret := cf.RetDesc(m.desc), cf.RetDesc(target)
+	if ret == "V" && tret != "V" {
+		g.code.Op(cf.POP) // the V that is Unit
+	}
 	g.convertDesc(tret, ret)
 	g.code.Op(returnOpOf(ret))
 	g.check()
@@ -761,7 +771,7 @@ func declaredThrows(cls *types.ClassSym, nd string) []string {
 // collSpecialized writes a member with the class's parameter types that
 // calls the superclass's member with Java's, boxing its arguments.
 func (g *gen) collSpecialized(cls *types.ClassSym, m collMethod) {
-	slots, ps := g.collMethodStart(cf.AccPublic, m.name, m.desc)
+	slots, ps := g.collMethodStart(cf.AccPublic|cf.AccBridge, m.name, m.desc)
 	target := m.target[strings.IndexByte(m.target, '('):]
 	tps := cf.DescParams(target)
 	g.code.Local(cf.ALOAD, 0)
@@ -810,9 +820,10 @@ func (g *gen) collSafeBridge(m collMethod) {
 		case nullResult:
 			g.code.Op(cf.ACONST_NULL)
 		case defaultArg:
-			last := len(ps) - 1
-			g.code.Local(loadOpOf(ps[last]), slots[last])
-			g.convertDesc(ps[last], ret)
+			if last := len(ps) - 1; ret != "V" {
+				g.code.Local(loadOpOf(ps[last]), slots[last])
+				g.convertDesc(ps[last], ret)
+			}
 		}
 		g.code.Op(returnOpOf(ret))
 		g.code.Place(ok)

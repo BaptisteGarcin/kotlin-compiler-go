@@ -59,12 +59,15 @@ func anonCtorDesc(cd *syntax.ClassDecl) string {
 // are.
 func (g *gen) objectExpr(x *syntax.ObjectExpr) {
 	cd := x.Decl
-	reified := reifiedOwner(cd) != nil
+	reified := inReifiedInline(cd)
 	if oc := g.shared.copies[cd.Sym]; oc != nil {
 		if !oc.done {
 			oc.reified, oc.done = g.copyObject(cd), true
 		}
 		reified = oc.reified
+	}
+	if reified && g.reifiedUse != nil {
+		*g.reifiedUse = true // copies of the enclosing class create copies of this one
 	}
 	if reified && g.shared.opts.Stdlib {
 		g.code.Invoke(cf.INVOKESTATIC, intrinsics, "needClassReification", "()V")
@@ -82,26 +85,10 @@ func (g *gen) objectExpr(x *syntax.ObjectExpr) {
 	g.code.Invoke(cf.INVOKESPECIAL, name, "<init>", anonCtorDesc(cd))
 }
 
-// objectInInline reports whether object expression cd is in an inline
-// function of the program, whose copies may copy its class.
-func objectInInline(cd *syntax.ClassDecl) bool {
-	if f := cd.EnclosingFun; f != nil {
-		if fd, ok := f.Decl.(*syntax.FunDecl); ok && fd.Inline {
-			return true
-		}
-	}
-	return false
-}
-
-// reifiedOwner returns the inline function with reified type parameters
-// that object expression cd is in, or nil.
-func reifiedOwner(cd *syntax.ClassDecl) *types.FunSym {
-	if f := cd.EnclosingFun; f != nil {
-		if fd, ok := f.Decl.(*syntax.FunDecl); ok && reifiedInline(fd) {
-			return f
-		}
-	}
-	return nil
+// inReifiedInline reports whether object expression cd is in an inline
+// function with reified type parameters.
+func inReifiedInline(cd *syntax.ClassDecl) bool {
+	return cd.InlineFun != nil && reifiedInline(cd.InlineFun.Decl.(*syntax.FunDecl))
 }
 
 // objectCopy is the copy of an object expression's class for a copy of
@@ -165,6 +152,21 @@ func (g *gen) nameObjects(d *syntax.FunDecl, keep func(*syntax.ObjectExpr) bool)
 			}
 		}
 	}
+	// The classes of the object expressions in the object's members are
+	// copied with it, and named after its copy: Copy$1.
+	var copied func(cd *syntax.ClassDecl, name string)
+	copied = func(cd *syntax.ClassDecl, name string) {
+		rename(cd, cd.Sym.Name, name)
+		g.shared.copies[cd.Sym] = &objectCopy{}
+		n := 0
+		syntax.InspectClass(cd, func(m any) bool {
+			if x, ok := m.(*syntax.ObjectExpr); ok && x.Decl.Sym != nil {
+				n++
+				copied(x.Decl, name+"$"+strconv.Itoa(n))
+			}
+			return true
+		})
+	}
 	visit := func(n any) bool {
 		x, ok := n.(*syntax.ObjectExpr)
 		if !ok || x.Decl.Sym == nil || !keep(x) {
@@ -175,8 +177,7 @@ func (g *gen) nameObjects(d *syntax.FunDecl, keep func(*syntax.ObjectExpr) bool)
 			g.shared.count[base]++
 			name = base + "$" + strconv.Itoa(g.shared.count[base])
 		}
-		rename(x.Decl, x.Decl.Sym.Name, name)
-		g.shared.copies[x.Decl.Sym] = &objectCopy{}
+		copied(x.Decl, name)
 		return true
 	}
 	for _, p := range d.Params {

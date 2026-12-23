@@ -223,6 +223,53 @@ func (c *Checker) defaultImpls() {
 	}
 }
 
+// samImpls reports whether a lambda or function value converted to fun
+// interface cls is an object of a class with methods that call bodies in
+// DefaultImpls classes, as kotlinc's: whether cls or an interface it
+// extends, compiled without JVM default methods, has a member with a
+// body. settleSAMImpls then finds the methods.
+func (c *Checker) samImpls(cls *types.ClassSym) bool {
+	if cls == nil || cls.SAMImpls() != nil || slices.Contains(c.samIfaces, cls) {
+		return cls != nil
+	}
+	found := false
+	cls.Supertypes(func(s *types.ClassSym) bool {
+		if s.HasDefaultImpls() {
+			concrete := func(g *types.FunSym) bool { return !g.Abstract }
+			accessor := func(p memberProp) bool { return !p.getter.Abstract }
+			found = slices.ContainsFunc(delegable(s), concrete) || slices.ContainsFunc(delegableExts(s), concrete) ||
+				slices.ContainsFunc(memberProps(s), accessor) || slices.ContainsFunc(delegableExtProps(s), func(p extProp) bool { return !p.getter.Abstract })
+		}
+		return !found
+	})
+	if found {
+		c.samIfaces = append(c.samIfaces, cls)
+	}
+	return found
+}
+
+// settleSAMImpls declares, for the interfaces samImpls found in the file,
+// a class that implements each, whose members are those that the classes
+// of lambdas converted to it have: see types.ClassSym.SAMImpls.
+func (c *Checker) settleSAMImpls() {
+	saved := c.classes
+	for _, cls := range c.samIfaces {
+		if cls.SAMImpls() != nil {
+			continue
+		}
+		t := cls.This()
+		sym := &types.ClassSym{Name: cls.Name + "$sam", TypeParams: cls.TypeParams, Super: c.u.ext.class("java/lang/Object"),
+			Interfaces: []*types.ClassSym{cls}, Supers: []types.Type{t}, Final: true, Methods: map[string][]*types.FunSym{}}
+		d := &syntax.ClassDecl{Sym: sym}
+		sym.Decl = d
+		c.classes = []*syntax.ClassDecl{d}
+		c.defaultImpls()
+		c.settleDelegated()
+		cls.SetSAMImpls(d)
+	}
+	c.classes, c.samIfaces = saved, nil
+}
+
 // inImpls reports whether the DefaultImpls class of class-path interface
 // s, which *impls caches, has the body of its member g.
 func (c *Checker) inImpls(s *types.ClassSym, impls **types.ClassSym, g *types.FunSym) bool {
@@ -607,7 +654,6 @@ func (c *Checker) delegatedFun(d *syntax.ClassDecl, st *syntax.SuperType, g *typ
 	}
 	dl.Sym = f
 	d.Delegated = append(d.Delegated, dl)
-	c.delegatedBridges(cls, f)
 	if composable {
 		args := make([]syntax.Expr, len(f.Params))
 		for i, p := range f.Params {
@@ -694,9 +740,6 @@ func (c *Checker) composableDelegated(d *syntax.ClassDecl, dl *syntax.Delegated,
 	f := dl.Sym
 	f.Composable = true
 	f.Changed = types.ChangedInts(slots)
-	// Its bridges were found from its descriptor without the Composer.
-	own := types.InstanceJVM(f) + memberDesc(f)
-	f.Bridges = slices.DeleteFunc(f.Bridges, func(b string) bool { return b == own })
 	fd := &syntax.FunDecl{P: d.P, End: d.P, Name: f.Name, Sym: f, ExprBody: body, Generated: true}
 	fd.Override = true
 	anno := syntax.Annotation{P: d.P, Name: composePkg + ".Composable", Implicit: true}
@@ -721,6 +764,101 @@ func (c *Checker) composableDelegated(d *syntax.ClassDecl, dl *syntax.Delegated,
 		fd.Params = append(fd.Params, &syntax.Param{P: d.P, Name: p.Name, Vararg: p.Vararg, Sym: p, Type: &syntax.TypeRef{P: d.P, Known: &t}})
 	}
 	dl.Fun = fd
+}
+
+// settleDelegated completes the members that delegations, defaultImpls and
+// forwarders gave the file's classes, once boxedReturns has found which of
+// the members they implement and call return boxes: whether their own
+// results are boxed, as an override's, and the bridges they need.
+func (c *Checker) settleDelegated() {
+	for _, d := range c.classes {
+		cls := d.Sym
+		for _, fw := range d.Forwarders {
+			settleGetter(fw.Fun)
+		}
+		for _, dl := range d.Delegated {
+			settleGetter(dl.Target)
+		}
+		accessors := map[*types.FunSym]bool{}
+		for _, v := range cls.Props {
+			if dl, ok := v.Decl.(*syntax.Delegated); ok && v.Owner == cls {
+				accessors[v.Getter] = true
+				if v.Setter != nil {
+					accessors[v.Setter] = true
+				}
+				c.boxedGetter(cls, v)
+				c.delegatedPropBridges(cls, v, dl)
+			}
+		}
+		for _, dl := range d.Delegated {
+			switch f := dl.Sym; {
+			case accessors[f]:
+			case dl.ExtProp == "":
+				c.boxedRet(cls, f)
+				c.delegatedBridges(cls, f)
+			case slices.Contains(cls.ExtProps[dl.ExtProp], f): // not a setter
+				c.boxedExtGetter(cls, dl.ExtProp, f)
+				c.delegatedExtBridges(cls, dl.ExtProp, f)
+			}
+		}
+	}
+}
+
+// settleGetter sets BoxedRet on f if it is the getter that memberProps
+// made for a property of the program whose getter returns a box.
+func settleGetter(f *types.FunSym) {
+	if f == nil || f.Decl != nil || f.Ext || len(f.Params) > 0 || !f.Ret.IsPrimitive() || f.Owner == nil || f.Owner.External {
+		return
+	}
+	cd, ok := f.Owner.Decl.(*syntax.ClassDecl)
+	if !ok {
+		return
+	}
+	for _, m := range cd.Members {
+		if pd, ok := m.(*syntax.PropDecl); ok && pd.Recv == nil && pd.Sym != nil && types.GetterName(pd.Name) == f.Name {
+			f.BoxedRet = f.BoxedRet || pd.Sym.BoxedGetter
+		}
+	}
+}
+
+// delegatedPropBridges records the bridges that the accessors of property
+// v, which dl implements in class cls, need: one for each overridden
+// accessor whose descriptor differs.
+func (c *Checker) delegatedPropBridges(cls *types.ClassSym, v *types.VarSym, dl *syntax.Delegated) {
+	add := func(f *types.FunSym, od string) {
+		if od != "" && od != types.InstanceJVM(f)+types.FunDesc(f) && !contains(f.Bridges, od) {
+			f.Bridges = append(f.Bridges, od)
+		}
+	}
+	// A composable getter's descriptor has the Composer, which only the
+	// target's has here.
+	if dl.Target.Owner.Java == nil {
+		add(v.Getter, dl.Target.JVM()+types.FunDesc(dl.Target))
+	}
+	for _, o := range c.overriddenProps(cls, v) {
+		if o.owner.Java != nil {
+			continue // a collection type's size() is a bridge that codegen adds
+		}
+		add(v.Getter, o.getter)
+		if v.Setter != nil {
+			add(v.Setter, o.setter)
+		}
+	}
+}
+
+// delegatedExtBridges does the same for get, the getter of extension
+// property name, and its setter.
+func (c *Checker) delegatedExtBridges(cls *types.ClassSym, name string, get *types.FunSym) {
+	for _, o := range c.overriddenExtProps(cls, name, get) {
+		if od := o.JVM() + memberDesc(o); od != get.JVM()+memberDesc(get) && !contains(get.Bridges, od) {
+			get.Bridges = append(get.Bridges, od)
+		}
+		if set, ost := get.ExtSetter, o.ExtSetter; set != nil && ost != nil {
+			if od := ost.JVM() + memberDesc(ost); od != set.JVM()+memberDesc(set) && !contains(set.Bridges, od) {
+				set.Bridges = append(set.Bridges, od)
+			}
+		}
+	}
 }
 
 // delegatedBridges records the bridges that a delegated method needs, as
@@ -867,10 +1005,6 @@ func (c *Checker) delegateProp(d *syntax.ClassDecl, s *types.ClassSym, st *synta
 		get.Composable, get.ComposableGetter, get.Changed = true, true, types.ChangedInts(1)
 		dl.Target = propGetter(s, p) // which takes the Composer
 	}
-	// A collection type's size() is a bridge that codegen adds.
-	if od := dl.Target.JVM() + types.FunDesc(dl.Target); od != types.InstanceJVM(get)+types.FunDesc(get) && !mapped {
-		get.Bridges = append(get.Bridges, od)
-	}
 	v := &types.VarSym{Name: p.name, Type: t, Kind: types.Prop, Mutable: p.setter != nil, Owner: cls, Decl: dl,
 		Resolved: true, Getter: get, Composable: composable}
 	cls.Props = append(cls.Props, v)
@@ -881,9 +1015,6 @@ func (c *Checker) delegateProp(d *syntax.ClassDecl, s *types.ClassSym, st *synta
 		set.Decl = sdl
 		v.Setter = set // and no field
 		d.Delegated = append(d.Delegated, sdl)
-		if od := p.setter.JVM() + types.FunDesc(p.setter); od != types.InstanceJVM(set)+types.FunDesc(set) {
-			set.Bridges = append(set.Bridges, od)
-		}
 	}
 }
 
@@ -943,16 +1074,6 @@ func (c *Checker) delegateExtProp(d *syntax.ClassDecl, st *syntax.SuperType, imp
 		dl := d.Delegated[len(d.Delegated)-1]
 		dl.ExtProp, dl.Impls = p.name, impls
 	}
-	for _, o := range c.overriddenExtProps(cls, p.name, get) {
-		if od := o.JVM() + memberDesc(o); od != get.JVM()+memberDesc(get) && !contains(get.Bridges, od) {
-			get.Bridges = append(get.Bridges, od)
-		}
-		if set, ost := get.ExtSetter, o.ExtSetter; set != nil && ost != nil {
-			if od := ost.JVM() + memberDesc(ost); od != set.JVM()+memberDesc(set) && !contains(set.Bridges, od) {
-				set.Bridges = append(set.Bridges, od)
-			}
-		}
-	}
 	if cls.ExtProps == nil {
 		cls.ExtProps = map[string][]*types.FunSym{}
 	}
@@ -1005,6 +1126,7 @@ func (c *Checker) checkDelegates(d *syntax.ClassDecl) {
 		}
 		c.state = state{scope: c.ctorScope(d.Sym), tparams: d.Sym.TypeParams, staticCls: d.Sym}
 		c.inAnon(d.Sym)
+		c.around = &state{cls: d.Sym, init: true}
 		c.lookupCls = d.Sym
 		want := st.T
 		if t, ok := c.delegatedTwice[st]; ok {

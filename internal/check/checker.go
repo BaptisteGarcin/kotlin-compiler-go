@@ -829,6 +829,9 @@ type composeState struct {
 	// passed for them to generic ones, not yet put in their places in the
 	// tree (see composableSAMLambda and placeSAMObjects).
 	samObjs map[*syntax.Lambda]syntax.Expr
+	// samIfaces are the fun interfaces that samImpls found lambdas
+	// converted to which call bodies in DefaultImpls classes.
+	samIfaces []*types.ClassSym
 	// samTrials are the copies of such lambdas that samTrial checks, as
 	// lambdas, to infer their interfaces' type arguments.
 	samTrials map[*syntax.Lambda]bool
@@ -1245,6 +1248,13 @@ type state struct {
 	// function or lambda encloses, where a suspend call is still a
 	// non-local suspension point to kotlinc.
 	outerSuspend bool
+	// around is set in the arguments of a superclass's constructor and
+	// in delegates, which kc checks outside the class: the state of the
+	// code kotlinc sees them in, which the classes declared there are
+	// named after, and enclosed by. An object expression's superclass
+	// arguments are in the code around the object, and others in the
+	// class's constructor.
+	around *state
 	// init is set in a class's constructor code: property initializers,
 	// init blocks and secondary constructors, which can assign its vals
 	// declared without a value.

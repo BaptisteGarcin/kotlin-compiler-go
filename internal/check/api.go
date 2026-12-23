@@ -408,9 +408,6 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 	for _, c := range checked {
 		c.serialBodies()
 	}
-	for _, c := range checked {
-		c.boxedReturns()
-	}
 	conflicts(checkers, opts.Only)
 	multifileSynthetic(checkers)
 	for _, c := range checked {

@@ -137,6 +137,7 @@ type inliner struct {
 	// protect.
 	point  *suspendPoint
 	gaps   *tryCtx
+	finals map[int]int // the depths of the finally blocks copied, by theirs in the body
 	pos    map[int]int // where the copy of each instruction starts, by offset in the body
 	prefix []cf.VType  // the stack below the body's values
 	start  []int       // the locals that hold a value where the body starts
@@ -247,7 +248,7 @@ func (in *inliner) instantiate(t *inline.Template) bool {
 		}
 	}
 	reifiable := t.Reifiable(reified)
-	copies, err := t.Instantiate(name, reified, sigs, names)
+	copies, err := t.Instantiate(name, reified, sigs, names, in.renamed)
 	if err != nil && reifiable {
 		// A class whose markers kc can't keep: a copy erased, which the
 		// function's copiers can't copy.
@@ -257,7 +258,7 @@ func (in *inliner) instantiate(t *inline.Template) bool {
 				reified[p] = "java/lang/Object"
 			}
 		}
-		copies, err = t.Instantiate(name, reified, sigs, names)
+		copies, err = t.Instantiate(name, reified, sigs, names, in.renamed)
 	}
 	if err != nil {
 		panic(err)
@@ -585,6 +586,7 @@ func (in *inliner) mapLine(l int) int {
 func (in *inliner) copy() {
 	b, c := in.b, in.c
 	lines, starts, ends := in.debugInfo()
+	depth := in.g.finallyDepth
 	for i := range b.Insns {
 		ins := &b.Insns[i]
 		if b.Frames[ins.Off] != nil {
@@ -618,10 +620,14 @@ func (in *inliner) copy() {
 		if in.loadsContinuation(i) && in.g.wrapsContinuation() {
 			continue // wrapped at the marker
 		}
+		if m, ok := b.Finals[i]; ok {
+			in.finallyMark(m)
+		}
 		if !b.Drop[i] && !in.skip[i] {
 			in.insn(i)
 		}
 	}
+	in.g.finallyDepth = depth
 	in.pos[len(b.Code)] = c.Pos()
 	for _, h := range b.Handlers {
 		class := h.Catch
@@ -629,6 +635,27 @@ func (in *inliner) copy() {
 			class = in.reified[r.Param] // catch (e: E) catches E's type argument
 		}
 		c.Catch(in.snap, in.gaps.ranges(in.pos[h.Start], in.pos[h.End]), in.label(h.Handler), class)
+	}
+}
+
+// finallyMark copies a marker of a finally block of the body in the
+// method of an inline function, whose copies need it too: with the depth
+// that the block has there.
+func (in *inliner) finallyMark(m inline.FinallyMark) {
+	g := in.g
+	if !g.marksFinally {
+		return
+	}
+	if m.Start {
+		g.finallyDepth++
+		if in.finals == nil {
+			in.finals = map[int]int{}
+		}
+		in.finals[m.Depth] = g.finallyDepth
+		g.finallyMark("finallyStart", g.finallyDepth)
+	} else if d, ok := in.finals[m.Depth]; ok {
+		g.finallyMark("finallyEnd", d)
+		g.finallyDepth = d - 1
 	}
 }
 
@@ -1022,8 +1049,12 @@ func (in *inliner) invoke(i int) {
 // block's own handlers protect their copied ranges.
 func (in *inliner) copyFinally(f inline.Finally) {
 	c := in.c
+	if !c.Reachable() {
+		return // after a finally block inside it that throws
+	}
 	start := c.Pos()
-	saved, savedLabels := maps.Clone(in.refs), in.labels
+	saved, savedLabels, savedFinals := maps.Clone(in.refs), in.labels, in.finals
+	in.finals = nil
 	clear(in.refs)
 	for slot, t := range in.b.Frames[f.Frame].Locals {
 		if t.Tag() == cf.VObject || t.Tag() == cf.VNull {
@@ -1032,8 +1063,14 @@ func (in *inliner) copyFinally(f inline.Finally) {
 	}
 	in.labels = map[int]*cf.Label{}
 	for k := f.Start; k < f.End; k++ {
-		if off := in.b.Insns[k].Off; in.b.Frames[off] != nil {
-			in.labels[off] = cf.NewLabel()
+		off := in.b.Insns[k].Off
+		fr := in.b.Frames[off]
+		if fr == nil {
+			continue
+		}
+		in.labels[off] = cf.NewLabel()
+		if n := len(fr.Stack); n > 0 && !slices.ContainsFunc(f.Handlers, func(h cf.Handler) bool { return h.Handler == off }) {
+			in.labels[off] = cf.NewJoin(typeDesc(fr.Stack[n-1])) // of x in println(if (b) x else y)
 		}
 	}
 	type tryStart struct {
@@ -1059,11 +1096,14 @@ func (in *inliner) copyFinally(f inline.Finally) {
 				starts[i] = tryStart{c.Snapshot(), c.Pos()}
 			}
 		}
+		if m, ok := in.b.Finals[k]; ok {
+			in.finallyMark(m)
+		}
 		if !in.b.Drop[k] && !in.skip[k] {
 			in.insn(k)
 		}
 	}
-	in.refs, in.labels = saved, savedLabels
+	in.refs, in.labels, in.finals = saved, savedLabels, savedFinals
 	in.gaps.gaps = append(in.gaps.gaps, [2]int{start, c.Pos()})
 }
 

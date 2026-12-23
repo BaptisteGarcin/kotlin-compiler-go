@@ -1474,7 +1474,8 @@ type ClassSym struct {
 	once    sync.Once
 	samOnce sync.Once
 	sam     *FunSym
-	lists   argsTable // the interned lists whose table is the class's: see MakeArgs
+	impls   atomic.Pointer[any] // see SAMImpls
+	lists   argsTable           // the interned lists whose table is the class's: see MakeArgs
 
 	// supersFinal is set once the class's Super and Interfaces won't
 	// change: see SupersFinal. order is then the order Supertypes visits
@@ -1518,6 +1519,23 @@ func (c *ClassSym) SAM(find func(*ClassSym) *FunSym) *FunSym {
 	c.samOnce.Do(func() { c.sam = find(c) })
 	return c.sam
 }
+
+// SAMImpls returns what SetSAMImpls set, or nil.
+func (c *ClassSym) SAMImpls() any {
+	if p := c.impls.Load(); p != nil {
+		return *p
+	}
+	return nil
+}
+
+// SetSAMImpls sets the declaration, a *syntax.ClassDecl, of a class that
+// implements fun interface c, with the members that a class of a lambda
+// converted to c needs besides the lambda's method: those that call the
+// bodies that c and its superinterfaces compiled without JVM default
+// methods have in their DefaultImpls classes, which a lambda of an
+// invokedynamic call site can't have. Each declaration that is set is as
+// good as another.
+func (c *ClassSym) SetSAMImpls(decl any) { c.impls.Store(&decl) }
 
 // NewExternal returns a Java class that load fills in on first use.
 func NewExternal(name string, load func(*ClassSym)) *ClassSym {

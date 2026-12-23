@@ -1,0 +1,7 @@
+StdlibObjectsInHeadersKt$plain$1: StdlibObjectsInHeadersKt$plain$2 class StdlibObjectsInHeadersKt public static final Base StdlibObjectsInHeadersKt.plain(int) null
+StdlibObjectsInHeadersKt$named$v$1: StdlibObjectsInHeadersKt$named$v$2 class StdlibObjectsInHeadersKt public static final Base StdlibObjectsInHeadersKt.named() null
+StdlibObjectsInHeadersKt$local$L: StdlibObjectsInHeadersKt$local$L$1 class StdlibObjectsInHeadersKt$local$L null public StdlibObjectsInHeadersKt$local$L()
+C: C$1 class C null public C()
+C$p$1: C$p$2 class C null public C()
+C$f$1: C$f$2 class C public final Base C.f() null
+StdlibObjectsInHeadersKt$main$ds$1: StdlibObjectsInHeadersKt$main$ds$2 class StdlibObjectsInHeadersKt public static final void StdlibObjectsInHeadersKt.main() null

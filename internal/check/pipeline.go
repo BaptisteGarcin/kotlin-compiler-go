@@ -157,6 +157,14 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 	for _, c := range checked {
 		c.inferAll()
 	}
+	// Which results are boxed is known from the types, and decides the
+	// descriptors that bodies' overrides and delegated members bridge.
+	for _, c := range checked {
+		c.boxedReturns()
+	}
+	for _, c := range checked {
+		c.settleDelegated()
+	}
 	if opts.Only != nil && (len(opts.Infer) > 0 || !opts.LazyOperators) {
 		named := func(name string) bool { return opts.Infer[name] || !opts.LazyOperators && isOperatorName(name) }
 		for _, c := range checkers {

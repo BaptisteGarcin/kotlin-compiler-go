@@ -59,7 +59,7 @@ func (g *gen) try(x *syntax.Try, t types.Type, value bool) {
 	}
 	snap := g.code.Snapshot()
 	end := cf.NewLabel()
-	if value {
+	if value && x.Finally == nil {
 		end = join(t)
 	}
 	ctx := &tryCtx{finally: x.Finally, loops: len(g.loops), source: true, protects: true}
@@ -68,9 +68,22 @@ func (g *gen) try(x *syntax.Try, t types.Type, value bool) {
 	// kotlinc's inliner requires a try in an inline function to start with a NOP.
 	g.code.Op(cf.NOP)
 	g.block(x.Body, t, value)
+	// With a finally block, the value is in a local while a copy of the
+	// block runs. It is stored in the protected range, which ends where
+	// the copy starts: kotlinc's inliner looks for the block there.
+	saved := -1
+	if value && size(t) > 0 && x.Finally != nil {
+		saved = g.code.AllocLocal(desc(t))
+	}
+	save := func() {
+		if saved >= 0 && g.code.Reachable() {
+			g.code.Local(storeOp(t), saved)
+		}
+	}
+	save()
 	ranges := ctx.ranges(start, g.code.Pos())
 	all := ranges
-	g.normalExit(t, value, end)
+	g.normalExit(end)
 	ctx.protects = x.Finally != nil
 	for _, cb := range x.Catches {
 		h := cf.NewLabel()
@@ -89,22 +102,33 @@ func (g *gen) try(x *syntax.Try, t types.Type, value bool) {
 		g.named(cb.Sym)
 		g.code.Local(cf.ASTORE, g.slot(cb.Sym))
 		g.block(cb.Body, t, value)
+		save()
 		g.code.EndScope(scope)
 		all = append(all, ctx.ranges(cstart, g.code.Pos())...)
-		g.normalExit(t, value, end)
+		g.normalExit(end)
 	}
 	g.tries = g.tries[:len(g.tries)-1]
 	if x.Finally != nil {
 		h := cf.NewLabel()
 		g.code.Catch(snap, all, h, "")
 		g.code.Place(h)
+		hstart := g.code.Pos()
 		exc := g.code.AllocLocal("Ljava/lang/Throwable;")
 		g.code.Local(cf.ASTORE, exc)
-		g.block(x.Finally, types.UnitType, false)
+		if g.marksFinally {
+			// kotlinc's inliner tells a handler of a finally block by the
+			// store that it protects itself.
+			g.code.Catch(snap, [][2]int{{hstart, g.code.Pos()}}, h, "")
+		}
+		g.finallyBlock(func() { g.block(x.Finally, types.UnitType, false) })
 		g.code.Local(cf.ALOAD, exc)
 		g.code.Op(cf.ATHROW)
 	}
 	g.code.Place(end)
+	if saved >= 0 && g.code.Reachable() {
+		g.code.Local(loadOp(t), saved)
+		g.code.Retire(saved)
+	}
 	if len(spilled) > 0 && g.code.Reachable() {
 		// Put the values back below the try's value.
 		tmp := -1
@@ -121,23 +145,13 @@ func (g *gen) try(x *syntax.Try, t types.Type, value bool) {
 }
 
 // normalExit ends a try or catch block that completes normally: it runs
-// the innermost try's finally block, keeping the block's value, and jumps
-// to end.
-func (g *gen) normalExit(t types.Type, value bool, end *cf.Label) {
+// the innermost try's finally block and jumps to end.
+func (g *gen) normalExit(end *cf.Label) {
 	if !g.code.Reachable() {
 		return
 	}
 	if g.tries[len(g.tries)-1].finally != nil {
-		tmp := -1
-		if value && size(t) > 0 {
-			tmp = g.code.AllocLocal(desc(t))
-			g.code.Local(storeOp(t), tmp)
-		}
 		g.inlineFinally(len(g.tries) - 1)
-		if tmp >= 0 {
-			g.code.Local(loadOp(t), tmp)
-			g.code.Retire(tmp)
-		}
 	}
 	g.code.Jump(cf.GOTO, end)
 }
@@ -148,12 +162,52 @@ func (g *gen) normalExit(t types.Type, value bool, end *cf.Label) {
 func (g *gen) inlineFinally(i int) {
 	saved := g.tries
 	g.tries = g.tries[:i:i] // a try in the copy, or an inlined call's, mustn't overwrite saved[i]
-	if saved[i].copyFinally != nil {
-		saved[i].copyFinally()
-	} else {
-		g.block(saved[i].finally, types.UnitType, false)
-	}
+	g.finallyBlock(func() {
+		if saved[i].copyFinally != nil {
+			saved[i].copyFinally()
+		} else {
+			g.block(saved[i].finally, types.UnitType, false)
+		}
+	})
 	g.tries = saved
+}
+
+// finallyBlock generates a copy of a finally block, which gen generates.
+// In an inline function's method it is between calls of InlineMarker's
+// finallyStart and finallyEnd, as kotlinc's, by which inliners, other
+// modules' kc among them, find the block that a jump out of an inlined
+// lambda runs. They take the block's depth: how many finally blocks it is
+// in the copies of, with itself.
+func (g *gen) finallyBlock(gen func()) {
+	if !g.marksFinally {
+		gen()
+		return
+	}
+	saved := g.finallyDepth
+	defer func() { g.finallyDepth = saved }()
+	g.finallyDepth++
+	depth := g.finallyDepth
+	g.finallyMark("finallyStart", depth)
+	gen()
+	g.finallyMark("finallyEnd", depth)
+}
+
+// markFinally sets g.marksFinally for the methods of function fd, and
+// returns a function that restores it.
+func (g *gen) markFinally(fd *syntax.FunDecl) func() {
+	marks, depth := g.marksFinally, g.finallyDepth
+	g.marksFinally, g.finallyDepth = (fd.Inline || inlineAccessor(fd)) && g.shared.opts.Stdlib, 0
+	return func() { g.marksFinally, g.finallyDepth = marks, depth }
+}
+
+// finallyMark emits a call of kotlin.jvm.internal.InlineMarker's name,
+// finallyStart or finallyEnd, unless the code isn't reachable.
+func (g *gen) finallyMark(name string, depth int) {
+	if !g.code.Reachable() {
+		return
+	}
+	g.code.Iconst(int32(depth))
+	g.code.Invoke(cf.INVOKESTATIC, "kotlin/jvm/internal/InlineMarker", name, "(I)V")
 }
 
 // leaveTries runs the finally blocks of g.tries[from:], innermost first,

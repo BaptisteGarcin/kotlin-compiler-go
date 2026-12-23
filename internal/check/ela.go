@@ -199,7 +199,7 @@ func (c *Checker) elaLambdaStep(x *syntax.Call, i int, l *syntax.Lambda, res *el
 	}
 	n := len(c.errs)
 	bt := c.elaCheckLambda(l, lambdaWant{params: params, known: true, recv: ft0.Flex().E, ctx: ft0.Flex().Contexts(),
-		suspend: susp, composable: isComposableFunc(ft0), sam: !match[0].params[i].NonNull().IsFunc(), ret: noWant})
+		suspend: susp, composable: isComposableFunc(ft0), sam: !match[0].params[i].NonNull().IsFunc(), samClass: match[0].params[i].C, ret: noWant})
 	errs := slices.Clone(c.errs[n:])
 	c.errs = c.errs[:n]
 	if bt.K == types.Nothing && !bt.N && endsInLoop(l) {

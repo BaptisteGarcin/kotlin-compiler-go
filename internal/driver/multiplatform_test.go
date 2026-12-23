@@ -3,6 +3,7 @@ package driver
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -721,5 +722,108 @@ actual typealias Ref<T> = java.util.concurrent.atomic.AtomicReference<T>
 	want := []string{"2:REDUNDANT_MODIFIER", "7:ATOMIC_REF_CALL_ARGUMENT_WITHOUT_CONSISTENT_IDENTITY", "7:ATOMIC_REF_WITHOUT_CONSISTENT_IDENTITY"}
 	if !slices.Equal(got, want) {
 		t.Errorf("warnings %v, want %v", got, want)
+	}
+}
+
+// TestGenericAliasesInActuals checks that actual declarations whose types
+// are written with typealiases that have type parameters match the expect
+// ones written with what those stand for, and that others don't. The
+// output is kotlinc's.
+func TestGenericAliasesInActuals(t *testing.T) {
+	java, err := exec.LookPath("java")
+	lib := stdlib()
+	if lib == "" || err != nil {
+		t.Skip("java or kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	tmp := t.TempDir()
+	write := func(name, src string) string {
+		path := filepath.Join(tmp, name)
+		if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	compile := func(out, common string, platform ...string) error {
+		fs := []check.Fragment{{Name: "common", Paths: []string{common}}, {Name: "jvm", Paths: platform, Refines: []string{"common"}}}
+		return Compile(append([]string{common}, platform...), Options{OutDir: out, Jobs: 1, ClassPath: []string{lib}, MultiPlatform: true, Fragments: fs})
+	}
+	out := t.TempDir()
+	if err := compile(out, write("common.kt", `package p
+
+class Box<T>(val v: T)
+expect fun f(x: List<String>): Map<String, List<Int>>
+expect class C {
+    fun g(x: List<Int>): Box<String>
+    fun <T> h(x: T, y: Box<List<T?>>): Map<T, Box<Box<T>>>
+}
+expect fun fn(x: (Int, List<String>) -> Unit, y: (suspend (Int) -> List<Int>)?): Int
+expect fun star(x: List<*>, y: Map<String, List<*>>): Int
+expect fun nullable(x: List<Int?>?, y: List<String>?): Int
+expect fun <T> T.ext(x: List<T>): List<T>
+expect fun nested(x: Map<Int, List<Int>>): Int
+expect val <T> List<T>.p: Map<T, T>
+expect fun box(b: Box<Box<Box<Box<Box<Box<Box<Box<Box<Box<Int>>>>>>>>>>): Int
+`), write("q.kt", `package q
+
+import p.Box
+
+typealias T = Int
+typealias Own<A> = Map<T, List<A>>
+typealias B<T> = Box<T>
+private typealias Hidden<X> = Box<X>
+typealias ViaHidden<X> = Hidden<Hidden<X>>
+class Outer { typealias N<A> = Own<A> }
+`), write("jvm.kt", `package p
+
+import q.*
+import q.B as BB
+
+typealias L<T> = List<T>
+typealias M<V> = Map<String, L<V>>
+typealias F<A, R> = (A, L<R>) -> Unit
+typealias SF<A> = suspend (A) -> L<A>
+typealias Swap<A, B> = Map<B, A>
+typealias Q<T> = List<T?>
+
+actual fun f(x: L<String>): M<Int> = mapOf("a" to listOf(x.size))
+actual class C {
+    actual fun g(x: L<Int>): BB<String> = Box(x.toString())
+    actual fun <T> h(x: T, y: BB<Q<T>>): Swap<ViaHidden<T>, T> = mapOf(x to Box(Box(x)))
+}
+actual fun fn(x: F<Int, String>, y: SF<Int>?): Int { x(1, listOf("f")); return 2 }
+actual fun star(x: L<*>, y: M<*>): Int = x.size + y.size
+actual fun nullable(x: Q<Int>?, y: L<String>?): Int = (x?.size ?: 0) + (y?.size ?: 0)
+actual fun <T> T.ext(x: L<T>): L<T> = x + this
+actual fun nested(x: Outer.N<Int>): Int = x.size
+actual val <T> L<T>.p: Swap<T, T> get() = associateWith { it }
+actual fun box(b: BB<BB<BB<BB<BB<BB<BB<BB<BB<BB<Int>>>>>>>>>>): Int = 10
+
+fun main() {
+    println(f(listOf("q"))); println(C().g(listOf(1)).v); println(C().h(3, Box(listOf(null)))[3]!!.v.v)
+    println(fn({ a, b -> println("$a $b") }, null)); println(star(listOf(1), mapOf())); println(nullable(null, listOf("")))
+    println("a".ext(listOf("b"))); println(nested(mapOf())); println(listOf(1).p)
+}
+`)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := exec.Command(java, "-Xverify:all", "-cp", out+string(os.PathListSeparator)+lib, "p.JvmKt").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "{a=[1]}\n[1]\n3\n1 [f]\n2\n1\n1\n[b, a]\n0\n{1=1}\n"; string(got) != want {
+		t.Errorf("output %q, want %q", got, want)
+	}
+
+	common := write("c2.kt", "expect fun f(x: List<String>): Map<String, List<Int>>\nexpect fun g(x: Map<Int, String>)\nexpect fun h(x: List<Int?>)\n")
+	err = compile(t.TempDir(), common, write("j2.kt", `typealias L<T> = List<T>
+typealias Swap<A, B> = Map<B, A>
+actual fun f(x: L<Int>): Map<String, L<Int>> = mapOf()
+actual fun g(x: Swap<Int, String>) {}
+actual fun h(x: L<Int>) {}
+`))
+	for _, w := range []string{"actual function 'f' has no", "actual function 'g' has no", "actual function 'h' has no"} {
+		if err == nil || !strings.Contains(err.Error(), w) {
+			t.Errorf("error %v, want %q", err, w)
+		}
 	}
 }

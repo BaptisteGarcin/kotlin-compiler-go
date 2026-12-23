@@ -1048,7 +1048,11 @@ type ClassDecl struct {
 	// function: a property initializer or an init block. Its enclosing
 	// method is the class's primary constructor.
 	EnclosingInit *ClassDecl
-	Entries       []*EnumEntry // an enum class's entries
+	// InlineFun is set by the checker on an object expression's class in
+	// an inline function, also in the members of another object
+	// expression there: the function, whose copies may copy the class.
+	InlineFun *types.FunSym
+	Entries   []*EnumEntry // an enum class's entries
 	// EntriesList is set on an enum class when the standard library is
 	// there: the class gets E.entries, an EnumEntries<E>.
 	EntriesList bool
@@ -2311,7 +2315,9 @@ type Lambda struct {
 	Class   string        // the class of a suspend lambda that isn't inlined
 	// SerialClass is set on a lambda annotated @JvmSerializableLambda:
 	// the name of its class, which extends kotlin.jvm.internal.Lambda,
-	// Serializable, as kotlinc's.
+	// Serializable, as kotlinc's. It is also set on one converted to a
+	// fun interface that has bodies in DefaultImpls classes, whose class
+	// has the methods that call them (see types.ClassSym.SAMImpls).
 	SerialClass string
 	// Inline is set on a lambda passed to an inline function that
 	// invokes it: its body is generated where the function's inlined body

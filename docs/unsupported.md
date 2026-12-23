@@ -596,10 +596,6 @@ own tests.
     (`deprecatedAnnotationOnlyOnActual_useInCommon`).
   - The experimental features `ExpectRefinement` and
     `DirectJavaActualization` can't be turned on.
-  - An actual declaration whose types are written with a typealias that
-    has type parameters (`typealias L<T> = List<T>`) doesn't match an
-    expect one written with what it stands for, and is reported; other
-    typealiases are expanded.
 
   Context-sensitive resolution differs from `kotlinc`'s in one shape
   (the conformance tests' gaps are listed in `bench/results/`): in an
@@ -853,9 +849,12 @@ Java classes directly for the rest. Also:
   function or lambda and `kc` doesn't is reported as not supported.
 - A `return`, `break` or `continue` out of a lambda that a library's
   inline function calls in a `try` with a `finally` isn't compiled if
-  the function's class file lacks the markers `kotlinc` writes around
-  the `finally` block, which it copies before the jump: neither the
-  jump nor passing such a parameter on as an inline one.
+  the `finally` block never completes normally (it ends in a `throw`, or
+  leaves the function or a loop), as its class file has no end for the
+  copy that `kotlinc` makes before the jump, or if the class file lacks
+  the markers around the block, as those of libraries that older versions
+  of `kc` built do: neither the jump nor passing such a parameter on as
+  an inline one. Build the library again for the latter.
 - Open and interface inline members, which `kotlinc` accepts with
   `@Suppress("DECLARATION_CANT_BE_INLINED")`, are inlined from the
   declaration a call resolves to, as with `kotlinc`, and stay virtual
@@ -1330,9 +1329,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   each with such arguments: not function types, nor a nested class's
   type with its outer class's arguments. Through other supertypes the
   name stays unresolved in the signatures `kc` reads.
-- Without an expected type, a reference to a generic function whose
-  type parameters its receiver's type doesn't give (`Box<Int>::first`
-  for `fun <T> Box<T>.first()` is fine) is an error.
 - A value of an error type has members without errors where K2
   reports some of them unresolved: an element of an array of such a
   type, or a property whose delegate has no `getValue`. (The members
@@ -1474,6 +1470,13 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   (`K$go$$inlined$action$2`), where `kotlinc` names it after the
   outermost call (`K$go$$inlined$twice$1`). The lines of a lambda copied
   into a nested lambda or object aren't mapped in its SMAP.
+- In a copy of a library's object or lambda class, `x as? T` of a reified
+  `T` calls a private synthetic method of the class (`safeAs$0`), where
+  `kotlinc` writes the check in place. A suspend member of such an object
+  that captures a crossinline lambda is copied from the member, where
+  `kotlinc` copies its `name$$forInline` twin: a cast to `T` that
+  `kotlinc` left out of the member (`f() as? T`, of the lambda's result)
+  isn't checked.
 - `-java-parameters` gives the parameters of the synthetic methods that
   `kc` writes differently, those of lambdas and local functions, `kc`'s
   own names.
@@ -1529,21 +1532,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   primitive type that has a default value (`@Composable fun <T : Int>
   P(t: T = 1)`) is the primitive; the Compose compiler plugin's is the
   box.
-- A class's members that class delegation implements (`class X(i: I<Int>)
-  : I<Int> by i`), and its overrides of member extension properties,
-  whose results are of a type parameter that is a primitive type there,
-  return the primitive; `kotlinc`'s return the box (`Integer getP()`). So
-  do, under `-jvm-default=disable`, the methods that call a generic
-  interface's `DefaultImpls`.
-- Under `-jvm-default=disable`, an interface that overrides a generic
-  interface's member has no bridge with the erased descriptor;
-  `kotlinc`'s has. Under `enable`, a class that inherits such an override
-  of a suspend member lacks its erased bridge.
-- The checked members of a class that extends a Kotlin collection class
-  (`contains(int)` of an `AbstractList<Int>`) aren't marked as bridges,
-  and an `AbstractMap`'s has no `getOrDefault` of its own types.
-  `remove` of a `MutableList<Long>` or a `MutableSet<Long>` takes the box,
-  and `kotlinc`'s the primitive.
 - Annotations on type parameters, and on types, are in metadata, but not
   in `RuntimeVisibleTypeAnnotations` attributes, where `kotlinc` writes
   those on type parameters (and those on types too with

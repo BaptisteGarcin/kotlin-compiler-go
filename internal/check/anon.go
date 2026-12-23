@@ -51,6 +51,9 @@ type anonCtx struct {
 	// uninitParams are those of the default value the object expression
 	// is in (see state.uninitParams), which its code can't use either.
 	uninitParams []*syntax.Param
+	// around is the state of the code the class is declared in: see
+	// state.around.
+	around *state
 }
 
 // inAnon makes the state of code in class cls, if it is an object
@@ -125,7 +128,7 @@ func (c *Checker) objectExpr(x *syntax.ObjectExpr) types.Type {
 		c.resolveBounds(x.TypeParams)
 		c.tparams = saved
 	}
-	sym := c.anonClass(d, "object expression", "object expressions", func() string { return c.anonName() }, func(sym *types.ClassSym, _ *syntax.Lambda) {
+	sym := c.anonClass(d, "object expression", func() string { return c.anonName() }, func(sym *types.ClassSym, _ *syntax.Lambda) {
 		sym.Anonymous, sym.Final = true, true
 		// It sees the type parameters around it, as an inner class sees
 		// its outer class's: 1.self().calc() is an Int for a
@@ -135,9 +138,6 @@ func (c *Checker) objectExpr(x *syntax.ObjectExpr) types.Type {
 			sym.OuterParams = len(tps)
 		}
 	})
-	if sym == nil {
-		return types.InvalidType
-	}
 	c.objectInitAssigns(d)
 	return sym.This()
 }
@@ -154,7 +154,7 @@ func (c *Checker) localClass(s *syntax.LocalClass) {
 	c.localHeaderAnnotations(d)
 	depth := len(c.lambdas)
 	scope := c.scope
-	c.anonClass(d, "local class", "local classes", func() string { return c.localName(d.Name) }, func(sym *types.ClassSym, frame *syntax.Lambda) {
+	c.anonClass(d, "local class", func() string { return c.localName(d.Name) }, func(sym *types.ClassSym, frame *syntax.Lambda) {
 		sym.Local = true
 		c.localClassParams(sym)
 		scope.classes = append(scope.classes, sym)
@@ -194,7 +194,7 @@ func (c *Checker) localConstructed(cls *types.ClassSym) {
 // d, named by name, in the code it is in, and returns its symbol, which
 // setup marks, with its capture frame, before the class is checked; or
 // nil if kc doesn't support it. what and whats name the class in errors.
-func (c *Checker) anonClass(d *syntax.ClassDecl, what, whats string, name func() string, setup func(*types.ClassSym, *syntax.Lambda)) *types.ClassSym {
+func (c *Checker) anonClass(d *syntax.ClassDecl, what string, name func() string, setup func(*types.ClassSym, *syntax.Lambda)) *types.ClassSym {
 	// A class Kotlin doesn't allow here is reported, and checked as the
 	// nested class it would be, as kotlinc checks it.
 	c.localMembers(d, what, len(c.tparams) > 0)
@@ -206,16 +206,6 @@ func (c *Checker) anonClass(d *syntax.ClassDecl, what, whats string, name func()
 		for _, m := range d.Members {
 			if fd, ok := m.(*syntax.FunDecl); ok && !fd.Generated {
 				c.errorf(fd.P, "NOT_YET_SUPPORTED_IN_INLINE", "local functions are not yet supported in inline functions")
-			}
-		}
-	}
-	if c.cls != nil && c.cls.Anonymous {
-		if od, ok := c.cls.Decl.(*syntax.ClassDecl); ok && od.EnclosingFun != nil {
-			if fd := syntax.SourceInline(od.EnclosingFun); fd != nil && reified(fd) {
-				// Copies of the function copy the classes of its own
-				// object expressions only.
-				c.unsupported(d.P, what+" in inline function", "%s in object expressions in inline functions with reified type parameters are not supported", whats)
-				return nil
 			}
 		}
 	}
@@ -234,7 +224,7 @@ func (c *Checker) anonClass(d *syntax.ClassDecl, what, whats string, name func()
 	depth := len(c.lambdas)
 	ctx := &anonCtx{scope: c.scope, lambdas: append(c.lambdas[:depth:depth], frame),
 		lrets: append(c.lrets[:len(c.lrets):len(c.lrets)], &lambdaResult{}), tparams: c.tparams, localCalls: c.localCalls,
-		loopsOutside: c.loopsOutside || len(c.loops) > 0, outerSuspend: c.inCoroutine(), inInline: inInline, uninitParams: c.uninitParams}
+		loopsOutside: c.loopsOutside || len(c.loops) > 0, outerSuspend: c.inCoroutine(), inInline: inInline, uninitParams: c.uninitParams, around: &saved}
 	if c.cls == nil {
 		ctx.staticCls = c.staticCls
 	}
@@ -273,13 +263,7 @@ func (c *Checker) anonClass(d *syntax.ClassDecl, what, whats string, name func()
 
 	sym := c.declareClass(d, name(), c.cls)
 	setup(sym, frame)
-	d.EnclosingCls, d.EnclosingFun = c.file.Class(), c.fn
-	if c.cls != nil {
-		d.EnclosingCls = c.cls.Name
-		if od, ok := c.cls.Decl.(*syntax.ClassDecl); ok && c.fn == nil && c.state.init && !c.cls.Object && od.Ctor != nil {
-			d.EnclosingInit = od
-		}
-	}
+	c.enclosing(d)
 	if c.anon == nil {
 		c.anon = map[*types.ClassSym]*anonCtx{}
 	}
@@ -335,6 +319,8 @@ func (c *Checker) anonClass(d *syntax.ClassDecl, what, whats string, name func()
 			}
 		}
 	}
+	c.boxedReturns()
+	c.settleDelegated()
 	// The serialization plugin's code, which needs the types.
 	for _, d := range c.classes {
 		c.lookupCls = d.Sym
@@ -459,9 +445,47 @@ func (c *Checker) localNested(d *syntax.ClassDecl) {
 	c.anon[d.Sym] = &anonCtx{scope: oc.scope, lambdas: oc.lambdas, lrets: oc.lrets, tparams: oc.tparams, localCalls: oc.localCalls, loopsOutside: oc.loopsOutside, outerSuspend: oc.outerSuspend}
 }
 
+// enclosing records the class and the function that d, the class of an
+// object expression or a local class, is declared in.
+func (c *Checker) enclosing(d *syntax.ClassDecl) {
+	defer c.leaveHeader()()
+	d.EnclosingCls, d.EnclosingFun, d.InlineFun = c.file.Class(), c.fn, nil
+	if c.fn != nil {
+		if fd, ok := c.fn.Decl.(*syntax.FunDecl); ok && fd.Inline {
+			d.InlineFun = c.fn
+		}
+	}
+	if c.cls == nil {
+		return
+	}
+	d.EnclosingCls = c.cls.Name
+	if od, ok := c.cls.Decl.(*syntax.ClassDecl); ok && c.fn == nil && c.state.init && !c.cls.Object && od.Ctor != nil {
+		d.EnclosingInit = od
+	}
+	o := c.cls
+	for o.Inner && !o.Anonymous && o.Outer != nil {
+		o = o.Outer
+	}
+	if od, ok := o.Decl.(*syntax.ClassDecl); ok && o.Anonymous && d.InlineFun == nil {
+		d.InlineFun = od.InlineFun
+	}
+}
+
+// leaveHeader makes the state, in the arguments of a superclass's
+// constructor or in a delegate, that of the code kotlinc sees those in
+// (see state.around), until the function it returns is called.
+func (c *Checker) leaveHeader() func() {
+	saved := c.state
+	for c.around != nil && c.fnName == "" && c.lambdaClass == "" {
+		c.state = *c.around
+	}
+	return func() { c.state = saved }
+}
+
 // localName names a local class as kotlinc does: after the class or the
 // facade, and the function, it is in.
 func (c *Checker) localName(simple string) string {
+	defer c.leaveHeader()()
 	name := c.outerName()
 	if c.lambdaClass != "" {
 		name = c.lambdaClass
@@ -507,6 +531,7 @@ func (c *Checker) fnPart() string {
 // class or the facade, the function, and the variable or property, it is
 // in, and numbered from 1.
 func (c *Checker) anonName() string {
+	defer c.leaveHeader()()
 	name := c.outerName()
 	if c.lambdaClass != "" {
 		// In a suspend lambda, after its class.
@@ -606,14 +631,4 @@ func getterKeepsAnon(d *syntax.PropDecl, cls *types.ClassSym) func() {
 	}
 	g.Visibility = d.Visibility
 	return func() { g.Visibility = syntax.Public }
-}
-
-// reified reports whether function d has a reified type parameter.
-func reified(d *syntax.FunDecl) bool {
-	for _, tp := range d.TypeParams {
-		if tp.Reified {
-			return true
-		}
-	}
-	return false
 }

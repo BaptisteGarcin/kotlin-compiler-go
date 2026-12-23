@@ -69,6 +69,12 @@ type gen struct {
 	// private, which other files' copies call private members from
 	// through their accessors.
 	publicInline bool
+	// marksFinally is set in the method of an inline function, whose
+	// finally blocks are marked for inliners, and finallyDepth is how
+	// many of their copies the code being generated is in: see
+	// finallyBlock.
+	marksFinally bool
+	finallyDepth int
 	// inlineSingletons is set in the methods of the ComposableSingletons
 	// lambdas of public inline functions: see compatSingleton.
 	inlineSingletons bool
@@ -463,7 +469,7 @@ func GenerateFile(f *syntax.File, opts Options) (out []Output, err error) {
 		}
 	}
 	for _, cd := range f.Anon {
-		if objectInInline(cd) {
+		if cd.InlineFun != nil {
 			// Copies in other files rename its class: see copyObject.
 			g.lockInline()
 			defer g.unlockInline()
@@ -1268,6 +1274,7 @@ func (g *gen) function(fd *syntax.FunDecl, access uint16) cf.MemberRef {
 		g.lockInline()
 		defer g.unlockInline()
 	}
+	defer g.markFinally(fd)()
 	if (fd.Inline || inlineAccessor(fd)) && !sym.Private || objectForInline(g.owner, fd) {
 		// Copied by other modules: an object expression's suspend member
 		// too, with its lambdas (see memberForInline).
@@ -1722,6 +1729,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 				g.defaultAccessorAnnotations(c.LastMethod(), as, "set", p.Type)
 				bodies = append(bodies, p.Setter.Decl.(*syntax.FunDecl))
 			}
+			g.propBridges(p)
 			continue
 		}
 		switch {
@@ -1810,16 +1818,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 				g.exposedAccessor(p, false, setAcc)
 			}
 		}
-		for _, b := range p.Bridges {
-			if !g.cache().collectionBridge(cls, b) && !cls.HasDefaultImpls() {
-				g.bridge(b, types.GetterJVM(p), nil, types.GetterType(p), false, nil, nil)
-			}
-		}
-		for _, b := range p.SetterBridges {
-			if !cls.HasDefaultImpls() {
-				g.bridge(b, types.SetterJVM(p), []*types.VarSym{{Name: "value", Type: types.FieldType(p), Kind: types.Param}}, types.UnitType, false, nil, nil)
-			}
-		}
+		g.propBridges(p)
 	}
 	if cd.Data || cls.FullValue && cls.Final {
 		g.dataMembers(cd)
@@ -1842,6 +1841,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 						c.AddAbstractMethod(cf.AccPublic|cf.AccAbstract|accessorSynthetic(pd.Annotations, kind), f.JVM(), funDesc(f))
 						g.signFun(c.LastMethod(), f, a, funDesc(f), types.InvalidType)
 						g.accessorAnnotations(c.LastMethod(), pd, kind)
+						g.extBridges(f)
 					}
 					bodies = append(bodies, a)
 					continue
@@ -1861,10 +1861,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 					ref = g.function(a, cf.AccPublic|accessorSynthetic(pd.Annotations, kind))
 				}
 				g.accessorAnnotations(ref, pd, kind)
-				params := append([]*types.VarSym{{Name: "<this>", Type: f.Recv, Kind: types.Param}}, f.Params...)
-				for _, b := range f.Bridges {
-					g.bridge(b, f.JVM(), params, types.JVMRet(f), slices.Contains(f.BoxingBridges, b), f.BridgeOf[b], f)
-				}
+				g.extBridges(f)
 			}
 			continue
 		}
@@ -1896,6 +1893,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 				c.AddAbstractMethod(cf.AccPublic|cf.AccAbstract|cf.AccSynthetic, f.JVM(), composeStubDesc(f))
 				composeStubMark(c.LastMethod())
 			}
+			g.funBridges(fd)
 			bodies = append(bodies, fd)
 			continue
 		}
@@ -1943,13 +1941,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 				g.composeDefaultsStub(fd, false)
 			}
 		}
-		params := bridgeParams(f)
-		for _, b := range f.Bridges {
-			if !g.cache().collectionBridge(cls, b) && !cls.HasDefaultImpls() {
-				g.bridge(b, f.JVM(), params, types.JVMRet(f), slices.Contains(f.BoxingBridges, b), f.BridgeOf[b], f)
-				bridgeAnnotations(g.cls.LastMethod(), fd.Annotations)
-			}
-		}
+		g.funBridges(fd)
 	}
 	g.blockMembers(cd, c)
 	if cls.HasDefaultImpls() || len(cd.Forwarders) > 0 {
@@ -1969,6 +1961,41 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 		g.defaultBridges(cd, c)
 	}
 	return c
+}
+
+// funBridges generates the bridges of function fd of the class being
+// generated. An interface has them too, also one without JVM default
+// methods: a lambda converted to it has only its own method.
+func (g *gen) funBridges(fd *syntax.FunDecl) {
+	f := fd.Sym
+	params := bridgeParams(f)
+	for _, b := range f.Bridges {
+		if !g.cache().collectionBridge(g.owner, b) {
+			g.bridge(b, f.JVM(), params, types.JVMRet(f), slices.Contains(f.BoxingBridges, b), f.BridgeOf[b], f)
+			bridgeAnnotations(g.cls.LastMethod(), fd.Annotations)
+		}
+	}
+}
+
+// propBridges generates the bridges of property p's getter and setter.
+func (g *gen) propBridges(p *types.VarSym) {
+	for _, b := range p.Bridges {
+		if !g.cache().collectionBridge(g.owner, b) {
+			g.bridge(b, types.GetterJVM(p), nil, types.GetterType(p), false, nil, nil)
+		}
+	}
+	for _, b := range p.SetterBridges {
+		g.bridge(b, types.SetterJVM(p), []*types.VarSym{{Name: "value", Type: types.FieldType(p), Kind: types.Param}}, types.UnitType, false, nil, nil)
+	}
+}
+
+// extBridges generates the bridges of f, an accessor of an extension
+// property, which takes the receiver.
+func (g *gen) extBridges(f *types.FunSym) {
+	params := append([]*types.VarSym{{Name: "<this>", Type: f.Recv, Kind: types.Param}}, f.Params...)
+	for _, b := range f.Bridges {
+		g.bridge(b, f.JVM(), params, types.JVMRet(f), slices.Contains(f.BoxingBridges, b), f.BridgeOf[b], f)
+	}
 }
 
 // loadDelegate pushes the delegate of class delegation st, in a method of
@@ -2135,7 +2162,7 @@ func (g *gen) constructor(cd *syntax.ClassDecl) {
 	case cls.CompanionOf != nil:
 		access = cf.AccPrivate
 		defer g.markerConstructor(cls.Ctor)
-	case cls.Anonymous && inInline(cd):
+	case cls.Anonymous && cd.InlineFun != nil:
 		access = cf.AccPublic // copies of the function create it, as with kotlinc
 	case cls.Anonymous || cd.EnumEntry:
 		access = 0 // as kotlinc's
@@ -2258,16 +2285,6 @@ func omitsArgs(x *syntax.Call, f *types.FunSym) bool {
 		if !given[j] && (p.Default || !p.Vararg) {
 			return true
 		}
-	}
-	return false
-}
-
-// inInline reports whether object expression cd is in an inline
-// function, whose copies in other packages create it.
-func inInline(cd *syntax.ClassDecl) bool {
-	if f := cd.EnclosingFun; f != nil {
-		fd, ok := f.Decl.(*syntax.FunDecl)
-		return ok && fd.Inline
 	}
 	return false
 }
@@ -2703,6 +2720,7 @@ func (g *gen) defaults(fd *syntax.FunDecl, owner *types.ClassSym) {
 	}
 	g.code = g.cls.NewMethod(access, f.JVM()+"$default", defaultsDesc("("+recv+d[1:], f.Params, types.DefaultBits(f), objMarker))
 	g.cls.Throws(f.Throws...) // as kotlinc declares them
+	defer g.markFinally(fd)()
 	copied := (fd.Inline || inlineAccessor(fd)) && !f.Private
 	if copied {
 		// Copied by other modules too, with the lambdas of the default
@@ -3603,6 +3621,8 @@ func numberClass(cls *types.ClassSym) *types.ClassSym {
 func (g *gen) convertDesc(from, to string) {
 	switch {
 	case from == to || to == "V":
+	case from == "V":
+		g.unitValue()
 	case len(to) == 1: // a primitive, from its box or a supertype
 		t := types.Type{K: types.DescKind(to[0])}
 		if box := boxClass(t.K); from != "L"+box+";" {

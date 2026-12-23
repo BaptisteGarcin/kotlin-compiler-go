@@ -338,7 +338,7 @@ func ExpectView(files []*syntax.File) {
 			}
 		}
 	}
-	m := &matcher{aliases: aliases, tops: topAliases(files)}
+	m := &matcher{aliases: aliases, nested: nestedAliases(files), tops: topAliases(files)}
 	for _, f := range files {
 		for _, d := range f.Expects {
 			k, ok := topKey(f.Package, d)
@@ -479,7 +479,7 @@ func unhideActuals(checkers []*Checker) {
 		return
 	}
 	u := checkers[0].u
-	m := &matcher{aliases: map[string]string{}, tops: topAliases(checkerFiles(checkers))}
+	m := &matcher{aliases: map[string]string{}, nested: nestedAliases(checkerFiles(checkers)), tops: topAliases(checkerFiles(checkers))}
 	visible := map[matchKey]map[string]bool{}
 	for _, c := range checkers {
 		for _, d := range c.file.Expects {

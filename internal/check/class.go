@@ -2515,7 +2515,7 @@ invisible:
 		for _, name := range slices.Sorted(maps.Keys(s.KProps)) {
 			for kp := range kpropAlts(s.KProps[name]) {
 				if kp.Getter.Abstract {
-					if q := c.implementingProp(cls, s, name, kp.Getter.Contexts); (q == nil || q.Abstract) && !concreteInSuper(cls, nil, kp.Getter.JVM()+types.FunDesc(kp.Getter)) &&
+					if q := c.implementingProp(cls, s, name, kp.Getter.Contexts); (q == nil || q.Abstract) && !concreteInSuper(cls, nil, kp.Getter.JVM()+types.FunDesc(kp.Getter)) && !c.kpropImplemented(cls, s, name, kp.Getter) &&
 						!c.javaPropImplements(cls, this, s, name, kp.Getter.Ret, kp.Getter.Contexts, kp.Setter != nil) {
 						missing(s, name)
 					}
@@ -2524,6 +2524,25 @@ invisible:
 		}
 		return true
 	})
+}
+
+// kpropImplemented reports whether a subtype of s on the class path that
+// class cls inherits from has a property that isn't abstract and
+// implements the one of s with abstract getter g, whatever its type's
+// descriptor: an Int override of a T, whose getter returns an Integer.
+func (c *Checker) kpropImplemented(cls, s *types.ClassSym, name string, g *types.FunSym) bool {
+	this := cls.This()
+	want, found := c.memberSubst(this, s), false
+	cls.Supertypes(func(o *types.ClassSym) bool {
+		if o == s || o == cls || o.KProps[name] == nil || !o.IsSubclassOf(s) {
+			return true
+		}
+		for kp := range kpropAlts(o.KProps[name]) {
+			found = found || !kp.Getter.Abstract && c.sameContextsIn(g.Contexts, want, kp.Getter.Contexts, c.memberSubst(this, o))
+		}
+		return !found
+	})
+	return found
 }
 
 // extPropImpl reports whether class cls, of type this, or a superclass
@@ -2843,6 +2862,11 @@ func (c *Checker) superCtor(d *syntax.ClassDecl) {
 	sc := d.Sym.Super
 	c.state = state{scope: c.ctorScope(d.Sym), tparams: d.Sym.TypeParams, staticCls: d.Sym}
 	c.inAnon(d.Sym)
+	if d.Sym.Anonymous {
+		c.around = c.anon[d.Sym].around
+	} else {
+		c.around = &state{cls: d.Sym, init: true}
+	}
 	c.lookupCls = d.Sym // its nested classes
 	c.superCtorCall = x
 	defer func() { c.lookupCls, c.superCtorCall = nil, nil }()
@@ -3536,6 +3560,7 @@ func rawSuspendRet(t types.Type) bool {
 // where a member they override returns a reference on the JVM, a type
 // parameter or a nullable type, as kotlinc boxes them: Integer get() for
 // an Int override of T get(). The members' types are all resolved then.
+// settleDelegated does the same for the members it finds.
 func (c *Checker) boxedReturns() {
 	for _, d := range c.classes {
 		cls := d.Sym
@@ -3544,11 +3569,7 @@ func (c *Checker) boxedReturns() {
 			if !ok || !fd.Override || fd.Sym == nil || fd.Sym.Suspend || !fd.Sym.Ret.IsPrimitive() {
 				continue
 			}
-			for _, o := range c.overridden(cls, fd.Sym) {
-				if returnsBoxed(o.Ret, types.FunDesc(o), fd.Sym.Ret) {
-					fd.Sym.BoxedRet = true
-				}
-			}
+			c.boxedRet(cls, fd.Sym)
 		}
 		var props []*types.VarSym
 		for _, cp := range d.CtorParams {
@@ -3562,17 +3583,55 @@ func (c *Checker) boxedReturns() {
 			}
 		}
 		for _, p := range props {
-			if !p.Type.IsPrimitive() {
-				continue
+			c.boxedGetter(cls, p)
+		}
+		for _, m := range d.Members {
+			pd, ok := m.(*syntax.PropDecl)
+			if ok && pd.Override && pd.Recv != nil && pd.Getter != nil && pd.Getter.Sym != nil {
+				c.boxedExtGetter(cls, pd.Name, pd.Getter.Sym)
 			}
-			for _, o := range c.overriddenProps(cls, p) {
-				if returnsBoxed(o.t, o.getter, p.Type) {
-					p.BoxedGetter = true
-					if p.Getter != nil {
-						p.Getter.BoxedRet = true
-					}
-				}
+		}
+	}
+}
+
+// boxedRet sets BoxedRet on function f of class cls if it overrides one
+// that returns a reference: see boxedReturns.
+func (c *Checker) boxedRet(cls *types.ClassSym, f *types.FunSym) {
+	if f.Suspend || !f.Ret.IsPrimitive() {
+		return
+	}
+	for _, o := range c.overridden(cls, f) {
+		if returnsBoxed(o.Ret, types.FunDesc(o), f.Ret) {
+			f.BoxedRet = true
+		}
+	}
+}
+
+// boxedGetter sets BoxedGetter on property p of class cls if its getter
+// overrides one that returns a reference: see boxedReturns.
+func (c *Checker) boxedGetter(cls *types.ClassSym, p *types.VarSym) {
+	if !p.Type.IsPrimitive() {
+		return
+	}
+	for _, o := range c.overriddenProps(cls, p) {
+		if returnsBoxed(o.t, o.getter, p.Type) {
+			p.BoxedGetter = true
+			if p.Getter != nil {
+				p.Getter.BoxedRet = true
 			}
+		}
+	}
+}
+
+// boxedExtGetter does the same for f, the getter of extension property
+// name of class cls.
+func (c *Checker) boxedExtGetter(cls *types.ClassSym, name string, f *types.FunSym) {
+	if !f.Ret.IsPrimitive() {
+		return
+	}
+	for _, o := range c.overriddenExtProps(cls, name, f) {
+		if returnsBoxed(o.Ret, types.FunDesc(o), f.Ret) {
+			f.BoxedRet = true
 		}
 	}
 }

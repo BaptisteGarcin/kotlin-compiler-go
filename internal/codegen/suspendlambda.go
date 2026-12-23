@@ -264,6 +264,9 @@ func (g *gen) suspendSAM(x *syntax.Lambda) bool {
 		ag := &gen{file: g.file, cls: c, owner: g.owner, shared: g.shared, noLines: 1}
 		ag.funAdapter(c, x, func(v *types.VarSym) string { return "$" + v.Name })
 	}
+	if x.SAM != nil {
+		g.samForwarders(c, x.T.NonNull().C)
+	}
 	h := kmeta.WriteSynthetic()
 	if h.XI = kmeta.XILambda; !ref {
 		h = kmeta.WriteLambda(g.lambdaMeta(x))

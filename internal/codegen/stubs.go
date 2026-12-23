@@ -637,6 +637,10 @@ func (g *gen) defaultImpls(cd *syntax.ClassDecl, iface *cf.Class) *cf.Class {
 		if m.fun != nil && m.owner != nil {
 			md, jdd = inheritedDesc(cd.Sym, m.owner, m.fun, true), inheritedDesc(cd.Sym, m.owner, m.fun, false)
 		}
+		if f := m.fun; f != nil && !f.Suspend && f.Ret.IsPrimitive() && cf.RetDesc(jdd) == desc(f.Ret.Nullable()) {
+			// An override's, which returns the box itself.
+			jdd = jdd[:strings.IndexByte(jdd, ')')+1] + desc(f.Ret)
+		}
 		d := "(" + self + md[1:]
 		ret := cf.RetDesc(md)
 		jd := "access$" + m.name + "$jd"
@@ -1062,12 +1066,58 @@ func (g *gen) defaultBridges(cd *syntax.ClassDecl, c *cf.Class) {
 				panic(err)
 			}
 			superErased(m, md)
-			if md == m.desc {
-				continue
+			if md != m.desc {
+				erased(m.name, m.desc, md)
 			}
-			erased(m.name, m.desc, md)
+			for _, b := range defaultErased(m) {
+				k := strings.IndexByte(b, '(')
+				switch {
+				case c.HasMethod(b[:k], b[k:]) || g.cache().collectionBridge(cls, b):
+				case md == m.desc && !m.owner.External:
+					// As the interface's own.
+					f, params := m.fun, bridgeParams(m.fun)
+					switch {
+					case m.prop == nil || m.prop.Recv != nil:
+						g.bridge(b, m.name, params, types.JVMRet(f), slices.Contains(f.BoxingBridges, b), f.BridgeOf[b], f)
+					case m.site == "get":
+						g.bridge(b, m.name, nil, types.GetterType(m.prop.Sym), false, nil, nil)
+					default:
+						g.bridge(b, m.name, params, types.UnitType, false, nil, nil)
+					}
+				case b[:k] == m.name && !types.Unboxed(m.fun.Ret):
+					// A mangled member's converts more than types.
+					erased(m.name, b[k:], md)
+				}
+			}
 		}
 	}
+}
+
+// defaultErased returns the bridges, by name and descriptor, that the
+// interface of default method m has for the members m overrides,
+// take(Object) for a take(int): as with kotlinc, a class that inherits m
+// has them too.
+func defaultErased(m defaultBody) []string {
+	switch {
+	case m.owner == nil || m.fun == nil:
+		return nil
+	case !m.owner.External && m.prop != nil && m.prop.Recv == nil && m.site == "get":
+		return m.prop.Sym.Bridges
+	case !m.owner.External && m.prop != nil && m.prop.Recv == nil:
+		return m.prop.Sym.SetterBridges
+	case !m.owner.External:
+		return m.fun.Bridges
+	}
+	var out []string
+	n := len(cf.DescParams(m.desc))
+	for nd, access := range m.owner.JVMMethods {
+		i := strings.IndexByte(nd, '(')
+		if access&cf.AccBridge != 0 && access&cf.AccStatic == 0 && nd[:i] == m.name && nd[i:] != m.desc && len(cf.DescParams(nd[i:])) == n {
+			out = append(out, nd)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // seenBy returns member f of an interface as cls, which inherits it, sees

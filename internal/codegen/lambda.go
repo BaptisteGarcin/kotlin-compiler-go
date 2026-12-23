@@ -328,7 +328,7 @@ func (g *gen) newLambda(x *syntax.Lambda) {
 		g.suspendLambda(x)
 		return
 	}
-	if g.publicInline || x.KProp != nil || x.KFun != nil || varArity(x) || serialLambda(x) {
+	if g.publicInline || x.KProp != nil || x.KFun != nil || varArity(x) || serialLambda(x) || samImpls(x) {
 		g.compatSingleton(x)
 		g.lambdaClass(x)
 		return
@@ -374,6 +374,29 @@ func (g *gen) indyLambda(x *syntax.Lambda) {
 	wrap()
 }
 
+// samImpls reports whether lambda x is converted to a fun interface that
+// has bodies in DefaultImpls classes, which its class calls: see
+// types.ClassSym.SAMImpls.
+func samImpls(x *syntax.Lambda) bool {
+	t := x.T.NonNull()
+	return x.SAM != nil && t.K == types.Class && t.C.SAMImpls() != nil
+}
+
+// samForwarders generates, in class c of a lambda or function value
+// converted to fun interface iface, the methods that call the bodies in
+// DefaultImpls classes that iface inherits, if it has any.
+func (g *gen) samForwarders(c *cf.Class, iface *types.ClassSym) {
+	cd, ok := iface.SAMImpls().(*syntax.ClassDecl)
+	if !ok {
+		return
+	}
+	owner := &types.ClassSym{Name: c.Name, TypeParams: cd.Sym.TypeParams, Super: cd.Sym.Super, Interfaces: cd.Sym.Interfaces, Supers: cd.Sym.Supers, Methods: cd.Sym.Methods, Final: true}
+	fg := &gen{file: g.file, cls: c, owner: owner, shared: g.shared, noLines: 1}
+	for _, dl := range cd.Delegated {
+		fg.delegated(dl)
+	}
+}
+
 // samIface returns the interface that the class of lambda x, converted to a
 // fun interface or Java interface, implements: the interface it is
 // converted to, as kotlinc's, also where that inherits its method, as a
@@ -411,7 +434,7 @@ func (g *gen) lambdaMethod(x *syntax.Lambda, name string) (method, samDesc, impl
 		for _, p := range x.SAM.Params {
 			in = append(in, types.Erase(p.Type))
 		}
-		out = types.Erase(x.SAM.Ret)
+		out = types.Erase(types.JVMRet(x.SAM)) // boxed, if the method overrides a T f()
 	} else {
 		n := x.T.A.Len() - 1
 		if x.Composable {
@@ -518,7 +541,7 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 	serial := serialLambda(x)
 	if x.KFunClass != "" && !g.declaredInCopy(x) {
 		name = x.KFunClass
-	} else if serial && !g.declaredInCopy(x) {
+	} else if x.SerialClass != "" && !g.declaredInCopy(x) {
 		name = x.SerialClass
 	} else if g.lam != nil && g.lam.class {
 		key := g.cls.Name + ".class"
@@ -562,7 +585,7 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 		for _, p := range x.SAM.Params {
 			in = append(in, types.Erase(p.Type))
 		}
-		out = types.Erase(x.SAM.Ret)
+		out = types.Erase(types.JVMRet(x.SAM)) // boxed, if the method overrides a T f()
 	default:
 		n := x.T.A.Len() - 1
 		if x.Composable {
@@ -602,7 +625,8 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 	if adapted {
 		access = cf.AccSynthetic
 	}
-	if serial && !g.publicInline {
+	private := (serial || samImpls(x)) && !g.publicInline
+	if private && !adapted {
 		access = 0 // as kotlinc's
 	}
 	c := g.newClass(access|cf.AccFinal|cf.AccSuper, name, super)
@@ -753,6 +777,9 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 		ag := &gen{file: g.file, cls: c, owner: g.owner, shared: g.shared, noLines: 1}
 		ag.funAdapter(c, x, lambdaField)
 	}
+	if samImpls(x) {
+		g.samForwarders(c, x.T.NonNull().C)
+	}
 	h := kmeta.WriteSynthetic()
 	if x.KFun != nil {
 		h.XI = kmeta.XILambda // as kotlinc's function references
@@ -780,7 +807,7 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 		h.XI = kmeta.XIInlineLambda
 	}
 	g.localClass(c, g.cls, g.code.Name(), g.code.Desc(), x.P.Line, h)
-	if !adapted && (!serial || g.publicInline) {
+	if !adapted && !private {
 		// Public, as kotlinc's: a copier that needn't copy the class
 		// creates it where it copies the function.
 		c.InnerClasses[len(c.InnerClasses)-1].Access |= cf.AccPublic

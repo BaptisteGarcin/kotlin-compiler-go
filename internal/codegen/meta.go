@@ -90,13 +90,13 @@ func inLocalClass(cls *types.ClassSym) bool {
 // publicABI reports whether d is the class of an object expression in an inline function that other modules copy.
 func publicABI(d any) bool {
 	cd, ok := d.(*syntax.ClassDecl)
-	return ok && inInline(cd) && !cd.EnclosingFun.Private
+	return ok && cd.InlineFun != nil && !cd.InlineFun.Private
 }
 
 // inlineXI returns metadata h of a class of local code, with extra flags
 // xi in the body of an inline function that other modules copy.
 func (g *gen) inlineXI(h kmeta.Header, xi int) kmeta.Header {
-	if g.publicInline {
+	if g.publicInline || g.owner != nil && publicABI(g.owner.Decl) {
 		h.XI = xi
 	}
 	return h

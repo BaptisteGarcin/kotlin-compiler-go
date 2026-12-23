@@ -43,6 +43,8 @@ type Template struct {
 	// the offset of the methods' count.
 	drop      [][2]int
 	methodsAt int
+	// methodsEnd is the offset after the methods.
+	methodsEnd int
 	// copied are the file offsets of the needClassReification calls
 	// before the creation of a class copied already: the class itself or
 	// a template that creates it, as a lambda's create() or an object's
@@ -326,6 +328,7 @@ func (t *Template) findTwins() error {
 		attrs()
 		ms = append(ms, info{name, desc, start, pos})
 	}
+	t.methodsEnd = pos
 	if pos > len(data) {
 		return fail("class %s is truncated", t.Name)
 	}
@@ -424,19 +427,21 @@ func (t *Template) Reifiable(classes map[string]string) bool {
 // parameters' names: a cast to one throws a NullPointerException for null,
 // "null cannot be cast to non-null type kotlin.String", as kotlinc's
 // reifier has it.
-func (t *Template) Instantiate(name string, classes, sigs, names map[string]string) ([]Instance, error) {
-	return t.instantiate(name, classes, sigs, names, map[string]string{t.Name: name})
+//
+// renames are the names of the copies that the copier created before, by
+// the classes' names: a class can take another's object.
+func (t *Template) Instantiate(name string, classes, sigs, names, renames map[string]string) ([]Instance, error) {
+	return t.instantiate(name, classes, sigs, names, renames)
 }
 
 // instantiate copies the template as name, with the classes that renames
 // maps renamed in its constants, and its nested templates, which it
 // creates instead, as name$1, name$2 and so on.
 func (t *Template) instantiate(name string, classes, sigs, names map[string]string, renames map[string]string) ([]Instance, error) {
-	renames = maps.Clone(renames)
-	renames[t.Name] = name
-	for i, n := range t.nested {
-		renames[n.t.Name] = name + "$" + strconv.Itoa(i+1)
+	if renames = maps.Clone(renames); renames == nil {
+		renames = map[string]string{}
 	}
+	t.rename(name, renames)
 	var out []Instance
 	for _, n := range t.nested {
 		ins, err := n.t.instantiate(renames[n.t.Name], classes, sigs, names, renames)
@@ -450,6 +455,16 @@ func (t *Template) instantiate(name string, classes, sigs, names map[string]stri
 		return nil, err
 	}
 	return append([]Instance{{Name: name, Data: data}}, out...), nil
+}
+
+// rename adds the names of the copies of the template, as name, and of
+// its nested ones, at any depth, to renames: a class can refer to one
+// that a lambda in it creates, by the type of the lambda's result.
+func (t *Template) rename(name string, renames map[string]string) {
+	renames[t.Name] = name
+	for i, n := range t.nested {
+		n.t.rename(name+"$"+strconv.Itoa(i+1), renames)
+	}
 }
 
 func (t *Template) instantiate1(name string, classes, sigs, names map[string]string, renames map[string]string) ([]byte, error) {
@@ -595,6 +610,26 @@ func (t *Template) instantiate1(name string, classes, sigs, names map[string]str
 		index[cls] = count + 1
 		count += 2
 	}
+	// The methods for as? casts, by class: see safeCast.
+	safe := map[string]int{}
+	var methods []byte
+	for _, op := range t.ops {
+		cls, _ := strings.CutSuffix(classes[op.param], "?")
+		if op.kind != SafeAs || strings.HasPrefix(cls, "?") || safe[cls] != 0 {
+			continue
+		}
+		if op.op-op.start != 6 || data[op.op] != cf.CHECKCAST {
+			return nil, fmt.Errorf("class %s: a safe cast kc can't reify", name)
+		}
+		u := count + 1 // methodref's name, descriptor
+		safe[cls] = methodref(name, "safeAs$"+strconv.Itoa(len(safe)), "(Ljava/lang/Object;)Ljava/lang/Object;")
+		for _, s := range []string{"Code", "StackMapTable"} {
+			pool.Write([]byte{1, 0, byte(len(s))})
+			pool.WriteString(s)
+		}
+		methods = append(methods, safeCast(u, count, index[cls])...)
+		count += 2
+	}
 	if count > 0xFFFF {
 		return nil, fmt.Errorf("class %s: constant pool overflow", name)
 	}
@@ -643,6 +678,12 @@ func (t *Template) instantiate1(name string, classes, sigs, names map[string]str
 		for k := start; k < at; k++ {
 			out[k] = cf.NOP
 		}
+		if op.kind == SafeAs {
+			// The marker's bytes call the method that gives null for a
+			// value of another class, before the checkcast.
+			out[start] = cf.INVOKESTATIC
+			binary.BigEndian.PutUint16(out[start+1:], uint16(safe[cls]))
+		}
 		if op.kind == Catch {
 			for _, c := range op.catches {
 				binary.BigEndian.PutUint16(out[c+shift:], uint16(idx))
@@ -676,15 +717,45 @@ func (t *Template) instantiate1(name string, classes, sigs, names map[string]str
 			out[k] = cf.NOP
 		}
 	}
-	// The twins, last first.
-	if len(t.drop) > 0 {
+	// The methods for as? casts, and the twins, last first.
+	if len(t.drop) > 0 || len(safe) > 0 {
 		at := t.methodsAt + shift
-		binary.BigEndian.PutUint16(out[at:], binary.BigEndian.Uint16(out[at:])-uint16(len(t.drop)))
+		binary.BigEndian.PutUint16(out[at:], binary.BigEndian.Uint16(out[at:])+uint16(len(safe))-uint16(len(t.drop)))
+		out = slices.Insert(out, t.methodsEnd+shift, methods...)
 		for _, r := range slices.Backward(t.drop) {
 			out = slices.Delete(out, r[0]+shift, r[1]+shift)
 		}
 	}
 	return out, nil
+}
+
+// safeCast returns the method_info of the method that an as? of a copy's
+// type argument calls, which returns its argument if that is of the class,
+// constant cls, and null if not: kotlinc's instanceof and branch don't fit
+// in the bytes of the marker, and a method leaves the frames of the code
+// around it as they are. The constants of its name and descriptor are name
+// and name+1, and code and code+1 those of "Code" and "StackMapTable".
+func safeCast(name, code, cls int) []byte {
+	u2 := func(b []byte, vs ...int) []byte {
+		for _, v := range vs {
+			b = binary.BigEndian.AppendUint16(b, uint16(v))
+		}
+		return b
+	}
+	body := []byte{ // 0x2A is aload_0
+		0x2A, cf.INSTANCEOF, byte(cls >> 8), byte(cls),
+		cf.IFEQ, 0, 5, // to aconst_null
+		0x2A, cf.ARETURN,
+		cf.ACONST_NULL, cf.ARETURN,
+	}
+	attr := u2(nil, 1, 1) // max_stack, max_locals
+	attr = binary.BigEndian.AppendUint32(attr, uint32(len(body)))
+	attr = append(attr, body...)
+	attr = u2(attr, 0, 1, code+1, 0, 3, 1) // no handlers; a StackMapTable of one frame
+	attr = append(attr, 9)                 // same_frame at the aconst_null
+	m := u2(nil, cf.AccPrivate|cf.AccStatic|cf.AccSynthetic, name, name+1, 1, code)
+	m = binary.BigEndian.AppendUint32(m, uint32(len(attr)))
+	return append(m, attr...)
 }
 
 // substVars replaces the type variables of signature s that sigs has, TT;

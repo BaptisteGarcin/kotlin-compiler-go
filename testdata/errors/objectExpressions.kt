@@ -4,16 +4,6 @@ interface Greeter {
 
 abstract class Base(val n: Int)
 
-inline fun <reified T> twice(f: () -> Unit) {
-    f()
-    f()
-    val o = object : Greeter {
-        override fun greet(name: String) = object { // ERROR object expressions in object expressions in inline functions with reified type parameters are not supported
-            override fun toString() = name
-        }.toString()
-    }
-}
-
 fun main() {
     val a = object : Greeter {} // ERROR object is not abstract and does not implement abstract member 'greet'
     val b = object : Greeter {

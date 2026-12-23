@@ -57,7 +57,9 @@ type lambdaWant struct {
 	prop1  bool // with prop: the expected type is a KProperty1, which has a receiver
 	kprop  bool // a callable reference to a property may be a KProperty object
 	sam    bool // the lambda is converted to a fun interface or a Java interface
-	noThis bool // a callable reference ::p isn't this::p, which didn't check
+	// samClass is that interface, where it is known.
+	samClass *types.ClassSym
+	noThis   bool // a callable reference ::p isn't this::p, which didn't check
 	// builtinLHS is how a callable reference String?::m is read: see
 	// builtinCompanionRef.
 	builtinLHS builtinLHS
@@ -238,7 +240,7 @@ func (c *Checker) lambda(x *syntax.Lambda, want types.Type) types.Type {
 		}
 		if m != nil {
 			ps, r, _ := funcParts(ft)
-			if _, r, ok := c.checkLambda(x, lambdaWant{params: ps, known: true, recv: ft.E, ctx: ft.Contexts(), suspend: m.Suspend, ret: r, check: true, sam: true}); ok {
+			if _, r, ok := c.checkLambda(x, lambdaWant{params: ps, known: true, recv: ft.E, ctx: ft.Contexts(), suspend: m.Suspend, ret: r, check: true, sam: true, samClass: want.Flex().C}); ok {
 				p := want.Flex().NonNull()
 				x.SAM, x.Ret, x.T = m, r, p
 				return p
@@ -884,6 +886,9 @@ func (c *Checker) checkLambda1(x *syntax.Lambda, w lambdaWant) ([]types.Type, ty
 	}
 	if !x.Suspend && !x.Inline && x.Ref == nil && x.SerialClass == "" && c.serializableLambda(x) {
 		// A class of its own, named as an object expression's.
+		x.SerialClass = c.anonName()
+	}
+	if w.samClass != nil && c.samImpls(w.samClass) && !x.Suspend && !x.Inline && x.Ref == nil && x.SerialClass == "" {
 		x.SerialClass = c.anonName()
 	}
 	saved := c.state
@@ -2560,7 +2565,7 @@ func inheritedNullability(f *types.FunSym) *types.FunSym {
 // superinterfaces, but those of Object and those a subinterface
 // implements.
 func abstractMethods(cls *types.ClassSym) []*types.FunSym {
-	var out []*types.FunSym
+	var out, all []*types.FunSym
 	seen := map[string]bool{}
 	cls.Supertypes(func(s *types.ClassSym) bool {
 		if s.Name == "java/lang/Object" && s != cls {
@@ -2591,6 +2596,7 @@ func abstractMethods(cls *types.ClassSym) []*types.FunSym {
 					}
 					seen[key] = true
 					seen[arity] = true
+					all = append(all, f)
 					if f.Abstract && !objectMethods[key] {
 						out = append(out, f)
 					}
@@ -2599,7 +2605,72 @@ func abstractMethods(cls *types.ClassSym) []*types.FunSym {
 		}
 		return true
 	})
-	return out
+	if len(out) < 2 {
+		return out
+	}
+	// Those a subinterface overrides with other parameter types, its
+	// superinterface's type arguments: compare(a: String, b: String) of
+	// an interface C : Comparator<String>.
+	return slices.DeleteFunc(out, func(f *types.FunSym) bool {
+		return slices.ContainsFunc(all, func(g *types.FunSym) bool { return narrows(g, f) })
+	})
+}
+
+// narrows reports whether g overrides f, a method of a generic
+// superinterface of g's, by the type arguments that g's interface gives
+// it.
+func narrows(g, f *types.FunSym) bool {
+	if g.Name != f.Name || g.Ext != f.Ext || g.Static || f.Static || len(g.Params) != len(f.Params) || len(g.Contexts) != len(f.Contexts) || len(g.TypeParams) != len(f.TypeParams) ||
+		g.Owner == nil || f.Owner == nil || g.Owner == f.Owner || len(f.Owner.TypeParams) == 0 || !g.Owner.IsSubclassOf(f.Owner) {
+		return false
+	}
+	st, ok := superType(g.Owner.This(), f.Owner)
+	if !ok {
+		return false
+	}
+	sub := classSubst(st)
+	same := func(p, q types.Type) bool {
+		q = sub.Apply(q)
+		if p.P || q.P {
+			p, q = p.NonNull(), q.NonNull()
+		}
+		dp, ok := types.ParamDesc(p)
+		dq, qok := types.ParamDesc(q)
+		return ok && qok && dp == dq
+	}
+	for i, p := range f.Contexts {
+		if !same(g.Contexts[i].Type, p.Type) {
+			return false
+		}
+	}
+	for i, p := range f.Params {
+		if !same(g.Params[i].Type, p.Type) {
+			return false
+		}
+	}
+	return !f.Ext || same(g.Recv, f.Recv)
+}
+
+// superType returns class type t as its supertype of class target, as
+// Checker.asSuper does, for classes whose supertypes are written with
+// type arguments.
+func superType(t types.Type, target *types.ClassSym) (types.Type, bool) {
+	level, seen := []types.Type{t}, map[types.Type]bool{t: true}
+	for i := 0; i < len(level); i++ {
+		q := level[i]
+		if q.C == target {
+			return q, true
+		}
+		q.C.Ensure()
+		sub := classSubst(q)
+		for _, s := range q.C.Supers {
+			if s = sub.Apply(s); s.K == types.Class && !seen[s] {
+				seen[s] = true
+				level = append(level, s)
+			}
+		}
+	}
+	return types.InvalidType, false
 }
 
 // checkFunInterface reports what kotlinc reports of a fun interface: it
@@ -2839,6 +2910,7 @@ func (c *Checker) samConverted(a syntax.Expr, m *types.FunSym, p types.Type) syn
 		}
 		a = c.suspendConverted(a, ft)
 	}
+	c.samImpls(p.C)
 	ch := checked(a, p.NonNull())
 	ch.SAM = m
 	return ch
@@ -3003,7 +3075,7 @@ func (c *Checker) argValue(arg *syntax.Expr, p types.Type, f *types.FunSym) type
 				return c.value(obj, p)
 			}
 			ps, r, _ := funcParts(ft)
-			_, r, _ = c.checkLambda(l, lambdaWant{params: ps, known: true, recv: ft.E, ctx: ft.Contexts(), suspend: m.Suspend, ret: r, check: true, sam: true})
+			_, r, _ = c.checkLambda(l, lambdaWant{params: ps, known: true, recv: ft.E, ctx: ft.Contexts(), suspend: m.Suspend, ret: r, check: true, sam: true, samClass: p.C})
 			l.SAM, l.Ret, l.T = m, r, p
 			c.samRef(l)
 			return p
@@ -5495,6 +5567,9 @@ func (c *Checker) postponedLambda(s *system, l *syntax.Lambda, p types.Type, noS
 	// A composable method's lambda is composable: samTrial's.
 	composable := isComposableFunc(ft) || sam != nil && sam.Composable
 	w := lambdaWant{params: params, known: true, recv: ft.Flex().E, ctx: ft.Flex().Contexts(), suspend: isSuspendFunc(ft), composable: composable, ret: noWant, stars: starParams(ft)}
+	if t := pt.Flex(); sam != nil && t.K == types.Class {
+		w.samClass = t.C
+	}
 	if l.Anon && sam == nil && w.recv && l.AnonRecv == nil && !anonRecvParam(l, w) && !s.apply(ft).HasVars() {
 		// Unlike a lambda's, an anonymous function's receiver isn't
 		// implicit: id(fun (x: String) = 10) for an Int.(String) -> Int

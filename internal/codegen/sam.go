@@ -173,6 +173,7 @@ func (g *gen) samWrapperClass(name, outer string, iface *types.ClassSym, m *type
 	g.check()
 
 	g.adapterEquality(c, iface.Name)
+	g.samForwarders(c, iface)
 
 	c.InnerClasses = append(c.InnerClasses, cf.InnerClassEntry{Inner: name, Access: access | cf.AccStatic | cf.AccFinal})
 	c.Enclosing = &cf.EnclosingMethod{Class: outer}

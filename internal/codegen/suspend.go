@@ -209,6 +209,7 @@ func (g *gen) forInline(fd *syntax.FunDecl, access uint16) {
 	g.lockInline()
 	defer g.unlockInline()
 	sym := fd.Sym
+	defer g.markFinally(fd)()
 	if !sym.Private {
 		saved := g.publicInline
 		g.publicInline = true
@@ -232,7 +233,7 @@ func objectForInline(cls *types.ClassSym, fd *syntax.FunDecl) bool {
 		return false
 	}
 	cd, ok := cls.Decl.(*syntax.ClassDecl)
-	if !ok || !inInline(cd) || cd.EnclosingFun.Private {
+	if !ok || !publicABI(cd) {
 		return false
 	}
 	for _, v := range cd.Captures {
