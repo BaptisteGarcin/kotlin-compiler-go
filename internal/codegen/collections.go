@@ -421,6 +421,7 @@ func (cc *Cache) collectionMethods(cls *types.ClassSym) []collMethod {
 	// Type-safe bridges of the members Java declares with Object
 	// parameters, where the class gives them other types.
 	guarded := map[string]bool{}
+	list := slices.ContainsFunc(supers, func(st types.Type) bool { return st.C.KotlinName == "kotlin/collections/MutableList" })
 	for _, st := range supers {
 		safe := typeSafe[st.C.KotlinName]
 		if safe == nil {
@@ -446,6 +447,9 @@ func (cc *Cache) collectionMethods(cls *types.ClassSym) []collMethod {
 						// remove(Integer), not remove(int), which is
 						// removeAt's on the JVM.
 						q.Type = q.Type.Nullable()
+					}
+					if name == "remove" && list && types.HeldAs(q.Type) == types.IntType && hasInherited(inherited, name+java) {
+						q.Type = types.IntType.Nullable() // and for E : Int, over a list class's
 					}
 					params[i] = &q
 				}

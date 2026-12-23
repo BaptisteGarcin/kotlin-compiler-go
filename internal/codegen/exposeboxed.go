@@ -484,7 +484,7 @@ func (g *gen) exposedValueCtors(cd *syntax.ClassDecl) {
 				g.zero(ud)
 				g.code.Iconst(1)
 				g.code.Op(cf.ACONST_NULL)
-				g.code.Invoke(cf.INVOKESTATIC, cls.Name, "constructor-impl$default", defaultsDesc("("+ud+")"+ud, 1, ctorMarker))
+				g.code.Invoke(cf.INVOKESTATIC, cls.Name, "constructor-impl$default", defaultsDesc("("+ud+")"+ud, cls.Ctor.Params, 1, ctorMarker))
 				g.callBoxCtor(cls, ud)
 			})
 		}

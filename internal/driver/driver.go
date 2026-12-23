@@ -629,6 +629,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	optional := check.OptionalExpects(files)
 	check.DropExpects(files)
 	codegen.HostCompanionStatics(files)
+	codegen.LowerPrimParams(files)
 	if err := os.MkdirAll(opts.OutDir, 0o755); err != nil {
 		return err
 	}

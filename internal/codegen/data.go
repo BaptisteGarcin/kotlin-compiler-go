@@ -142,24 +142,9 @@ func (g *gen) dataMembers(cd *syntax.ClassDecl) {
 		if f.Private {
 			dflt &^= cf.AccPublic // as a private function's
 		}
-		g.code = g.cls.NewMethod(dflt, f.JVM()+"$default", defaultsDesc("("+self+d[1:], len(f.Params), objMarker))
+		g.code = g.cls.NewMethod(dflt, f.JVM()+"$default", defaultsDesc("("+self+d[1:], f.Params, len(f.Params), objMarker))
 		g.code.AllocLocal(self)
-		for _, p := range f.Params {
-			g.setSlot(p, g.code.AllocLocal(paramDesc(p.Type)))
-			g.named(p)
-		}
-		masks := g.allocMasks(len(f.Params), objMarker)
-		for j, p := range f.Params {
-			skip := cf.NewLabel()
-			g.jumpIfPassed(masks, j, skip)
-			field(0, props[j])
-			g.code.Local(storeOp(p.Type), g.slot(p))
-			g.code.Place(skip)
-		}
-		g.code.Local(cf.ALOAD, 0)
-		for _, p := range f.Params {
-			g.code.Local(loadOp(p.Type), g.slot(p))
-		}
+		g.copyDefaults(f.Params, func(j int) { field(0, props[j]) })
 		g.code.Invoke(cf.INVOKEVIRTUAL, cls.Name, f.JVM(), d)
 		g.code.Op(cf.ARETURN)
 		g.check()
@@ -392,4 +377,37 @@ func javaHash(s string) int32 {
 		h = 31*h + int32(r)
 	}
 	return h
+}
+
+// copyDefaults generates the part of a copy$default method that takes
+// params, after the instance in local 0: it pushes the instance and the
+// arguments of copy, an omitted one's the property that field pushes.
+func (g *gen) copyDefaults(params []*types.VarSym, field func(j int)) {
+	ps := make([]*types.VarSym, len(params))
+	for i, p := range params {
+		ps[i] = p
+		if boxedDefault(p) {
+			q := *p
+			q.Type = types.HeldAs(p.Type).Nullable()
+			ps[i] = &q
+		}
+		g.setSlot(ps[i], g.code.AllocLocal(paramDesc(ps[i].Type)))
+		g.named(ps[i])
+	}
+	masks := g.allocMasks(len(ps), objMarker)
+	for j, p := range ps {
+		skip := cf.NewLabel()
+		g.jumpIfPassed(masks, j, skip)
+		field(j)
+		g.boxDefault(params[j])
+		g.code.Local(storeOp(p.Type), g.slot(p))
+		g.code.Place(skip)
+	}
+	g.code.Local(cf.ALOAD, 0)
+	for i, p := range ps {
+		g.code.Local(loadOp(p.Type), g.slot(p))
+		if boxedDefault(params[i]) {
+			g.unbox(p.Type)
+		}
+	}
 }

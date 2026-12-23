@@ -148,13 +148,14 @@ func (g *gen) versionOverloads(fd *syntax.FunDecl, owner *types.ClassSym, access
 			pd := desc(p.Type)
 			if w.omitted.has(i) {
 				mask.set(shift + i)
-				g.zero(pd)
+				g.omit(p)
 				continue
 			}
 			slot := g.code.AllocLocal(pd)
 			g.code.NameLocal(slot, p.Name)
 			g.checkParam(slot, p.Type, p.Name)
 			g.code.Local(loadOpOf(pd), slot)
+			g.boxDefault(p)
 		}
 		if f.Suspend {
 			k := g.code.AllocLocal(types.ContinuationDesc)
@@ -211,7 +212,7 @@ func (g *gen) ctorVersionOverloads(m *syntax.Modifiers, ctor *types.FunSym, para
 		lead = "Ljava/lang/String;I"
 		full = "(" + lead + full[1:]
 	}
-	d := defaultsDesc(full, len(ctor.Params), ctorMarker)
+	d := defaultsDesc(full, ctor.Params, len(ctor.Params), ctorMarker)
 	access := uint16(cf.AccPublic)
 	switch {
 	case m.Visibility == syntax.Private || ctor.Private || enum:
@@ -268,10 +269,11 @@ func (g *gen) ctorVersionOverloads(m *syntax.Modifiers, ctor *types.FunSym, para
 		for i, p := range ctor.Params {
 			pd := desc(p.Type)
 			if slots[i] < 0 {
-				g.zero(pd)
+				g.omit(p)
 				continue
 			}
 			g.code.Local(loadOpOf(pd), slots[i])
+			g.boxDefault(p)
 		}
 		g.pushMask(w.omitted, len(ctor.Params))
 		g.code.Invoke(cf.INVOKESPECIAL, ctor.Owner.Name, "<init>", d)
@@ -307,7 +309,7 @@ func (g *gen) copyVersionOverloads(cd *syntax.ClassDecl, f *types.FunSym, props 
 		return
 	}
 	self := "L" + cls.Name + ";"
-	full := defaultsDesc("("+self+methodDesc(f.Params, f.Ret)[1:], len(f.Params), objMarker)
+	full := defaultsDesc("("+self+methodDesc(f.Params, f.Ret)[1:], f.Params, len(f.Params), objMarker)
 	for _, w := range ws {
 		kept := taken(f.Params, w.omitted)
 		wd := methodDesc(kept, f.Ret)
@@ -330,10 +332,11 @@ func (g *gen) copyVersionOverloads(cd *syntax.ClassDecl, f *types.FunSym, props 
 		g.code.Local(cf.ALOAD, 0)
 		for i, p := range f.Params {
 			if w.omitted.has(i) {
-				g.zero(desc(p.Type))
+				g.omit(p)
 				continue
 			}
 			g.code.Local(loadOp(p.Type), g.slot(p))
+			g.boxDefault(p)
 		}
 		g.pushMask(w.omitted, len(f.Params))
 		g.code.Invoke(cf.INVOKESTATIC, cls.Name, f.JVM()+"$default", full)
@@ -341,26 +344,13 @@ func (g *gen) copyVersionOverloads(cd *syntax.ClassDecl, f *types.FunSym, props 
 		g.check()
 
 		// Its copy$default: an omitted argument is the property's value.
-		g.code = g.cls.NewMethod(dflt, f.JVM()+"$default", defaultsDesc("("+self+wd[1:], len(kept), objMarker))
+		g.code = g.cls.NewMethod(dflt, f.JVM()+"$default", defaultsDesc("("+self+wd[1:], kept, len(kept), objMarker))
 		g.cls.LastMethod().Deprecate()
 		g.code.AllocLocal(self)
-		for _, p := range kept {
-			g.setSlot(p, g.code.AllocLocal(paramDesc(p.Type)))
-			g.named(p)
-		}
-		masks := g.allocMasks(len(kept), objMarker)
-		for j, p := range kept {
-			skip := cf.NewLabel()
-			g.jumpIfPassed(masks, j, skip)
+		g.copyDefaults(kept, func(j int) {
 			g.code.Local(cf.ALOAD, 0)
 			g.code.FieldInsn(cf.GETFIELD, cls.Name, keptProps[j].Name, desc(types.FieldType(keptProps[j])))
-			g.code.Local(storeOp(p.Type), g.slot(p))
-			g.code.Place(skip)
-		}
-		g.code.Local(cf.ALOAD, 0)
-		for _, p := range kept {
-			g.code.Local(loadOp(p.Type), g.slot(p))
-		}
+		})
 		g.code.Invoke(cf.INVOKEVIRTUAL, cls.Name, f.JVM(), wd)
 		g.code.Op(cf.ARETURN)
 		g.check()

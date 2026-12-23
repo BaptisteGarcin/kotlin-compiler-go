@@ -465,6 +465,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	u.primParams.Range(func(p *types.TypeParamSym, f *syntax.File) { f.PrimParams = append(f.PrimParams, p) })
 	u.aliasUses.Range(func(ref *syntax.TypeRef, use *syntax.AliasUse) { ref.Alias = use })
 
 	if r, ok := rec.(OverrideRecorder); ok && len(checkers) > 0 {

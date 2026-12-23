@@ -317,8 +317,8 @@ func (p *TypeParamSym) ErasureBound() Type {
 	}
 	if len(p.Bounds) > 1 {
 		for _, b := range p.Bounds {
-			if b.K == Any {
-				return b // kotlin.Any is a class
+			if b.K == Any || IsPrimitiveKind(b.K) && !p.Intersection {
+				return b // kotlin.Any is a class, and so are Int and the others
 			}
 			if b.K == Class {
 				b.C.Ensure()
@@ -411,12 +411,41 @@ func AcceptsNull(t Type) bool {
 	return t.N || t.K == Invalid || t.IsUnion() && AcceptsNull(t.Param().Bounds[0])
 }
 
+// HeldAs returns the primitive type that t, a type parameter bounded by one,
+// as T of <T : Int>, is on the JVM, or t: as kotlinc, whose erasure of T
+// is the bound itself, an int for a T and an Integer for a T?. A T : Int?
+// is an Integer, as is the value of an intersection or a union type.
+func HeldAs(t Type) Type {
+	if t.K != TypeParam {
+		return t
+	}
+	b := t.NonNull()
+	for b.K == TypeParam {
+		p := b.Param()
+		if b.N || p.Intersection || p.Union || ParamCycle(p) {
+			return t
+		}
+		b = p.ErasureBound()
+	}
+	if b.N || !IsPrimitiveKind(b.K) {
+		return t
+	}
+	if t.N {
+		return b.Nullable()
+	}
+	return b
+}
+
 // Erase returns the type t has on the JVM: a type parameter becomes its
 // first bound, or kotlin.Unit's class for Unit, and type arguments are
-// dropped.
+// dropped. A reference stands for a type parameter's value but for one
+// bounded by a primitive type: see HeldAs.
 func Erase(t Type) Type {
 	switch t.K {
 	case TypeParam, TypeVar:
+		if b := HeldAs(t); IsPrimitiveKind(b.K) {
+			return b
+		}
 		b := Erase(t.Param().ErasureBound())
 		if b.K == Unit {
 			b = ClassType(unitObject) // R : Unit holds the kotlin.Unit object

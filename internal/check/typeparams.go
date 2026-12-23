@@ -166,6 +166,11 @@ func (c *Checker) resolveBounds(decls []*syntax.TypeParam) {
 		}
 		d.Sym.Bounds = kept
 	}
+	for _, d := range decls {
+		if t := types.ParamType(d.Sym); types.HeldAs(t) != t {
+			c.u.primParams.Store(d.Sym, c.file)
+		}
+	}
 	c.boundDefNotNull = savedDNN
 	for _, x := range dnn {
 		if !x.p.NullableBound() {

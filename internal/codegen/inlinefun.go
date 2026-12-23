@@ -366,7 +366,7 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 		g.setSlot(p, c.AllocLocal(desc(p.Type)))
 		switch {
 		case size(p.Type) > 0:
-			c.Local(storeOp(p.Type), g.slot(p))
+			g.storeArg(f, i, mask)
 			name(g.slot(p), p.Name)
 		case p.Type.K == types.Unit && !p.Type.N:
 			// A Unit argument is a kotlin.Unit, or null if omitted, which

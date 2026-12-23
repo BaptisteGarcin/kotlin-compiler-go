@@ -201,6 +201,9 @@ func (g *gen) equals(left func(), pure bool, lt types.Type, right syntax.Expr, o
 	eq := op == syntax.EQ || op == syntax.EQ_EQ_EQ
 	wantEqual := eq == jumpIf // jump when the operands are equal
 	rt := right.Type()
+	if (op == syntax.EQ_EQ_EQ || op == syntax.NOT_EQ_EQ) && lt == rt && lt.IsPrimitive() {
+		opType = lt // two values of T : Int
+	}
 	switch {
 	case opType.K == types.Invalid:
 		panic("unchecked equality")

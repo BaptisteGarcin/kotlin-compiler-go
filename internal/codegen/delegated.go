@@ -310,7 +310,7 @@ func (g *gen) refContextArray(c *cf.Code, ctx []syntax.Expr, capture func(*types
 			g.objectRef(th.Obj)
 		case th != nil && th.Recv != nil:
 			capture(th.Recv)
-			if t := th.Recv.Type; t.IsPrimitive() || types.Unboxed(t) {
+			if t := types.HeldAs(th.Recv.Type); t.IsPrimitive() || types.Unboxed(t) {
 				g.boxReceiver(t)
 			}
 		case th != nil:
@@ -326,7 +326,7 @@ func (g *gen) refContextArray(c *cf.Code, ctx []syntax.Expr, capture func(*types
 // the type of x::f's x, or the invalid type if it has none.
 func refRecv(x *syntax.Lambda) types.Type {
 	if x.Ref.Bound != nil {
-		return x.Ref.Bound.Type
+		return types.HeldAs(x.Ref.Bound.Type)
 	}
 	return x.Ref.Recv
 }

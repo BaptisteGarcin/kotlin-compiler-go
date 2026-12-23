@@ -1244,6 +1244,7 @@ func (g *gen) fromDirect(t types.Type) {
 // to the value a function of type t returns on the JVM.
 func (g *gen) fromObject(t types.Type) {
 	c := g.code
+	t = types.HeldAs(t)
 	switch {
 	case t.K == types.Unit:
 		c.Op(cf.POP)
@@ -1283,6 +1284,7 @@ func (g *gen) ret(t types.Type) {
 		return
 	}
 	c := g.code
+	t = types.HeldAs(t)
 	switch {
 	case t.K == types.Unit || t.K == types.Nothing:
 		c.FieldInsn(cf.GETSTATIC, "kotlin/Unit", "INSTANCE", "Lkotlin/Unit;")

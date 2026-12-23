@@ -110,6 +110,9 @@ type Universe struct {
 	// resolve them concurrently are done.
 	aliasUses cmap.Map[*syntax.TypeRef, *syntax.AliasUse]
 	optIns    []string
+	// primParams are the type parameters bounded by a primitive type,
+	// with their files, whose PrimParams CheckOptions then sets.
+	primParams cmap.Map[*types.TypeParamSym, *syntax.File]
 	// aliasFile is the checker of the file that declares each typealias,
 	// which resolves its right side in the file's scope.
 	aliasFile map[*types.AliasSym]*Checker

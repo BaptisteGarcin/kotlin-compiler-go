@@ -68,7 +68,7 @@ func (g *gen) ctorOverloads(m *syntax.Modifiers, ctor *types.FunSym, params []*s
 	if m.Find("", "JvmOverloads") == nil {
 		return
 	}
-	d := defaultsDesc(methodDesc(ctor.Params, types.UnitType), len(ctor.Params), ctorMarker)
+	d := defaultsDesc(methodDesc(ctor.Params, types.UnitType), ctor.Params, len(ctor.Params), ctorMarker)
 	var defaults []int
 	for i, p := range params {
 		if p.Default != nil {
@@ -119,13 +119,14 @@ func (g *gen) ctorOverloads(m *syntax.Modifiers, ctor *types.FunSym, params []*s
 		for i, p := range ctor.Params {
 			pd := desc(p.Type)
 			if mask.has(i) {
-				g.zero(pd)
+				g.omit(p)
 				continue
 			}
 			slot := g.code.AllocLocal(pd)
 			g.code.NameLocal(slot, p.Name)
 			g.checkParam(slot, p.Type, p.Name)
 			g.code.Local(loadOpOf(pd), slot)
+			g.boxDefault(p)
 		}
 		g.pushMask(mask, len(ctor.Params))
 		g.code.Invoke(cf.INVOKESPECIAL, ctor.Owner.Name, "<init>", d)
@@ -179,10 +180,10 @@ func (g *gen) emptyConstructor(cd *syntax.ClassDecl, params []*syntax.Param) {
 	g.code.Line(cd.P.Line)
 	g.code.Local(cf.ALOAD, g.code.AllocLocal("L"+cls.Name+";"))
 	for _, p := range ctor.Params {
-		g.zero(desc(p.Type))
+		g.omit(p)
 	}
 	g.pushMask(allMask(len(params)), len(ctor.Params))
-	g.code.Invoke(cf.INVOKESPECIAL, cls.Name, "<init>", defaultsDesc(methodDesc(ctor.Params, types.UnitType), len(ctor.Params), ctorMarker))
+	g.code.Invoke(cf.INVOKESPECIAL, cls.Name, "<init>", defaultsDesc(methodDesc(ctor.Params, types.UnitType), ctor.Params, len(ctor.Params), ctorMarker))
 	g.code.Op(cf.RETURN)
 	g.check()
 }
@@ -193,7 +194,7 @@ func (g *gen) emptyConstructor(cd *syntax.ClassDecl, params []*syntax.Param) {
 func (g *gen) overloads(fd *syntax.FunDecl, owner *types.ClassSym, access uint16) {
 	f := fd.Sym
 	access |= synthetic(&fd.Modifiers)
-	d := defaultsDesc(funDesc(f), types.DefaultBits(f), objMarker)
+	d := defaultsDesc(funDesc(f), f.Params, types.DefaultBits(f), objMarker)
 	if owner != nil {
 		d = "(L" + owner.Name + ";" + d[1:]
 	}
@@ -225,13 +226,14 @@ func (g *gen) overloads(fd *syntax.FunDecl, owner *types.ClassSym, access uint16
 		for i, p := range f.Params {
 			pd := desc(p.Type)
 			if o.omitted.has(i) {
-				g.zero(pd)
+				g.omit(p)
 				continue
 			}
 			slot := g.code.AllocLocal(pd)
 			g.code.NameLocal(slot, p.Name)
 			g.checkParam(slot, p.Type, p.Name)
 			g.code.Local(loadOpOf(pd), slot)
+			g.boxDefault(p)
 		}
 		if f.Suspend {
 			k := g.code.AllocLocal(types.ContinuationDesc)
@@ -409,12 +411,13 @@ func (g *gen) signInherited(mr cf.MemberRef, cls, of *types.ClassSym, f *types.F
 // call an inherited body: with of's type parameters replaced by their
 // arguments in cls's supertype, so that test(T) of Cond<T> is test(Fin)
 // in a subtype of Cond<Fin>. A result that becomes a primitive is its
-// box if boxed, as an override's is. It is f's own descriptor for a
-// suspend or composable member, and where an argument is a value class,
-// which would mangle the name; a result that becomes Unit stays f's.
+// box if boxed, as an override's is. A suspend member's continuation and
+// Object result stay as they are. It is f's own descriptor for a
+// composable member, and where an argument is a value class, which would
+// mangle the name; a result that becomes Unit stays f's.
 func inheritedDesc(cls, of *types.ClassSym, f *types.FunSym, boxed bool) string {
 	fd := funDesc(f)
-	if f == nil || cls == of || f.Suspend || f.Composable {
+	if f == nil || cls == of || f.Composable {
 		return fd
 	}
 	sub := superSubst(cls, of)
@@ -423,7 +426,11 @@ func inheritedDesc(cls, of *types.ClassSym, f *types.FunSym, boxed bool) string 
 	}
 	params := bridgeParams(f)
 	pds := cf.DescParams(fd)
-	if len(pds) != len(params) {
+	own := len(params)
+	if f.Suspend {
+		own++ // its continuation
+	}
+	if len(pds) != own {
 		return fd
 	}
 	var sb strings.Builder
@@ -440,6 +447,12 @@ func inheritedDesc(cls, of *types.ClassSym, f *types.FunSym, boxed bool) string 
 		default:
 			sb.WriteString(now)
 		}
+	}
+	if f.Suspend {
+		sb.WriteString(pds[len(params)])
+		sb.WriteByte(')')
+		sb.WriteString(cf.RetDesc(fd))
+		return sb.String()
 	}
 	sb.WriteByte(')')
 	ret := sub.Apply(f.Ret)
@@ -694,7 +707,7 @@ func (g *gen) defaultImpls(cd *syntax.ClassDecl, iface *cf.Class) *cf.Class {
 		if m.decl != nil && hasDefaults(m.decl.Params) && !m.decl.Sym.Composable {
 			// name$default, which calls the interface's.
 			i := strings.IndexByte(m.desc, ')')
-			d := defaultsDesc("("+self+m.desc[1:], types.DefaultBits(m.decl.Sym), objMarker)
+			d := defaultsDesc("("+self+m.desc[1:], m.decl.Sym.Params, types.DefaultBits(m.decl.Sym), objMarker)
 			code := c.NewMethod(cf.AccPublic|cf.AccStatic|cf.AccSynthetic, m.name+"$default", d)
 			code.Line(m.line)
 			for _, pd := range cf.DescParams(d) {
@@ -1057,6 +1070,62 @@ func (g *gen) defaultBridges(cd *syntax.ClassDecl, c *cf.Class) {
 	}
 }
 
+// seenBy returns member f of an interface as cls, which inherits it, sees
+// it, with the descriptor inheritedDesc gives it, or nil if that is f's
+// own.
+func seenBy(cls *types.ClassSym, f *types.FunSym) *types.FunSym {
+	md := inheritedDesc(cls, f.Owner, f, true)
+	if md == funDesc(f) {
+		return nil
+	}
+	sub := superSubst(cls, f.Owner)
+	sf := *f
+	sf.Desc = md
+	sf.Params = make([]*types.VarSym, len(f.Params))
+	for i, p := range f.Params {
+		q := *p
+		q.Type = sub.Apply(p.Type)
+		sf.Params[i] = &q
+	}
+	if ret := sub.Apply(f.Ret); !f.Suspend && ret.K != types.Unit {
+		sf.Ret = ret // else as f returns it: see inheritedDesc
+	}
+	return &sf
+}
+
+// superFun returns member f as the method that super s's call of it
+// calls takes and returns it: as s's class, which has the bridge of it
+// (see superBridge), or the interface whose DefaultImpls class has its
+// body (see superImpls) sees it.
+func (g *gen) superFun(s *syntax.Super, f *types.FunSym) *types.FunSym {
+	sf := g.superBridge(s.Cls, f)
+	if sf == nil && f.Owner != nil && !f.Abstract {
+		if impls := superImpls(s, f.Owner); impls != nil {
+			sf = seenBy(impls, f)
+		}
+	}
+	if sf == nil {
+		return f
+	}
+	return sf
+}
+
+// superGetter returns the getter of property p, which super s reads, as
+// superFun does.
+func (g *gen) superGetter(s *syntax.Super, p *types.VarSym) *types.FunSym {
+	t := types.GetterType(p)
+	return g.superFun(s, &types.FunSym{Name: p.Name, JVMName: types.GetterJVM(p), Owner: p.Owner, Resolved: true, Ret: t,
+		Composable: p.Composable, Desc: composeGetterDesc(p, "()"+desc(t))})
+}
+
+// superSetter returns the setter of property p, which super s writes, as
+// superFun does.
+func (g *gen) superSetter(s *syntax.Super, p *types.VarSym) *types.FunSym {
+	t := types.FieldType(p)
+	return g.superFun(s, &types.FunSym{Name: p.Name, JVMName: types.SetterJVM(p), Owner: p.Owner, Resolved: true, Ret: types.UnitType,
+		Params: []*types.VarSym{{Name: "value", Type: t, Kind: types.Param, Resolved: true}}, Desc: "(" + desc(t) + ")V"})
+}
+
 // superBridge returns, for a call super.f() of class cls's member f that
 // cls inherits from the default method of an interface, f as cls sees it
 // if cls or a superclass has the bridge of it with that descriptor (see
@@ -1069,28 +1138,17 @@ func (g *gen) superBridge(cls *types.ClassSym, f *types.FunSym) *types.FunSym {
 	if cls.Interface || o == nil || !o.Interface || !o.JVMDefault || f.Abstract || f.Static {
 		return nil
 	}
-	md := inheritedDesc(cls, o, f, true)
-	if md == funDesc(f) {
+	sf := seenBy(cls, f)
+	if sf == nil {
 		return nil
 	}
-	sub := superSubst(cls, o)
-	sf := *f
-	sf.Params = make([]*types.VarSym, len(f.Params))
-	for i, p := range f.Params {
-		q := *p
-		q.Type = sub.Apply(p.Type)
-		sf.Params[i] = &q
-	}
-	sf.Ret = sub.Apply(f.Ret)
-	if funDesc(&sf) != md {
-		return nil
-	}
+	md := sf.Desc
 	opts := g.shared.opts
 	for k := cls; k != nil; k = k.Super {
 		if opts.Program[k.Name] != nil {
 			if k.Super == nil || !k.Super.IsSubclassOf(o) {
 				if opts.JVMDefaultCompat && inheritedDesc(k, o, f, true) == md {
-					return &sf
+					return sf
 				}
 				return nil
 			}
@@ -1105,7 +1163,7 @@ func (g *gen) superBridge(cls *types.ClassSym, f *types.FunSym) *types.FunSym {
 		}
 		for _, m := range info.Methods {
 			if m.Name == f.JVM() && m.Desc == md {
-				return &sf
+				return sf
 			}
 		}
 		if k.Super == nil || !k.Super.IsSubclassOf(o) {

@@ -1,0 +1,54 @@
+pick 1 a
+a
+defaults a 2
+defaults a 5
+ext a 3
+c
+pick 1 7
+7
+defaults 7 2
+defaults 7 5
+ext 7 3
+c
+pick 1 [b]
+[b]
+defaults [b] 2
+defaults [b] 5
+ext [b] 3
+c
+over pick 1 d
+d
+defaults d 2
+defaults d 5
+ext d 3
+c
+pick 1 f
+f
+defaults f 2
+defaults f 5
+ext f 3
+c
+pick 4 e
+9
+app pick 1 u
+u
+app defaults u 2
+app defaults u 5
+app pick 1 9
+9
+app defaults 9 2
+app defaults 9 5
+app pick 1 [v]
+[v]
+app defaults [v] 2
+app defaults [v] 5
+app pick 1 11
+11
+app defaults 11 2
+app defaults 11 5
+use app pick 1 w
+w
+app defaults w 2
+app defaults w 5
+11
+app defaults x 2

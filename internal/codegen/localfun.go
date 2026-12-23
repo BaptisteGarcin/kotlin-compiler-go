@@ -149,7 +149,7 @@ func (g *gen) localDefaults(lf *syntax.LocalFun) {
 	lc := &lambdaCtx{slots: map[*types.VarSym]int{}, fun: true}
 	lg := &gen{file: g.file, cls: g.cls, owner: g.owner, shared: g.shared, prefix: lf.Method + "$default$lambda", lam: lc, noLines: g.noLines, lines: g.lines.inLambda(),
 		publicInline: g.publicInline, lambdaReified: g.reifiedSubst()} // copies of an inline function copy its lambdas
-	lg.code = g.cls.NewMethod(access, lf.Method+"$default", defaultsDesc(d, types.DefaultBits(f), objMarker))
+	lg.code = g.cls.NewMethod(access, lf.Method+"$default", defaultsDesc(d, f.Params, types.DefaultBits(f), objMarker))
 	lg.retType = f.Ret
 	for _, p := range f.Contexts {
 		g.setSlot(p, lg.code.AllocLocal(paramDesc(p.Type)))
@@ -188,7 +188,7 @@ func (g *gen) callLocal(x *syntax.Call, lf *syntax.LocalFun) {
 	name, d := lf.Method, g.localDesc(lf)
 	if mask := g.callArgs(x, f); mask.any() {
 		g.pushMask(mask, types.DefaultBits(f))
-		name, d = name+"$default", defaultsDesc(d, types.DefaultBits(f), objMarker)
+		name, d = name+"$default", defaultsDesc(d, f.Params, types.DefaultBits(f), objMarker)
 	}
 	if lf.Owner != g.cls.Name && !g.inInterface() {
 		// From another class, a function reference's: through an

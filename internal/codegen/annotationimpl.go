@@ -46,7 +46,7 @@ func (g *gen) annotationNew(x *syntax.Call) {
 	}
 	if mask.any() {
 		g.pushMask(mask, len(x.Sym.Params))
-		d = defaultsDesc(d, len(x.Sym.Params), ctorMarker)
+		d = defaultsDesc(d, x.Sym.Params, len(x.Sym.Params), ctorMarker)
 	}
 	g.code.Invoke(cf.INVOKESPECIAL, impl, "<init>", d)
 	g.code.Checkcast(x.Ctor.Name)
@@ -180,7 +180,7 @@ func (g *gen) annotationClassImpl(name, outer string, ann *types.ClassSym, param
 	// The constructor for omitted arguments computes their default
 	// values.
 	if hasDefault(params) {
-		g.code = c.NewMethod(cf.AccPublic|cf.AccSynthetic, "<init>", defaultsDesc(d, len(params), ctorMarker))
+		g.code = c.NewMethod(cf.AccPublic|cf.AccSynthetic, "<init>", defaultsDesc(d, params, len(params), ctorMarker))
 		g.code.AllocLocal(self)
 		for i, p := range params {
 			slots[i] = g.code.AllocLocal(desc(p.Type))

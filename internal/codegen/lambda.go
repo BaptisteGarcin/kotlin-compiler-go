@@ -925,8 +925,8 @@ func ownTypes(x *syntax.Lambda, n int) (in []types.Type, out types.Type, ok bool
 	case out.K == types.Unit && !out.N, out.K == types.Null:
 	case special(out):
 		return nil, out, false
-	case out.IsPrimitive():
-		out = out.Nullable()
+	case types.HeldAs(out).IsPrimitive():
+		out = types.HeldAs(out).Nullable()
 	}
 	return in, out, true
 }

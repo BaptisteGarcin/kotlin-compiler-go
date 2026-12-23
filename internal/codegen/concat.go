@@ -171,16 +171,11 @@ func concatRecv(x *syntax.Call) syntax.Expr {
 // kotlinc's normalizeArgument, and Int for Byte and Short, which no
 // valueOf or append takes, where plain.
 func concatNormal(t types.Type, plain bool) types.Type {
-	if t.IsParam() {
-		b := t.Param().ErasureBound()
-		switch {
-		case b.NonNull() == types.StringType:
+	if t = types.HeldAs(t); t.IsParam() {
+		if t.Param().ErasureBound().NonNull() == types.StringType {
 			return types.StringType.Nullable()
-		case b.IsPrimitive() && !b.N && !types.MayBeNull(t):
-			t = b
-		default:
-			return t
 		}
+		return t
 	}
 	if plain && (t.K == types.Byte || t.K == types.Short) && !t.N {
 		return types.IntType
@@ -479,7 +474,7 @@ func genericCall(x syntax.Expr) *syntax.Call {
 		x = i.Call
 	}
 	c, ok := x.(*syntax.Call)
-	if !ok || c == nil || c.Sym == nil || c.Ctor != nil || c.Builtin != types.NotBuiltin || c.SAM || !c.Sym.Ret.IsParam() {
+	if !ok || c == nil || c.Sym == nil || c.Ctor != nil || c.Builtin != types.NotBuiltin || c.SAM || !c.Sym.Ret.IsParam() || types.HeldAs(c.Sym.Ret).IsPrimitive() {
 		return nil
 	}
 	if m, ok := c.Fun.(*syntax.Member); ok && m.Safe {

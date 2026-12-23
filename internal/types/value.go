@@ -51,10 +51,11 @@ func Unboxed(t Type) bool {
 }
 
 // Repr returns the type that represents values of type t on the JVM: the
-// underlying type for an unboxed value class type, t for others.
+// underlying type for an unboxed value class type, the primitive type for
+// a type parameter bounded by one, t for others.
 func Repr(t Type) Type {
 	if !Unboxed(t) {
-		return t
+		return HeldAs(t)
 	}
 	r := Repr(t.C.Underlying.Type)
 	if t.N {

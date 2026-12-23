@@ -1905,7 +1905,7 @@ func (c *Checker) checkInheritance(d *syntax.ClassDecl) {
 		if !f.Suspend && f.Ret.IsPrimitive() {
 			// As boxedReturns does, for object expressions too.
 			for _, o := range over {
-				if d := types.FunDesc(o); d != "" && !strings.HasSuffix(d, ")"+primDesc(f.Ret)) {
+				if returnsBoxed(o.Ret, types.FunDesc(o), f.Ret) {
 					f.BoxedRet = true
 				}
 			}
@@ -3545,7 +3545,7 @@ func (c *Checker) boxedReturns() {
 				continue
 			}
 			for _, o := range c.overridden(cls, fd.Sym) {
-				if d := types.FunDesc(o); d != "" && !strings.HasSuffix(d, ")"+primDesc(fd.Sym.Ret)) {
+				if returnsBoxed(o.Ret, types.FunDesc(o), fd.Sym.Ret) {
 					fd.Sym.BoxedRet = true
 				}
 			}
@@ -3566,7 +3566,7 @@ func (c *Checker) boxedReturns() {
 				continue
 			}
 			for _, o := range c.overriddenProps(cls, p) {
-				if o.getter != "" && !strings.HasSuffix(o.getter, ")"+primDesc(p.Type)) {
+				if returnsBoxed(o.t, o.getter, p.Type) {
 					p.BoxedGetter = true
 					if p.Getter != nil {
 						p.Getter.BoxedRet = true
@@ -3575,6 +3575,14 @@ func (c *Checker) boxedReturns() {
 			}
 		}
 	}
+}
+
+// returnsBoxed reports whether an override whose result is the primitive
+// type prim returns it boxed for a member it overrides, whose result has
+// type t and whose descriptor is d: one that returns a reference, or a
+// type parameter, even one held as a primitive, T : Int.
+func returnsBoxed(t types.Type, d string, prim types.Type) bool {
+	return d != "" && (t.IsParam() || !strings.HasSuffix(d, ")"+primDesc(prim)))
 }
 
 // primDesc returns the descriptor of a primitive type.

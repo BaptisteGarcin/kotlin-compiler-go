@@ -51,6 +51,9 @@ type File struct {
 	Common  bool
 	Imports []*Import
 	Decls   []Decl
+	// PrimParams are set by the checker: the type parameters declared in
+	// the file that are bounded by a primitive type (see types.HeldAs).
+	PrimParams []*types.TypeParamSym
 	// Expects are the file's expect declarations. kc compiles for the
 	// JVM only, where the actual declarations are the ones that count, so
 	// these are only checked against them.

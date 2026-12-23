@@ -383,16 +383,10 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 	if cp.Default != nil {
 		// constructor-impl$default, for a call that omits the value,
 		// computes its default value.
-		g.code = c.NewMethod(cf.AccPublic|cf.AccStatic|cf.AccSynthetic, "constructor-impl$default", defaultsDesc("("+ud+")"+ud, 1, ctorMarker))
+		g.code = c.NewMethod(cf.AccPublic|cf.AccStatic|cf.AccSynthetic, "constructor-impl$default", defaultsDesc("("+ud+")"+ud, cls.Ctor.Params, 1, ctorMarker))
 		g.prefix = "constructor_impl$default$lambda"
-		g.code.AllocLocal(ud)
-		masks := g.allocMasks(1, ctorMarker)
-		skip := cf.NewLabel()
-		g.jumpIfPassed(masks, 0, skip)
-		g.exprAs(cp.Default, u.Type)
-		g.code.Local(storeOp(u.Type), 0)
-		g.code.Place(skip)
-		g.code.Local(loadOp(u.Type), 0)
+		g.fillDefaults([]*syntax.Param{&cp.Param}, cls.Ctor.Params)
+		g.code.Local(loadOp(u.Type), g.slot(cls.Ctor.Params[0]))
 		g.code.Invoke(cf.INVOKESTATIC, cls.Name, "constructor-impl", "("+ud+")"+ud)
 		g.code.Op(returnOp(u.Type))
 		g.check()
@@ -428,7 +422,7 @@ func (g *gen) valueCtorCall(x *syntax.Call) {
 	if mask.any() {
 		// Arguments omitted: their default values.
 		g.pushMask(mask, len(f.Params))
-		g.code.Invoke(cf.INVOKESTATIC, x.Ctor.Name, "constructor-impl$default", defaultsDesc(d, len(f.Params), ctorMarker))
+		g.code.Invoke(cf.INVOKESTATIC, x.Ctor.Name, "constructor-impl$default", defaultsDesc(d, f.Params, len(f.Params), ctorMarker))
 		return
 	}
 	g.callStatic(f, x.Ctor.Name, "constructor-impl", d)
@@ -495,7 +489,7 @@ func (g *gen) valueSecondary(cd *syntax.ClassDecl, sc *syntax.SecondaryCtor) {
 		if f.Private {
 			access &^= cf.AccPublic
 		}
-		g.code = g.cls.NewMethod(access, "constructor-impl$default", defaultsDesc(d, len(f.Params), ctorMarker))
+		g.code = g.cls.NewMethod(access, "constructor-impl$default", defaultsDesc(d, f.Params, len(f.Params), ctorMarker))
 		g.prefix = "constructor_impl$default$lambda"
 		g.fillDefaults(sc.Params, f.Params)
 		for _, p := range f.Params {
@@ -686,6 +680,7 @@ func (g *gen) valueGet(p *types.VarSym) {
 // whose Any members are called on its box. A Unit receiver, which has no
 // value, is the kotlin.Unit object.
 func (g *gen) boxReceiver(rt types.Type) {
+	rt = types.HeldAs(rt)
 	switch {
 	case types.Unboxed(rt):
 		g.boxValue(rt)

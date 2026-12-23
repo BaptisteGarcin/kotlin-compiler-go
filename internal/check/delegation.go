@@ -409,6 +409,9 @@ func hasImpl(impls *types.ClassSym, g *types.FunSym) bool {
 	if g.Ext {
 		n++ // and the receiver of a member extension: val T.prop
 	}
+	if g.Suspend {
+		n++ // and the continuation
+	}
 	for _, h := range impls.Statics[g.JVM()] {
 		// A composable's takes the Composer and the change flags too.
 		if len(h.Params) == n || g.Composable && len(h.Params) > n {

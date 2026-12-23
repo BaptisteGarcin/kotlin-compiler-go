@@ -1995,7 +1995,7 @@ func (g *gen) loadDelegate(st *syntax.SuperType) {
 	switch {
 	case p != nil && types.Unboxed(p.Type):
 		g.boxValue(p.Type) // a val property of a value class
-	case p != nil && p.Type.IsPrimitive():
+	case p != nil && types.HeldAs(p.Type).IsPrimitive():
 		g.box(p.Type) // a val property of a primitive type, Comparable
 	}
 }
@@ -2292,7 +2292,7 @@ func (g *gen) ctorCall(x *syntax.Call) {
 	}
 	if mask := g.callArgs(x, f); mask.any() {
 		g.pushMask(mask, len(f.Params))
-		d = defaultsDesc(d, len(f.Params), ctorMarker)
+		d = defaultsDesc(d, f.Params, len(f.Params), ctorMarker)
 	} else if enum && x.Ctor != g.owner {
 		d = g.marker(d)
 	} else if x.Ctor != g.owner && g.viaMarker(f) {
@@ -2701,7 +2701,7 @@ func (g *gen) defaults(fd *syntax.FunDecl, owner *types.ClassSym) {
 		// are public or private.
 		access &^= cf.AccPublic
 	}
-	g.code = g.cls.NewMethod(access, f.JVM()+"$default", defaultsDesc("("+recv+d[1:], types.DefaultBits(f), objMarker))
+	g.code = g.cls.NewMethod(access, f.JVM()+"$default", defaultsDesc("("+recv+d[1:], f.Params, types.DefaultBits(f), objMarker))
 	g.cls.Throws(f.Throws...) // as kotlinc declares them
 	copied := (fd.Inline || inlineAccessor(fd)) && !f.Private
 	if copied {
@@ -2809,7 +2809,12 @@ func (g *gen) fillDefaults(params []*syntax.Param, syms []*types.VarSym) {
 // mask's bit of the first parameter: as kotlinc's, a function's context
 // parameters come before it.
 func (g *gen) fillDefaultsCont(params []*syntax.Param, syms []*types.VarSym, shift int, suspend bool, prologue func()) int {
+	boxes := map[*types.VarSym]int{} // the locals of the boxed ones
 	for _, p := range syms {
+		if boxedDefault(p) {
+			boxes[p] = g.code.AllocLocal(types.BoxedDesc(types.HeldAs(p.Type)))
+			continue
+		}
 		g.setSlot(p, g.code.AllocLocal(paramDesc(p.Type)))
 		g.named(p)
 	}
@@ -2829,6 +2834,19 @@ func (g *gen) fillDefaultsCont(params []*syntax.Param, syms []*types.VarSym, shi
 		skip := cf.NewLabel()
 		g.jumpIfPassed(masks, shift+j, skip)
 		g.argAs(p.Default, p.Sym.Type) // a Unit one is kotlin.Unit
+		if box, ok := boxes[syms[j]]; ok {
+			// The value goes to a local of its own, as an argument's does.
+			t, end := types.HeldAs(p.Sym.Type), join(types.HeldAs(p.Sym.Type))
+			g.code.Jump(cf.GOTO, end)
+			g.code.Place(skip)
+			g.code.Local(cf.ALOAD, box)
+			g.unbox(t)
+			g.code.Place(end)
+			g.setSlot(syms[j], g.code.AllocLocal(desc(t)))
+			g.named(syms[j])
+			g.code.Local(storeOp(t), g.slot(syms[j]))
+			continue
+		}
 		g.code.Local(storeOp(p.Sym.Type), g.slot(p.Sym))
 		g.code.Place(skip)
 	}
@@ -2851,7 +2869,7 @@ func (g *gen) defaultConstructor(ctor *types.FunSym, params []*syntax.Param) {
 	if ctor.Private || enum {
 		access = cf.AccSynthetic // as kotlinc's: its package calls it
 	}
-	g.code = g.cls.NewMethod(access, "<init>", defaultsDesc(d, len(ctor.Params), ctorMarker))
+	g.code = g.cls.NewMethod(access, "<init>", defaultsDesc(d, ctor.Params, len(ctor.Params), ctorMarker))
 	g.prefix = "_init_$default$lambda"
 	g.retType = types.UnitType
 	g.loops, g.tries = nil, nil
@@ -3157,7 +3175,7 @@ func (g *gen) staticInit(cd *syntax.ClassDecl) {
 			}
 			if mask.any() {
 				g.pushMask(mask, len(f.Params))
-				d = defaultsDesc(d, len(f.Params), ctorMarker)
+				d = defaultsDesc(d, f.Params, len(f.Params), ctorMarker)
 			}
 			g.code.Invoke(cf.INVOKESPECIAL, cls.Name, "<init>", d)
 			g.code.FieldInsn(cf.PUTSTATIC, cls.Name, e.Name, self)

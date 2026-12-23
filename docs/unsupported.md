@@ -1477,13 +1477,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 - `-java-parameters` gives the parameters of the synthetic methods that
   `kc` writes differently, those of lambdas and local functions, `kc`'s
   own names.
-- Under `-jvm-default=disable`, the `DefaultImpls` method of an
-  interface that inherits a `suspend` member with a body from a generic
-  interface takes the member's own erased parameters,
-  `d(J, Object, Continuation)`, where `kotlinc` takes those of the
-  supertype's arguments, `d(J, String, Continuation)`. A class
-  that one compiler compiles can't inherit such a member from a
-  subinterface that the other does.
 - The `DefaultImpls` method of the program's interface inline member
   (under `-jvm-default=enable`) calls the default method through a
   synthetic `access$name$jd`; `kotlinc` copies the body there.
@@ -1524,11 +1517,33 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   one, `kotlinc` writes the alias as the type's abbreviation, and `kc`
   writes the type expanded. Types written with an alias keep it, at
   every level.
-- A type parameter bounded by a primitive type (`T : Int`, which
-  `kotlinc` warns is final) is the boxed primitive (`Integer`) in
-  descriptors, as a generic function's parameter or result and as the
-  underlying value of a value class (`value class W<T : Int>(val s: T)`);
-  `kotlinc` uses the primitive (`int`) wherever the type isn't nullable.
+- A type parameter bounded by a value class (`fun <T : V> f(t: T)`) is
+  the box in descriptors, `f(LV;)`; `kotlinc` uses the underlying value,
+  and mangles the name, where the type isn't nullable.
+- The nullable type of a type parameter bounded by another that is
+  bounded by a primitive type, `U?` of `<T : Int, U : T>`, is the boxed
+  primitive in descriptors, as `T?` is. `kotlinc` uses the primitive
+  (`int`), which holds no null: its code fails verification where one is
+  passed.
+- A `@Composable` function's parameter of a type parameter bounded by a
+  primitive type that has a default value (`@Composable fun <T : Int>
+  P(t: T = 1)`) is the primitive; the Compose compiler plugin's is the
+  box.
+- A class's members that class delegation implements (`class X(i: I<Int>)
+  : I<Int> by i`), and its overrides of member extension properties,
+  whose results are of a type parameter that is a primitive type there,
+  return the primitive; `kotlinc`'s return the box (`Integer getP()`). So
+  do, under `-jvm-default=disable`, the methods that call a generic
+  interface's `DefaultImpls`.
+- Under `-jvm-default=disable`, an interface that overrides a generic
+  interface's member has no bridge with the erased descriptor;
+  `kotlinc`'s has. Under `enable`, a class that inherits such an override
+  of a suspend member lacks its erased bridge.
+- The checked members of a class that extends a Kotlin collection class
+  (`contains(int)` of an `AbstractList<Int>`) aren't marked as bridges,
+  and an `AbstractMap`'s has no `getOrDefault` of its own types.
+  `remove` of a `MutableList<Long>` or a `MutableSet<Long>` takes the box,
+  and `kotlinc`'s the primitive.
 - Annotations on type parameters, and on types, are in metadata, but not
   in `RuntimeVisibleTypeAnnotations` attributes, where `kotlinc` writes
   those on type parameters (and those on types too with

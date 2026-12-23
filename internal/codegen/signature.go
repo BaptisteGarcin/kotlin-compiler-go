@@ -403,8 +403,8 @@ type sigPart struct {
 func typedPart(t types.Type, ref *syntax.TypeRef) sigPart { return sigPart{t: t, ref: ref} }
 
 // member writes the type of a parameter, result or field whose
-// descriptor is d, in mode m: d itself if it is a primitive's, or if the
-// part's type isn't known or doesn't erase to it.
+// descriptor is d, in mode m: d itself if it is a primitive's, but for a
+// T : Int, or if the part's type isn't known or doesn't erase to it.
 func (w *sigWriter) member(p sigPart, d string, m wildMode) {
 	if p.erase && d == "Ljava/lang/Object;" {
 		w.WriteString(d)
@@ -429,7 +429,7 @@ func (w *sigWriter) member(p sigPart, d string, m wildMode) {
 		}
 		ref = nil // a value class's underlying value
 	}
-	if len(d) == 1 || t.K == types.Invalid || t.K == types.Unit {
+	if len(d) == 1 && !t.IsParam() || t.K == types.Invalid || t.K == types.Unit {
 		w.WriteString(d)
 		return
 	}

@@ -968,27 +968,20 @@ func (g *gen) lvalue(x syntax.Expr) lvalue {
 			// super.p = v calls the supertype's accessors directly.
 			t := x.T.Flex()
 			lv := lvalue{t: t, prepare: func() { g.superThis(s) }, recv: 1}
-			if f := x.Getter; f != nil {
-				param := x.Setter.Params[0].Type
-				lv.load = func() {
-					g.invokeSuperBody(s, f.Owner, f.JVM(), f.Desc)
-					g.coerce(types.JVMRet(f), t)
-				}
-				lv.store = func() {
-					g.coerce(t, param)
-					g.invokeSuperBody(s, x.Setter.Owner, x.Setter.JVM(), x.Setter.Desc)
-					g.pop(types.JVMRet(x.Setter))
-				}
-				return lv
+			var get, set *types.FunSym
+			if x.Getter != nil {
+				get, set = g.superFun(s, x.Getter), g.superFun(s, x.Setter)
+			} else {
+				get, set = g.superGetter(s, x.Prop), g.superSetter(s, x.Prop)
 			}
-			p := x.Prop
 			lv.load = func() {
-				g.invokeSuperBody(s, p.Owner, types.GetterJVM(p), "()"+desc(types.GetterType(p)))
-				g.coerce(types.GetterType(p), t)
+				g.invokeSuperBody(s, get)
+				g.coerce(types.JVMRet(get), t)
 			}
 			lv.store = func() {
-				g.coerce(t, types.FieldType(p))
-				g.invokeSuperBody(s, p.Owner, types.SetterJVM(p), "("+desc(types.FieldType(p))+")V")
+				g.coerce(t, set.Params[0].Type)
+				g.invokeSuperBody(s, set)
+				g.pop(types.JVMRet(set))
 			}
 			return lv
 		}
