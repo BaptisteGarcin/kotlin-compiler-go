@@ -891,11 +891,11 @@ func (c *Checker) narrowedTo(cur, t types.Type, subclass bool) types.Type {
 // paramIntersection returns t & cur for a smart cast of a value of a type
 // parameter's type cur to a class type t, as K2 has it: o of type T is
 // a String & T after o is String, which is still a T, as listOf(o) for
-// an expected Collection<T> needs. Not to a primitive type or a value
-// class, whose values are represented otherwise.
+// an expected Collection<T> needs. A V & T of a value class V is held as
+// a V (see types.HeldAs).
 func (c *Checker) paramIntersection(cur, t types.Type) (types.Type, bool) {
 	a, b := cur.Flex(), t.NonNull()
-	if a.K != types.TypeParam || a.IsIntersection() || types.IsValue(b) {
+	if a.K != types.TypeParam || a.IsIntersection() {
 		return types.InvalidType, false
 	}
 	switch {

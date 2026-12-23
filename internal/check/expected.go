@@ -157,8 +157,12 @@ func (c *Checker) elvisRight(y syntax.Expr, want, xt types.Type, hint bool) type
 // or, as K2 takes the branches' common supertype, within one of target's
 // generic supertypes, as R.Err(rest)'s V is the String of R<I, String>
 // in when (r) { is R.Err -> R.Err(r.rest); is R.Val -> R.Val("", r.rest) }.
-// It returns nil if t is within none.
+// A nullable t, as the T? of if (b) nullable() else "", is within target's
+// nullable. It returns nil if t is within none.
 func (c *Checker) branchTrial(s *system, t, target types.Type) *system {
+	if t.N && !types.MayBeNull(target) {
+		target = target.Nullable()
+	}
 	trial := s.clone()
 	if trial.sub(t, target); trial.ok {
 		return trial

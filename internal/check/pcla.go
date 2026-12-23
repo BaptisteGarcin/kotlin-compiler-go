@@ -1268,17 +1268,22 @@ func (c *Checker) pclaRefVars(p syntax.Pos, r *syntax.CallableRef, f *types.FunS
 // is completed on its own: as an argument, println(foo { it.length } ?:
 // ""), K2 analyzes the lambda before K is fixed, with T its bound, Any.
 func (c *Checker) elvisHint(s *system, params []types.Type) {
-	if s.elvisWant.K == types.Invalid {
+	if s.elvisWant == nil {
 		return
 	}
 	ret, want := s.elvisRet, s.elvisWant
-	s.elvisWant = types.InvalidType
+	s.elvisWant = nil
 	if len(c.stubVars(s, params, nil)) == 0 {
 		return
 	}
+	yt, ok := c.elvisRightType(want)
+	if !ok {
+		return
+	}
+	yt = starsBounded(yt).Nullable()
 	trial := s.clone()
-	if trial.sub(ret, want); trial.ok {
-		s.sub(ret, want)
+	if trial.sub(ret, yt); trial.ok {
+		s.sub(ret, yt)
 	}
 }
 
@@ -1293,11 +1298,24 @@ func (c *Checker) standalone(x syntax.Expr) syntax.Expr {
 	return x
 }
 
-// elvisRightType is elvisRightFirst, for elvisHint: a literal's type is
-// known too, as is that of a string template or of "a" + b, and an elvis
-// in parentheses has its right side's if its left is a call with a
-// lambda, which takes its own from it.
-func (c *Checker) elvisRightType(y syntax.Expr) (types.Type, bool) {
+// elvisRightType returns the type of the first of ys, the right sides of
+// the elvises that a call is on the left of, that has one of its own: T
+// of nullable() ?: nullable() ?: "" is String.
+func (c *Checker) elvisRightType(ys []syntax.Expr) (types.Type, bool) {
+	for _, y := range ys {
+		if t, ok := c.elvisRightOwn(y); ok {
+			return t, true
+		}
+	}
+	return types.InvalidType, false
+}
+
+// elvisRightOwn is elvisRightFirst for any right side: the type of a
+// string template or of "a" + b is known too, an elvis in parentheses has
+// its right side's if its left is a call with a lambda, which takes its
+// own from it, and a copy of what can't be checked twice, as an if, a
+// when, a try or a call with a lambda, is checked on trial.
+func (c *Checker) elvisRightOwn(y syntax.Expr) (types.Type, bool) {
 	switch y := y.(type) {
 	case *syntax.StringLit:
 		return types.StringType, true
@@ -1312,12 +1330,19 @@ func (c *Checker) elvisRightType(y syntax.Expr) (types.Type, bool) {
 				return types.StringType, true
 			}
 		case ok && hasLambda(call.Args):
-			return c.elvisRightType(y.Y)
+			return c.elvisRightOwn(y.Y)
 		case simpleExpr(y.X) && (simpleExpr(y.Y) || isLiteral(y.Y)):
 			return c.trialType(y)
 		}
 	}
-	return c.elvisRightFirst(y)
+	if call, ok := y.(*syntax.Call); simpleExpr(y) || isLiteral(y) || ok && c.clArg(call) != nil {
+		return c.elvisRightFirst(y)
+	}
+	switch y.(type) {
+	case *syntax.Jump, *syntax.NullLit:
+		return c.elvisRightFirst(y)
+	}
+	return c.trialTypeOf(y)
 }
 
 // pclaRecvMismatch reports, after the receiver check at n of call x of

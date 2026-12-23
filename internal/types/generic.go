@@ -416,7 +416,8 @@ func AcceptsNull(t Type) bool {
 // as on the JVM, or t: as kotlinc, whose erasure of T is the bound itself,
 // an int for a T : Int and an Integer for its T?, and a V, unboxed, for a
 // T : V and a V? for its T? or for a T : V?. A T : Int? is an Integer, as
-// is the value of an intersection or a union type.
+// is the value of an intersection or a union type, but for V & T, what a
+// smart cast of a T to V gives it, which is a V.
 func HeldAs(t Type) Type {
 	if t.K != TypeParam {
 		return t
@@ -425,6 +426,11 @@ func HeldAs(t Type) Type {
 	null := false // whether a bound is nullable
 	for b.K == TypeParam {
 		p := b.Param()
+		if p.Intersection && len(p.Bounds) == 2 && IsValue(p.Bounds[0]) && p.Bounds[1].K == TypeParam {
+			null = null || b.N
+			b = p.Bounds[0]
+			break
+		}
 		if p.Intersection || p.Union || ParamCycle(p) {
 			return t
 		}

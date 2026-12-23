@@ -344,9 +344,10 @@ type system struct {
 	// completes it as K2's postponed call.
 	dep *stubRun
 	// elvisRet and elvisWant are the result type of a call on the left
-	// of an elvis and the type its right side gives it, where nothing
+	// of an elvis and the right sides whose type gives it, where nothing
 	// else is expected (see elvisHint).
-	elvisRet, elvisWant types.Type
+	elvisRet  types.Type
+	elvisWant []syntax.Expr
 	// stubOut is the type parameter whose variable captures an out
 	// projection of a builder's variable, which can't be inferred (see
 	// sub): the argument of that type doesn't fit either (see

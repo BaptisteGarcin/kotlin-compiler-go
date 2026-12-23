@@ -2821,6 +2821,13 @@ func (p *parser) matching(j int) int {
 
 func (p *parser) parseBlock() *Block {
 	b := &Block{P: p.expect(LBRACE).Pos}
+	p.parseStmts(b)
+	return b
+}
+
+// parseStmts parses the statements of block b, a lambda's too, and the }
+// that ends it.
+func (p *parser) parseStmts(b *Block) {
 	p.skipSemis()
 	for !p.at(RBRACE) {
 		st := p.parseStmt()
@@ -2842,7 +2849,6 @@ func (p *parser) parseBlock() *Block {
 		p.skipSemis()
 	}
 	b.End = p.next().Pos
-	return b
 }
 
 // parseBody parses a control structure body: a block or a single statement.
@@ -3910,13 +3916,7 @@ func (p *parser) parseLambda() *Lambda {
 		l.Arrow = true
 	}
 	l.Body = &Block{P: p.tok().Pos}
-	p.skipSemis()
-	for !p.at(RBRACE) {
-		l.Body.Stmts = append(l.Body.Stmts, p.parseStmt())
-		p.endOfStatement()
-		p.skipSemis()
-	}
-	l.Body.End = p.next().Pos
+	p.parseStmts(l.Body)
 	return l
 }
 

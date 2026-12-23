@@ -3334,10 +3334,7 @@ func (c *Checker) samTrial(s *system, l *syntax.Lambda, p types.Type, noSAM, var
 	}
 	lc := cloneTree(l)
 	trial := s.clone()
-	// The objects and local classes it declares aren't the program's.
-	n, a, checked, classes, anons := len(c.errs), c.ambiguities, c.checked, c.classes, c.file.Anon
-	anon, named, objs := maps.Clone(c.anonCount), maps.Clone(c.file.Named), maps.Clone(c.samObjs)
-	c.checked = maps.Clone(checked)
+	n, undo := len(c.errs), c.startTrial()
 	if c.samTrials == nil {
 		c.samTrials = map[*syntax.Lambda]bool{}
 	}
@@ -3347,8 +3344,7 @@ func (c *Checker) samTrial(s *system, l *syntax.Lambda, p types.Type, noSAM, var
 	trial.fixVarsIn(pt)
 	q := trial.apply(pt).Flex().NonNull()
 	errs := slices.Clone(c.errs[n:])
-	c.errs, c.ambiguities, c.checked, c.classes, c.file.Anon = c.errs[:n], a, checked, classes, anons[:len(anons):len(anons)]
-	c.anonCount, c.file.Named, c.samObjs = anon, named, objs
+	undo()
 	if q.HasVars() || !trial.ok {
 		c.errs = append(c.errs, errs...)
 		return pt
@@ -4567,14 +4563,6 @@ type stubRun struct {
 	s    *system
 	vars []*types.TypeParamSym
 	cons [][2]types.Type
-	// anyArgs are the constraints of cons on Any? that a type argument
-	// gave, as Controller<S> <: Controller<out Any?> gives S <: Any?,
-	// which infer the variable, as in K2. The others say nothing in kc:
-	// K2 counts a top-level one too, of consumeNullableAny(
-	// getTypeVariable()), but not where the receiver is smart cast, as
-	// to DerivedBuildee<*> (KT-55281), for an intersection override's
-	// result type that kc doesn't make.
-	anyArgs map[[2]types.Type]bool
 	// joined are the systems of the calls in the lambda that joined the
 	// run (see join), whose variables are stubs too.
 	joined []*system
@@ -4720,19 +4708,41 @@ func (r *stubRun) nested() bool {
 	return false
 }
 
+// castBuilder reports whether a value whose type has one of r's variables
+// as a type argument, as a builder's receiver, is smart cast to another
+// class in the scope under check.
+func (r *stubRun) castBuilder() bool {
+	ours := func(u types.Type) bool { return u.K == types.TypeVar && slices.Contains(r.vars, u.Param()) }
+	for s := r.s.c.scope; s != nil; s = s.parent {
+		for _, k := range s.narrows {
+			d := k.sym.Type
+			if !k.onlyNot && d.K == types.Class && (k.t.K != d.K || k.t.C != d.C) && d.Has(ours) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // add records t <: u in r, and reports whether it agrees with the
 // constraints recorded so far and the variables' declared bounds: as in
 // Kotlin, a candidate that would make them disagree isn't applicable.
 // consume(getTypeVariable()) after setTypeVariable(TargetType()) calls
 // consume(Any), not consume(DifferentType).
+//
+// A bound Any?, of consumeNullableAny(getTypeVariable()), infers the
+// variable if nothing else does, but not once a smart cast of the
+// builder, as this as DerivedBuildee<*>, is in scope: K2 types
+// getTypeVariable() there as an intersection, which is an Any? whatever
+// the variable is (KT-55281). kc types it as the variable, so it doesn't
+// record the bound, not that of a value read before the cast either,
+// which K2 does. A type argument's bound counts, as Controller<S>'s to be
+// a Controller<out Any?>.
 func (r *stubRun) add(t, u types.Type) bool {
-	r.cons = append(r.cons, [2]types.Type{t, u})
-	if u.K == types.Any && u.N && r.s.c.argNest > 0 {
-		if r.anyArgs == nil {
-			r.anyArgs = map[[2]types.Type]bool{}
-		}
-		r.anyArgs[[2]types.Type{t, u}] = true
+	if u.K == types.Any && u.N && r.s.c.argNest == 0 && r.castBuilder() {
+		return true
 	}
+	r.cons = append(r.cons, [2]types.Type{t, u})
 	trial, _ := r.fixAll()
 	if !trial.ok || slices.ContainsFunc(trial.errs[len(r.s.errs):], func(e inferError) bool { return !strings.HasPrefix(e.msg, "cannot infer") }) {
 		r.cons = r.cons[:len(r.cons)-1]
@@ -4885,7 +4895,7 @@ func (r *stubRun) build(saved map[*types.TypeParamSym]*stubRun) (*system, [][2]t
 	}
 	for _, q := range outers {
 		for _, k := range q.cons {
-			if k[0] != k[1] && trial.owns(k[0]) && trial.owns(k[1]) && !(k[1].K == types.Any && k[1].N) {
+			if k[0] != k[1] && trial.owns(k[0]) && trial.owns(k[1]) {
 				trial.sub(k[0], k[1])
 			}
 		}
@@ -4921,16 +4931,15 @@ func (r *stubRun) build(saved map[*types.TypeParamSym]*stubRun) (*system, [][2]t
 }
 
 // useful returns the constraints of r that say something in trial, a
-// system with r's variables. The constraints must agree: println(get(0)),
-// which every println takes, gives get's E none. Those with the variables
-// of other calls' systems, finished, and trivial ones, say nothing.
+// system with r's variables. Those with the variables of other calls'
+// systems, finished, and trivial ones, say nothing.
 // Nothing says something only of a variable that nothing else does:
 // yield(throw e) alone gives Buildee<Nothing>.
 func (r *stubRun) useful(trial *system) [][2]types.Type {
 	var useful, nothing [][2]types.Type
 	for _, k := range r.cons {
 		switch {
-		case (k[1].K == types.Any && k[1].N && !r.anyArgs[k]) || k[0] == k[1] || !trial.owns(k[0]) || !trial.owns(k[1]):
+		case k[0] == k[1] || !trial.owns(k[0]) || !trial.owns(k[1]):
 		case k[0].K == types.Nothing:
 			nothing = append(nothing, k)
 		default:
@@ -4980,7 +4989,7 @@ func (r *stubRun) project(trial *system, useful [][2]types.Type) [][2]types.Type
 	var own [][2]types.Type
 	for _, k := range ks {
 		a, b := vals.Apply(k[0]), vals.Apply(k[1])
-		if r.s.owns(a) && r.s.owns(b) && (a.HasVars() || b.HasVars()) && !(b.K == types.Any && b.N && !r.anyArgs[k]) {
+		if r.s.owns(a) && r.s.owns(b) && (a.HasVars() || b.HasVars()) {
 			own = append(own, [2]types.Type{a, b})
 		}
 	}
@@ -5026,9 +5035,11 @@ func (c *Checker) fixedStub(t types.Type) types.Type {
 
 // recvStub is fixedStub of t, the type of receiver x, but for a
 // lambda's parameter whose type only a builder's variable gives (see
-// frozenStubs), which stays unfixed.
+// frozenStubs), and a variable that an assignment smart casts to it, x
+// after x = get() for a var x: Any?, which stay unfixed.
 func (c *Checker) recvStub(x syntax.Expr, t types.Type) types.Type {
-	if id, ok := x.(*syntax.Ident); ok && id.Sym != nil && c.frozenSyms[id.Sym] {
+	if id, ok := x.(*syntax.Ident); ok && id.Sym != nil && (c.frozenSyms[id.Sym] ||
+		id.Sym.Type.K == types.Any && c.stub(t.Flex()) != nil) {
 		return t
 	}
 	if c.capturedStub(x, t) {

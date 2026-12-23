@@ -1,7 +1,6 @@
 package check
 
 import (
-	"maps"
 	"slices"
 
 	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
@@ -130,17 +129,13 @@ func (c *Checker) elaCheckLambda(l *syntax.Lambda, w lambdaWant) types.Type {
 // the program's.
 func (c *Checker) elaTailUninferred(l *syntax.Lambda, w lambdaWant) bool {
 	lc := cloneTree(l)
-	n, a, checked, classes, anons := len(c.errs), c.ambiguities, c.checked, c.classes, c.file.Anon
-	anon, named, objs := maps.Clone(c.anonCount), maps.Clone(c.file.Named), maps.Clone(c.samObjs)
-	c.checked = maps.Clone(checked)
+	n, undo := len(c.errs), c.startTrial()
+	defer undo()
 	c.checkLambda(lc, w)
 	at := syntax.StartPos(lc.Body.Stmts[len(lc.Body.Stmts)-1].(*syntax.ExprStmt).X)
-	failed := returnsTo(lc) && slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool {
+	return returnsTo(lc) && slices.ContainsFunc(c.errs[n:], func(e *syntax.Error) bool {
 		return e.Name == "CANNOT_INFER_PARAMETER_TYPE" && !e.Pos.Before(at)
 	})
-	c.errs, c.ambiguities, c.checked, c.classes, c.file.Anon = c.errs[:n], a, checked, classes, anons[:len(anons):len(anons)]
-	c.anonCount, c.file.Named, c.samObjs = anon, named, objs
-	return failed
 }
 
 // labeledReturn reports whether block b has a return@label, outside the

@@ -731,10 +731,14 @@ own tests.
     type, `TargetType`, as in K2 (KT-59426); the lambda's own tree keeps
     the type the other calls gave it.
   - A builder's variable whose only bound is a top-level `Any?`, as of
-    `consumeNullableAny(getTypeVariable())`, isn't inferred, where K2
-    infers `Any?` (but not after `this as DerivedBuildee<*>`,
-    KT-55281). One that a type argument gives,
-    `Controller<S>` as a `Controller<out Any?>`, infers it, as in K2.
+    `consumeNullableAny(getTypeVariable())`, is inferred as `Any?`, as
+    in K2, but not where the builder is smart cast, after
+    `this as DerivedBuildee<*>` (KT-55281). There K2 still counts the
+    bound of a local that the value was assigned to first,
+    `val x = getTypeVariable()`, and kc doesn't.
+  - A `var x: Any?` assigned a value of a builder's variable's type is
+    smart cast to it as an argument of an overloaded function, where K2
+    chooses by the declared type: `x = get(); println(x)` is ambiguous.
   - A collection literal whose expected type is a builder's variable,
     `getOrPut(k) { [] }`, is postponed as in K2 and takes its class from
     the builder's other constraints. A smart cast of a builder's value,
@@ -762,10 +766,16 @@ own tests.
     `elvis(x: K?, y: K)` does, where the elvis's type is inferred from
     it alone: `val x = find { it.length } ?: ""`, an inferred body, a
     receiver or a statement. Not where the elvis is a generic call's
-    argument, `listOf(find { it.length } ?: "")`, nor where the right
-    side has a lambda, an `if`, a `when` or a `try`, or is a call on a
-    literal, `1 to 2`. On the right of `==`, or in `"" + x`, `kc`
-    compiles it, where K2 expects an `Any?` and rejects it.
+    argument, `listOf(find { it.length } ?: "")`, nor in a builder's
+    lambda where the right side has a lambda, an `if`, a `when` or a
+    `try`, or is a call on a literal, `1 to 2`. A branch of the right
+    side that only its expected type infers, the `nul()` of
+    `find { it.length } ?: if (b) nul() else ""`, isn't inferred. On the
+    right of `==`, or in `"" + x`, `kc` compiles it, where K2 expects an
+    `Any?` and rejects it.
+  - A builder's variable read on the left of an elvis that is an
+    `Any?` argument, `consume(get() ?: 1)`, is inferred from the right
+    side, `Int?`, where K2 infers `Any?`.
   - A call with two lambdas whose first returns a builder's call,
     `b(first = { buildList { add("") } }, second = { it.myExt() })`,
     infers the builder's variable before it checks the second lambda,
@@ -844,9 +854,10 @@ Java classes directly for the rest. Also:
   lambda or an object expression with classes of its own invokes, or
   that uses the `this` of a value class, is a function object, where
   `kotlinc` copies the lambda into theirs too, and so is a callable
-  reference (`f(::bar)`) for such a parameter. A call
-  of a suspend function in a lambda that `kotlinc` inlines into a suspend
-  function or lambda and `kc` doesn't is reported as not supported.
+  reference (`f(::bar)`) for such a parameter. A suspend call in a
+  lambda for a parameter that isn't crossinline is inlined with it, and
+  would be reported as not supported if `kc` didn't inline the lambda;
+  no code is known to need that.
 - A `return`, `break` or `continue` out of a lambda that a library's
   inline function calls in a `try` with a `finally` isn't compiled if
   the `finally` block never completes normally (it ends in a `throw`, or
@@ -1060,7 +1071,7 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   non-generic interfaces only when nothing else is shared), smart casts between a class type, `String` or a
   primitive type and an unrelated interface (`Int & A`, `Box<T> & A`), or of such an intersection to another (`C & A & B`),
   smart casts of a value of a type parameter's type to a class
-  type, a primitive type, `String` or another type parameter
+  type, a primitive type, a value class, `String` or another type parameter
   (`String & T`, `Int & T`, `T & R`), identity or safe equality of two
   generic class types or a cast of one to the other (`Box<T> & Box<A>`),
   an `is` check or cast of one to a subclass of another instance
@@ -1084,10 +1095,7 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   but only over the call's own constraints, not its value's use, and
   with the cast's type first. A variable whose upper constraints don't meet its declared
   bounds, as `T` of `fun <T : Foo> foo(): T?` for a `Bar?`, is inferred
-  from the constraints alone, where Kotlin infers `Foo & Bar`. A smart cast of a `T` to a value class is
-  that type alone, which a generic call expecting a `T` takes only
-  directly, as `listOf(o)`, not through another call, as `mapOf(o to o)`
-  for an `o` of a value class. A private
+  from the constraints alone, where Kotlin infers `Foo & Bar`. A private
   declaration whose inferred type is an intersection, as
   `private fun f(b: Boolean) = if (b) 1 else ""`, erases to the
   intersection's first type (here `Comparable`), where kotlinc erases it

@@ -1,0 +1,43 @@
+consume x
+[x]
+consume x
+[x, null]
+[x, 1]
+x
+[x, 1]
+consume x
+[x, null]
+consume x 2
+[x, 2]
+consume null
+consume x
+[x, 3]
+[x]
+[x, 4]
+consume x
+[x, 5]
+consume x
+x
+[x, 6]
+x
+[x, 7]
+consume x
+1
+[x, 8]
+consume x
+[x, 9]
+consume x
+consume 1
+consume x
+[x, 10]
+consume n
+[n]
+null
+[null]
+consume null
+[]
+consume x
+x
+[1, 1]
+consume null
+2

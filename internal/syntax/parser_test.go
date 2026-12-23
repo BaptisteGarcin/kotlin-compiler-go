@@ -160,6 +160,7 @@ func TestParseErrors(t *testing.T) {
 		{"context(a: A)", "1:1", "expected a declaration after the context parameters"},
 		{"fun f() { fun a() = 1; println(a()) }", "1:24", "Unexpected tokens (use ';' to separate expressions on the same line)"},
 		{"fun f() {\n  fun a() = 1\n  ; println(a())\n}", "3:5", "Unexpected tokens (use ';' to separate expressions on the same line)"},
+		{"fun f() { run { fun a() = 1; println(a()) } }", "1:30", "Unexpected tokens (use ';' to separate expressions on the same line)"},
 		{"fun f() { println(1);; }", "1:21", "expected newline or ';', found ';;'"},
 		{"val x = 1;;", "1:10", "expected newline or ';', found ';;'"},
 		{"class A3 { val x = 1 fun b() {} }", "1:22", "expected newline or ';'"},

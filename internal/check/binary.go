@@ -373,10 +373,16 @@ func (c *Checker) elvisExpr(x *syntax.Binary, want types.Type) types.Type {
 	}
 	c.sink = c.takeBranchSink()
 	sink, n := c.sink, len(c.errs)
+	rights := []syntax.Expr{x.Y}
+	if x == c.elvisInner {
+		rights = append(rights, c.elvisLeftOf...)
+	}
+	c.elvisInner, c.elvisLeftOf = nil, nil
+	if l, ok := x.X.(*syntax.Binary); ok && l.Op == syntax.ELVIS && xw.K == types.Invalid && sink == nil {
+		c.elvisInner, c.elvisLeftOf = l, rights
+	}
 	if call, ok := x.X.(*syntax.Call); ok && x == c.elvisFull && xw.K == types.Invalid && sink == nil && hasLambda(call.Args) {
-		if yt, ok := c.elvisRightType(x.Y); ok {
-			c.elvisCall, c.elvisWant = call, starsBounded(yt).Nullable()
-		}
+		c.elvisCall, c.elvisWant = call, rights
 	} else if x == c.elvisFull {
 		c.standalone(x.X) // a ?: b of a ?: b ?: c
 	}
@@ -391,7 +397,7 @@ func (c *Checker) elvisExpr(x *syntax.Binary, want types.Type) types.Type {
 			// nullableSet() ?: [1, 2] is setOf's Int.
 			c.clBranchPlan(lit, xt.NonNull())
 		}
-		if yt, ok := c.elvisRightFirst(x.Y); ok {
+		if yt, ok := c.elvisRightType(rights); ok {
 			c.errs = c.errs[:n]
 			xt = c.elvisLeft(x.X, starsBounded(yt))
 		}

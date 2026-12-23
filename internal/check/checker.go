@@ -562,7 +562,7 @@ type pclaState struct {
 	// pclaWrongReceiver).
 	fixedRecvs map[syntax.Expr]bool
 	// argNest counts the type arguments that subtype is inside of (see
-	// stubRun.anyArgs).
+	// stubRun.add).
 	argNest int
 	// pclaRefSubs are the type arguments of the references whose
 	// function's type parameters are variables of a builder's shared
@@ -1083,9 +1083,13 @@ type checking struct {
 	// bound too (see lambdaWant.boundRet).
 	boundTail *syntax.Lambda
 	// elvisCall is the call on the left of an elvis being checked, and
-	// elvisWant the type that the right side gives it (see elvisHint).
+	// elvisWant the right sides whose type infers it (see elvisHint).
 	elvisCall *syntax.Call
-	elvisWant types.Type
+	elvisWant []syntax.Expr
+	// elvisLeftOf are the right sides of the elvises that elvisInner is
+	// on the left of, the innermost first: ys of (x ?: y) ?: y2.
+	elvisInner  *syntax.Binary
+	elvisLeftOf []syntax.Expr
 	// typeArgWant is the argument being checked against a parameter's
 	// type that its call's explicit type arguments give (see
 	// tvar.typeArgUp).
