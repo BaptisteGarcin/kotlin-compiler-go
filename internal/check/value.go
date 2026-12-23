@@ -273,20 +273,23 @@ func (c *Checker) valueParam(d *syntax.ClassDecl) {
 		c.errorf(cp.Type.P, "VALUE_CLASS_CANNOT_BE_RECURSIVE", "value class cannot be recursive")
 		cls.Value = false
 	case cp.PropSym != nil:
-		c.valueRecursionViaTypeParams(d, t)
+		if c.valueRecursionViaTypeParams(d, t) {
+			cls.Value = false
+			return
+		}
 		cls.Underlying = cp.PropSym
 		if types.RecursiveValue(cls) { // through other value classes
 			// The other classes of the cycle, checked before cls, are
 			// recursive too: kotlinc reports each.
-			for o := cls.Underlying.Type.C; o != cls && o != nil && o.Underlying != nil; {
-				next := o.Underlying.Type.C
+			for o := types.HeldAs(cls.Underlying.Type).C; o != cls && o != nil && o.Underlying != nil; {
+				next := types.HeldAs(o.Underlying.Type).C
 				if od, ok := o.Decl.(*syntax.ClassDecl); ok && len(od.CtorParams) == 1 && od.CtorParams[0].Type != nil {
-					c.errorf(od.CtorParams[0].Type.P, "VALUE_CLASS_CANNOT_BE_RECURSIVE", "value class cannot be recursive")
+					c.recursiveValue(od.CtorParams[0].Type.P, o.Underlying.Type)
 				}
 				o.Value, o.Underlying = false, nil
 				o = next
 			}
-			c.errorf(cp.Type.P, "VALUE_CLASS_CANNOT_BE_RECURSIVE", "value class cannot be recursive")
+			c.recursiveValue(cp.Type.P, t)
 			cls.Value, cls.Underlying = false, nil
 		}
 	}

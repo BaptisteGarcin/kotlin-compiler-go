@@ -475,7 +475,7 @@ func (g *gen) lambdaMethod(x *syntax.Lambda, name string) (method, samDesc, impl
 	for i, p := range syms {
 		// A value class whose underlying type is Any has its descriptor,
 		// but arrives boxed for a type parameter.
-		boxed := types.Unboxed(p.Type) && !types.IsValue(in[i])
+		boxed := types.Unboxed(p.Type) && !types.IsValue(types.HeldAs(in[i]))
 		// A Unit parameter is never read: a Unit value is nothing on
 		// the stack. A Nothing or Nothing? one, as for a star
 		// projection's type argument, is null, which needs no cast.
@@ -939,7 +939,7 @@ func ownTypes(x *syntax.Lambda, n int) (in []types.Type, out types.Type, ok bool
 		case types.Unit, types.Nothing, types.Null, types.Invalid:
 			return true
 		}
-		return types.Unboxed(t) || types.IsValue(t)
+		return types.IsValue(types.HeldAs(t))
 	}
 	for _, p := range syms {
 		if p == nil || special(p.Type) {
@@ -1073,7 +1073,7 @@ func (g *gen) classMethod(c *cf.Class, l *syntax.Lambda, method, samDesc string,
 		lc.slots[v] = slot
 	}
 	for i, p := range syms {
-		boxed := types.Unboxed(p.Type) && !types.IsValue(in[i])
+		boxed := types.Unboxed(p.Type) && !types.IsValue(types.HeldAs(in[i]))
 		// A Unit parameter is never read: a Unit value is nothing on
 		// the stack. A Nothing or Nothing? one, as for a star
 		// projection's type argument, is null, which needs no cast.

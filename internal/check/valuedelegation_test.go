@@ -28,6 +28,18 @@ value class E<T : E<T>>(val x: List<T>)
 value class F<T>(val x: T)
 `, []string{"3:VALUE_CLASS_CANNOT_BE_RECURSIVE_VIA_TYPE_PARAMETERS_ERROR", "5:VALUE_CLASS_CANNOT_BE_RECURSIVE_VIA_TYPE_PARAMETERS_ERROR",
 			"7:VALUE_CLASS_CANNOT_BE_RECURSIVE_VIA_TYPE_PARAMETERS_ERROR"}},
+		{"value classes recursive through each other's type parameters", `
+@JvmInline
+value class A<T : B>(val x: T?)
+@JvmInline
+value class B(val y: C)
+@JvmInline
+value class C(val y: A<*>?)
+@JvmInline
+value class D<T : E>(val x: T)
+@JvmInline
+value class E(val x: List<D<*>>)
+`, []string{"3:VALUE_CLASS_CANNOT_BE_RECURSIVE_VIA_TYPE_PARAMETERS_ERROR", "5:VALUE_CLASS_CANNOT_BE_RECURSIVE", "7:VALUE_CLASS_CANNOT_BE_RECURSIVE"}},
 		{"JvmExposeBoxed on a sealed class's constructors", `
 @file:OptIn(ExperimentalStdlibApi::class)
 @JvmInline

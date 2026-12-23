@@ -11,21 +11,33 @@ import (
 // (VALUE_CLASS_CANNOT_BE_RECURSIVE_VIA_TYPE_PARAMETERS_ERROR, Kotlin 2.5's
 // ForbidValueClassRecursionViaTypeParameters). kotlinc's
 // getValueClassTypeRecursionType takes the least upper bound of the
-// type parameter for its class.
-func (c *Checker) valueRecursionViaTypeParams(d *syntax.ClassDecl, t types.Type) {
+// type parameter for its class. It returns whether it did.
+func (c *Checker) valueRecursionViaTypeParams(d *syntax.ClassDecl, t types.Type) bool {
 	if t.K != types.TypeParam || d.CtorParams[0].Type == nil {
-		return
+		return false
 	}
 	seen := map[*types.TypeParamSym]bool{}
 	for t.K == types.TypeParam {
 		p := t.Param()
 		if seen[p] || len(p.Bounds) == 0 {
-			return
+			return false
 		}
 		seen[p] = true
 		t = p.Bounds[0]
 	}
-	if t.K == types.Class && t.C == d.Sym {
-		c.errorf(d.CtorParams[0].Type.P, "VALUE_CLASS_CANNOT_BE_RECURSIVE_VIA_TYPE_PARAMETERS_ERROR", "Value class cannot be recursive.")
+	if t.K != types.Class || t.C != d.Sym {
+		return false
 	}
+	c.recursiveValue(d.CtorParams[0].Type.P, d.CtorParams[0].Sym.Type)
+	return true
+}
+
+// recursiveValue reports a value class's parameter at pos, of type t, a
+// value class or a type parameter bounded by one, that makes it recursive.
+func (c *Checker) recursiveValue(pos syntax.Pos, t types.Type) {
+	if t.K == types.TypeParam {
+		c.errorf(pos, "VALUE_CLASS_CANNOT_BE_RECURSIVE_VIA_TYPE_PARAMETERS_ERROR", "Value class cannot be recursive.")
+		return
+	}
+	c.errorf(pos, "VALUE_CLASS_CANNOT_BE_RECURSIVE", "value class cannot be recursive")
 }

@@ -1,0 +1,14 @@
+S(s=z) S(s=z) S(s=m) I(i=1) null I(i=1) null | S(s=a) S(s=m) S(s=m) I(i=1) S(s=c) I(i=4) I(i=5) | S(s=a) S(s=a) S(s=k) I(i=1) null I(i=1) null | S(s=a!) S(s=k+!) S(s=k+) I(i=2) S(s=c) I(i=2) null
+I(i=8) S(s=set) [S(s=late)] I(i=8) S(s=st) S(s=u) S(s=in) S(s=m)
+Data(a=S(s=a), b=I(i=1), n=SN(s=null), m=null, q=null) Data(a=S(s=b), b=I(i=1), n=SN(s=null), m=null, q=null) Data(a=S(s=a), b=I(i=1), n=SN(s=n), m=I(i=3), q=null) Data(a=S(s=a), b=I(i=7), n=SN(s=null), m=null, q=S(s=q)) true true
+S(s=a) I(i=1) SN(s=null) null null
+Plain(a=SN(s=null), b=W(x=3), c=Success(1), d=I(i=1)) Plain(a=SN(s=x), b=W(x=3), c=Success(1), d=I(i=1)) Plain(a=SN(s=null), b=W(x=4), c=Success(5), d=I(i=1)) true false
+SN(s=d) SN(s=null) Success(7) SN(s=3 W(x=3)) SN(s=3 W(x=4)) Def(s=SN(s=def)) Def(s=SN(s=null))
+Wrapped(s=S(s=w)) null 1 S(s=w) S(s=v) WrappedI(s=I(i=1)) null WrappedSN(s=SN(s=null))
+WrappedI(s=I(i=1)) WrappedI(s=I(i=1)) true 1 | WrappedI(s=I(i=2)) WrappedI(s=I(i=2)) true 2 | WrappedI(s=I(i=1)) null false 1 | true true true
+S(s=g) S(s=g) S(s=t) S(s=g) S(s=t) | S(s=t2) S(s=q2) S(s=t) S(s=q2) S(s=t) | S(s=g3) S(s=g) S(s=t) S(s=g) S(s=t) | I(i=4) I(i=4) I(i=5) I(i=5) I(i=5)
+SN(s=null) SN(s=null) SN(s=t) SN(s=null) SN(s=t) | S(s=t2) S(s=q2) S(s=t) S(s=q2) S(s=t) | S(s=x) I(i=1)
+I(i=2) I(i=1) 4 3 | I(i=4) I(i=9) 40 110 | I(i=6) I(i=9) 60 120 | SN(s=null) SN(s=null) SN(s=null) SN(s=u)
+I(i=1) I(i=1) S(s=u) null SN(s=null) null SN(s=mk)
+S(s=f) S(s=g) S(s=f) S(s=g)
+[S(s=a), S(s=b)] true 0 true

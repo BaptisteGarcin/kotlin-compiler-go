@@ -345,6 +345,7 @@ func (g *gen) invokeOperatorMember(f *types.FunSym, rt types.Type) {
 		g.code.Invoke(cf.INVOKESTATIC, o.Name, f.JVM(), "("+desc(o.Underlying.Type)+funDesc(f)[1:])
 		return
 	}
+	g.boxReceiver(rt)
 	g.invokeJava(f, rt)
 }
 
@@ -848,7 +849,11 @@ func (g *gen) lvalue(x syntax.Expr) lvalue {
 		case types.Global:
 			return g.globalLvalue(sym)
 		case types.Prop:
-			return g.propLvalue(sym, x.T, g.loadThis, g.thisClass(), true)
+			recv := g.loadThis
+			if !sym.Owner.Value {
+				recv = func() { g.loadThis(); g.boxThis() } // a value class's, for an inherited property
+			}
+			return g.propLvalue(sym, x.T, recv, g.thisClass(), true)
 		}
 	case *syntax.Member:
 		if f := x.Field; f != nil && f.Kind == types.Global {
@@ -1006,7 +1011,7 @@ func (g *gen) lvalue(x syntax.Expr) lvalue {
 				t = t.Nullable() // which may be null: p.x = n for an n: Int?, unchecked
 			}
 			param := x.Setter.Params[0].Type
-			return lvalue{t: t, prepare: func() { g.expr(x.X) }, recv: 1, reread: true,
+			return lvalue{t: t, prepare: func() { g.expr(x.X); g.boxReceiver(rt) }, recv: 1, reread: true,
 				load: func() {
 					if f := x.Getter; f.Static && !f.Ext {
 						// An object's property with a @JvmStatic getter only.
@@ -1037,6 +1042,8 @@ func (g *gen) lvalue(x syntax.Expr) lvalue {
 		if p := x.Prop; x.X.Type().NonNull().IsParam() && p.Owner != nil && cls != nil && !cls.IsSubclassOf(p.Owner) {
 			// A property of another bound than the first, as getMember's.
 			recv, cls = func() { g.expr(x.X); g.code.Checkcast(p.Owner.Name) }, p.Owner
+		} else if t := x.X.Type(); types.Unboxed(t) && p.Owner != nil && !p.Owner.Value {
+			recv = func() { g.expr(x.X); g.boxValue(t) } // an inherited property, of the box
 		}
 		return g.propLvalue(x.Prop, x.T, recv, cls, this)
 	}

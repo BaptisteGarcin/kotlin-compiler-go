@@ -167,8 +167,10 @@ func (c *Checker) resolveBounds(decls []*syntax.TypeParam) {
 		d.Sym.Bounds = kept
 	}
 	for _, d := range decls {
-		if t := types.ParamType(d.Sym); types.HeldAs(t) != t {
-			c.u.primParams.Store(d.Sym, c.file)
+		// Whether it is held as its bound isn't known yet: a value class's
+		// underlying property may not be resolved.
+		if b := d.Sym.ErasureBound(); b.IsParam() || types.IsPrimitiveKind(b.K) || b.K == types.Class && ensured(b.C).Value {
+			c.u.heldParams.Store(d.Sym, c.file)
 		}
 	}
 	c.boundDefNotNull = savedDNN

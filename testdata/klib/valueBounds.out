@@ -1,0 +1,25 @@
+I(i=1) S(s=a) SN(s=null) Success(1) 3 I(i=1) null S(s=a) null
+S(s=a) S(s=b) 2 xx I(i=3)
+set I(i=4)
+I(i=1) I(i=1) I(i=1) 1 | I(i=1) I(i=2) I(i=2) 1 | I(i=1) I(i=1) null 4 | S(s=a) S(s=a) S(s=a) null | S(s=a) S(s=b) S(s=b) S(s=u)
+SN(s=null) SN(s=null) SN(s=null) | SN(s=a) SN(s=null) SN(s=null) | SN(s=a) SN(s=a) null
+SN(s=null) W(x=1) Success(2) SS(s=SN(s=null)) I(i=3) S(s=f) null | SN(s=x) W(x=9) Success(2) SS(s=SN(s=x)) I(i=3) S(s=f) null | SN(s=null) W(x=1) Success(7) SS(s=SN(s=y)) I(i=3) S(s=f) null | SN(s=null) W(x=1) Success(2) SS(s=SN(s=null)) I(i=4) S(s=z) SN(s=null)
+2 S(s=a) S(s=b)
+S(s=b) S(s=b) S(s=a) null I(i=1) I(i=1) | S(s=b) S(s=b) S(s=a) S(s=n) I(i=3) I(i=4) | S(s=a) S(s=a) S(s=c) null I(i=1) I(i=1) | S(s=d!) S(s=d!) S(s=c+) S(s=c) I(i=2) I(i=2) | dc
+SN(s=a) SN(s=null) Success(3) W(x=v)
+Data(a=S(s=a), j=I(i=1), n=null) Data(a=S(s=a), j=I(i=4), n=null) Data(a=S(s=b), j=I(i=1), n=I(i=3)) true
+PlainData(a=SN(s=null), r=Success(1), i=I(i=2), w=W(x=4)) PlainData(a=SN(s=a), r=Success(3), i=I(i=2), w=W(x=4)) PlainData(a=SN(s=null), r=Success(1), i=I(i=2), w=W(x=8))
+I(i=3) I(i=3) 4 5 | I(i=4) I(i=5) 4 7 | I(i=4) I(i=5) 4 7 | S(s=q) S(s=q) S(s=t) S(s=q)
+SN(s=d) Success(0) | SN(s=null) Success(0) | SN(s=d) Success(4)
+Wrapped(s=S(s=a)) S(s=a) null S(s=a) S(s=b) aa ac Def(s=SN(s=def)) Def(s=SN(s=null)) SN(s=def) SN(s=null)
+I(i=1) I(i=2) SN(s=s) Success(5) SN(s=null) Success(5)
+Num(i=1) Str(s=a) Num(i=1) Num(i=1) null 1 | Num(i=1) Num(i=2) null 1 | Num(i=1) Num(i=1) Num(i=3) 1 | Num(i=1) Num(i=1) null 4
+Opt(s=null) Opt(s=null) null | Opt(s=a) Opt(s=null) null | Opt(s=a) Opt(s=a) Opt(s=n)
+Opt(s=null) Box(x=1) Success(2) OptOpt(s=Opt(s=null)) Num(i=3) Str(s=f) null | Opt(s=x) Box(x=9) Success(2) OptOpt(s=Opt(s=x)) Num(i=3) Str(s=f) null | Opt(s=null) Box(x=1) Success(7) OptOpt(s=Opt(s=y)) Num(i=3) Str(s=f) null | Opt(s=null) Box(x=1) Success(2) OptOpt(s=Opt(s=null)) Num(i=4) Str(s=z) Opt(s=null)
+Value(s=Num(i=1)) Num(i=1) null 2 Num(i=1) Num(i=2) 2 AppDef(s=Opt(s=def)) AppDef(s=Opt(s=null)) Opt(s=def) Opt(s=null)
+Str(s=9) Str(s=9) 971 Str(s=7) null | Str(s=1) Str(s=1) 13 Str(s=3) Str(s=3) | Str(s=4) Str(s=4) 41 Str(s=1) null | Str(s=4!) Str(s=4!) 41+ Str(s=1+) null Str(s=3!) Str(s=1+)
+Num(i=10) Num(i=8) Num(i=2) Num(i=8) Num(i=3) Num(i=3) Num(i=1) Num(i=3) a1a1 a1b1
+AppData(a=Str(s=a), b=null, j=Num(i=2)) AppData(a=Str(s=c), b=Str(s=b), j=Num(i=3)) AppData(a=Str(s=a), b=null, j=Num(i=5))
+AppPlainData(a=Opt(s=null), r=Success(1), i=Num(i=2), w=Box(x=4)) AppPlainData(a=Opt(s=a), r=Success(3), i=Num(i=2), w=Box(x=4)) AppPlainData(a=Opt(s=null), r=Success(1), i=Num(i=2), w=Box(x=8))
+Opt(s=d) Success(0) | Opt(s=null) Success(0) | Opt(s=a) Opt(s=null) Success(3) Box(x=v)
+Num(i=1) Num(i=2) Opt(s=s) Success(5) Opt(s=null) Success(5) Opt(s=s) Success(6)

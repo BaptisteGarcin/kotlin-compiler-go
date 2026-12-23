@@ -83,48 +83,38 @@ func allMask(n int) argMask {
 // defaultsDesc returns descriptor d of a function that takes params with
 // the masks of n parameters and marker, a descriptor, added after its
 // parameters: that of the method for omitted arguments, which takes some
-// parameters boxed (see boxedDefault).
+// parameters boxed (see types.BoxedDefault).
 func defaultsDesc(d string, params []*types.VarSym, n int, marker string) string {
-	if slices.ContainsFunc(params, boxedDefault) {
-		d = boxDefaults(d, params)
+	if slices.ContainsFunc(params, types.BoxedDefault) {
+		d = types.BoxDefaults(d, params)
 	}
 	i := strings.IndexByte(d, ')')
 	return d[:i] + strings.Repeat("I", types.MaskInts(n)) + marker + d[i:]
 }
 
-// boxedDefault reports whether the method for omitted arguments takes
-// parameter p, which has a default value, boxed, null if it is omitted:
-// as kotlinc's, one of a type parameter bounded by a primitive type, whose
-// value is a primitive otherwise (see types.HeldAs). One bounded by such a
-// type parameter, U : T, isn't.
-func boxedDefault(p *types.VarSym) bool {
-	return p.Default && p.Type.K == types.TypeParam && types.HeldAs(p.Type).IsPrimitive() && p.Type.Param().ErasureBound().IsPrimitive()
+// boxHeld boxes the value of type t on the stack, a primitive or a value
+// class's underlying value, and unboxHeld unboxes it again.
+func (g *gen) boxHeld(t types.Type) {
+	if types.Unboxed(t) {
+		g.boxValue(t)
+		return
+	}
+	g.box(t)
 }
 
-// boxDefaults returns descriptor d, which takes params last, or before a
-// continuation, with those that boxedDefault reports boxed.
-func boxDefaults(d string, params []*types.VarSym) string {
-	pds := cf.DescParams(d)
-	at := len(pds) - len(params)
-	for i, p := range params {
-		if at > 0 && pds[at+i] != paramDesc(p.Type) {
-			at-- // a suspend function's: its continuation is last
-			break
-		}
+func (g *gen) unboxHeld(t types.Type) {
+	if types.Unboxed(t) {
+		g.unboxValue(t)
+		return
 	}
-	for i, p := range params {
-		if boxedDefault(p) {
-			pds[at+i] = types.BoxedDesc(types.HeldAs(p.Type))
-		}
-	}
-	return "(" + strings.Join(pds, "") + d[strings.IndexByte(d, ')'):]
+	g.unbox(t)
 }
 
 // boxDefault boxes the value of parameter p on the stack if the method for
 // omitted arguments, to which it is passed, takes it so.
 func (g *gen) boxDefault(p *types.VarSym) {
-	if boxedDefault(p) {
-		g.box(types.HeldAs(p.Type))
+	if types.BoxedDefault(p) {
+		g.boxHeld(p.Type)
 	}
 }
 
@@ -133,12 +123,12 @@ func (g *gen) boxDefault(p *types.VarSym) {
 // for code that copies f's body rather than call name$default.
 func (g *gen) storeArg(f *types.FunSym, i int, mask argMask) {
 	p := f.Params[i]
-	if mask.any() && !f.Composable && boxedDefault(p) {
+	if types.BoxedDefault(p) && (mask.any() || f.Composable) {
 		if mask.has(len(f.Contexts) + i) {
 			g.code.Op(cf.POP) // null: its default value is stored later
 			return
 		}
-		g.unbox(p.Type)
+		g.unboxHeld(p.Type)
 	}
 	g.code.Local(storeOp(p.Type), g.slot(p))
 }
@@ -146,7 +136,7 @@ func (g *gen) storeArg(f *types.FunSym, i int, mask argMask) {
 // omit pushes the argument that stands for parameter p where it is
 // omitted: a zero, or null for one passed as a reference.
 func (g *gen) omit(p *types.VarSym) {
-	if boxedDefault(p) {
+	if types.BoxedDefault(p) {
 		g.code.Op(cf.ACONST_NULL)
 		return
 	}

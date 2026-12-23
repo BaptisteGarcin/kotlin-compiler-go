@@ -237,6 +237,10 @@ fun main() {
         Delegation(n.intValue)
         // @ExplicitGroupsComposable functions.
         Explicit(n.intValue)
+        // Default values of value classes, and of type parameters that
+        // they or primitive types bound.
+        app.ValueDefaults(n.intValue)
+        UseValueDefaults(n.intValue)
         val tri: Figure = Triangle(n.intValue)
         tri.Describe()
         Triangle(2).ShowTitle()

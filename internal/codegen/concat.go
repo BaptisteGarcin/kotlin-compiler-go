@@ -197,6 +197,7 @@ func (g *gen) pushItem(it concatItem, as types.Type) {
 // underlying value, to a String with the class's toString-impl: "null"
 // for null.
 func (g *gen) valueString(t types.Type) {
+	t = types.HeldAs(t)
 	end := cf.NewJoin("Ljava/lang/String;")
 	if t.N {
 		nonNull := cf.NewLabel()

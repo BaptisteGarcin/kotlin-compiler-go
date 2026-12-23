@@ -299,6 +299,7 @@ func (g *gen) equals(left func(), pure bool, lt types.Type, right syntax.Expr, o
 // as kotlinc's specializeEqualsCall makes it: if a is of a value class
 // type, and a or b is held unboxed.
 func specializedEquals(lt, rt types.Type) bool {
+	lt = types.HeldAs(lt)
 	if !types.IsValue(lt) || rt.K == types.Null || rt.K == types.Nothing || rt.K == types.Invalid {
 		return false
 	}
@@ -326,6 +327,7 @@ func unsignedClass(t types.Type) bool {
 // A nullable side is null-checked first: a null left is equal to a null
 // right, and a null right (held unboxed) to no left that isn't null.
 func (g *gen) valueEquals(left func(), pure bool, lt types.Type, right func(types.Type), rt types.Type, wantEqual bool, l *cf.Label) {
+	lt, rt = types.HeldAs(lt), types.HeldAs(rt)
 	rightUnboxed := types.Unboxed(rt)
 	leftNull, rightNull := lt.N, rightUnboxed && rt.N
 	pushL, pushR := left, func() { right(rt) }

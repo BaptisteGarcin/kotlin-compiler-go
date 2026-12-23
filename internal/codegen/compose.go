@@ -139,6 +139,9 @@ type composeFn struct {
 	// refBound is the local holding a bound reference's receiver, x in
 	// x::m, which kotlinc's invoke counts as its first slot.
 	refBound *types.VarSym
+	// boxes are the locals of the parameters that the method takes boxed
+	// (see types.BoxedDefault), whose values unboxDefaults moved.
+	boxes map[*types.VarSym]int
 }
 
 // composeParams allocates the locals of the parameters of composable
@@ -157,6 +160,51 @@ func (g *gen) composeParams(f *types.FunSym, this bool) *composeFn {
 	}
 	c.flagScope = &flagScope{flags: c.changed}
 	return c
+}
+
+// unboxDefaults moves the values of params, the parameters of a composable
+// function that takes the masks of its omitted arguments, that the method
+// takes boxed to locals that hold them unboxed, as its body does: a zero
+// for an omitted one, until its default value is stored.
+func (g *gen) unboxDefaults(params []*types.VarSym) {
+	c, code := g.compose, g.code
+	for j, p := range params {
+		if !types.BoxedDefault(p) {
+			continue
+		}
+		box, held := g.slot(p), code.AllocLocal(paramDesc(p.Type))
+		if c.boxes == nil {
+			c.boxes = map[*types.VarSym]int{}
+		}
+		c.boxes[p] = box
+		passed, done := cf.NewLabel(), cf.NewLabel()
+		// An IFEQ, the jump on a mask that kotlinc's inliner resolves in
+		// its copies of an inline function, which have no mask.
+		g.defaultBit(c, j)
+		code.Jump(cf.IFEQ, passed)
+		g.zero(paramDesc(p.Type))
+		code.Jump(cf.GOTO, done)
+		code.Place(passed)
+		code.Local(cf.ALOAD, box)
+		g.unboxHeld(p.Type)
+		code.Place(done)
+		code.Local(storeOp(p.Type), held)
+		g.setSlot(p, held)
+		g.named(p)
+	}
+}
+
+// allocDefaulted allocates the locals of params, the parameters of
+// function f's method, as the method takes them.
+func (g *gen) allocDefaulted(f *types.FunSym, params []*types.VarSym) {
+	for _, p := range params {
+		if types.TakesMasks(f) && types.BoxedDefault(p) {
+			g.setSlot(p, g.code.AllocLocal(types.BoxedDesc(p.Type))) // unboxDefaults names the other
+			continue
+		}
+		g.setSlot(p, g.code.AllocLocal(paramDesc(p.Type)))
+		g.named(p)
+	}
 }
 
 // suffix returns what ends the name of the i-th of the locals that share
@@ -419,6 +467,11 @@ func (g *gen) restartLambda(fd *syntax.FunDecl) {
 			captures += paramDesc(r.Type)
 		}
 		for _, p := range f.Params {
+			if box, ok := c.boxes[p]; ok {
+				g.code.Local(cf.ALOAD, box)
+				captures += types.BoxedDesc(p.Type)
+				continue
+			}
 			g.code.Local(loadOp(p.Type), g.slot(p))
 			captures += paramDesc(p.Type)
 		}
@@ -477,7 +530,7 @@ func (g *gen) restartMethod(fd *syntax.FunDecl, name, implDesc string) {
 	}
 	switch {
 	case g.compose.impl != "":
-		g.code.Invoke(cf.INVOKESTATIC, g.cls.Name, f.JVM()+"$default", g.compose.impl)
+		g.code.Invoke(cf.INVOKESTATIC, g.cls.Name, types.ComposeDefaultsJVM(f, false), g.compose.impl)
 	case g.compose.this && valueMember(f):
 		g.code.Invoke(cf.INVOKESTATIC, g.cls.Name, f.JVM(), "("+desc(f.Owner.Underlying.Type)+funDesc(f)[1:])
 	case g.compose.this:
@@ -1066,6 +1119,11 @@ func composeDefaultsDesc(f *types.FunSym) string {
 		recv, ps = ps[0], ps[1:]
 	}
 	n := len(f.Params)
+	for i, p := range f.Params {
+		if types.BoxedDefault(p) {
+			ps[i] = types.BoxedDesc(p.Type)
+		}
+	}
 	return "(" + strings.Join(ps[:n], "") + "L" + f.Owner.Name + ";" + recv + types.ComposerDesc +
 		strings.Repeat("I", f.Changed+types.DefaultInts(n)) + d[strings.IndexByte(d, ')'):]
 }
@@ -1084,7 +1142,7 @@ func (g *gen) composeDefaultsArgs(x *syntax.Call, f, df *types.FunSym) {
 	}
 	self := g.code.AllocLocal(ps[n])
 	g.code.Local(cf.ASTORE, self)
-	mask := g.valueArgs(x, f)
+	mask := g.valueArgs(x, masked(df)) // as name$default takes them
 	g.code.Local(cf.ALOAD, self)
 	g.code.Retire(self)
 	if recv >= 0 {
@@ -1137,24 +1195,20 @@ func (g *gen) composeDefaults(fd *syntax.FunDecl) {
 	}()
 	d := composeDefaultsDesc(f)
 	g.cls = g.composeImpls()
-	g.code = g.cls.NewMethod(cf.AccPublic|cf.AccStatic|cf.AccFinal, f.JVM()+"$default", d)
+	g.code = g.cls.NewMethod(cf.AccPublic|cf.AccStatic|cf.AccFinal, types.ComposeDefaultsJVM(f, false), d)
 	g.cls.LastMethod().Annotate(cf.Annotation{Type: "Landroidx/compose/runtime/Composable;"}, false)
 	g.prefix = f.Name + "_default$lambda"
 	g.loops, g.tries = nil, nil
-	for _, p := range f.Params {
-		g.setSlot(p, g.code.AllocLocal(paramDesc(p.Type)))
-		g.named(p)
-	}
+	ds := masked(f)
+	g.allocDefaulted(ds, f.Params)
 	g.self = g.code.AllocLocal("L" + f.Owner.Name + ";")
 	g.code.NameLocal(g.self, "$this")
 	if r := fd.RecvSym; r != nil {
 		g.setSlot(r, g.code.AllocLocal(paramDesc(r.Type)))
 	}
-	ds := *f
-	ds.Defaults, ds.ComposeDefaults = types.DefaultInts(len(f.Params)), false
 	outer := g.compose
 	defer func() { g.compose = outer }()
-	g.compose = g.composeParams(&ds, false)
+	g.compose = g.composeParams(ds, false)
 	g.compose.impl = d
 	for i, p := range f.Params {
 		if fd.Params[i].Default == nil {
@@ -1165,6 +1219,7 @@ func (g *gen) composeDefaults(fd *syntax.FunDecl) {
 	if r := fd.RecvSym; r != nil {
 		g.checkParam(g.slot(r), r.Type, "$this$")
 	}
+	g.unboxDefaults(f.Params)
 	// Its tracked parameters: the parameters, the object, the receiver,
 	// all used.
 	t := &tracked{}
@@ -1220,6 +1275,30 @@ func (g *gen) composeDefaults(fd *syntax.FunDecl) {
 	g.composeEnd(fd)
 	g.check()
 	g.restartMethods()
+	if types.ComposeCompat(f) {
+		g.composeDefaultsCompat(f, d)
+	}
+}
+
+// composeDefaultsCompat generates the method that kotlinc's plugin keeps,
+// hidden, beside f's name$default method, of descriptor d, for a
+// parameter's earlier type: see types.ComposeCompat.
+func (g *gen) composeDefaultsCompat(f *types.FunSym, d string) {
+	ps := cf.DescParams(d)
+	for i, p := range f.Params {
+		ps[i] = paramDesc(p.Type)
+	}
+	g.code = g.cls.NewMethod(cf.AccPublic|cf.AccStatic|cf.AccFinal|cf.AccSynthetic, types.ComposeDefaultsJVM(f, true), "("+strings.Join(ps, "")+d[strings.IndexByte(d, ')'):])
+	composeStubMark(g.cls.LastMethod())
+	for i, p := range ps {
+		g.code.Local(loadOpOf(p), g.code.AllocLocal(p))
+		if i < len(f.Params) {
+			g.boxDefault(f.Params[i])
+		}
+	}
+	g.code.Invoke(cf.INVOKESTATIC, g.cls.Name, types.ComposeDefaultsJVM(f, false), d)
+	g.code.Op(returnOpOf(cf.RetDesc(d)))
+	g.check()
 }
 
 // restartMethods generates the methods of the lambdas that recompose the
@@ -1232,30 +1311,108 @@ func (g *gen) restartMethods() {
 	}
 }
 
-// composeDefaultsStub generates the method that kotlinc's plugin keeps,
-// hidden, for code compiled when open composables took masks: the
-// function's method that takes them too, and calls name$default. In the
-// DefaultImpls class of an interface compiled without default methods,
-// static, it takes the interface first.
+// composeStub is a method that kotlinc's plugin keeps, hidden, for code
+// compiled when open composables took masks: the function's method that
+// takes them too, and calls name$default.
+type composeStub struct{ name, desc string }
+
+// composeStubs returns the stubs of open composable function f: one that
+// takes the parameters as name$default does, and, before the plugin made
+// those nullable, as f does (see types.ComposeCompat).
+func composeStubs(f *types.FunSym) []composeStub {
+	ds := masked(f)
+	stubs := []composeStub{{ds.JVM(), funDesc(ds)}}
+	if types.ComposeCompat(f) {
+		stubs = append(stubs, composeStub{types.CompatJVM(ds), compatDesc(ds)})
+	}
+	return stubs
+}
+
+// masked returns open composable function f as one that takes the masks
+// of the omitted arguments itself.
+func masked(f *types.FunSym) *types.FunSym {
+	ds := *f
+	ds.Defaults, ds.ComposeDefaults = types.DefaultInts(len(f.Params)), false
+	return &ds
+}
+
+// compatDesc returns the descriptor of f, a composable function that takes
+// the masks of its omitted arguments, with its parameters as f declares
+// them.
+func compatDesc(f *types.FunSym) string {
+	d := funDesc(f)
+	ps := cf.DescParams(d)
+	at := len(f.Contexts)
+	if f.Ext {
+		at++
+	}
+	for i, p := range f.Params {
+		ps[at+i] = paramDesc(p.Type)
+	}
+	return "(" + strings.Join(ps, "") + d[strings.IndexByte(d, ')'):]
+}
+
+// composeDefaultsStub generates the stubs of open composable function fd:
+// see composeStubs. In the DefaultImpls class of an interface compiled
+// without default methods, static, they take the interface first.
 func (g *gen) composeDefaultsStub(fd *syntax.FunDecl, static bool) {
 	f := fd.Sym
-	d := funDesc(f)
-	i := strings.IndexByte(d, ')')
-	stub := composeStubDesc(f)
 	self := "L" + f.Owner.Name + ";"
 	acc := uint16(cf.AccPublic | cf.AccSynthetic)
 	if static {
 		acc |= cf.AccStatic
-		stub = "(" + self + stub[1:]
 	}
-	g.code = g.cls.NewMethod(acc, f.JVM(), stub)
+	for _, s := range composeStubs(f) {
+		d := s.desc
+		ps := cf.DescParams(d)
+		if static {
+			d = "(" + self + d[1:]
+		}
+		g.code = g.cls.NewMethod(acc, s.name, d)
+		composeStubMark(g.cls.LastMethod())
+		g.code.AllocLocal(self)
+		g.composeStubBody(f, ps, cf.RetDesc(d))
+	}
+}
+
+// composeCompat generates the method that kotlinc's plugin keeps, hidden,
+// of composable function fd, of access access, for code compiled when it
+// took its parameters with default values as it declares them (see
+// types.ComposeCompat): it calls the function.
+func (g *gen) composeCompat(fd *syntax.FunDecl, access uint16) {
+	f := fd.Sym
+	if !types.TakesMasks(f) || f.Private || fd.Visibility == syntax.Private || fd.Visibility == syntax.Internal || f.JVMName != "" || !types.ComposeCompat(f) {
+		return
+	}
+	d, cd := funDesc(f), compatDesc(f)
+	if valueMember(f) {
+		// A static method that takes the underlying value first.
+		self := desc(f.Owner.Underlying.Type)
+		d, cd = "("+self+d[1:], "("+self+cd[1:]
+	}
+	if fd.Visibility == syntax.Protected && access&cf.AccStatic == 0 {
+		access = access&^cf.AccPublic | cf.AccProtected
+	}
+	g.code = g.cls.NewMethod(access|cf.AccSynthetic, types.CompatJVM(f), cd)
 	composeStubMark(g.cls.LastMethod())
-	g.code.AllocLocal(self)
-	ps := cf.DescParams(stub)
-	if static {
-		ps = ps[1:]
+	if access&cf.AccStatic == 0 {
+		g.code.Local(cf.ALOAD, g.code.AllocLocal("L"+g.cls.Name+";"))
 	}
-	g.composeStubBody(f, ps, d[i+1:])
+	ps := cf.DescParams(cd)
+	at := len(ps) - 1 - f.Changed - f.Defaults - len(f.Params)
+	for i, p := range ps {
+		g.code.Local(loadOpOf(p), g.code.AllocLocal(p))
+		if i >= at && i < at+len(f.Params) {
+			g.boxDefault(f.Params[i-at])
+		}
+	}
+	if access&cf.AccStatic != 0 {
+		g.code.Invoke(cf.INVOKESTATIC, g.cls.Name, f.JVM(), d)
+	} else {
+		g.callMethod(f, f.Owner, f.JVM(), d)
+	}
+	g.code.Op(returnOpOf(cf.RetDesc(d)))
+	g.check()
 }
 
 // composeStubMark marks method m, a stub of composeDefaultsStub, as
@@ -1270,8 +1427,9 @@ func composeStubMark(m cf.MemberRef) {
 }
 
 // composeStubBody generates the body of a stub of composeDefaultsStub,
-// whose this is in local 0 and whose other parameters' descriptors are
-// ps, which calls f's name$default method and returns its result, of
+// or of the method of its ComposeDefaultImpls class for a parameter's
+// earlier type, whose this is in local 0 and whose other parameters'
+// descriptors are ps, which calls f's name$default method and returns its result, of
 // descriptor ret.
 func (g *gen) composeStubBody(f *types.FunSym, ps []string, ret string) {
 	code := g.code
@@ -1284,8 +1442,11 @@ func (g *gen) composeStubBody(f *types.FunSym, ps []string, ret string) {
 	if f.Ext {
 		recv = 1
 	}
-	for j := recv; j < recv+len(f.Params); j++ {
-		code.Local(loadOpOf(ps[j]), slots[j])
+	for i, p := range f.Params {
+		code.Local(loadOpOf(ps[recv+i]), slots[recv+i])
+		if types.BoxedDefault(p) && ps[recv+i] == paramDesc(p.Type) {
+			g.boxDefault(p)
+		}
 	}
 	code.Local(cf.ALOAD, self)
 	if f.Ext {
@@ -1294,20 +1455,11 @@ func (g *gen) composeStubBody(f *types.FunSym, ps []string, ret string) {
 	for j := recv + len(f.Params); j < len(ps); j++ {
 		code.Local(loadOpOf(ps[j]), slots[j])
 	}
-	code.Invoke(cf.INVOKESTATIC, f.Owner.Name+"$ComposeDefaultImpls", f.JVM()+"$default", composeDefaultsDesc(f))
+	code.Invoke(cf.INVOKESTATIC, f.Owner.Name+"$ComposeDefaultImpls", types.ComposeDefaultsJVM(f, false), composeDefaultsDesc(f))
 	code.Op(returnOpOf(ret))
 	if err := code.Err(); err != nil {
 		panic(fmt.Errorf("%s.%s: %w", g.cls.Name, f.JVM(), err))
 	}
-}
-
-// composeStubDesc returns the descriptor of the method of open composable
-// function f that composeDefaultsStub generates: f's, with the masks of
-// the omitted arguments.
-func composeStubDesc(f *types.FunSym) string {
-	d := funDesc(f)
-	i := strings.IndexByte(d, ')')
-	return d[:i] + strings.Repeat("I", types.DefaultInts(len(f.Params))) + d[i:]
 }
 
 // paramIdent returns a reference to parameter p, for what the code knows

@@ -143,7 +143,7 @@ func StoredElem(t Type) Type {
 		return e.Nullable()
 	case t.C == ArrayClass && e.K == Unit:
 		return AnyType.Nullable() // the kotlin.Unit object
-	case IsValue(e):
+	case IsValue(HeldAs(e)):
 		return Boxed(e)
 	}
 	return e
@@ -161,7 +161,7 @@ func arrayDesc(t Type) (string, bool) {
 		}
 	}
 	switch {
-	case IsValue(elem):
+	case IsValue(HeldAs(elem)):
 		return "[" + BoxedDesc(elem), true // an array of boxes
 	case elem.K == Unit:
 		return "[Lkotlin/Unit;", true
@@ -176,8 +176,8 @@ func arrayDesc(t Type) (string, bool) {
 // instructions such as checkcast and instanceof take it: an internal
 // name, or the descriptor of an array type.
 func ClassName(t Type) string {
-	if IsValue(t) {
-		return t.C.Name
+	if v := HeldAs(t); IsValue(v) {
+		return v.C.Name
 	}
 	if t.K == Unit {
 		return "kotlin/Unit" // Unit as a type argument, which Nullable leaves

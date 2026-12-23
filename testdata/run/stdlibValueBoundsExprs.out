@@ -1,0 +1,20 @@
+true false false false true true true 1 I(i=1)
+false true false true false false false 1 I(i=1)
+true false false false true true true true S(s=a)
+false true false true false false false false S(s=a)
+true false true null null | false true false a SN(s=a) | false true false null SN(s=null)
+ab Sab 2 | null null -1 | 1 I1 | null null
+S(s=a) I(i=1) true true
+I(i=1) true
+true
+I(i=1) I1 I(i=1) I(i=1) true false | S(s=a) Sa S(s=a) true | null null null false | true
+same a other none
+true S false S
+I(i=1) I(i=5) qS(s=q) k null
+finally I(i=1)
+I(i=1) I(i=1)
+S(s=new) S(s=old) oldoldnew oldnewnew
+8 o call op
+I(i=1) I1 [1] aS(s=a)nullbS(s=a)S(s=a)null aS(s=a)S(s=n)bS(s=a)S(s=a)S(s=n) (I(i=1), null) Shh
+S(s=p) S(s=p)
+[I(i=2), I(i=2), I(i=4)] 8 I(i=2) 2 true

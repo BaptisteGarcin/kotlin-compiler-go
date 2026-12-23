@@ -2068,6 +2068,9 @@ func FunDesc(f *FunSym) string {
 		d = SuspendDesc(d)
 	}
 	if f.Composable {
+		if TakesMasks(f) {
+			d = BoxDefaults(d, f.Params)
+		}
 		d = ComposeDesc(d, f.Changed+f.Defaults)
 	}
 	return d
@@ -2108,13 +2111,14 @@ func JVMRet(f *FunSym) Type {
 	if f.Ret.K == Unit && f.BoxedRet && !f.Suspend {
 		return ClassType(unitObject)
 	}
-	if f.Suspend && f.BoxedRet && Unboxed(f.Ret) {
-		return Boxed(f.Ret)
+	r := HeldAs(f.Ret)
+	if f.Suspend && f.BoxedRet && Unboxed(r) {
+		return Boxed(r)
 	}
-	if i := strings.IndexByte(f.Desc, ')'); i >= 0 && Unboxed(f.Ret) && f.Desc[i+1:] == "L"+f.Ret.C.Name+";" {
-		return Boxed(f.Ret) // a Java method's, which returns the box
+	if i := strings.IndexByte(f.Desc, ')'); i >= 0 && Unboxed(r) && f.Desc[i+1:] == "L"+r.C.Name+";" {
+		return Boxed(r) // a Java method's, which returns the box
 	}
-	if !f.Ret.IsPrimitive() || f.Suspend {
+	if !r.IsPrimitive() || f.Suspend {
 		return f.Ret // a suspend function's continuation unboxes it
 	}
 	boxed := f.BoxedRet
@@ -2122,7 +2126,7 @@ func JVMRet(f *FunSym) Type {
 		boxed = true // a class file's method that returns the box
 	}
 	if boxed {
-		return f.Ret.Nullable()
+		return r.Nullable()
 	}
 	return f.Ret
 }

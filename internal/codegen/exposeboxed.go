@@ -1,6 +1,7 @@
 package codegen
 
 import (
+	"slices"
 	"strings"
 
 	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
@@ -21,7 +22,7 @@ import (
 // boxedType returns t, as a boxed form takes or returns it: the box of a
 // value class.
 func boxedType(t types.Type) types.Type {
-	if types.IsValue(t) {
+	if types.IsValue(types.HeldAs(t)) {
 		return types.Boxed(t)
 	}
 	return t
@@ -51,6 +52,15 @@ func boxedSym(f *types.FunSym, name string) *types.FunSym {
 	b.Ret = boxedType(f.Ret)
 	b.BoxedRet = false
 	return &b
+}
+
+// boundedByResult reports whether type parameter p is bounded by
+// kotlin.Result. A boxed form of a function with one has no generic
+// signature, as kotlinc's: it would be the function's own, which keeps its
+// name, and Java's calls ambiguous.
+func boundedByResult(p *types.TypeParamSym) bool {
+	b := types.HeldAs(p.ErasureBound())
+	return types.IsValue(b) && b.C.KotlinName == "kotlin/Result"
 }
 
 // exposedAnnotation returns the @JvmExposeBoxed annotation of the boxed
@@ -216,7 +226,11 @@ func (g *gen) exposedMethod(f *types.FunSym, fd *syntax.FunDecl, e *types.Exposu
 	}
 	g.code = g.cls.NewMethod(access, e.Name, d)
 	m := g.cls.LastMethod()
-	g.signFun(m, b, fd, d, types.InvalidType)
+	if slices.ContainsFunc(f.TypeParams, boundedByResult) {
+		g.nameFun(m, f, fd, f.Params, nil)
+	} else {
+		g.signFun(m, f, fd, d, types.InvalidType) // with T, of a T : V
+	}
 	g.cls.Throws(f.Throws...)
 
 	add := methodAdder(m)
@@ -314,7 +328,7 @@ func (g *gen) exposedCtor(f *types.FunSym, mods *syntax.Modifiers, params []*syn
 			ps[i] = &p
 		}
 	}
-	g.signCtor(m, cls, b, ps, d, mods.Annotations)
+	g.signCtor(m, cls, f, ps, d, mods.Annotations)
 	skip := len(cf.DescParams(d)) - len(f.Params)
 	g.annotateCtor(m, mods, b.Params, params, ctorParams, skip, false)
 	methodAdder(m)(exposedAnnotation(f.Exposed), false)
@@ -448,7 +462,7 @@ func (g *gen) exposedValueCtors(cd *syntax.ClassDecl) {
 				ps[i] = &cp.Param
 			}
 		}
-		g.signCtor(m, cls, b, ps, d, mods.Annotations)
+		g.signCtor(m, cls, f, ps, d, mods.Annotations)
 		g.annotateCtor(m, mods, b.Params, params, ctorParams, 0, false)
 		methodAdder(m)(exposedAnnotation(f.Exposed), false)
 		g.code.Line(declPos(cls.Decl).Line)

@@ -1520,18 +1520,14 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   one, `kotlinc` writes the alias as the type's abbreviation, and `kc`
   writes the type expanded. Types written with an alias keep it, at
   every level.
-- A type parameter bounded by a value class (`fun <T : V> f(t: T)`) is
-  the box in descriptors, `f(LV;)`; `kotlinc` uses the underlying value,
-  and mangles the name, where the type isn't nullable.
 - The nullable type of a type parameter bounded by another that is
-  bounded by a primitive type, `U?` of `<T : Int, U : T>`, is the boxed
-  primitive in descriptors, as `T?` is. `kotlinc` uses the primitive
-  (`int`), which holds no null: its code fails verification where one is
-  passed.
-- A `@Composable` function's parameter of a type parameter bounded by a
-  primitive type that has a default value (`@Composable fun <T : Int>
-  P(t: T = 1)`) is the primitive; the Compose compiler plugin's is the
-  box.
+  bounded by a primitive type or by a value class over one, `U?` of
+  `<T : Int, U : T>`, is the box in descriptors, as `T?` is. `kotlinc`
+  uses the primitive (`int`), which holds no null: its code fails
+  verification where one is passed.
+- With `-jvm-default=disable`, the `$default` method of an interface
+  function without a body is in the interface if none of the interface's
+  functions has a body; `kotlinc` puts it in `DefaultImpls`.
 - Annotations on type parameters, and on types, are in metadata, but not
   in `RuntimeVisibleTypeAnnotations` attributes, where `kotlinc` writes
   those on type parameters (and those on types too with

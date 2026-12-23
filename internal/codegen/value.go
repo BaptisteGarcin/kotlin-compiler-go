@@ -19,6 +19,7 @@ import (
 // boxValue boxes the unboxed value of value class type t on the stack. A
 // nullable value that is null stays null.
 func (g *gen) boxValue(t types.Type) {
+	t = types.HeldAs(t)
 	cls := t.C.Name
 	box := func() {
 		g.code.Invoke(cf.INVOKESTATIC, cls, "box-impl", "("+desc(types.Repr(t.NonNull()))+")L"+cls+";")
@@ -42,6 +43,7 @@ func (g *gen) boxValue(t types.Type) {
 // stack, already cast to the class, to its underlying value. A nullable
 // one that is null stays null.
 func (g *gen) unboxValue(t types.Type) {
+	t = types.HeldAs(t)
 	cls := t.C.Name
 	r := types.Repr(t.NonNull())
 	unbox := func() {
@@ -80,6 +82,7 @@ func (g *gen) coerceValue(from, to types.Type) {
 // castBox casts the value on the stack, of type from, to the class of
 // value class type to, unless from is already that class.
 func (g *gen) castBox(from, to types.Type) {
+	to = types.HeldAs(to)
 	if from.IsParam() {
 		from = types.Erase(from)
 	}
@@ -179,6 +182,7 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 		if hasDefaults(fd.Params) && !f.Composable { // a composable's default values are its own
 			g.defaults(fd, cls)
 		}
+		g.composeCompat(fd, cf.AccPublic|cf.AccStatic|cf.AccFinal)
 		if fd.Override {
 			declared[types.InstanceJVM(f)+funDesc(f)] = true
 			g.valueOverride(f, fd.Plugin, fd)
@@ -261,10 +265,10 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 	if !declared["hashCode()I"] {
 		g.valueMethod(cf.AccPublic|cf.AccStatic, "hashCode-impl", "("+ud+")I", func() {
 			g.signImpl(cls, "("+ud+")I", nil, types.IntType, false, false)
-			if types.Unboxed(u.Type) {
+			if v := types.HeldAs(u.Type); types.Unboxed(v) {
 				// A value class's, its hashCode.
 				g.code.Local(loadOp(u.Type), 0)
-				g.code.Invoke(cf.INVOKESTATIC, u.Type.C.Name, "hashCode-impl", "("+ud+")I")
+				g.code.Invoke(cf.INVOKESTATIC, v.C.Name, "hashCode-impl", "("+ud+")I")
 			} else {
 				g.hashOf(func() { g.code.Local(loadOp(u.Type), 0) }, u.Type)
 			}
@@ -332,10 +336,10 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 			g.code.Op(cf.IRETURN)
 			return
 		}
-		if types.Unboxed(u.Type) && !u.Type.N {
+		if v := types.HeldAs(u.Type); types.Unboxed(v) && !v.N {
 			// Values of a value class, which may have its own equals.
-			uud := desc(u.Type.C.Underlying.Type)
-			g.code.Invoke(cf.INVOKESTATIC, u.Type.C.Name, "equals-impl0", "("+uud+uud+")Z")
+			uud := desc(v.C.Underlying.Type)
+			g.code.Invoke(cf.INVOKESTATIC, v.C.Name, "equals-impl0", "("+uud+uud+")Z")
 			g.code.Op(cf.IRETURN)
 			return
 		}

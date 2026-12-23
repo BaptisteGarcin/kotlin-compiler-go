@@ -421,7 +421,8 @@ func (w *sigWriter) member(p sigPart, d string, m wildMode) {
 		return
 	}
 	t, ref := p.t, p.ref
-	if types.Unboxed(t) {
+	boxed := (types.Unboxed(t) || t.IsParam()) && d == types.BoxedDesc(t) // as types.BoxedDefault's
+	if types.Unboxed(t) && !t.IsParam() && !boxed {
 		var ok bool
 		if t, ok = sigRepr(t); !ok {
 			w.WriteString(d) // a type parameter's value, erased as kotlinc's
@@ -433,7 +434,7 @@ func (w *sigWriter) member(p sigPart, d string, m wildMode) {
 		w.WriteString(d)
 		return
 	}
-	if pd, ok := types.ParamDesc(t); !ok || pd != d {
+	if pd, ok := types.ParamDesc(t); (!ok || pd != d) && !boxed {
 		w.WriteString(d)
 		return
 	}
@@ -872,7 +873,7 @@ func specialParams(name string, r types.Type, params []*types.VarSym) []int {
 // arguments. It reports false if that is the class's type parameter,
 // which kotlinc erases.
 func sigRepr(t types.Type) (types.Type, bool) {
-	for types.Unboxed(t) {
+	for types.Unboxed(t) && !t.IsParam() {
 		u := t.C.Underlying.Type
 		if u.K == types.TypeParam && u.Param().Owner == t.C {
 			return t, false

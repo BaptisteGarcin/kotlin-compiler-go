@@ -704,9 +704,11 @@ func (g *gen) defaultImpls(cd *syntax.ClassDecl, iface *cf.Class) *cf.Class {
 		if m.decl != nil && m.decl.Sym.ComposeDefaults && !m.abstract {
 			// The forwarder of the stub that kotlinc's Compose plugin
 			// keeps: see composeDefaultsStub.
-			stub := m
-			stub.desc, stub.fun, stub.params = composeStubDesc(m.decl.Sym), nil, nil
-			body(stub)
+			for _, s := range composeStubs(m.decl.Sym) {
+				stub := m
+				stub.name, stub.desc, stub.fun, stub.params = s.name, s.desc, nil, nil
+				body(stub)
+			}
 		}
 		if m.decl != nil && hasDefaults(m.decl.Params) && !m.decl.Sym.Composable {
 			// name$default, which calls the interface's.

@@ -1,0 +1,26 @@
+q 4 S(s=a)
+q 6 S(s=a)
+named S(s=a) p S(s=a) 5 plus1 S(s=a) get2 S(s=a) d3 d4 3 true true inv5 ext S(s=a) a 1
+q 4 I(i=1)
+q 6 I(i=1)
+named I(i=1) p I(i=1) 5 plus1 I(i=1) get2 I(i=1) d3 d4 3 true true inv5 ext I(i=1) 1
+named S(s=r)p S(s=r)1d32rS(s=r)named I(i=3)p I(i=3)d323I(i=3)
+named I(i=1) 1 false I(i=1) 1null null true null 0
+named S(s=a) a false S(s=a) truenull null true null false
+q 4 S(s=a)
+q 6 S(s=a)
+q 9 S(s=a)
+q 6 S(s=a)
+q 2 S(s=a)
+named S(s=a) p S(s=a) 5 plus1 S(s=a) get2 S(s=a) d3 d4 11 3 true true inv5 ext S(s=a) a 1p S(s=a)p S(s=a)5named S(s=a)get1 S(s=a)inv2
+q 4 I(i=1)
+q 6 I(i=1)
+named I(i=1) p I(i=1) 5 plus1 I(i=1) get2 I(i=1) d3 d4 11 3 true true inv5 ext I(i=1) 1
+named S(s=a) p S(s=a) 5 3 4 1 d3
+null null null null null null null
+named I(i=1) p I(i=1) 5 3 4 d3
+null null null null null null
+named S(s=o)p S(s=o)1d32named S(s=o)
+named S(s=r)p S(s=r)1d32rS(s=r)named I(i=3)p I(i=3)d323I(i=3)
+named I(i=1) 1 false 1 I(i=1) 1null null true 0 null 0
+named S(s=a) a false a S(s=a) truenull null true 0 null false

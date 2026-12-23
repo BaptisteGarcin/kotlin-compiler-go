@@ -24,7 +24,10 @@ import (
 //     contains(Object), get final bridges that return what kotlinc's do
 //     (false, -1 or null) for an argument of another type than the one
 //     the class gives the parameter. If the class doesn't override one, it
-//     gets a method with that type that calls its superclass's.
+//     gets a method with that type that calls its superclass's. Where the
+//     class gives a parameter or the result a value class, that member has
+//     a mangled name and takes the underlying value, as the class's own
+//     functions do.
 //   - Each member of the mutable type that the class doesn't implement,
 //     add(E) or Java's mutating default methods such as sort(Comparator),
 //     is a stub that throws an UnsupportedOperationException.
@@ -103,6 +106,9 @@ type collMethod struct {
 	// Kotlin member, or the superclass's for collSpecialized.
 	target string
 	safe   safeBridge
+	// erased is set on a type-safe bridge all of whose parameters have
+	// Java's types.
+	erased bool
 	// nullable is set on a type-safe bridge's checked parameters that
 	// take null.
 	nullable []bool
@@ -110,15 +116,49 @@ type collMethod struct {
 	// Java's erased descriptor of a member that the class also has with
 	// its own types: add(Object) beside add(String).
 	synthetic bool
-	// fun is a stub's member of the mutable type, whose parameters'
-	// types and result are params and ret as the class sees them: its
-	// generic signature's.
+	// fun is a stub's member of the mutable type. params and ret are the
+	// types of a member's parameters and result as the class sees them:
+	// a stub's generic signature's, and where a bridge or its target has
+	// a value class's value unboxed, what to box it as.
 	fun    *types.FunSym
 	params []*types.VarSym
 	ret    types.Type
 }
 
+// collMember is the class that viewName's functions are members of.
+var collMember = &types.ClassSym{}
+
+// viewName returns the JVM name of a collection type's member name as a
+// class sees it, with these parameters and result: mangled if one is of a
+// value class, as kotlinc's.
+func viewName(name string, params []*types.VarSym, ret types.Type) string {
+	return (&types.FunSym{Name: name, Owner: collMember, Params: params, Ret: ret}).JVM()
+}
+
+// viewParams returns f's parameters as a class sees them whose supertype
+// has the type arguments s.
+func viewParams(s types.Subst, f *types.FunSym) []*types.VarSym {
+	params := make([]*types.VarSym, len(f.Params))
+	for i, p := range f.Params {
+		q := *p
+		q.Type = s.ApplyIn(p.Type)
+		if p.Type.IsParam() && q.Type.P && types.IsValue(types.HeldAs(q.Type)) && !p.Type.N {
+			q.Type = q.Type.NonNull() // a Java class's K!, for its Map<K!, V!>
+		}
+		params[i] = &q
+	}
+	return params
+}
+
 func (m collMethod) final() bool { return m.kind == collRenamed || m.kind == collSafeBridge }
+
+// param returns the type of m's parameter i as the class sees it.
+func (m collMethod) param(i int) types.Type {
+	if i >= len(m.params) {
+		return types.InvalidType
+	}
+	return m.params[i].Type
+}
 
 // argSubst maps the type parameters of t's class to t's arguments.
 func argSubst(t types.Type) types.Subst {
@@ -393,27 +433,29 @@ func (cc *Cache) collectionMethods(cls *types.ClassSym) []collMethod {
 		s := argSubst(st)
 		for _, f := range st.C.Methods["removeAt"] {
 			java := f.JVM() + funDesc(f)
-			kd, ok1 := safeDesc(f.Params, viewRet(s, f.Ret))
+			view := viewRet(s, f.Ret)
+			kd, ok1 := safeDesc(f.Params, view)
 			bd, ok2 := safeDesc(f.Params, s.Apply(f.Ret))
 			if !ok1 || !ok2 {
 				continue
 			}
-			kotlin := "removeAt" + kd
+			name := viewName("removeAt", f.Params, view)
+			kotlin := name + kd
 			if final, ok := inherited[java]; ok && !final && !has(kotlin) {
 				// ArrayList's remove(int), which removeAt calls.
-				add(collMethod{kind: collSpecialized, name: "removeAt", desc: kd, target: java})
+				add(collMethod{kind: collSpecialized, name: name, desc: kd, target: java, params: f.Params, ret: view})
 			}
 			if !has(kotlin) {
 				if !cls.Abstract {
 					continue
 				}
-				add(collMethod{kind: collAbstract, name: "removeAt", desc: kd})
+				add(collMethod{kind: collAbstract, name: name, desc: kd})
 			}
 			if final, ok := inherited[f.JVM()+bd]; !ok || !final {
 				add(collMethod{kind: collRenamed, name: f.JVM(), desc: bd, target: kotlin})
 			}
 			if !hasInherited(inherited, java) && !added[java] {
-				add(collMethod{kind: collBridge, name: f.JVM(), desc: funDesc(f), target: kotlin})
+				add(collMethod{kind: collBridge, name: f.JVM(), desc: funDesc(f), target: kotlin, ret: view})
 			}
 		}
 	}
@@ -441,11 +483,9 @@ func (cc *Cache) collectionMethods(cls *types.ClassSym) []collMethod {
 					continue
 				}
 				java := funDesc(f)
-				params := make([]*types.VarSym, len(f.Params))
+				params := viewParams(s, f)
 				nullable := make([]bool, len(sb.params))
-				for i, p := range f.Params {
-					q := *p
-					q.Type = s.ApplyIn(p.Type)
+				for _, q := range params {
 					if name == "remove" && q.Type == types.IntType {
 						// remove(Integer), not remove(int), which is
 						// removeAt's on the JVM, as with kotlinc also for a
@@ -455,31 +495,42 @@ func (cc *Cache) collectionMethods(cls *types.ClassSym) []collMethod {
 					if name == "remove" && list && types.HeldAs(q.Type) == types.IntType && hasInherited(inherited, name+java) {
 						q.Type = types.IntType.Nullable() // and for E : Int, over a list class's
 					}
-					params[i] = &q
+					if name == "remove" && st.C.KotlinName == "kotlin/collections/MutableCollection" && types.Unboxed(q.Type) && desc(q.Type) == "I" &&
+						(!q.Type.IsParam() || list && hasInherited(inherited, name+java)) {
+						q.Type = types.Boxed(q.Type) // and for a value class over an Int
+					}
 				}
 				for i, pi := range sb.params {
 					nullable[i] = types.MayBeNull(params[pi].Type)
 				}
-				view, ok := safeDesc(params, viewRet(s, f.Ret))
+				vret := viewRet(s, f.Ret)
+				view, ok := safeDesc(params, vret)
+				vname := viewName(name, params, vret)
 				if ok {
 					// The class's override, whose checked parameters may
 					// be Objects: as with kotlinc, it returns the bridge's
 					// result for a null instead of checking it.
-					guard := collMethod{kind: collGuard, name: name, desc: view, safe: sb}
+					guard := collMethod{kind: collGuard, name: vname, desc: view, safe: sb}
 					if !guarded[guard.name+guard.desc] {
 						guarded[guard.name+guard.desc] = true
 						out = append(out, guard)
 					}
 				}
-				if !ok || view == java {
+				if !ok || view == java && vname == name {
 					continue // generic: the Object parameter is the class's too
 				}
-				if !has(name + view) {
+				unboxed := vname + "(I)Z" // the class's own remove(E), or a superclass's
+				if !has(vname + view) {
 					switch {
+					case name == "remove" && len(params) == 1 && params[0].Type != unboxedElem(params[0].Type) && has(unboxed):
+						// kc's override of it takes the element unboxed.
+						q := *params[0]
+						q.Type = unboxedElem(q.Type)
+						add(collMethod{kind: collBridge, name: vname, desc: view, target: unboxed, params: []*types.VarSym{&q}})
 					case hasInherited(inherited, name+java) || platform:
-						add(collMethod{kind: collSpecialized, name: name, desc: view, target: name + java})
+						add(collMethod{kind: collSpecialized, name: vname, desc: view, target: name + java, params: params, ret: vret})
 					case cls.Abstract:
-						add(collMethod{kind: collAbstract, name: name, desc: view})
+						add(collMethod{kind: collAbstract, name: vname, desc: view})
 					}
 				}
 				// The bridge with Java's descriptor, and if the result's
@@ -494,14 +545,14 @@ func (cc *Cache) collectionMethods(cls *types.ClassSym) []collMethod {
 					descs = append(descs, "("+strings.Join(vps, "")+r)
 				}
 				for i, d := range descs {
-					if d == view && i > 0 {
+					if d == view && vname == name && i > 0 {
 						continue // the class's own member: get(Object)Integer
 					}
 					if final, ok := inherited[name+d]; ok && final || own[name+d] {
 						continue
 					}
-					add(collMethod{kind: collSafeBridge, name: name, desc: d, target: name + view, safe: sb, nullable: nullable,
-						synthetic: i == 0 && len(descs) > 1})
+					add(collMethod{kind: collSafeBridge, name: name, desc: d, target: vname + view, safe: sb, nullable: nullable,
+						synthetic: i == 0 && len(descs) > 1, erased: i == 0, params: params, ret: vret})
 				}
 			}
 		}
@@ -535,28 +586,29 @@ func (cc *Cache) collectionMethods(cls *types.ClassSym) []collMethod {
 				if f.Static || f.Platform && !mutating[f.Name] || f.Owner != m {
 					continue
 				}
-				params := make([]*types.VarSym, len(f.Params))
+				params := viewParams(s, f)
 				for i, p := range f.Params {
-					q := *p
-					q.Type = s.ApplyIn(p.Type)
-					if f.Platform && p.Type.IsParam() && q.Type.IsPrimitive() {
+					if q := params[i]; f.Platform && p.Type.IsParam() && q.Type.IsPrimitive() {
 						q.Type = q.Type.Nullable() // Java's K, a platform type
 					}
-					params[i] = &q
 				}
 				erased := funDesc(f)
-				view, ok := safeDesc(params, viewRet(s, f.Ret))
+				vret := viewRet(s, f.Ret)
+				view, ok := safeDesc(params, vret)
+				vname := viewName(f.JVM(), params, vret)
 				if !ok || f.Platform && f.Name == "remove" {
-					view = erased // Java's remove(key, value) only
+					view, vname = erased, f.JVM() // Java's remove(key, value) only
 				} else if f.Name == "remove" && allParams(f) {
 					// remove(E) and remove(K, V) are Java's remove(Object)
 					// and remove(Object, Object), as contains(E) is.
 					view = erased[:strings.IndexByte(erased, ')')] + view[strings.IndexByte(view, ')'):]
+					vname = viewName(f.JVM(), erasedParams(len(params)), vret)
 				}
-				for _, d := range []string{view, erased} {
-					if nd := f.JVM() + d; !has(nd) && !defaults[nd] {
-						add(collMethod{kind: collStub, name: f.JVM(), desc: d, synthetic: d != view,
-							fun: f, params: params, ret: viewRet(s, f.Ret)})
+				for _, nd := range []string{vname + view, f.JVM() + erased} {
+					if !has(nd) && !defaults[nd] {
+						at := strings.IndexByte(nd, '(')
+						add(collMethod{kind: collStub, name: nd[:at], desc: nd[at:], synthetic: nd != vname+view,
+							fun: f, params: params, ret: vret})
 					}
 				}
 			}
@@ -633,6 +685,9 @@ func safeDesc(params []*types.VarSym, ret types.Type) (string, bool) {
 // that is Unit is void, as its getOrDefault.
 func viewRet(s types.Subst, ret types.Type) types.Type {
 	r := s.Apply(ret)
+	if ret.IsParam() && r.P && !ret.N && types.IsValue(types.HeldAs(r)) {
+		r = r.NonNull() // see viewParams
+	}
 	if ret.IsParam() && r.IsPrimitive() {
 		r = r.Nullable()
 	}
@@ -644,6 +699,25 @@ func viewRet(s types.Subst, ret types.Type) types.Type {
 
 // unitClass is kotlin.Unit's class, for descriptors.
 var unitClass = &types.ClassSym{Name: "kotlin/Unit", Object: true}
+
+// unboxedElem returns t, the type of the element that remove takes boxed,
+// as an Integer, unboxed: Int, or the value class over an Int.
+func unboxedElem(t types.Type) types.Type {
+	if t.K == types.Int {
+		return t.NonNull()
+	}
+	t.B = false
+	return t
+}
+
+// erasedParams returns n parameters of type Any?.
+func erasedParams(n int) []*types.VarSym {
+	ps := make([]*types.VarSym, n)
+	for i := range ps {
+		ps[i] = &types.VarSym{Type: types.AnyType.Nullable()}
+	}
+	return ps
+}
 
 // allParams reports whether f's parameters' types are type parameters.
 func allParams(f *types.FunSym) bool {
@@ -697,7 +771,8 @@ func (g *gen) collectionMembers(cls *types.ClassSym) {
 			g.collToArray(m)
 		}
 		if g.shared.opts.JavaParameters && g.cls.NumMethods() == at+1 {
-			g.cls.LastMethod().NameParams(collParams(m.name, m.desc)...)
+			name, _, _ := strings.Cut(m.name, "-")
+			g.cls.LastMethod().NameParams(collParams(name, m.desc)...)
 		}
 	}
 }
@@ -739,6 +814,10 @@ func (g *gen) collBridge(m collMethod, access uint16) {
 	g.code.Local(cf.ALOAD, 0)
 	for i, pd := range ps {
 		g.code.Local(loadOpOf(pd), slots[i])
+		if t := m.param(i); types.Unboxed(t) && pd != tps[i] {
+			g.castErased(types.AnyType.Nullable(), t)
+			continue
+		}
 		g.convertDesc(pd, tps[i])
 	}
 	g.invokeVirtual(g.owner, m.target[:strings.IndexByte(m.target, '(')], target)
@@ -746,9 +825,22 @@ func (g *gen) collBridge(m collMethod, access uint16) {
 	if ret == "V" && tret != "V" {
 		g.code.Op(cf.POP) // the V that is Unit
 	}
-	g.convertDesc(tret, ret)
+	g.collResult(m, tret, ret)
 	g.code.Op(returnOpOf(ret))
 	g.check()
+}
+
+// collResult converts the result of method m's target, of descriptor from,
+// to m's own, to: one of the two may hold a value class's value unboxed.
+func (g *gen) collResult(m collMethod, from, to string) {
+	switch {
+	case !types.Unboxed(m.ret) || from == to && m.kind != collSpecialized:
+		g.convertDesc(from, to)
+	case m.kind == collSpecialized:
+		g.castErased(types.AnyType.Nullable(), m.ret) // the superclass's, erased
+	default:
+		g.boxValue(m.ret)
+	}
 }
 
 // declaredThrows returns the checked exceptions of the function that cls
@@ -777,11 +869,15 @@ func (g *gen) collSpecialized(cls *types.ClassSym, m collMethod) {
 	g.code.Local(cf.ALOAD, 0)
 	for i, pd := range ps {
 		g.code.Local(loadOpOf(pd), slots[i])
+		if t := m.param(i); types.Unboxed(t) {
+			g.boxValue(t)
+			continue
+		}
 		g.convertDesc(pd, tps[i])
 	}
 	g.invokeSpecial(cls.Super, m.target[:strings.IndexByte(m.target, '(')], target)
 	ret, tret := cf.RetDesc(m.desc), cf.RetDesc(target)
-	g.convertDesc(tret, ret)
+	g.collResult(m, tret, ret)
 	g.code.Op(returnOpOf(ret))
 	g.check()
 }
@@ -800,6 +896,9 @@ func (g *gen) collSafeBridge(m collMethod) {
 		box := t
 		if len(t) == 1 {
 			box = "L" + boxClass(types.DescKind(t[0])) + ";"
+		}
+		if v := types.HeldAs(m.param(pi)); types.IsValue(v) {
+			box = types.BoxedDesc(v)
 		}
 		if box == "Ljava/lang/Object;" {
 			continue
@@ -831,10 +930,14 @@ func (g *gen) collSafeBridge(m collMethod) {
 	g.code.Local(cf.ALOAD, 0)
 	for i, pd := range ps {
 		g.code.Local(loadOpOf(pd), slots[i])
+		if t := m.param(i); types.Unboxed(t) && (m.erased || slices.Contains(m.safe.params, i)) {
+			g.castErased(types.AnyType.Nullable(), t)
+			continue
+		}
 		g.convertDesc(pd, tps[i])
 	}
-	g.invokeVirtual(g.owner, m.name, target)
-	g.convertDesc(cf.RetDesc(target), ret)
+	g.invokeVirtual(g.owner, m.target[:strings.IndexByte(m.target, '(')], target)
+	g.collResult(m, cf.RetDesc(target), ret)
 	g.code.Op(returnOpOf(ret))
 	g.check()
 }

@@ -900,6 +900,9 @@ func sigDesc(f *types.FunSym) string {
 		return types.SuspendDesc(d)
 	}
 	if f.Composable {
+		if types.TakesMasks(f) {
+			d = types.BoxDefaults(d, f.Params)
+		}
 		return types.ComposeDesc(d, f.Changed+f.Defaults)
 	}
 	return d
@@ -1141,6 +1144,7 @@ func (g *gen) topFun(fd *syntax.FunDecl, acc uint16) {
 		g.overloads(fd, nil, acc)
 	}
 	g.versionOverloads(fd, nil, acc)
+	g.composeCompat(fd, acc)
 }
 
 // declPos returns the position of a symbol's declaration: a property, a
@@ -1400,10 +1404,7 @@ func (g *gen) functionBody(fd *syntax.FunDecl) {
 		g.setSlot(r, g.code.AllocLocal(paramDesc(r.Type)))
 		g.named(r)
 	}
-	for _, p := range sym.Params {
-		g.setSlot(p, g.code.AllocLocal(paramDesc(p.Type)))
-		g.named(p)
-	}
+	g.allocDefaulted(sym, sym.Params)
 	outer := g.compose // of a function this one's class is local to
 	defer func() { g.compose = outer }()
 	g.compose = nil
@@ -1435,6 +1436,9 @@ func (g *gen) functionBody(fd *syntax.FunDecl) {
 			}
 		}
 		g.checkParams(sym.Contexts, fd.RecvSym, g.collGuard(sym, params))
+	}
+	if types.TakesMasks(sym) {
+		g.unboxDefaults(sym.Params)
 	}
 	for _, i := range sym.BoxedParams {
 		p := sym.Params[i]
@@ -1890,8 +1894,10 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 				// Its name$default method, and the stub that kotlinc's
 				// plugin keeps, abstract, whose body is in DefaultImpls.
 				g.composeDefaults(fd)
-				c.AddAbstractMethod(cf.AccPublic|cf.AccAbstract|cf.AccSynthetic, f.JVM(), composeStubDesc(f))
-				composeStubMark(c.LastMethod())
+				for _, s := range composeStubs(f) {
+					c.AddAbstractMethod(cf.AccPublic|cf.AccAbstract|cf.AccSynthetic, s.name, s.desc)
+					composeStubMark(c.LastMethod())
+				}
 			}
 			g.funBridges(fd)
 			bodies = append(bodies, fd)
@@ -1935,6 +1941,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 			g.overloads(fd, owner, access)
 		}
 		g.versionOverloads(fd, owner, access)
+		g.composeCompat(fd, access)
 		if f.ComposeDefaults {
 			g.composeDefaults(fd)
 			if !f.Abstract {
@@ -2829,7 +2836,7 @@ func (g *gen) fillDefaults(params []*syntax.Param, syms []*types.VarSym) {
 func (g *gen) fillDefaultsCont(params []*syntax.Param, syms []*types.VarSym, shift int, suspend bool, prologue func()) int {
 	boxes := map[*types.VarSym]int{} // the locals of the boxed ones
 	for _, p := range syms {
-		if boxedDefault(p) {
+		if types.BoxedDefault(p) {
 			boxes[p] = g.code.AllocLocal(types.BoxedDesc(types.HeldAs(p.Type)))
 			continue
 		}
@@ -2858,7 +2865,7 @@ func (g *gen) fillDefaultsCont(params []*syntax.Param, syms []*types.VarSym, shi
 			g.code.Jump(cf.GOTO, end)
 			g.code.Place(skip)
 			g.code.Local(cf.ALOAD, box)
-			g.unbox(t)
+			g.unboxHeld(t)
 			g.code.Place(end)
 			g.setSlot(syms[j], g.code.AllocLocal(desc(t)))
 			g.named(syms[j])

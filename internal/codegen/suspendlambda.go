@@ -435,7 +435,7 @@ func (g *gen) suspendSAMMethod(c *cf.Class, x *syntax.Lambda, typed, cont string
 	}
 	fd := &syntax.FunDecl{P: x.P, Name: mname, Body: x.Body, Continuation: name + "$" + mname + "$1",
 		Sym: &types.FunSym{Name: mname, Ret: x.Ret, Suspend: true}}
-	if x.SAM == nil && types.IsValue(x.Ret) {
+	if x.SAM == nil && types.IsValue(types.HeldAs(x.Ret)) {
 		fd.Sym.Ret = lc.out // boxed, as the function type's result
 	}
 	lg.suspendFun(fd, mname, typed, k, &resumeCall{this: true, forInline: forInline, lambda: x, call: func(g *gen) {
@@ -467,7 +467,8 @@ func (g *gen) suspendSAMMethod(c *cf.Class, x *syntax.Lambda, typed, cont string
 // a suspend function type, with its parameters' types: as kotlinc's, with
 // a hash if one, or the result, is of a value class.
 func suspendRefMethod(x *syntax.Lambda) string {
-	mangle := types.IsValue(x.Ret)
+	value := types.IsValue(types.HeldAs(x.Ret))
+	mangle := value
 	var ps []types.Type
 	for _, p := range x.ParamSyms() {
 		mangle = mangle || types.Mangles(p.Type)
@@ -477,7 +478,7 @@ func suspendRefMethod(x *syntax.Lambda) string {
 		return "invoke"
 	}
 	var ret *types.Type
-	if types.IsValue(x.Ret) {
+	if value {
 		ret = &x.Ret
 	}
 	return "invoke-" + types.Mangle(append(ps, types.AnyType), ret)

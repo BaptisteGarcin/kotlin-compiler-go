@@ -88,13 +88,13 @@ func (g *gen) localFun(lf *syntax.LocalFun) {
 		lg.named(r)
 	}
 	lg.allocFrame(lf.Frame, lc)
-	for _, p := range f.Params {
-		g.setSlot(p, lg.code.AllocLocal(paramDesc(p.Type)))
-		lg.named(p)
-	}
+	lg.allocDefaulted(f, f.Params)
 	if f.Composable {
 		// It never restarts, as with kotlinc's plugin: see restartable.
 		lg.compose = lg.composeParams(f, false)
+		if types.TakesMasks(f) {
+			lg.unboxDefaults(f.Params)
+		}
 	}
 	if f.Suspend {
 		k := lg.code.AllocLocal(types.ContinuationDesc)

@@ -1,0 +1,19 @@
+I(i=1) S(s=a) SN(s=null) SS(s=S(s=b)) W(x=3) Success(4) 5
+I(i=1) null S(s=a) null
+SN(s=null) null x
+I(i=1) null S(s=a) null
+I(i=1) I(i=2) S(s=a) S(s=b)
+I(i=3) S(s=a) S(s=b) S:abc3
+I(i=1) I(i=1) I(i=1) 1 | I(i=1) I(i=2) I(i=2) 1 | I(i=1) I(i=1) null 1 | I(i=1) I(i=1) I(i=1) 5
+S(s=a) S(s=a) S(s=a) 1 | S(s=a) S(s=b) S(s=b) 1 | S(s=a) S(s=a) null 1
+SN(s=null) SN(s=null) SN(s=null) 1 | SN(s=a) SN(s=null) SN(s=null) 1 | SN(s=a) SN(s=a) null 1
+Success(1) Success(1) Success(1) | Success(1) Success(2) Success(2) | Success(1) Success(1) null
+SN(s=null) W(x=null) Success(1) I(i=4) S(s=e) SS(s=S(s=e)) | SN(s=x) W(x=x) Success(1) I(i=4) S(s=e) SS(s=S(s=e)) | SN(s=null) W(x=y) Success(3) I(i=4) S(s=e) SS(s=S(s=e)) | SN(s=null) W(x=null) Success(1) I(i=9) S(s=e) SS(s=S(s=z))
+I(i=3) 3 I(i=5)
+set I(i=5) I(i=6)
+1, 22 0 7, 82
+2 [S(s=z), S(s=y)] [S(s=l)] S(s=a) S(s=q)
+I(i=1) I(i=2) S(s=a) S(s=b)
+SN(s=null) null SN(s=b)
+12
+ctx c

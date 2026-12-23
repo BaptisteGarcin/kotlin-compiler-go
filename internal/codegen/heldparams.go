@@ -7,19 +7,20 @@ import (
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
 
-// LowerPrimParams replaces the type parameters bounded by a primitive
-// type, T of <T : Int>, by the type in the types of the files'
-// expressions, before any file is generated: a value of T is an int, as
-// with kotlinc (see types.HeldAs), and its code is that of an Int's. The
+// LowerHeldParams replaces the type parameters bounded by a primitive
+// type or a value class, T of <T : Int>, by the type in the types of the
+// files' expressions, before any file is generated: a value of T is an
+// int, as with kotlinc (see types.HeldAs), and its code is that of an
+// Int's. The
 // types of declarations, which signatures and metadata need, and those
 // that name T as a type, as a reified T's, keep it.
-func LowerPrimParams(files []*syntax.File) {
+func LowerHeldParams(files []*syntax.File) {
 	for _, f := range files {
-		if len(f.PrimParams) == 0 {
+		if len(f.HeldParams) == 0 {
 			continue
 		}
 		s := types.Subst{}
-		for _, p := range f.PrimParams {
+		for _, p := range f.HeldParams {
 			s[p] = types.Arg{T: types.HeldAs(types.ParamType(p))}
 		}
 		lowerTypes(reflect.ValueOf(f), s, map[uintptr]bool{})

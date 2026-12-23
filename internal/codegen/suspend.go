@@ -1189,7 +1189,7 @@ func (g *gen) suspendCheck(p *suspendPoint) {
 	c.Local(cf.ALOAD, sm.result)
 	if raw {
 		// Resumed with the value boxed; the call returns it unboxed.
-		c.Checkcast(p.f.Ret.C.Name)
+		c.Checkcast(types.ClassName(p.f.Ret))
 		g.unboxValue(p.f.Ret)
 	}
 	c.Place(join)
@@ -1642,7 +1642,7 @@ func noopCast(x *syntax.As) bool {
 	if x.Safe || !t.IsParam() || t.Param().Reified || types.Erase(t) != types.Erase(types.AnyType.Nullable()) {
 		return false
 	}
-	return !from.IsPrimitive() && from.K != types.Unit && !types.IsValue(from)
+	return !from.IsPrimitive() && from.K != types.Unit && !types.IsValue(types.HeldAs(from))
 }
 
 // suspends reports whether call x is a suspension point after inlining,

@@ -519,6 +519,7 @@ func (g *gen) ident(x *syntax.Ident) {
 			g.lateinit(sym)
 			g.coerce(types.FieldType(sym), sym.Type)
 		} else {
+			g.boxThis() // a value class's, for an inherited property
 			g.getProp(g.thisClass(), sym)
 		}
 	}
@@ -561,7 +562,7 @@ func instanceClass(t types.Type) string {
 	if c := boxClass(t.K); c != "" {
 		return c
 	}
-	if types.IsValue(t) || t.K == types.Unit {
+	if types.IsValue(types.HeldAs(t)) || t.K == types.Unit {
 		return types.ClassName(t)
 	}
 	return className(desc(t.Nullable()))
@@ -677,16 +678,16 @@ func functionArity(t types.Type) (int, bool) {
 // parameter is unchecked: it casts to the parameter's erasure.
 func (g *gen) as(x *syntax.As) {
 	from, to := x.X.Type(), g.reify(x.Target)
-	if held := types.HeldAs(x.Target); x.Target.IsParam() && held.IsPrimitive() && !x.Safe {
+	if held := types.HeldAs(x.Target); x.Target.IsParam() && (held.IsPrimitive() || types.Unboxed(held)) && !x.Safe {
 		// To T : Int, whose box is unboxed after the cast.
-		defer g.unbox(held)
+		defer g.unboxHeld(held)
 	}
 	switch {
 	case x.Target.IsParam() && to.IsPrimitive():
 		// In a copy of an inline function, where values of type T are
 		// boxed, as in seed as T with T Int.
 		to = to.Nullable()
-	case x.Target.IsParam() && types.Unboxed(to):
+	case x.Target.IsParam() && !to.IsParam() && types.Unboxed(to):
 		to = types.Boxed(to) // a value class's, boxed too
 	}
 	g.expr(x.X)
@@ -725,7 +726,7 @@ func (g *gen) as(x *syntax.As) {
 		// In a lambda's class, which copiers copy with the type argument
 		// in place of the marked operations' classes: an instanceof and
 		// a cast, as as? to a class is.
-		ok, end := cf.NewLabel(), join(x.T)
+		ok, end := cf.NewLabel(), join(boxedType(x.T))
 		nn := to
 		nn.N = false
 		g.code.Op(cf.DUP)
@@ -739,6 +740,9 @@ func (g *gen) as(x *syntax.As) {
 		g.reifiedMarker(nn, reifiedAs)
 		g.code.Checkcast(instanceClass(to))
 		g.code.Place(end)
+		if types.Unboxed(x.T) {
+			g.unboxValue(x.T)
+		}
 		return
 	}
 	if g.reifiedParam(to) {
@@ -749,10 +753,13 @@ func (g *gen) as(x *syntax.As) {
 		}
 		g.reifiedMarker(to, kind)
 		g.code.Checkcast(instanceClass(to))
+		if x.Safe && types.Unboxed(x.T) {
+			g.unboxValue(x.T)
+		}
 		return
 	}
 	if to.IsParam() && (!x.Safe || desc(to) == objectDesc) {
-		if d := desc(to.Nullable()); d != desc(from) {
+		if d := types.BoxedDesc(to); d != desc(from) {
 			g.code.Checkcast(className(d))
 		}
 		return
@@ -1205,10 +1212,11 @@ func (g *gen) unspillBelow(stack []int, t types.Type) {
 
 // heldRecv returns the type of the receiver of the member call m, as its
 // expression's code leaves it on the stack: m.T, the type whose member it
-// is, but for a value of T : Int, T : Comparable<Int>, an int, one of
-// whose bounds m.T may be.
+// is, but for a value of T : Int, T : Comparable<Int>, an int, or of a
+// T : V, T : Named, a V's underlying value, one of whose bounds m.T may be.
 func heldRecv(m *syntax.Member) types.Type {
-	if t := m.X.Type().NonNull(); t.IsPrimitive() && !m.T.NonNull().IsPrimitive() {
+	t, as := m.X.Type().NonNull(), m.T.NonNull()
+	if t.IsPrimitive() && !as.IsPrimitive() || types.Unboxed(t) && !types.Unboxed(as) {
 		return t
 	}
 	return m.T
@@ -1494,6 +1502,9 @@ func (g *gen) member(x *syntax.Member) {
 			g.valueGet(p)
 			return
 		}
+		if rt := x.X.Type().NonNull(); types.Unboxed(rt) {
+			g.boxValue(rt) // an inherited property, of the box
+		}
 		switch {
 		case direct:
 			g.getField(p)
@@ -1618,6 +1629,9 @@ func (g *gen) args(x *syntax.Call, f *types.FunSym) {
 			g.javaArg = a
 		}
 		g.argAs(a, paramType(f, i))
+		if types.TakesMasks(f) {
+			g.boxDefault(f.Params[i])
+		}
 	}
 	h.release(g)
 	g.continuationArg(x)
@@ -1642,6 +1656,7 @@ func paramType(f *types.FunSym, j int) types.Type {
 		return types.Boxed(t)
 	}
 	if f.Desc != "" && types.Unboxed(t) {
+		t = types.HeldAs(t)
 		// A Java method's parameter of a value class type takes the box.
 		if jvm := cf.DescParams(f.Desc); len(jvm) >= len(f.Params) && jvm[len(jvm)-len(f.Params)+j] == "L"+t.C.Name+";" {
 			return types.Boxed(t)
@@ -1712,7 +1727,8 @@ func (g *gen) valueArgs(x *syntax.Call, f *types.FunSym) argMask {
 	}
 	// Whether a default value is used, which makes it a call of f$default: a
 	// vararg parameter without one that gets no arguments is an empty array.
-	boxes := false
+	// So is a composable function's that takes the masks.
+	boxes := types.TakesMasks(f)
 	for j, p := range f.Params {
 		boxes = boxes || !f.Composable && (p.Default || !p.Vararg) && !slices.Contains(x.ArgMap, j)
 	}
@@ -1978,7 +1994,7 @@ func (g *gen) invokeDefault(f *types.FunSym, mask argMask) {
 		f = o
 	}
 	if f.ComposeDefaults {
-		g.code.Invoke(cf.INVOKESTATIC, f.Owner.Name+"$ComposeDefaultImpls", f.JVM()+"$default", composeDefaultsDesc(f))
+		g.code.Invoke(cf.INVOKESTATIC, f.Owner.Name+"$ComposeDefaultImpls", types.ComposeDefaultsJVM(f, false), composeDefaultsDesc(f))
 		return
 	}
 	g.pushMask(mask, types.DefaultBits(f))
@@ -2449,8 +2465,8 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 		if m, ok := x.Fun.(*syntax.Member); ok {
 			cls := recvClass(m.T)
 			g.safeCall(m, types.JVMRet(f), x.T, func() {
-				if t := heldRecv(m); t.IsPrimitive() && !m.T.NonNull().IsPrimitive() {
-					g.box(t)
+				if t := heldRecv(m); t != m.T {
+					g.boxHeld(t)
 				}
 				invoke(cls, m.T.NonNull())
 			})

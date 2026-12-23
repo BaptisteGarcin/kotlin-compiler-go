@@ -1960,7 +1960,7 @@ func (c *Checker) checkInheritance(d *syntax.ClassDecl) {
 			}
 			for i, p := range f.Params {
 				// Not if f's name is mangled: its bridge unboxes them.
-				if types.Unboxed(p.Type) && !types.Mangles(p.Type) && i < len(o.Params) && (!types.IsValue(o.Params[i].Type) || slices.Contains(o.BoxedParams, i)) &&
+				if types.Unboxed(p.Type) && !types.Mangles(p.Type) && i < len(o.Params) && (!types.IsValue(types.HeldAs(o.Params[i].Type)) || slices.Contains(o.BoxedParams, i)) &&
 					!f.Suspend && types.InstanceJVM(f) == o.JVM() && !slices.Contains(f.BoxedParams, i) {
 					f.BoxedParams = append(f.BoxedParams, i)
 				}

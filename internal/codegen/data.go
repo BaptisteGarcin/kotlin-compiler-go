@@ -252,6 +252,7 @@ func (g *gen) dataMembers(cd *syntax.ClassDecl) {
 // classes do, and jumps to label if they are equal: floating-point values
 // with compare, references with equals.
 func (g *gen) jumpIfEqual(t types.Type, label *cf.Label) {
+	t = types.HeldAs(t)
 	if types.Unboxed(t) && !t.N && !unsignedClass(t) {
 		// Values of a value class, by its equals-impl0, as kotlinc's
 		// specializeEqualsCall compares them.
@@ -386,7 +387,7 @@ func (g *gen) copyDefaults(params []*types.VarSym, field func(j int)) {
 	ps := make([]*types.VarSym, len(params))
 	for i, p := range params {
 		ps[i] = p
-		if boxedDefault(p) {
+		if types.BoxedDefault(p) {
 			q := *p
 			q.Type = types.HeldAs(p.Type).Nullable()
 			ps[i] = &q
@@ -406,8 +407,8 @@ func (g *gen) copyDefaults(params []*types.VarSym, field func(j int)) {
 	g.code.Local(cf.ALOAD, 0)
 	for i, p := range ps {
 		g.code.Local(loadOp(p.Type), g.slot(p))
-		if boxedDefault(params[i]) {
-			g.unbox(p.Type)
+		if types.BoxedDefault(params[i]) {
+			g.unboxHeld(params[i].Type)
 		}
 	}
 }

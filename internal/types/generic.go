@@ -411,23 +411,35 @@ func AcceptsNull(t Type) bool {
 	return t.N || t.K == Invalid || t.IsUnion() && AcceptsNull(t.Param().Bounds[0])
 }
 
-// HeldAs returns the primitive type that t, a type parameter bounded by one,
-// as T of <T : Int>, is on the JVM, or t: as kotlinc, whose erasure of T
-// is the bound itself, an int for a T and an Integer for a T?. A T : Int?
-// is an Integer, as is the value of an intersection or a union type.
+// HeldAs returns the type that values of t, a type parameter bounded by a
+// primitive type or a value class, as T of <T : Int> or <T : V>, are held
+// as on the JVM, or t: as kotlinc, whose erasure of T is the bound itself,
+// an int for a T : Int and an Integer for its T?, and a V, unboxed, for a
+// T : V and a V? for its T? or for a T : V?. A T : Int? is an Integer, as
+// is the value of an intersection or a union type.
 func HeldAs(t Type) Type {
 	if t.K != TypeParam {
 		return t
 	}
 	b := t.NonNull()
+	null := false // whether a bound is nullable
 	for b.K == TypeParam {
 		p := b.Param()
-		if b.N || p.Intersection || p.Union || ParamCycle(p) {
+		if p.Intersection || p.Union || ParamCycle(p) {
 			return t
 		}
+		null = null || b.N
 		b = p.ErasureBound()
 	}
-	if b.N || !IsPrimitiveKind(b.K) {
+	if IsValue(b) {
+		// Of a T & Any too: K2's T & Any of a T : V? is held as V?, which
+		// is the box where V? isn't unboxed.
+		if null || t.N {
+			return b.Nullable()
+		}
+		return b
+	}
+	if null || b.N || !IsPrimitiveKind(b.K) {
 		return t
 	}
 	if t.N {
@@ -439,11 +451,11 @@ func HeldAs(t Type) Type {
 // Erase returns the type t has on the JVM: a type parameter becomes its
 // first bound, or kotlin.Unit's class for Unit, and type arguments are
 // dropped. A reference stands for a type parameter's value but for one
-// bounded by a primitive type: see HeldAs.
+// bounded by a primitive type or a value class: see HeldAs.
 func Erase(t Type) Type {
 	switch t.K {
 	case TypeParam, TypeVar:
-		if b := HeldAs(t); IsPrimitiveKind(b.K) {
+		if b := HeldAs(t); IsPrimitiveKind(b.K) || Unboxed(b) {
 			return b
 		}
 		b := Erase(t.Param().ErasureBound())
@@ -451,7 +463,7 @@ func Erase(t Type) Type {
 			b = ClassType(unitObject) // R : Unit holds the kotlin.Unit object
 		}
 		if IsValue(b) {
-			b = Boxed(b) // a type parameter's values are boxed
+			b = Boxed(b)
 		}
 		return b.Nullable()
 	case Class:

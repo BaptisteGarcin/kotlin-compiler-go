@@ -346,7 +346,12 @@ parts:
   interfaces, type arguments and nullable types where `null` must stay
   apart; `types.Unboxed` decides. Members are static `-impl` methods, and
   functions taking value classes get `kotlinc`'s mangled names
-  (`take-ggICe2c`). `==` and `equals` with a value of a value class on
+  (`take-ggICe2c`). A type parameter bounded by one, or by a primitive
+  type, is held as its bound (`types.HeldAs`), in descriptors and names
+  too, and `codegen/heldparams.go` gives expressions that type. A
+  parameter with a default value is boxed in `name$default`, and in a
+  composable that takes the masks itself, if `null` couldn't stand for
+  an omitted one otherwise (`types.BoxedDefault`). `==` and `equals` with a value of a value class on
   the left call its `equals-impl0` (both values unboxed, of the class) or
   `equals-impl` (the other boxed), as `kotlinc`'s `specializeEqualsCall`
   makes them, null-checking a nullable side first; unsigned numbers
@@ -591,7 +596,13 @@ With `-compose`, `-serialization`, `-parcelize` and `-metro`, `kc` compiles as `
   returns from started, those the inline function opened too, with the
   Composer's `endToMarker` and the marker its body took, as `kotlinc`'s
   plugin does. A delegated composable is a composable member whose body
-  calls the delegate's, which restarts as a function does.
+  calls the delegate's, which restarts as a function does. One that takes
+  its omitted arguments' masks itself takes a parameter with a default
+  value as `name$default` takes other functions' (`types.TakesMasks`):
+  boxed if its underlying value can't be `null`, and as a nullable type
+  in the hash of its mangled name. As `kotlinc`'s plugin does, `kc` keeps
+  a hidden method under the name and descriptor it had before, for code
+  compiled against those (`types.ComposeCompat`).
 - **kotlinx.serialization** (`check/serialization.go`, `codegen/serial.go`):
   the `$serializer` object, `serializer()`, `write$Self` and the
   deserialization constructor. A generic class's `$serializer` is a class
