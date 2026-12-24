@@ -38,6 +38,10 @@ type mVal struct {
 
 func (a *mAnn) is(name string) bool { return a != nil && a.cls == name }
 
+// isInt reports whether v is an integer: a class file's Int, or the
+// program's, which a const val of a file facade gives as a Long.
+func (v mVal) isInt() bool { return v.tag == 'I' || v.tag == 'J' || v.tag == 'S' || v.tag == 'B' }
+
 // key is a string that is the same for equal annotations.
 func (a *mAnn) key() string {
 	var b strings.Builder
@@ -228,7 +232,69 @@ func (c *Checker) fromSourceElem(e syntax.AnnotationElem, scope *types.ClassSym)
 		}
 		return mVal{tag: '@', ann: c.fromSourceAnn(e.Nested, scope)}
 	}
-	return metroConst(e.X)
+	v := metroConst(e.X)
+	if v.tag == '?' {
+		v = c.metroClassPathConst(e.X, scope)
+	}
+	return v
+}
+
+// metroClassPathConst returns the value of a reference to a const val of
+// the class path that the checker read no value of, as one of an
+// annotation's companion (Anvil's ContributesBinding.RANK_HIGH): the
+// static field of the class that the reference's receiver names, or of
+// the class its companion is nested in.
+func (c *Checker) metroClassPathConst(x syntax.Expr, scope *types.ClassSym) mVal {
+	mx, ok := x.(*syntax.Member)
+	if !ok || c.u.ext.cp == nil {
+		return mVal{tag: '?'}
+	}
+	var name func(syntax.Expr) (string, bool)
+	name = func(x syntax.Expr) (string, bool) {
+		switch x := x.(type) {
+		case *syntax.Ident:
+			return x.Name, true
+		case *syntax.Member:
+			if q, ok := name(x.X); ok {
+				return q + "." + x.Name, true
+			}
+		}
+		return "", false
+	}
+	recv, ok := name(mx.X)
+	if !ok {
+		return mVal{tag: '?'}
+	}
+	cls := c.metroAnnotationClass(&syntax.Annotation{P: mx.P, Name: recv}, scope)
+	if cls == nil {
+		return mVal{tag: '?'}
+	}
+	names := []string{cls.Name}
+	if outer, ok := strings.CutSuffix(cls.Name, "$Companion"); ok {
+		names = append(names, outer)
+	}
+	for _, n := range names {
+		if !c.u.ext.cp.Has(n) {
+			continue
+		}
+		info, err := c.u.ext.cp.Load(n)
+		if err != nil {
+			continue
+		}
+		for _, fd := range info.Fields {
+			if fd.Name != mx.Name || fd.Access&classfile.AccStatic == 0 || fd.Access&classfile.AccFinal == 0 {
+				continue
+			}
+			switch k := fd.Constant.(type) {
+			case int32:
+				return mVal{tag: 'I', num: int64(k)}
+			case nil:
+			default:
+				return metroConstant(k)
+			}
+		}
+	}
+	return mVal{tag: '?'}
 }
 
 // metroAnnotationClass resolves the class of an annotation by its name.

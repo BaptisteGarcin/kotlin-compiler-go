@@ -362,14 +362,18 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn mRole, factoryName string) bool {
 	for _, s := range m.scopesOf(m.annsOf(cls)) {
 		gr.scopes[s] = true
 	}
-	for _, e := range append(a.args["excludes"].classes(), a.args["exclude"].classes()...) { // Anvil's exclude
+	excludes := a.args["excludes"].classes()
+	if _, ok := a.args["excludes"]; !ok && m.anvilInterop {
+		excludes = a.args["exclude"].classes() // Anvil's
+	}
+	for _, e := range excludes {
 		gr.excluded[e] = true
 	}
 
 	// The factory and its parameters.
 	var factory *types.ClassSym
 	var create *mMember
-	for _, n := range cls.Nested {
+	for _, n := range m.nested(cls) {
 		if m.findRole(m.annsOf(n), factoryAnn) != nil {
 			factory = n
 		}
@@ -427,7 +431,7 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn mRole, factoryName string) bool {
 				inc := p.Type.C
 				k, _ := keyOf(p.Type, "")
 				gr.add(&mBinding{key: k, t: p.Type, what: "@Includes parameter " + p.Name, expr: func([]string) string { return field }})
-				if m.findRole(m.annsOf(inc), rBindingContainer) != nil {
+				if m.isContainer(inc) {
 					addContainer(inc, field)
 					gr.containerTypes[inc] = p.Type
 					continue
@@ -483,7 +487,7 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn mRole, factoryName string) bool {
 		}
 		switch ct.ann.cls {
 		case mContributesTo:
-			if m.findRole(m.annsOf(ct.cls), rBindingContainer) != nil {
+			if m.isContainer(ct.cls) {
 				addContainer(ct.cls, "")
 				continue
 			}
@@ -849,7 +853,7 @@ func (gr *mGraph) contributedBinding(cls *types.ClassSym, a *mAnn) error {
 	if !ok {
 		return fmt.Errorf("kc can't name %s", cls.DisplayName())
 	}
-	prio := contributionPriority(a)
+	prio := m.contributionPriority(a)
 	alias := func(key string) *mBinding {
 		return &mBinding{key: key, t: bound, what: cls.DisplayName() + " as " + bound.String(), deps: []*mReq{dep},
 			expr: func(args []string) string { return args[0] }, priority: prio, from: cls.Name}
@@ -875,10 +879,15 @@ func (gr *mGraph) contributedBinding(cls *types.ClassSym, a *mAnn) error {
 	return nil
 }
 
-// contributionPriority returns the priority of @ContributesBinding a.
-func contributionPriority(a *mAnn) int64 {
-	if p, ok := a.args["priority"]; ok {
+// contributionPriority returns the priority of @ContributesBinding a, as
+// Metro reads it: its Int priority, or with Anvil interop Anvil's rank.
+// Anvil's deprecated priority, an enum, Metro ignores.
+func (m *metroAnalysis) contributionPriority(a *mAnn) int64 {
+	if p, ok := a.args["priority"]; ok && p.isInt() {
 		return p.num
+	}
+	if r, ok := a.args["rank"]; ok && r.isInt() && m.anvilInterop {
+		return r.num
 	}
 	return math.MinInt32
 }
@@ -893,7 +902,7 @@ func (m *metroAnalysis) contributedPriority(cls *types.ClassSym, key string) int
 		}
 		if t, err := m.boundType(cls, a); err == nil {
 			if k, ok := keyOf(t, m.qualifier(anns)); ok && k == key {
-				return contributionPriority(a)
+				return m.contributionPriority(a)
 			}
 		}
 	}
@@ -2113,7 +2122,10 @@ func (gr *mGraph) assistedFactory(r *mReq, f *types.ClassSym) *mBinding {
 		gr.errorf("%s, which @AssistedFactory %s creates, has no @AssistedInject constructor", target.DisplayName(), f.DisplayName())
 		return nil
 	}
-	var params []string
+	// The object's function, whose parameters are named as the factory's,
+	// calls its private $create, whose names can't hide what the
+	// constructor's call names.
+	var params, samParams, samNames []string
 	samArgs := map[string]string{}
 	for i, p := range sam.params {
 		ts, ok := kotlinTypeSrc(p.Type)
@@ -2124,6 +2136,12 @@ func (gr *mGraph) assistedFactory(r *mReq, f *types.ClassSym) *mBinding {
 		name := fmt.Sprintf("`$a%d`", i)
 		params = append(params, name+": "+ts)
 		samArgs[p.Name] = name
+		samName := name
+		if p.Name != "" {
+			samName = backtick(p.Name)
+		}
+		samParams = append(samParams, samName+": "+ts)
+		samNames = append(samNames, samName)
 	}
 	byPos := map[int]string{}
 	for i, p := range ctor.Params {
@@ -2154,7 +2172,8 @@ func (gr *mGraph) assistedFactory(r *mReq, f *types.ClassSym) *mBinding {
 	ret, _ := kotlinTypeSrc(sam.ret)
 	samName := backtick(sam.name)
 	return &mBinding{key: r.key, t: r.t, what: f.DisplayName(), deps: inner.deps, prepare: inner.prepare, expr: func(args []string) string {
-		return fmt.Sprintf("object : %s {\noverride fun %s(%s): %s = %s\n}", fs, samName, strings.Join(params, ", "), ret, inner.expr(args))
+		return fmt.Sprintf("object : %s {\noverride fun %s(%s): %s = `$create`(%s)\nprivate fun `$create`(%s): %s = %s\n}",
+			fs, samName, strings.Join(samParams, ", "), ret, strings.Join(samNames, ", "), strings.Join(params, ", "), ret, inner.expr(args))
 	}}
 }
 

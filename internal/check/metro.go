@@ -170,6 +170,14 @@ func (m *metroAnalysis) options(opts map[string]string) error {
 		return err
 	}
 	m.roles = roles
+	// Metro's enableDaggerAnvilInterop, which its Anvil interop implies:
+	// Anvil's rank is a contribution's priority, and its exclude a graph's
+	// excludes.
+	m.anvilInterop = strings.TrimSpace(opts["interop-include-anvil-annotations"]) == "true" ||
+		strings.TrimSpace(opts["enable-dagger-anvil-interop"]) == "true"
+	// Metro's enableGuiceRuntimeInterop, which its Guice interop implies.
+	m.guiceInterop = strings.TrimSpace(opts["interop-include-guice-annotations"]) == "true" ||
+		strings.TrimSpace(opts["enable-guice-runtime-interop"]) == "true"
 	for key, v := range opts {
 		def, known := metroOptions[key]
 		switch {
@@ -230,9 +238,12 @@ var metroInteropOptions = map[string]bool{
 	"interop-include-jakarta-annotations": true,
 	"interop-include-dagger-annotations":  true,
 	"interop-include-anvil-annotations":   true,
+	"enable-dagger-anvil-interop":         true,
 	// Metro then calls the factories that Dagger generated for the class
 	// path's declarations, and kc calls the declarations themselves.
-	"enable-dagger-runtime-interop": true,
+	"enable-dagger-runtime-interop":     true,
+	"interop-include-guice-annotations": true,
+	"enable-guice-runtime-interop":      true,
 }
 
 // metroRoles returns the annotations and types of each role that the
@@ -246,6 +257,9 @@ func metroRoles(opts map[string]string) (*mRoles, error) {
 	}
 	if on("interop-include-anvil-annotations") {
 		rs.anvil()
+	}
+	if on("interop-include-guice-annotations") {
+		rs.guice()
 	}
 	if on("interop-include-javax-annotations") {
 		rs.javax("javax/inject")
