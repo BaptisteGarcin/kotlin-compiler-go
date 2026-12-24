@@ -199,6 +199,24 @@ func (rs *mRoles) dagger() {
 	rs.javax("jakarta/inject")
 }
 
+// guice adds Guice's annotations and Provider, and jakarta.inject's, as
+// Metro's includeGuiceAnnotations. Guice has no assisted factory: its
+// assisted-injected classes are created with Metro's @AssistedFactory.
+func (rs *mRoles) guice() {
+	const g = "com/google/inject/"
+	rs.add(rInject, g+"Inject")
+	rs.add(rProvides, g+"Provides")
+	rs.add(rProvider, g+"Provider")
+	rs.add(rAssisted, g+"assistedinject/Assisted")
+	rs.add(rAssistedInject, g+"assistedinject/AssistedInject")
+	rs.add(rQualifier, g+"BindingAnnotation")
+	rs.add(rScope, g+"ScopeAnnotation")
+	rs.add(rMapKey, g+"multibindings/MapKey")
+	rs.add(rIntoMap, g+"multibindings/ProvidesIntoMap")
+	rs.add(rIntoSet, g+"multibindings/ProvidesIntoSet")
+	rs.javax("jakarta/inject")
+}
+
 // packages returns the packages, dotted, of the classes of all roles
 // that aren't Metro's.
 func (rs *mRoles) packages() []string {
@@ -247,6 +265,9 @@ type metroAnalysis struct {
 	contributesAsInject, functionProviders bool
 	// anvilInterop is Metro's enableDaggerAnvilInterop (see options).
 	anvilInterop bool
+	// guiceInterop is Metro's enableGuiceRuntimeInterop: Guice's modules
+	// are binding containers.
+	guiceInterop bool
 	// derivedBindings is enable-derived-bindings: @Provides and @Binds
 	// functions with type parameters bind the types they return for each
 	// of their type arguments.
@@ -309,6 +330,7 @@ func (m *metroAnalysis) run() {
 			}
 			m.contributions(c, d)
 			m.memberInjectionSite(c, d)
+			m.multibindingSite(c, d)
 			m.derivedSite(c, d)
 			if m.generateFactories {
 				m.factories(c, d)
@@ -335,6 +357,35 @@ func (m *metroAnalysis) run() {
 
 // class returns the class with an internal name, the program's or the
 // class path's, or nil.
+// isContainer reports whether class cls is a binding container:
+// annotated as one or, with Guice's interop, a com.google.inject.Module,
+// as Metro's isBindingContainer.
+func (m *metroAnalysis) isContainer(cls *types.ClassSym) bool {
+	if m.findRole(m.annsOf(cls), rBindingContainer) != nil {
+		return true
+	}
+	if !m.guiceInterop {
+		return false
+	}
+	seen := map[*types.ClassSym]bool{}
+	var walk func(k *types.ClassSym) bool
+	walk = func(k *types.ClassSym) bool {
+		if k == nil || seen[k] {
+			return false
+		}
+		seen[k] = true
+		k = ensured(k) // the class path's, whose supertypes are read lazily
+		if k.Name == "com/google/inject/Module" {
+			return true
+		}
+		if walk(k.Super) {
+			return true
+		}
+		return slices.ContainsFunc(k.Interfaces, walk)
+	}
+	return walk(cls)
+}
+
 func (m *metroAnalysis) class(name string) *types.ClassSym {
 	if cls := m.u.sourceClass(name); cls != nil {
 		return cls
@@ -1011,6 +1062,34 @@ func (m *metroAnalysis) memberInjectionSite(c *Checker, d *syntax.ClassDecl) {
 	}
 }
 
+// multibindingSite reports, as Metro's MultibindsChecker, the members
+// of class d that are @IntoSet, @IntoMap or @ElementsIntoSet, or that the
+// interop options make so, as Guice's @ProvidesIntoSet, but neither
+// @Provides nor @Binds.
+func (m *metroAnalysis) multibindingSite(c *Checker, d *syntax.ClassDecl) {
+	for _, md := range d.Members {
+		var as []syntax.Annotation
+		var p syntax.Pos
+		switch md := md.(type) {
+		case *syntax.PropDecl:
+			as, p = md.Annotations, md.NameP
+		case *syntax.FunDecl:
+			as, p = md.Annotations, md.NameP
+		default:
+			continue
+		}
+		if len(as) == 0 {
+			continue
+		}
+		anns := c.fromSource(as, d.Sym)
+		if m.findRole(anns, rIntoSet) == nil && m.findRole(anns, rIntoMap) == nil && m.findRole(anns, rElementsIntoSet) == nil ||
+			m.findRole(anns, rProvides) != nil || m.findRole(anns, rBinds) != nil {
+			continue
+		}
+		m.errorf(c, p, "", "`@IntoSet`, `@IntoMap`, and `@ElementsIntoSet` must be used in conjunction with `@Provides` or `@Binds` annotations.")
+	}
+}
+
 // contributionName is the name of a contributing class's nested
 // interface for a scope, MetroContributionTo and the scope's qualified
 // name.
@@ -1268,7 +1347,7 @@ func (m *metroAnalysis) dynamicGraph(c *Checker, x *syntax.Call, scope, g *types
 				k = t.C
 			}
 		}
-		if k != nil && !k.Local && m.findRole(m.annsOf(k), rBindingContainer) == nil {
+		if k != nil && !k.Local && !m.isContainer(k) {
 			m.errorf(c, rootPos(e), "", "`%s` only accepts concrete, non-local binding container types as arguments. '%s' is not a binding container.", x.Sym.Name, k.DisplayName())
 			return ""
 		}

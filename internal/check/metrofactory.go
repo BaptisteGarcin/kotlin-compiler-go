@@ -330,7 +330,7 @@ func (m *metroAnalysis) factories(c *Checker, d *syntax.ClassDecl) {
 func (m *metroAnalysis) contributedInterface(d *syntax.ClassDecl) {
 	cls := d.Sym
 	as := m.annsOf(cls)
-	if !cls.Interface || len(cls.TypeParams) > 0 || m.findRole(as, rBindingContainer) != nil {
+	if !cls.Interface || len(cls.TypeParams) > 0 || m.isContainer(cls) {
 		return
 	}
 	for _, a := range as {
@@ -692,7 +692,7 @@ func assistedDefaultUses(ps []mParam) bool {
 // interface that contributes to graphs.
 func (m *metroAnalysis) isFactoryContainer(cls *types.ClassSym) bool {
 	as := m.annsOf(cls)
-	return m.findRole(as, rBindingContainer) != nil || find(as, mContributesTo) != nil
+	return m.isContainer(cls) || find(as, mContributesTo) != nil
 }
 
 // providerFactories writes the factories of the @Provides of a binding
