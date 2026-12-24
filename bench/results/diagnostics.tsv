@@ -6388,21 +6388,21 @@ tests/jvm/jvmDefault/nonDefaultInheritanceSuperCall.kt	skip	LANGUAGE
 tests/jvm/kt57104.kt	accepts valid		
 tests/jvm/kt57104_2.kt	accepts valid		
 tests/jvm/kt59590.kt	rejects invalid	on an expected line	
-tests/jvm/modules/dependOnManyModules.kt	skip	Java modules (module-info.java)	
+tests/jvm/modules/dependOnManyModules.kt	accepts valid		
 tests/jvm/modules/internalJdkPackageUsage.kt	rejects invalid	on an expected line	
-tests/jvm/modules/jdkModulesFromNamed.kt	skip	Java modules (module-info.java)	
+tests/jvm/modules/jdkModulesFromNamed.kt	rejects invalid	on an expected line	
 tests/jvm/modules/jdkModulesFromUnnamed.kt	accepts valid		
 tests/jvm/modules/jdkReleaseFlag/conflictWithJvmTarget.kt	accepts valid		
-tests/jvm/modules/jdkReleaseFlag/jdk11.kt	skip	Java modules (module-info.java)	
+tests/jvm/modules/jdkReleaseFlag/jdk11.kt	rejects invalid	on an expected line	
 tests/jvm/modules/jdkReleaseFlag/jdk11Release12.kt	skip	JDK_KIND	
-tests/jvm/modules/jdkReleaseFlag/jdk17.kt	skip	Java modules (module-info.java)	
-tests/jvm/modules/nonTransitiveDoesNotAffectExplicitDependency.kt	skip	Java modules (module-info.java)	
-tests/jvm/modules/simple.kt	skip	Java modules (module-info.java)	
-tests/jvm/modules/simpleUseNonExportedPackage.kt	skip	Java modules (module-info.java)	
+tests/jvm/modules/jdkReleaseFlag/jdk17.kt	rejects invalid	on an expected line	
+tests/jvm/modules/nonTransitiveDoesNotAffectExplicitDependency.kt	accepts valid		
+tests/jvm/modules/simple.kt	accepts valid		
+tests/jvm/modules/simpleUseNonExportedPackage.kt	rejects invalid	on an expected line	
 tests/jvm/modules/sourcelessSmartcastSourcefulOriginalExpression.kt	rejects invalid	on an expected line	
-tests/jvm/modules/unnamedDependsOnNamed.kt	skip	Java modules (module-info.java)	
-tests/jvm/modules/unnamedDependsOnNamed_allModulePath.kt	skip	Java modules (module-info.java)	
-tests/jvm/modules/unnamedDoesNotReadNotAdded.kt	skip	Java modules (module-info.java)	
+tests/jvm/modules/unnamedDependsOnNamed.kt	rejects invalid	on an expected line	
+tests/jvm/modules/unnamedDependsOnNamed_allModulePath.kt	rejects invalid	on an expected line	
+tests/jvm/modules/unnamedDoesNotReadNotAdded.kt	rejects invalid	on an expected line	
 tests/jvm/multifileClasses/jvmSynthetic.kt	rejects invalid	on an expected line	
 tests/jvm/multipleBigArityFunsImplemented.kt	rejects invalid	on an expected line	
 tests/jvm/noWarningInLV1_5.kt	accepts valid		
