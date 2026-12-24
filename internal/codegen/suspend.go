@@ -689,9 +689,11 @@ func (g *gen) suspendMain(fd *syntax.FunDecl) {
 		code.AllocLocal(self)
 		a := code.AllocLocal(argsDesc)
 		code.NameLocal(a, "args")
-		code.Local(cf.ALOAD, a)
-		code.Sconst("args")
-		code.Invoke(cf.INVOKESTATIC, intrinsics, "checkNotNullParameter", "(Ljava/lang/Object;Ljava/lang/String;)V")
+		if !g.shared.opts.Assertions.NoParam {
+			code.Local(cf.ALOAD, a)
+			code.Sconst("args")
+			code.Invoke(cf.INVOKESTATIC, intrinsics, "checkNotNullParameter", "(Ljava/lang/Object;Ljava/lang/String;)V")
+		}
 	} else {
 		code = c.NewMethod(0, "<init>", "()V")
 		code.AllocLocal(self)

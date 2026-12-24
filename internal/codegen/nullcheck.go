@@ -35,12 +35,18 @@ func checked(t types.Type) bool {
 	return d[0] == 'L' || d[0] == '['
 }
 
+// unitParam reports whether a parameter of type t is a Unit or a Nothing,
+// which kotlinc checks too: a Java caller may pass null.
+func unitParam(t types.Type) bool {
+	return (t.K == types.Unit || t.K == types.Nothing) && !t.N && !t.P
+}
+
 // checkParam checks that the parameter of type t in slot isn't null, at
 // the start of the method being generated. name is the parameter's name
 // in the exception's message: "<this>" for an extension receiver, and
 // "<set-?>" for a default setter's.
 func (g *gen) checkParam(slot int, t types.Type, name string) {
-	if !checked(t) {
+	if !checked(t) && !unitParam(t) || g.shared.opts.Assertions.NoParam {
 		return
 	}
 	g.code.Local(cf.ALOAD, slot)
@@ -79,7 +85,7 @@ func (g *gen) checkParams(ctx []*types.VarSym, recv *types.VarSym, params []*typ
 	}
 	for _, p := range params {
 		g.checkParam(g.slot(p), p.Type, paramName(p.Name))
-		if checked(p.Type) {
+		if checked(p.Type) && !g.shared.opts.Assertions.NoParam {
 			g.markNonNull(p)
 		}
 	}
@@ -102,7 +108,13 @@ func (g *gen) requireNonNull(msg string) {
 // reference type.
 func (g *gen) checkPlatform(x syntax.Expr, to types.Type) {
 	from := x.Type()
-	if !from.P || !checked(to) || !g.code.Reachable() || g.plugin || x == g.javaArg {
+	if !from.P || !g.code.Reachable() || g.plugin || x == g.javaArg || g.shared.opts.Assertions.NoCall {
+		return
+	}
+	if g.code.StackTop().Tag() != cf.VObject {
+		return // a primitive, unboxed already: an Int! receiver of Comparable<T>.compareTo
+	}
+	if !checked(to) && (!unboxedPlatform(from, to) || x == g.unboxed) {
 		return
 	}
 	if c, ok := x.(*syntax.Call); ok && c.Sym != nil && c.Sym.Owner != nil && c.Sym.Owner.Name == "java/lang/Object" {
@@ -121,6 +133,74 @@ func (g *gen) checkPlatform(x syntax.Expr, to types.Type) {
 	default:
 		g.requireNonNull(text + " must not be null")
 	}
+}
+
+// unboxedPlatform reports whether a value of platform type from, a box
+// (java.lang.Integer!), is used as primitive type to, which kotlinc
+// checks before it unboxes it.
+func unboxedPlatform(from, to types.Type) bool {
+	return to.IsPrimitive() && !types.Unboxed(to) && desc(from)[0] == 'L' && types.Erase(from).NonNull().IsPrimitive()
+}
+
+// operandAs generates x, an operand of a primitive operator, as type t:
+// as kotlinc, a box of a platform type (java.lang.Integer!) is unboxed
+// without a null check, but for the right side of an arithmetic one.
+func (g *gen) operandAs(x syntax.Expr, t types.Type) {
+	saved := g.unboxed
+	g.unboxed = x
+	g.exprAs(x, t)
+	g.unboxed = saved
+}
+
+// checkRecv checks the receiver x of a call of an extension, on the
+// stack, if it is of a platform type and the extension's receiver, of
+// type to, isn't nullable, as kotlinc's receiver assertions: not after
+// ?., safe, which checks it.
+func (g *gen) checkRecv(x syntax.Expr, safe bool, to types.Type) {
+	if safe || g.shared.opts.Assertions.NoReceiver || !checked(to) {
+		// A primitive: safeCall has unboxed a platform box already,
+		// where kotlinc checks it first.
+		return
+	}
+	g.checkPlatform(x, to)
+}
+
+// checkBuiltinRecv checks the receiver of builtin call x, m.X, on the
+// stack, if the function it stands for is an extension of the standard
+// library's, as kotlinc's receiver assertions: String.uppercase().
+func (g *gen) checkBuiltinRecv(x *syntax.Call, m *syntax.Member) {
+	switch x.Builtin {
+	case types.StrUppercase, types.StrLowercase, types.StrIsEmpty, types.StrSubstring, types.StrToCharArray, types.ToInt:
+		if m.T.Flex() == types.StringType {
+			g.checkRecv(m.X, m.Safe, types.StringType)
+		}
+	}
+}
+
+// checkBuiltinResult checks the result of builtin call x, on the stack,
+// as the standard library's inline function that it stands for does:
+// String.uppercase() checks that Java's toUpperCase(Locale.ROOT) didn't
+// return null.
+func (g *gen) checkBuiltinResult(x *syntax.Call) {
+	var text string
+	switch x.Builtin {
+	case types.StrUppercase:
+		text = "toUpperCase(...)"
+	case types.StrLowercase:
+		text = "toLowerCase(...)"
+	case types.StrSubstring:
+		text = "substring(...)"
+	case types.StrToCharArray:
+		text = "toCharArray(...)"
+	default:
+		return
+	}
+	if !g.shared.opts.Stdlib || !g.code.Reachable() {
+		return
+	}
+	g.code.Op(cf.DUP)
+	g.code.Sconst(text)
+	g.code.Invoke(cf.INVOKESTATIC, intrinsics, "checkNotNullExpressionValue", "(Ljava/lang/Object;Ljava/lang/String;)V")
 }
 
 // platformText returns how kotlinc names an expression of a platform type
