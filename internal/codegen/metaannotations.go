@@ -1,6 +1,8 @@
 package codegen
 
 import (
+	"slices"
+
 	"github.com/barteo/kotlin-compiler-go/internal/kmeta"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -102,20 +104,23 @@ func propAnnotationsMeta(kp *kmeta.Property, as []syntax.Annotation, pd *syntax.
 	kp.Annotations = metaAnnotations(as, prop)
 	kp.FieldAnnotations = metaAnnotations(as, field)
 	kp.DelegateAnnotations = metaAnnotations(as, site("delegate"))
-	kp.GetterAnnotations = metaAnnotations(as, site("get"))
-	kp.SetterAnnotations = metaAnnotations(as, site("set"))
+	kp.GetterAnnotations = metaAnnotations(accessorFirst(as), site("get"))
+	kp.SetterAnnotations = metaAnnotations(accessorFirst(as), site("set"))
 	if pd == nil {
 		return
 	}
 	kp.RecvAnnotations = metaAnnotations(pd.RecvAnnotations, site("receiver"))
+	// An accessor's own annotations come first, as kotlinc writes them.
 	if pd.Getter != nil {
-		kp.GetterAnnotations = append(kp.GetterAnnotations, metaAnnotations(pd.Getter.Annotations, all)...)
+		kp.GetterAnnotations = append(metaAnnotations(pd.Getter.Annotations, all), kp.GetterAnnotations...)
 	}
 	if pd.Setter != nil {
-		kp.SetterAnnotations = append(kp.SetterAnnotations, metaAnnotations(pd.Setter.Annotations, all)...)
+		kp.SetterAnnotations = append(metaAnnotations(pd.Setter.Annotations, all), kp.SetterAnnotations...)
 	}
 	if sp := kp.SetterParam; sp != nil {
-		sp.Annotations = metaAnnotations(as, site("setparam"))
+		if !bodilessSetter(pd) {
+			sp.Annotations = metaAnnotations(as, site("setparam"))
+		}
 		if pd.Setter != nil && len(pd.Setter.Params) == 1 {
 			sp.Annotations = append(sp.Annotations, metaAnnotations(pd.Setter.Params[0].Annotations, all)...)
 		}
@@ -123,4 +128,35 @@ func propAnnotationsMeta(kp *kmeta.Property, as []syntax.Annotation, pd *syntax.
 			sp.Flags |= kmeta.FlagAnnotations
 		}
 	}
+}
+
+// bodilessSetter reports whether property p declares its setter without
+// a body, as "private set", whose parameter kotlinc doesn't give p's
+// @setparam: annotations. One without modifiers or annotations, "set",
+// kc doesn't see.
+func bodilessSetter(p *syntax.PropDecl) bool {
+	if p == nil || p.Setter != nil {
+		return false
+	}
+	return slices.Contains(p.AccessorSets, true) || slices.ContainsFunc(p.Annotations, func(a syntax.Annotation) bool {
+		return a.Accessor && a.Target == "set"
+	})
+}
+
+// accessorFirst returns a property's annotations as, those written on
+// its accessors without bodies first, as kotlinc writes them on the
+// accessors.
+func accessorFirst(as []syntax.Annotation) []syntax.Annotation {
+	if !slices.ContainsFunc(as, func(a syntax.Annotation) bool { return a.Accessor }) {
+		return as
+	}
+	out := make([]syntax.Annotation, 0, len(as))
+	for _, own := range []bool{true, false} {
+		for _, a := range as {
+			if a.Accessor == own {
+				out = append(out, a)
+			}
+		}
+	}
+	return out
 }

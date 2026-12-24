@@ -784,12 +784,16 @@ func (g *gen) annotationClass(cd *syntax.ClassDecl) *cf.Class {
 		if sig := "()" + strings.ReplaceAll(w.String(), "Lkotlin/reflect/KClass<", "Ljava/lang/Class<"); strings.Contains(sig, "<") {
 			c.LastMethod().SetSignature(sig)
 		}
+		if i < len(cd.CtorParams) {
+			writeAnnotations(methodAdder(c.LastMethod()), cd.CtorParams[i].Modifiers.Annotations, site("get"))
+		}
 		if i < len(cd.CtorParams) && cd.CtorParams[i].Default != nil {
 			if ev, ok := annotationDefault(p.Type, cd.CtorParams[i].Default); ok {
 				c.LastMethod().SetDefault(ev)
 			}
 		}
 	}
+	g.annotationPropAnnotations(c, cls)
 	if cls.Companion != nil {
 		// The Companion field, which the static initializer sets, as
 		// an interface's.
@@ -827,6 +831,7 @@ func (g *gen) classes(cd *syntax.ClassDecl, out []Output) []Output {
 	classTypeAnnotations(c, cd)
 	if cd.Sym.Annotation {
 		annotationClassMeta(c, cd)
+		g.repeatableContainer(c, cd)
 	}
 	if cd.SerialImpl {
 		g.serialInfoImpl(cd, c)

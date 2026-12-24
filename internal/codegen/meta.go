@@ -844,7 +844,7 @@ func (g *gen) propMeta(s *metaScope, p *types.VarSym, pd *syntax.PropDecl, cp *s
 	if pd != nil && pd.Setter != nil && pd.Setter.Sym != nil && pd.Setter.Sym.External {
 		kp.SetterFlags |= kmeta.AccessorExternal
 	}
-	if p.Mutable && annotated(as, site("setparam")) {
+	if p.Mutable && annotated(as, site("setparam")) && !bodilessSetter(pd) {
 		// One whose parameter is annotated isn't, as kotlinc's.
 		kp.SetterFlags |= kmeta.AccessorNotDefault
 	}
@@ -867,6 +867,9 @@ func (g *gen) propMeta(s *metaScope, p *types.VarSym, pd *syntax.PropDecl, cp *s
 	if owner != nil && owner.Annotation {
 		// The annotation's method, which returns a KClass as a Class.
 		kp.Getter = &kmeta.JVMSig{Name: p.Name, Desc: "()" + annotationJVM(p.Type)}
+		if m, ok := g.shared.annotated[p]; ok {
+			kp.Synthetic = &kmeta.JVMSig{Name: m[0], Desc: m[1]}
+		}
 		kp.Flags = flags
 		return kp
 	}

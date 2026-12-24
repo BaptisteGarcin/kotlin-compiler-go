@@ -150,6 +150,7 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 		g.check()
 		acc = cf.AccPublic | cf.AccFinal | cf.AccSynthetic
 	}
+	g.underlyingAnnotations(c, u)
 	for _, b := range u.Bridges {
 		g.bridge(b, types.GetterJVM(u), nil, u.Type, false, nil, nil)
 	}
