@@ -108,7 +108,13 @@ func (g *gen) requireNonNull(msg string) {
 // reference type.
 func (g *gen) checkPlatform(x syntax.Expr, to types.Type) {
 	from := x.Type()
-	if !from.P || !checked(to) && (!unboxedPlatform(from, to) || x == g.unboxed) || !g.code.Reachable() || g.plugin || x == g.javaArg || g.shared.opts.Assertions.NoCall {
+	if !from.P || !g.code.Reachable() || g.plugin || x == g.javaArg || g.shared.opts.Assertions.NoCall {
+		return
+	}
+	if g.code.StackTop().Tag() != cf.VObject {
+		return // a primitive, unboxed already: an Int! receiver of Comparable<T>.compareTo
+	}
+	if !checked(to) && (!unboxedPlatform(from, to) || x == g.unboxed) {
 		return
 	}
 	if c, ok := x.(*syntax.Call); ok && c.Sym != nil && c.Sym.Owner != nil && c.Sym.Owner.Name == "java/lang/Object" {
