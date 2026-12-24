@@ -908,6 +908,11 @@ func (in *inliner) insn(i int) {
 	case op == cf.RETURN:
 		c.PopTo(len(in.prefix))
 		in.toEnd(i)
+	case op == cf.GETSTATIC && ins.Name == assertionsDisabled && ins.Desc == "Z":
+		// An inline function compiled with -Xassertions=jvm reads its
+		// class's field, package-private: the copy asks the class it is
+		// copied into, as kotlinc's inliner does.
+		in.g.assertionsDisabled()
 	case cf.GETSTATIC <= op && op <= cf.PUTFIELD:
 		c.FieldInsn(op, in.cls(b.Owner(ins.Owner)), ins.Name, in.desc(ins.Desc))
 	case cf.INVOKEVIRTUAL <= op && op <= cf.INVOKEINTERFACE:

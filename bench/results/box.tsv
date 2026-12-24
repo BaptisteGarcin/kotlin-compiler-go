@@ -178,8 +178,8 @@ arrays/nonLocalReturnArrayConstructor.kt	pass
 arrays/nonNullArray.kt	pass		
 arrays/primitiveArrays.kt	pass		
 arrays/stdlib.kt	pass		
-assert/alwaysDisable.kt	skip	ASSERTIONS_MODE	
-assert/alwaysEnable.kt	skip	ASSERTIONS_MODE	
+assert/alwaysDisable.kt	pass		
+assert/alwaysEnable.kt	pass		
 assert/assertDisabledWithFunctionReference.kt	skip	TARGET_BACKEND: NATIVE	
 assert/assertEnabledInConditionAndMessage.kt	skip	TARGET_BACKEND: NATIVE	
 assert/assertEnabledInlined.kt	skip	TARGET_BACKEND: NATIVE	

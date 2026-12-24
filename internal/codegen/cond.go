@@ -187,8 +187,8 @@ func (g *gen) compare(x *syntax.Binary, l *cf.Label, jumpIf bool) {
 		g.code.Jump(zeroCmp[op], l)
 		return
 	}
-	g.exprAs(x.X, x.OpType)
-	g.exprAs(x.Y, x.OpType)
+	g.operandAs(x.X, x.OpType)
+	g.operandAs(x.Y, x.OpType)
 	g.branchCompare(x.OpType, x.Op, l, jumpIf)
 }
 
@@ -281,10 +281,8 @@ func (g *gen) equals(left func(), pure bool, lt types.Type, right syntax.Expr, o
 		if f := opType.NonNull(); f.K == types.Double || f.K == types.Float {
 			// IEEE 754 equality of nullable numbers.
 			g.areEqual(f)
-		} else if g.shared.opts.AreEqual && g.shared.opts.Stdlib {
-			g.code.Invoke(cf.INVOKESTATIC, "kotlin/jvm/internal/Intrinsics", "areEqual", "(Ljava/lang/Object;Ljava/lang/Object;)Z")
 		} else {
-			g.code.Invoke(cf.INVOKESTATIC, "java/util/Objects", "equals", "(Ljava/lang/Object;Ljava/lang/Object;)Z")
+			g.refEquals()
 		}
 		if wantEqual {
 			g.code.Jump(cf.IFNE, l)
@@ -643,4 +641,17 @@ func (g *gen) areEqualAs(x, y, f types.Type) {
 	g.code.Place(no)
 	g.code.Iconst(0)
 	g.code.Place(end)
+}
+
+// refEquals compares the two references on the stack, as == does, and
+// leaves whether they are equal: with the standard library by
+// Intrinsics.areEqual, as kotlinc, which calls the first's equals if it
+// isn't null, without by java.util.Objects.equals, which also takes an
+// instance to equal itself.
+func (g *gen) refEquals() {
+	if g.shared.opts.Stdlib {
+		g.code.Invoke(cf.INVOKESTATIC, intrinsics, "areEqual", "(Ljava/lang/Object;Ljava/lang/Object;)Z")
+		return
+	}
+	g.code.Invoke(cf.INVOKESTATIC, "java/util/Objects", "equals", "(Ljava/lang/Object;Ljava/lang/Object;)Z")
 }

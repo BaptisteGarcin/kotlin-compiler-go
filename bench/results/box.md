@@ -2,11 +2,11 @@
 
 The box tests of JetBrains/kotlin v2.5.0 (`compiler/testData/codegen/box`), each compiled by kc and run: its `box()` must return `"OK"`. `bench/kotlin-tests.sh box` writes this file, and [docs/conformance.md](../../docs/conformance.md) explains it.
 
-Of 7740 test files, 411 are skipped and 7329 run. 7329 pass (100.0%).
+Of 7740 test files, 409 are skipped and 7331 run. 7331 pass (100.0%).
 
 | Result | Tests | Share |
 |:---|---:|---:|
-| pass | 7329 | 100.0% |
+| pass | 7331 | 100.0% |
 | parse/unsupported | 0 | 0.0% |
 | check error | 0 | 0.0% |
 | crash | 0 | 0.0% |
@@ -34,7 +34,6 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | `API_VERSION` | 10 | `delegatedProperty/beforeDeclarationContainerOptimization.kt`, `volatile/volatileBool.kt` |
 | `-Xjava-direct` | 6 | `javaDirect/inheritedInnerClassFromExplicitlyImportedNestedSupertype.kt`, `javaDirect/inheritedNestedClassFromKotlinSupertype.kt` |
 | `LAMBDAS: CLASS` | 4 | `functions/functionNtoString.kt`, `functions/functionNtoStringGeneric.kt` |
-| `ASSERTIONS_MODE` | 2 | `assert/alwaysDisable.kt`, `assert/alwaysEnable.kt` |
 | `TARGET_BACKEND: WASM_JS` | 1 | `casts/wasmCastMessagesWasmJs.kt` |
 | `needs a JDK before 21` | 1 | `extensionFunctions/kt475.kt` |
 
@@ -181,6 +180,7 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | fieldRename | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
 | nothingValue | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
 | publishedApi | 3 | 3 | 0 | 0 | 0 | 0 | 0 |
+| assert | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
 | dataflow | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
 | instructions | 2 | 2 | 0 | 0 | 0 | 0 | 0 |
 | invokedynamic | 2 | 2 | 0 | 0 | 0 | 0 | 0 |

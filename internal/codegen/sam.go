@@ -109,9 +109,11 @@ func (g *gen) samWrapperClass(name, outer string, iface *types.ClassSym, m *type
 	c.LastMethod().NameParams(paramNamed("function")...)
 	g.code.AllocLocal(self)
 	g.code.AllocLocal(fn)
-	g.code.Local(cf.ALOAD, 1)
-	g.code.Sconst("function")
-	g.code.Invoke(cf.INVOKESTATIC, "kotlin/jvm/internal/Intrinsics", "checkNotNullParameter", "(Ljava/lang/Object;Ljava/lang/String;)V")
+	if !g.shared.opts.Assertions.NoParam {
+		g.code.Local(cf.ALOAD, 1)
+		g.code.Sconst("function")
+		g.code.Invoke(cf.INVOKESTATIC, "kotlin/jvm/internal/Intrinsics", "checkNotNullParameter", "(Ljava/lang/Object;Ljava/lang/String;)V")
+	}
 	g.code.Local(cf.ALOAD, 0)
 	g.code.Invoke(cf.INVOKESPECIAL, "java/lang/Object", "<init>", "()V")
 	g.code.Local(cf.ALOAD, 0)
