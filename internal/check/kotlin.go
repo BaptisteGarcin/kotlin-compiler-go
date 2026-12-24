@@ -1194,6 +1194,7 @@ func (t *classTable) kfun(f *kmeta.Function, owner *types.ClassSym, scope tscope
 	sym.Params, ok = t.kparams(f.Params, scope, ok)
 	ret, rok := t.ktype(f.Ret, scope)
 	sym.Ret = ret
+	sym.RetAbbrev = t.kabbrev(f.Ret, scope)
 	sym.NoInferRet = kNoInfer(f.Ret)
 	sym.MissingAnno = t.missingTypeAnno(f.Ret)
 	for _, p := range f.Params {
@@ -1676,6 +1677,7 @@ func (t *classTable) memberExtProp(p *kmeta.Property, owner *types.ClassSym, sco
 		return nil
 	}
 	sym.TypeParams, sym.Recv, sym.Ret, sym.Contexts = tps, recv, ret, ctx
+	sym.RetAbbrev = t.kabbrev(p.Type, scope)
 	if owner.Value {
 		sym.Impl, sym.Facade = true, owner.Name // a static method, as a value class's other members
 	}
@@ -2269,7 +2271,9 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 		}
 	}
 	annots, throws := annotatedMethods(info), throwingMethods(info)
-	if cls.Interface {
+	if cls.Interface && info.Access&classfile.AccAnnotation == 0 {
+		// Not an annotation class's: kotlinc 2.5 doesn't load the
+		// annotations of its properties (JvmLoadAnnotationsOnAnnotationProperties).
 		annots = t.defaultImplsAnnots(cls, kc, annots)
 	}
 	hidden := map[string]bool{}

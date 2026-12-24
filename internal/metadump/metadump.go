@@ -102,7 +102,7 @@ func dump(info *classfile.Info) ([]string, error) {
 func dumpClass(prefix string, c *kmeta.Class) []string {
 	p := printer{}.with(c.TypeParams)
 	head := fmt.Sprintf("%s class %s %s name=%s companion=%s module=%s jvmflags=%d", prefix, classFlags(c), p.typeParams(c.TypeParams), c.Name, c.Companion, c.ModuleName, c.JVMFlags)
-	out := []string{head}
+	out := []string{head + annotations("", c.Annotations)}
 	add := func(s string) { out = append(out, prefix+" "+s) }
 	var supers []string
 	for _, t := range c.Supers {
@@ -113,6 +113,11 @@ func dumpClass(prefix string, c *kmeta.Class) []string {
 	if len(c.EnumEntries) > 0 {
 		add("entries " + strings.Join(c.EnumEntries, ", "))
 	}
+	for i, as := range c.EntryAnnotations {
+		if len(as) > 0 {
+			add("entry " + c.EnumEntries[i] + annotations("", as))
+		}
+	}
 	if len(c.SealedSubclasses) > 0 {
 		add("sealed " + strings.Join(c.SealedSubclasses, ", "))
 	}
@@ -120,7 +125,7 @@ func dumpClass(prefix string, c *kmeta.Class) []string {
 		add("underlying " + c.UnderlyingProp + ": " + p.typ(c.Underlying))
 	}
 	for _, k := range c.Ctors {
-		add(fmt.Sprintf("constructor %s(%s) jvm=%s%s", flags(k.Flags, "ctor"), p.params(k.Params), k.JVM.Name, k.JVM.Desc))
+		add(fmt.Sprintf("constructor %s(%s) jvm=%s%s%s", flags(k.Flags, "ctor"), p.params(k.Params), k.JVM.Name, k.JVM.Desc, annotations("", k.Annotations)))
 	}
 	for _, f := range c.Funcs {
 		add(p.function(f))
@@ -142,7 +147,7 @@ func (p printer) alias(a *kmeta.TypeAlias) string {
 		}
 		return q.typ(t)
 	}
-	return fmt.Sprintf("typealias %s %s%s = %s expanded=%s", flags(a.Flags, "alias"), a.Name, q.typeParams(a.TypeParams), typ(a.Underlying), typ(a.Expanded))
+	return fmt.Sprintf("typealias %s %s%s = %s expanded=%s%s", flags(a.Flags, "alias"), a.Name, q.typeParams(a.TypeParams), typ(a.Underlying), typ(a.Expanded), annotations("", a.Annotations))
 }
 
 func (p printer) function(f *kmeta.Function) string {
@@ -157,8 +162,8 @@ func (p printer) function(f *kmeta.Function) string {
 	if f.Recv != nil {
 		recv = q.typ(f.Recv) + "."
 	}
-	return fmt.Sprintf("fun %s %s%s%s%s(%s): %s jvm=%s%s", flags(f.Flags, "fun"), ctx, q.typeParams(f.TypeParams), recv, f.Name,
-		q.params(f.Params), q.typ(f.Ret), f.JVM.Name, f.JVM.Desc)
+	return fmt.Sprintf("fun %s %s%s%s%s(%s): %s jvm=%s%s%s%s", flags(f.Flags, "fun"), ctx, q.typeParams(f.TypeParams), recv, f.Name,
+		q.params(f.Params), q.typ(f.Ret), f.JVM.Name, f.JVM.Desc, annotations("", f.AnnotationArgs), annotations("receiver", f.RecvAnnotations))
 }
 
 func (p printer) property(pr *kmeta.Property) string {
@@ -185,7 +190,9 @@ func (p printer) property(pr *kmeta.Property) string {
 	}
 	return fmt.Sprintf("prop %s %s%s%s%s: %s get=%s set=%s%s%s%s%s%s", flags(pr.Flags, "prop"), ctx, q.typeParams(pr.TypeParams), recv, pr.Name,
 		q.typ(pr.Type), flags(pr.GetterFlags, "accessor"), flags(pr.SetterFlags, "accessor"), setterParam,
-		sig("field", pr.Field), sig("getter", pr.Getter), sig("setter", pr.Setter), sig("annotations", pr.Synthetic))
+		sig("field", pr.Field), sig("getter", pr.Getter), sig("setter", pr.Setter), sig("annotations", pr.Synthetic)) +
+		annotations("", pr.Annotations) + annotations("get", pr.GetterAnnotations) + annotations("set", pr.SetterAnnotations) +
+		annotations("receiver", pr.RecvAnnotations) + annotations("field", pr.FieldAnnotations) + annotations("delegate", pr.DelegateAnnotations)
 }
 
 func (p printer) params(ps []*kmeta.Param) string {
@@ -207,6 +214,7 @@ func (p printer) params(ps []*kmeta.Param) string {
 		if len(fs) > 0 {
 			s += " [" + strings.Join(fs, " ") + "]"
 		}
+		s += annotations("", v.Annotations)
 		out = append(out, s)
 	}
 	return strings.Join(out, ", ")
@@ -311,6 +319,22 @@ func (p printer) typ(t *kmeta.Type) string {
 
 // annotation prints an annotation of a type or type parameter, with its
 // arguments.
+// annotations formats the annotations metadata keeps of a declaration,
+// or of a part of it that target names.
+func annotations(target string, as []*kmeta.Annotation) string {
+	if len(as) == 0 {
+		return ""
+	}
+	if target != "" {
+		target += ":"
+	}
+	var out []string
+	for _, a := range as {
+		out = append(out, target+annotation(a))
+	}
+	return " {" + strings.Join(out, " ") + "}"
+}
+
 func annotation(a *kmeta.Annotation) string {
 	s := "@" + a.Class
 	if len(a.Args) == 0 {
@@ -336,11 +360,13 @@ func annotationValue(v kmeta.AnnotationValue) string {
 	case v.Class != "" && v.Str != "":
 		return v.Class + "." + v.Str
 	case v.Class != "":
-		return v.Class + "::class"
+		return strings.Repeat("Array<", v.ArrayDims) + v.Class + strings.Repeat(">", v.ArrayDims) + "::class"
 	case v.Str != "":
 		return strconv.Quote(v.Str)
 	case v.Float != 0:
 		return strconv.FormatFloat(v.Float, 'g', -1, 64)
+	case v.Unsigned:
+		return strconv.FormatInt(v.Int, 10) + "u"
 	}
 	return strconv.FormatInt(v.Int, 10)
 }

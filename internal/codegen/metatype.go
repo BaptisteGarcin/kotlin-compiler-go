@@ -202,3 +202,50 @@ func (s *metaScope) decorateTypeParams(tps []*kmeta.TypeParam, decls []*syntax.T
 		}
 	}
 }
+
+// abbreviate adds to kt, the metadata of an inferred type, the
+// typealiases a says the type keeps (see types.Abbrev), as decorate does
+// those of a type as written.
+func (s *metaScope) abbreviate(kt *kmeta.Type, a *types.Abbrev) {
+	if kt == nil || a.Empty() || kt.Upper != nil {
+		return
+	}
+	if a.Aliased() {
+		id := a.Lib
+		if a.Alias != nil {
+			id = aliasID(a.Alias)
+		}
+		ab := &kmeta.Type{Param: -1, Alias: id, Nullable: a.AliasNullable}
+		for i, x := range a.AliasArgs {
+			if x.V == types.Star {
+				ab.Args = append(ab.Args, kmeta.Arg{Proj: kmeta.Star})
+				continue
+			}
+			at := s.typ(x.T)
+			if i < len(a.AliasArgAbbrevs) {
+				s.abbreviate(at, a.AliasArgAbbrevs[i])
+			}
+			ab.Args = append(ab.Args, kmeta.Arg{Proj: variance(x.V), Type: at})
+		}
+		kt.Abbrev = ab
+	}
+	args := kt.Args
+	if kt.Flags&kmeta.TypeSuspend != 0 {
+		// suspend (A) -> R is Function2<A, Continuation<R>, Any?>.
+		n := len(a.Args) - 1
+		if n < 0 || len(args) != n+2 {
+			return
+		}
+		if cont := args[n].Type; cont != nil && len(cont.Args) == 1 && cont.Args[0].Proj != kmeta.Star {
+			s.abbreviate(cont.Args[0].Type, a.Args[n])
+		}
+		args = args[:n]
+	} else if len(args) != len(a.Args) {
+		return
+	}
+	for i, x := range args {
+		if x.Proj != kmeta.Star {
+			s.abbreviate(x.Type, a.Args[i])
+		}
+	}
+}

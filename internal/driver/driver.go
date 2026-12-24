@@ -98,6 +98,10 @@ type Options struct {
 	// Assertions are kotlinc's -Xno-param-assertions, -Xno-call-assertions,
 	// -Xno-receiver-assertions and -Xassertions: which checks the code makes.
 	Assertions codegen.Assertions
+	// EmitTypeAnnotations is kotlinc's -Xemit-jvm-type-annotations: the
+	// class files have the annotations of the types in signatures as
+	// type annotations.
+	EmitTypeAnnotations bool
 	// Parcelize compiles as kotlinc does with the parcelize compiler
 	// plugin: classes annotated @Parcelize get their Parcelable members.
 	Parcelize bool
@@ -693,6 +697,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	if opts.Compose {
 		genOpts.ShouldExecute = hasMethod(cp, "androidx/compose/runtime/Composer", "shouldExecute", "(ZI)Z")
 	}
+	genOpts.EmitTypeAnnotations = opts.EmitTypeAnnotations
 	parts := make([]*cf.Class, len(files)) // the files' parts of multi-file classes
 	parallel(len(files), opts.Jobs, func(i int) {
 		classes, err := codegen.GenerateFile(files[i], genOpts)

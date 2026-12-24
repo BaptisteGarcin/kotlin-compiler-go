@@ -94,6 +94,9 @@ type Param struct {
 	// EqualityBound is the @EqualityBound of equals's parameter
 	// (StrictEquals), or nil.
 	EqualityBound *Type
+	// Annotations are the parameter's annotations, which metadata keeps
+	// as kotlinc 2.5 writes them (AnnotationsInMetadata).
+	Annotations []*Annotation
 }
 
 // Value parameter flags.
@@ -174,8 +177,12 @@ type Function struct {
 	// write$Self, a static method of a class.
 	Annotations []string
 	// AnnotationArgs are the annotations, with their arguments, that the
-	// metadata keeps after Annotations: a @JvmSerializableLambda's.
+	// metadata keeps after Annotations: a @JvmSerializableLambda's, and
+	// the function's annotations, as kotlinc 2.5 writes them
+	// (AnnotationsInMetadata).
 	AnnotationArgs []*Annotation
+	// RecvAnnotations are the annotations of its extension receiver.
+	RecvAnnotations []*Annotation
 	// PluginData are what compiler plugins keep of the function: see
 	// ComposeMetadata.
 	PluginData []PluginData
@@ -308,6 +315,12 @@ type Property struct {
 	// accessors (AllowContractsOnPropertyAccessors), or nil. Their
 	// parameter 0 is the setter's value.
 	GetterContract, SetterContract *Contract
+	// Annotations are the property's annotations, and the others those of
+	// its getter, setter, extension receiver, backing field and
+	// delegate's field, which metadata keeps as kotlinc 2.5 writes them
+	// (AnnotationsInMetadata).
+	Annotations, GetterAnnotations, SetterAnnotations      []*Annotation
+	RecvAnnotations, FieldAnnotations, DelegateAnnotations []*Annotation
 	// Requirements are the property's version requirements.
 	Requirements []VersionRequirement
 }
@@ -443,6 +456,9 @@ type Constructor struct {
 	Flags  Flags
 	Params []*Param
 	JVM    JVMSig
+	// Annotations are the constructor's annotations, which metadata keeps
+	// as kotlinc 2.5 writes them (AnnotationsInMetadata).
+	Annotations []*Annotation
 	// Requirements are the constructor's version requirements.
 	Requirements []VersionRequirement
 }
@@ -513,8 +529,14 @@ type AnnotationValue struct {
 	Float float64 // ValueFloat and ValueDouble
 	Str   string  // ValueString, and the entry's name of a ValueEnum
 	Class string  // ValueClass, and the class id of a ValueEnum
-	Ann   *Annotation
-	Elems []AnnotationValue // ValueArray
+	// ArrayDims are a ValueClass's array dimensions: 1 for
+	// Array<String>::class, whose Class is kotlin/String.
+	ArrayDims int
+	// Unsigned is set on a value of an unsigned type: a UInt is a
+	// ValueInt of the same bits.
+	Unsigned bool
+	Ann      *Annotation
+	Elems    []AnnotationValue // ValueArray
 }
 
 // ValueKind is the type of an AnnotationValue (Annotation.Argument.Value.Type).
@@ -569,6 +591,11 @@ type Class struct {
 	// sealed class's direct subclasses, by class id.
 	EnumEntries      []string
 	SealedSubclasses []string
+	// Annotations are the class's annotations, and EntryAnnotations
+	// those of its enum entries, by index of EnumEntries, which metadata
+	// keeps as kotlinc 2.5 writes them (AnnotationsInMetadata).
+	Annotations      []*Annotation
+	EntryAnnotations [][]*Annotation
 	// ModuleName is the module the class is in, if it isn't "main".
 	ModuleName string
 	// Locals are the local delegated properties of the class's
@@ -884,6 +911,10 @@ func (s scope) annotationValue(msg []byte) AnnotationValue {
 			v.Ann = s.annotation(d.bytes())
 		case f == 9 && w == wireBytes:
 			v.Elems = append(v.Elems, s.annotationValue(d.bytes()))
+		case f == 10 && w == wireVarint:
+			v.Unsigned = d.int()&1 != 0
+		case f == 11 && w == wireVarint:
+			v.ArrayDims = d.int()
 		default:
 			d.skip(w)
 		}
@@ -965,6 +996,8 @@ func (s scope) param(msg []byte) *Param {
 			p.EqualityBound = s.typ(d.bytes())
 		case 10:
 			p.EqualityBound = s.typeID(d.int())
+		case 7:
+			p.Annotations = append(p.Annotations, s.annotation(d.bytes()))
 		default:
 			d.skip(w)
 		}
@@ -1319,6 +1352,10 @@ func (s scope) function(msg []byte) *Function {
 			recvs += len(d.ints(w, nil))
 		case 13:
 			fn.ContextParams = append(fn.ContextParams, s.param(d.bytes()))
+		case 12:
+			fn.AnnotationArgs = append(fn.AnnotationArgs, s.annotation(d.bytes()))
+		case 34:
+			fn.RecvAnnotations = append(fn.RecvAnnotations, s.annotation(d.bytes()))
 		case 14:
 			fn.CompanionRecv = s.typ(d.bytes())
 		case 15:
@@ -1420,6 +1457,18 @@ func (s scope) property(msg []byte) *Property {
 			p.GetterFlags, hasGetter = Flags(d.int()), true
 		case 8:
 			p.SetterFlags, hasSetter = Flags(d.int()), true
+		case 14:
+			p.Annotations = append(p.Annotations, s.annotation(d.bytes()))
+		case 15:
+			p.GetterAnnotations = append(p.GetterAnnotations, s.annotation(d.bytes()))
+		case 16:
+			p.SetterAnnotations = append(p.SetterAnnotations, s.annotation(d.bytes()))
+		case 33:
+			p.RecvAnnotations = append(p.RecvAnnotations, s.annotation(d.bytes()))
+		case 34:
+			p.FieldAnnotations = append(p.FieldAnnotations, s.annotation(d.bytes()))
+		case 35:
+			p.DelegateAnnotations = append(p.DelegateAnnotations, s.annotation(d.bytes()))
 		case 40:
 			c := s.contractOf(d.bytes())
 			p.GetterContract = &c
@@ -1491,6 +1540,8 @@ func (s scope) constructor(msg []byte) *Constructor {
 			c.Flags = Flags(d.int())
 		case 2:
 			c.Params = append(c.Params, s.param(d.bytes()))
+		case 3:
+			c.Annotations = append(c.Annotations, s.annotation(d.bytes()))
 		case 31:
 			reqs = d.ints(w, reqs)
 		case 100:
@@ -1591,15 +1642,27 @@ func (s scope) class(msg []byte) *Class {
 			c.Props = append(c.Props, s.property(d.bytes()))
 		case 11:
 			c.Aliases = append(c.Aliases, s.typeAlias(d.bytes()))
-		case 13: // EnumEntry: its name in field 1
+		case 13: // EnumEntry: its name in field 1, its annotations in 2
 			ed := decoder{d.bytes()}
+			var as []*Annotation
 			for ed.more() {
-				if f, w := ed.key(); f == 1 && w == wireVarint {
+				switch f, w := ed.key(); {
+				case f == 1 && w == wireVarint:
 					c.EnumEntries = append(c.EnumEntries, s.names.str(ed.int()))
-				} else {
+				case f == 2 && w == wireBytes:
+					as = append(as, s.annotation(ed.bytes()))
+				default:
 					ed.skip(w)
 				}
 			}
+			if as != nil {
+				for len(c.EntryAnnotations) < len(c.EnumEntries) {
+					c.EntryAnnotations = append(c.EntryAnnotations, nil)
+				}
+				c.EntryAnnotations[len(c.EnumEntries)-1] = as
+			}
+		case 25:
+			c.Annotations = append(c.Annotations, s.annotation(d.bytes()))
 		case 16:
 			for _, n := range d.ints(w, nil) {
 				c.SealedSubclasses = append(c.SealedSubclasses, s.names.class(n))
