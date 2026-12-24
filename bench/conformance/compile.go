@@ -284,6 +284,9 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 		if hasDirective(t, m, "JVM_EXPOSE_BOXED") {
 			args = append(args, "-Xjvm-expose-boxed")
 		}
+		if hasDirective(t, m, "EMIT_JVM_TYPE_ANNOTATIONS") {
+			args = append(args, "-Xemit-jvm-type-annotations")
+		}
 		if mode := returnValueMode(t, m); mode != "" {
 			args = append(args, "-Xreturn-value-checker="+mode)
 		}

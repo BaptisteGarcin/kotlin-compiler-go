@@ -28,6 +28,7 @@ var MetaTime atomic.Int64
 func (g *gen) writeMetadata() {
 	start := time.Now()
 	defer func() { MetaTime.Add(int64(time.Since(start))) }()
+	g.signatureTypeAnnotations()
 	if c := g.shared.classes[g.file.Class()]; c != nil {
 		h := kmeta.WritePackage(g.packageMeta())
 		if g.file.Part != "" {
@@ -42,7 +43,11 @@ func (g *gen) writeMetadata() {
 		}
 		for _, impls := range []string{"$DefaultImpls", "$ComposeDefaultImpls"} {
 			if di := g.shared.classes[cd.Sym.Name+impls]; di != nil {
-				g.annotateMeta(di, kmeta.WriteSynthetic())
+				// kotlinc writes a synthetic class's visibility in xi's
+				// bits 8 and up: a DefaultImpls class is public.
+				h := kmeta.WriteSynthetic()
+				h.XI |= kmeta.XIPublicSynthetic
+				g.annotateMeta(di, h)
 			}
 		}
 		for _, m := range cd.Members {
@@ -507,6 +512,7 @@ func (s *metaScope) params(ps []*types.VarSym, decls []*syntax.Param) []*kmeta.P
 			if annotated(d.Annotations, all) {
 				kp.Flags |= kmeta.FlagAnnotations
 			}
+			kp.Annotations = metaAnnotations(d.Annotations, all)
 		}
 		if p.Vararg {
 			kp.Vararg = s.typ(types.VarargElem(p.Type))
@@ -645,6 +651,10 @@ func (g *gen) funMeta(s *metaScope, fd *syntax.FunDecl, owner *types.ClassSym) *
 	if owner != nil && owner.Value {
 		f.JVM.Desc = "(" + desc(owner.Underlying.Type) + funDesc(sym)[1:]
 	}
+	if f.Annotations == nil {
+		f.AnnotationArgs = metaAnnotations(fd.Annotations, all)
+	}
+	f.RecvAnnotations = metaAnnotations(fd.RecvAnnotations, site("receiver"))
 	if fd.SelfStatic {
 		// As kotlinc's: a @JvmStatic function that takes the instance,
 		// self, first.
@@ -652,7 +662,7 @@ func (g *gen) funMeta(s *metaScope, fd *syntax.FunDecl, owner *types.ClassSym) *
 		f.Params = append([]*kmeta.Param{self}, f.Params...)
 		f.JVM.Desc = "(L" + owner.Name + ";" + f.JVM.Desc[1:]
 		f.Flags |= kmeta.FlagAnnotations
-		f.Annotations = []string{"kotlin/jvm/JvmStatic"}
+		f.Annotations, f.AnnotationArgs = []string{"kotlin/jvm/JvmStatic"}, nil
 	}
 	for i, once := range sym.Once {
 		if once {
@@ -834,6 +844,10 @@ func (g *gen) propMeta(s *metaScope, p *types.VarSym, pd *syntax.PropDecl, cp *s
 	if pd != nil && pd.Setter != nil && pd.Setter.Sym != nil && pd.Setter.Sym.External {
 		kp.SetterFlags |= kmeta.AccessorExternal
 	}
+	if p.Mutable && annotated(as, site("setparam")) {
+		// One whose parameter is annotated isn't, as kotlinc's.
+		kp.SetterFlags |= kmeta.AccessorNotDefault
+	}
 	if p.Mutable && kp.SetterFlags&kmeta.AccessorNotDefault != 0 {
 		// kotlinc reads the parameter of a setter that isn't a default one.
 		name := "value"
@@ -849,6 +863,7 @@ func (g *gen) propMeta(s *metaScope, p *types.VarSym, pd *syntax.PropDecl, cp *s
 		}
 		kp.SetterParam = &kmeta.Param{Name: name, Type: s.typRef(p.Type, ref)}
 	}
+	propAnnotationsMeta(kp, as, pd, cp)
 	if owner != nil && owner.Annotation {
 		// The annotation's method, which returns a KClass as a Class.
 		kp.Getter = &kmeta.JVMSig{Name: p.Name, Desc: "()" + annotationJVM(p.Type)}
@@ -921,7 +936,7 @@ func typeAnnotationsMeta(as []syntax.Annotation) []*kmeta.Annotation {
 		case "kotlin/ExtensionFunctionType", "androidx/compose/runtime/Composable", "kotlin/ContextFunctionTypeParams", "kotlin/internal/NoInfer", "kotlin/internal/OnlyInputTypes":
 			continue // which the type's or type parameter's own flags say
 		}
-		out = append(out, annotationMeta(annotationOf(an)))
+		out = append(out, annotationMetaOf(an))
 	}
 	return out
 }
@@ -941,7 +956,7 @@ func aliasMeta(s *metaScope, d *syntax.TypeAliasDecl) *kmeta.TypeAlias {
 	var as []*kmeta.Annotation
 	for i := range d.Annotations {
 		if an := &d.Annotations[i]; an.Class != nil && an.Target == "" {
-			as = append(as, annotationMeta(annotationOf(an)))
+			as = append(as, annotationMetaOf(an))
 		}
 	}
 	vis := visibility(d.Visibility)
@@ -1140,6 +1155,9 @@ func (g *gen) classMeta(cd *syntax.ClassDecl) *kmeta.Class {
 		c.Flags |= kmeta.ClassEnumEntries
 		c.EnumEntries = cls.Entries
 	}
+	if !cls.Anonymous {
+		classAnnotationsMeta(c, cd)
+	}
 	if cls.Companion != nil {
 		c.Companion = cls.Companion.Name[strings.LastIndexByte(cls.Companion.Name, '$')+1:]
 	}
@@ -1306,9 +1324,17 @@ func (g *gen) ctorsMeta(s *metaScope, cd *syntax.ClassDecl) []*kmeta.Constructor
 		for i, cp := range cd.CtorParams {
 			decls[i] = &cp.Param
 		}
-		d := strings.ReplaceAll(methodDesc(cls.AnnotationParams, types.UnitType), "Lkotlin/reflect/KClass;", "Ljava/lang/Class;")
-		return []*kmeta.Constructor{{Flags: kmeta.MakeFlags(false, kmeta.Public, 0, 0), Params: s.params(cls.AnnotationParams, decls),
-			JVM: kmeta.JVMSig{Name: "<init>", Desc: d}}}
+		// Without the JVM signature it hasn't, as kotlinc 2.5 writes it.
+		k := &kmeta.Constructor{Flags: kmeta.MakeFlags(false, kmeta.Public, 0, 0), Params: s.params(cls.AnnotationParams, decls)}
+		k.JVM = kmeta.JVMSig{Name: "<init>", Desc: kmeta.DefaultCtorDesc(k.Params)}
+		for i, cp := range cd.CtorParams {
+			if i < len(k.Params) {
+				if k.Params[i].Annotations = metaAnnotations(cp.Modifiers.Annotations, placement{"param", onCtorParam}); k.Params[i].Annotations != nil {
+					k.Params[i].Flags |= kmeta.FlagAnnotations
+				}
+			}
+		}
+		return []*kmeta.Constructor{k}
 	}
 	if cd.HasPrimary && cls.Ctor != nil {
 		vis := visibility(cd.CtorMods.Visibility)
@@ -1324,7 +1350,7 @@ func (g *gen) ctorsMeta(s *metaScope, cd *syntax.ClassDecl) []*kmeta.Constructor
 		}
 		k := &kmeta.Constructor{Flags: kmeta.MakeFlags(annotated(cd.CtorMods.Annotations, all), vis, 0, 0) | kmeta.CtorReturnValue(kmeta.ReturnValueStatus(cls.Ctor.ReturnValue)),
 			Params: s.params(cls.Ctor.Params, decls), JVM: kmeta.JVMSig{Name: "<init>", Desc: ctorDesc(cd)},
-			Requirements: requirements(cd.CtorMods.Annotations)}
+			Requirements: requirements(cd.CtorMods.Annotations), Annotations: metaAnnotations(cd.CtorMods.Annotations, all)}
 		// A parameter's annotations are its modifiers', placed as
 		// annotateCtor places them.
 		for i, cp := range cd.CtorParams {
@@ -1334,6 +1360,9 @@ func (g *gen) ctorsMeta(s *metaScope, cd *syntax.ClassDecl) []*kmeta.Constructor
 			}
 			if i < len(k.Params) && annotated(cp.Modifiers.Annotations, pl) {
 				k.Params[i].Flags |= kmeta.FlagAnnotations
+			}
+			if i < len(k.Params) {
+				k.Params[i].Annotations = metaAnnotations(cp.Modifiers.Annotations, pl)
 			}
 		}
 		if cls.Value {
@@ -1368,6 +1397,7 @@ func (g *gen) ctorsMeta(s *metaScope, cd *syntax.ClassDecl) []*kmeta.Constructor
 			Params:       s.params(f.Params, sc.Params),
 			JVM:          jvm,
 			Requirements: requirements(sc.Annotations),
+			Annotations:  metaAnnotations(sc.Annotations, all),
 		})
 	}
 	return out
@@ -1402,6 +1432,13 @@ func (g *gen) dataMeta(s *metaScope, cd *syntax.ClassDecl) []*kmeta.Function {
 			if f.Name == "copy" {
 				p.Flags |= kmeta.ParamDeclaresDefault
 				s.decorate(p.Type, written(i), nil, false)
+				// With the constructor parameter's annotations, as
+				// kotlinc copies them.
+				if i < len(cd.CtorParams) {
+					if p.Annotations = metaAnnotations(cd.CtorParams[i].Modifiers.Annotations, placement{"param", onCtorParam}); p.Annotations != nil {
+						p.Flags |= kmeta.FlagAnnotations
+					}
+				}
 			}
 		}
 		if ret >= 0 {

@@ -86,3 +86,14 @@ func defaultDesc(params []*Type, ret *Type) string {
 	b.WriteString(d)
 	return b.String()
 }
+
+// DefaultCtorDesc returns the descriptor metadata assumes for a
+// constructor with parameters params that has no JVM signature, or "" if
+// it can't be computed: kotlinc writes none for an annotation class's.
+func DefaultCtorDesc(params []*Param) string {
+	types := make([]*Type, len(params))
+	for i, p := range params {
+		types[i] = p.Type
+	}
+	return defaultDesc(types, &Type{Class: "kotlin/Unit"})
+}

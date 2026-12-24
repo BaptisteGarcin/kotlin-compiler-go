@@ -586,7 +586,7 @@ func fieldModifiers(as []syntax.Annotation) uint16 {
 	acc := uint16(0)
 	for _, a := range as {
 		cls := a.Source
-		if cls == nil || a.Target != "" && a.Target != "field" {
+		if cls == nil || a.Target != "" && a.Target != "field" && a.Target != "delegate" {
 			continue
 		}
 		switch cls.Name {
@@ -662,11 +662,31 @@ func stubAnnotations(m cf.MemberRef, fd *syntax.FunDecl, recv bool, params []*ty
 func classPropAnnotations(p *types.VarSym) (as []syntax.Annotation, field, prop placement) {
 	switch d := p.Decl.(type) {
 	case *syntax.PropDecl:
+		if d.DelegateOf != nil {
+			as, field := fieldPlacement(d)
+			return as, field, site("")
+		}
 		return d.Annotations, placement{"field", onField}, placement{"property", onProperty}
 	case *syntax.CtorParam:
 		return d.Modifiers.Annotations, placement{"field", onCtorField}, placement{"property", onCtorProperty}
 	}
 	return nil, site("field"), site("property")
+}
+
+// fieldPlacement returns the annotations of the field of property p, and
+// their placement: a delegated property's field, its delegate's, has
+// those of the property with the use-site target delegate.
+func fieldPlacement(p *syntax.PropDecl) ([]syntax.Annotation, placement) {
+	if p.DelegateOf != nil {
+		var as []syntax.Annotation
+		for _, a := range p.DelegateOf.Annotations {
+			if a.Target == "delegate" {
+				as = append(as, a)
+			}
+		}
+		return as, site("delegate")
+	}
+	return p.Annotations, placement{"field", onField}
 }
 
 // annotateCtor writes the annotations of a constructor m and of its

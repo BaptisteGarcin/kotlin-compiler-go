@@ -13,6 +13,63 @@ func (c *Class) AnnotateType(a TypeAnnotation, visible bool) { c.anns.addType(a,
 // type in its signature.
 func (m MemberRef) AnnotateType(a TypeAnnotation, visible bool) { m.m.anns.addType(a, visible) }
 
+// A TypeAnnotator adds type annotations of a class or member, with add,
+// once its class is written: from the generic signature it has then, sig,
+// or its descriptor if it has none (a class's superclass and interfaces).
+// The paths of annotations of types in a signature follow the signature's
+// structure, its wildcards and arrays.
+type TypeAnnotator func(sig string, add func(TypeAnnotation, bool))
+
+// AnnotateTypes adds a TypeAnnotator of the class.
+func (c *Class) AnnotateTypes(f TypeAnnotator) { c.anns.typesLater = append(c.anns.typesLater, f) }
+
+// AnnotateTypes adds a TypeAnnotator of the member.
+func (m MemberRef) AnnotateTypes(f TypeAnnotator) {
+	m.m.anns.typesLater = append(m.m.anns.typesLater, f)
+}
+
+// annotateTypes runs a's TypeAnnotators, once, with signature sig.
+func (a *annotations) annotateTypes(sig string) {
+	later := a.typesLater
+	a.typesLater = nil
+	for _, f := range later {
+		f(sig, a.addType)
+	}
+}
+
+// signature returns the class's generic signature, or the signature its
+// superclass and interfaces make if it has none.
+func (c *Class) signature() string {
+	if c.Signature != "" || len(c.anns.typesLater) == 0 {
+		return c.Signature
+	}
+	sig := "L" + c.Super + ";"
+	for _, i := range c.Interfaces {
+		sig += "L" + i + ";"
+	}
+	return sig
+}
+
+// FindMethod returns the class's method of a name and descriptor.
+func (c *Class) FindMethod(name, desc string) (MemberRef, bool) {
+	for _, m := range c.methods {
+		if m.nameStr == name && m.descriptor == desc {
+			return MemberRef{m}, true
+		}
+	}
+	return MemberRef{}, false
+}
+
+// FindField returns the class's field of a name and descriptor.
+func (c *Class) FindField(name, desc string) (MemberRef, bool) {
+	for _, f := range c.fields {
+		if f.nameStr == name && f.descriptor == desc {
+			return MemberRef{f}, true
+		}
+	}
+	return MemberRef{}, false
+}
+
 func (a *annotations) addType(t TypeAnnotation, visible bool) {
 	if visible {
 		a.typeVisible = append(a.typeVisible, t)

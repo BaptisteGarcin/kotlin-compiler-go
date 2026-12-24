@@ -341,6 +341,10 @@ type Options struct {
 	// JavaParameters is kotlinc's -java-parameters: methods list their
 	// parameters' names for reflection (cf.Class.ParamNames).
 	JavaParameters bool
+	// EmitTypeAnnotations is kotlinc's -Xemit-jvm-type-annotations: the
+	// annotations of the types in signatures are written as type
+	// annotations too (see signatureTypeAnnotations).
+	EmitTypeAnnotations bool
 	// StringConcat is kotlinc's -Xstring-concat: how string templates
 	// are concatenated from Java 9, ConcatIndyWithConstants (the default
 	// if ""), ConcatIndy or ConcatInline. Below 9 they are ConcatInline.
@@ -1082,11 +1086,12 @@ func (g *gen) topProps(c *cf.Class, props []*syntax.PropDecl, methods uint16, fi
 					continue
 				}
 			}
-			fc.AddField(acc|fieldModifiers(p.Annotations), p.Name, d)
+			as, pl := fieldPlacement(p)
+			fc.AddField(acc|fieldModifiers(as), p.Name, d)
 			if p.DelegateOf == nil { // as kotlinc, a delegate's field has none
 				g.signField(fc.LastField(), ft, p.Type, d, p.Mutable, p.Annotations, nil)
 			}
-			g.fieldAnnotations(fc.LastField(), p.Annotations, sym.Type, placement{site: "field", dflt: onField})
+			g.fieldAnnotations(fc.LastField(), as, sym.Type, pl)
 			if p.Init != nil {
 				inits = append(inits, p)
 			}
