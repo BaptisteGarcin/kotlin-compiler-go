@@ -468,6 +468,9 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		}
 	})
 	u.aliasUses.Range(func(ref *syntax.TypeRef, use *syntax.AliasUse) { ref.Alias = use })
+	if !opts.Signatures {
+		inferredAbbrevs(checkers)
+	}
 
 	if r, ok := rec.(OverrideRecorder); ok && len(checkers) > 0 {
 		c := checkers[0]

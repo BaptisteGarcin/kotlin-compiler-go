@@ -370,6 +370,11 @@ type VarSym struct {
 	Part string
 	Decl any
 
+	// Abbrev is what Type keeps of the typealiases it is written as,
+	// where it is inferred, or read from a library's metadata: see
+	// Abbrev.
+	Abbrev *Abbrev
+
 	// Inference of an omitted type, run before the parallel phase.
 	Infer      func()
 	Resolved   bool
@@ -733,6 +738,12 @@ type FunSym struct {
 	Pkg         string    // a library top-level function's Kotlin package, if not Facade's (@JvmPackageName)
 	Builtin     Builtin
 	Decl        any
+
+	// RetAbbrev is what Ret keeps of the typealiases it is written as,
+	// where it is inferred, or read from a library's metadata: see
+	// Abbrev.
+	RetAbbrev *Abbrev
+
 	// Lib is what a reference to the function names, if kc builds it in
 	// and its own class and descriptor aren't that; else nil.
 	Lib *LibFun

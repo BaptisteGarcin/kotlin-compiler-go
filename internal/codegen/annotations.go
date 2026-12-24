@@ -272,6 +272,11 @@ func (g *gen) annotateFun(m cf.MemberRef, fd *syntax.FunDecl, private bool, extr
 	if deprecated(fd.Annotations) {
 		m.Deprecate()
 	}
+	from := 0
+	if g.implsThis && g.owner != nil {
+		from = len(g.owner.TypeParams) // a DefaultImpls method's, after the interface's
+	}
+	typeParamAnnotations(m.AnnotateType, fd.TypeParams, cf.TargetTypeParam, from)
 	if !private {
 		nullability(add, sym.Ret)
 	}
@@ -540,6 +545,7 @@ func (g *gen) propAnnotations(c *cf.Class, p *syntax.PropDecl, recv *types.Type)
 // setter's parameter ("setparam") and for an extension's receiver.
 func (g *gen) accessorAnnotations(m cf.MemberRef, p *syntax.PropDecl, site string) {
 	writeAnnotations(methodAdder(m), p.Annotations, placement{site: site})
+	typeParamAnnotations(m.AnnotateType, p.TypeParams, cf.TargetTypeParam, 0)
 	i := 0
 	if p.Recv != nil {
 		writeAnnotations(paramAdder(m, 0), p.RecvAnnotations, placement{site: "receiver"})

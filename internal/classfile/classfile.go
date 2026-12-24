@@ -460,7 +460,11 @@ type member struct {
 
 // annotations are the annotations of a class, member or parameter: those
 // visible to reflection and those that aren't.
-type annotations struct{ visible, invisible []Annotation }
+type annotations struct {
+	visible, invisible []Annotation
+	// typeVisible and typeInvisible are the type annotations.
+	typeVisible, typeInvisible []TypeAnnotation
+}
 
 func (a *annotations) add(an Annotation, visible bool) {
 	if visible {
@@ -701,7 +705,8 @@ func (c *Class) appendAnnotationAttrs(b []byte, as annotations) ([]byte, int) {
 	}
 	enc("RuntimeVisibleAnnotations", as.visible)
 	enc("RuntimeInvisibleAnnotations", as.invisible)
-	return b, n
+	b, k := c.appendTypeAnnotationAttrs(b, as)
+	return b, n + k
 }
 
 // appendMemberAttrs appends the annotation attributes of a member and

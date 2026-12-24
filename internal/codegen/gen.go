@@ -820,6 +820,7 @@ func (g *gen) classes(cd *syntax.ClassDecl, out []Output) []Output {
 	c := g.class(cd)
 	c.Line = cd.P.Line
 	writeAnnotations(c.Annotate, cd.AllAnnotations(), all)
+	classTypeAnnotations(c, cd)
 	if cd.Sym.Annotation {
 		annotationClassMeta(c, cd)
 	}

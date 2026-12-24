@@ -564,6 +564,9 @@ func (g *gen) funMeta(s *metaScope, fd *syntax.FunDecl, owner *types.ClassSym) *
 		Requirements: requirements(fd.Annotations),
 	}
 	s.decorate(f.Ret, fd.Ret, nil, false)
+	if fd.Ret == nil {
+		s.abbreviate(f.Ret, sym.RetAbbrev)
+	}
 	if !fd.SelfStatic {
 		s.decorateTypeParams(tps, fd.TypeParams)
 	}
@@ -718,6 +721,9 @@ func (g *gen) propMeta(s *metaScope, p *types.VarSym, pd *syntax.PropDecl, cp *s
 	}
 	kp := &kmeta.Property{Name: p.Name, TypeParams: tps, Type: s.typRef(p.Type, typeRef), GetterFlags: accessor, SetterFlags: accessor,
 		Requirements: requirements(as)}
+	if typeRef == nil {
+		s.abbreviate(kp.Type, p.Abbrev)
+	}
 	if pd != nil && tps != nil {
 		s.decorateTypeParams(tps, pd.TypeParams)
 	}
