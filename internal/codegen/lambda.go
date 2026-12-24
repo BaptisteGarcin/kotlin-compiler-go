@@ -143,11 +143,11 @@ func varArity(x *syntax.Lambda) bool {
 	return x.SAM == nil && x.KProp == nil && x.T.K == types.Class && x.T.C.VarArity()
 }
 
-// storageDesc is the descriptor of the local holding v: an array for a
-// captured var.
+// storageDesc is the descriptor of the local holding v: a Ref (or an
+// array) for a captured var (see boxDesc).
 func storageDesc(v *types.VarSym) string {
 	if v.Boxed() {
-		return "[" + desc(v.Type)
+		return boxDesc(v)
 	}
 	return desc(v.Type)
 }
@@ -245,24 +245,6 @@ func (g *gen) thisClass() *types.ClassSym {
 		return g.copyThis.Type.C
 	}
 	return g.owner
-}
-
-// newBox creates the array that holds a captured var of type t.
-func (g *gen) newBox(t types.Type) {
-	g.code.Iconst(1)
-	g.newArray("[" + desc(t))
-}
-
-// arrayLoad loads element 0 of a box of type t; the array and the index
-// are on the stack.
-func (g *gen) arrayLoad(t types.Type) {
-	g.elemLoad("[" + desc(t))
-}
-
-// arrayStore stores into a box of type t; the array, the index and the
-// value are on the stack.
-func (g *gen) arrayStore(t types.Type) {
-	g.elemStore("[" + desc(t))
 }
 
 // lambdaReturn returns value (nil: none) from a lambda's method.

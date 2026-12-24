@@ -397,6 +397,7 @@ type sigPart struct {
 	cont    bool // a suspend function's continuation: Continuation<in t>
 	anyColl bool // Collection<*>
 	erase   bool // Object, if the descriptor's is
+	objRef  bool // a captured var's Ref$ObjectRef<t>
 }
 
 // typedPart returns the part of a value of type t, written ref.
@@ -412,6 +413,12 @@ func (w *sigWriter) member(p sigPart, d string, m wildMode) {
 	}
 	if p.anyColl && d == "Ljava/util/Collection;" {
 		w.WriteString("Ljava/util/Collection<*>;")
+		return
+	}
+	if p.objRef && d == objectRefDesc {
+		w.WriteString("Lkotlin/jvm/internal/Ref$ObjectRef<")
+		w.arg(types.Arg{T: p.t}, types.Inv, nil, m)
+		w.WriteString(">;")
 		return
 	}
 	if p.cont && d == types.ContinuationDesc {
@@ -711,6 +718,9 @@ func (g *gen) frameParts(x *syntax.Lambda) []sigPart {
 // is its holder, of the descriptor's type.
 func capturePart(v *types.VarSym) sigPart {
 	if v.Boxed() {
+		if storageDesc(v) == objectRefDesc {
+			return sigPart{t: v.Type, objRef: true}
+		}
 		return sigPart{t: types.InvalidType}
 	}
 	return sigPart{t: v.Type}

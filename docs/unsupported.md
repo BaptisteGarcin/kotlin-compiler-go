@@ -824,6 +824,8 @@ Java classes directly for the rest. Also:
 - Suspend functions and coroutines aren't available.
 - Programs that use function types need the interfaces `kc` writes to
   `kc/jvm/functions/` in the output directory.
+- A `var` that lambdas, objects or local functions capture is kept in a
+  one-element array of its type, not a `kotlin.jvm.internal.Ref`.
 
 ## Inlining
 
@@ -1389,8 +1391,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 
 **Classes and members**
 
-- A captured `var` is kept in a one-element array, in lambdas, objects
-  and coroutines, not a `kotlin.jvm.internal.Ref`.
 - Lambda methods take and return erased types (`Object`), where
   `kotlinc`'s take the lambda's own types and let `LambdaMetafactory`
   box. They take the enclosing object before the captures, and lambdas in

@@ -475,8 +475,8 @@ func (g *gen) ident(x *syntax.Ident) {
 		}
 		g.loadStorage(sym)
 		if sym.Boxed() {
-			g.code.Iconst(0)
-			g.arrayLoad(sym.Type)
+			g.boxIndex(sym)
+			g.boxGet(sym)
 		}
 		g.lateinit(sym)
 	case types.Global:
