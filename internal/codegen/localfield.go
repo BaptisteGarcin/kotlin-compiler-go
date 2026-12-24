@@ -47,3 +47,11 @@ func (g *gen) outerField(p *types.VarSym, store bool) {
 	g.code.Invoke(cf.INVOKESTATIC, p.Owner.Name, privateGetter(p), "("+self+")"+d)
 	g.coerce(ft, p.Type)
 }
+
+// fieldElsewhere reports whether the code being generated, which reads or
+// writes class property p's backing field (field in its accessor), is the
+// method of a lambda's class, which uses p's class's accessors of the
+// private field, as kotlinc's, through outerField.
+func (g *gen) fieldElsewhere(p *types.VarSym) bool {
+	return g.lam != nil && g.lam.class && p.Kind != types.Global && p.Owner != nil && g.cls.Name != p.Owner.Name
+}

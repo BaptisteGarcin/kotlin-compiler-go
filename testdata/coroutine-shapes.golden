@@ -1,19 +1,14 @@
 # Differences between the coroutine classes of kc and kotlinc, which
 # TestCoroutineShapes allows: - lines are kotlinc's, + lines kc's.
 
-# Captured vars: kc keeps them in one-element arrays, kotlinc in
-# kotlin.jvm.internal.Ref objects.
-+ StdlibCoroutinesFlowKt$main$1$7 field $last [I 0x1010
-+ StdlibCoroutinesSyncKt$main$1$workers$1 field $maxRunning [I 0x1010
-+ StdlibCoroutinesSyncKt$main$1$workers$1 field $running [I 0x1010
-+ StdlibSequencesKt$main$lazy$1 field $evaluated [I 0x1010
-+ StdlibSuspendBigArityKt$main$1$lambda$1 field $count [I 0x1010
-+ StdlibSuspendLambdaKt$main$add$1 field $captured [I 0x1010
+# Captured vars in coroutines that kc doesn't nest as kotlinc does: the
+# Ref holders are the same, but in the classes of the outer lambdas (see
+# the crossinline lambdas below).
++ StdlibCoroutinesFlowKt$main$1$7 field $last Lkotlin/jvm/internal/Ref$IntRef; 0x1010
++ StdlibCoroutinesSyncKt$main$1$workers$1 field $maxRunning Lkotlin/jvm/internal/Ref$IntRef; 0x1010
++ StdlibCoroutinesSyncKt$main$1$workers$1 field $running Lkotlin/jvm/internal/Ref$IntRef; 0x1010
 - StdlibCoroutinesSyncKt$main$1$workers$1$1 field $maxRunning Lkotlin/jvm/internal/Ref$IntRef; 0x1010
 - StdlibCoroutinesSyncKt$main$1$workers$1$1 field $running Lkotlin/jvm/internal/Ref$IntRef; 0x1010
-- StdlibSequencesKt$main$lazy$1 field $evaluated Lkotlin/jvm/internal/Ref$IntRef; 0x1010
-- StdlibSuspendBigArityKt$main$1$lambda$1 field $count Lkotlin/jvm/internal/Ref$IntRef; 0x1010
-- StdlibSuspendLambdaKt$main$add$1 field $captured Lkotlin/jvm/internal/Ref$IntRef; 0x1010
 
 # Crossinline suspend lambdas that inline functions capture in objects
 # (Flow.map, filter, onEach): kc passes them as SuspendLambda objects to

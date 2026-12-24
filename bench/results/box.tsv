@@ -3231,8 +3231,8 @@ functions/functionExpression/functionExpressionWithThisReference.kt	pass
 functions/functionExpression/functionLiteralExpression.kt	pass		
 functions/functionExpression/insideGenericLambda.kt	pass		
 functions/functionExpression/underscoreParameters.kt	pass		
-functions/functionNtoString.kt	skip	LAMBDAS: CLASS	
-functions/functionNtoStringGeneric.kt	skip	LAMBDAS: CLASS	
+functions/functionNtoString.kt	pass		
+functions/functionNtoStringGeneric.kt	pass		
 functions/infixRecursiveCall.kt	pass		
 functions/invoke/castFunctionToExtension.kt	pass		
 functions/invoke/extensionInvokeOnExpr.kt	pass		
@@ -6689,9 +6689,9 @@ reflection/typeOf/nonReifiedTypeParameters/defaultUpperBound.kt	pass
 reflection/typeOf/nonReifiedTypeParameters/equalsOnClassParameters.kt	pass		
 reflection/typeOf/nonReifiedTypeParameters/equalsOnFunctionParameters.kt	pass		
 reflection/typeOf/nonReifiedTypeParameters/innerGeneric.kt	pass		
-reflection/typeOf/nonReifiedTypeParameters/insideInlineLambda_class.kt	skip	LAMBDAS: CLASS	
+reflection/typeOf/nonReifiedTypeParameters/insideInlineLambda_class.kt	pass		
 reflection/typeOf/nonReifiedTypeParameters/insideInlineLambda_indy.kt	pass		
-reflection/typeOf/nonReifiedTypeParameters/insideNonInlineLambda_class.kt	skip	LAMBDAS: CLASS	
+reflection/typeOf/nonReifiedTypeParameters/insideNonInlineLambda_class.kt	pass		
 reflection/typeOf/nonReifiedTypeParameters/insideNonInlineLambda_indy.kt	pass		
 reflection/typeOf/nonReifiedTypeParameters/recursiveBoundWithInline.kt	pass		
 reflection/typeOf/nonReifiedTypeParameters/recursiveBoundWithoutInline.kt	pass		

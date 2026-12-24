@@ -475,8 +475,8 @@ func (g *gen) ident(x *syntax.Ident) {
 		}
 		g.loadStorage(sym)
 		if sym.Boxed() {
-			g.code.Iconst(0)
-			g.arrayLoad(sym.Type)
+			g.boxIndex(sym)
+			g.boxGet(sym)
 		}
 		g.lateinit(sym)
 	case types.Global:
@@ -496,6 +496,11 @@ func (g *gen) ident(x *syntax.Ident) {
 			// In a local class or an object in the accessor: the
 			// accessor's this, which the class captured.
 			g.loadStorage(sym.OuterOf)
+			g.outerField(sym.Prop, false)
+			break
+		}
+		if g.fieldElsewhere(sym.Prop) {
+			g.loadThis()
 			g.outerField(sym.Prop, false)
 			break
 		}

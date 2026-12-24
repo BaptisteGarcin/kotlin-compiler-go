@@ -214,12 +214,13 @@ func argRef(ref *syntax.TypeRef, t types.Type, i int) *syntax.TypeRef {
 
 // classRef writes a class type without its L and ;. An inner class's type
 // is its outer class's type, then its simple name and its own arguments.
-// As with kotlinc, a type with a Nothing argument is raw.
+// As with kotlinc, a type with a Nothing argument is raw, but for one of
+// an in parameter, written *.
 func (w *sigWriter) classRef(t types.Type, ref *syntax.TypeRef, m wildMode) {
 	c := t.C
 	n := t.A.Len()
 	for i := range n {
-		if a := t.A.Get(i); a.V != types.Star && (a.T.K == types.Nothing || a.T.K == types.Null) {
+		if a := t.A.Get(i); a.V != types.Star && (a.T.K == types.Nothing || a.T.K == types.Null) && !inNothing(a, paramVariance(c, i, n)) {
 			n = 0
 		}
 	}
@@ -279,6 +280,28 @@ func (w *sigWriter) classRef(t types.Type, ref *syntax.TypeRef, m wildMode) {
 	w.WriteByte('>')
 }
 
+// inNothing reports whether argument a, of a parameter of variance v, is
+// in Nothing, which kotlinc writes as *.
+func inNothing(a types.Arg, v types.Variance) bool {
+	return a.T.K == types.Nothing && (a.V == types.In || a.V == types.Inv && v == types.In)
+}
+
+// paramVariance returns the declared variance of type parameter i of
+// class c, which has n.
+func paramVariance(c *types.ClassSym, i, n int) types.Variance {
+	if c.Func {
+		if i < n-1 && !c.VarArity() && !c.KFunctionN() {
+			return types.In
+		}
+		return types.Out
+	}
+	c.Ensure()
+	if i < len(c.TypeParams) {
+		return c.TypeParams[i].Var
+	}
+	return types.Inv
+}
+
 // continuation writes the type of a suspend function's continuation,
 // Continuation<in R>, as an argument of a parameter or function type of
 // mode m.
@@ -295,7 +318,7 @@ func (w *sigWriter) continuation(r types.Type, ref *syntax.TypeRef, m wildMode) 
 // projection, or the wildcard of v that mode m gives it, or * for a star
 // projection. ref is a's type as written, if known.
 func (w *sigWriter) arg(a types.Arg, v types.Variance, ref *syntax.TypeRef, m wildMode) {
-	if a.V == types.Star {
+	if a.V == types.Star || inNothing(a, v) {
 		w.WriteByte('*')
 		return
 	}
@@ -397,6 +420,7 @@ type sigPart struct {
 	cont    bool // a suspend function's continuation: Continuation<in t>
 	anyColl bool // Collection<*>
 	erase   bool // Object, if the descriptor's is
+	objRef  bool // a captured var's Ref$ObjectRef<t>
 }
 
 // typedPart returns the part of a value of type t, written ref.
@@ -412,6 +436,12 @@ func (w *sigWriter) member(p sigPart, d string, m wildMode) {
 	}
 	if p.anyColl && d == "Ljava/util/Collection;" {
 		w.WriteString("Ljava/util/Collection<*>;")
+		return
+	}
+	if p.objRef && d == objectRefDesc {
+		w.WriteString("Lkotlin/jvm/internal/Ref$ObjectRef<")
+		w.arg(types.Arg{T: p.t}, types.Inv, nil, m)
+		w.WriteString(">;")
 		return
 	}
 	if p.cont && d == types.ContinuationDesc {
@@ -711,6 +741,9 @@ func (g *gen) frameParts(x *syntax.Lambda) []sigPart {
 // is its holder, of the descriptor's type.
 func capturePart(v *types.VarSym) sigPart {
 	if v.Boxed() {
+		if storageDesc(v) == objectRefDesc {
+			return sigPart{t: v.Type, objRef: true}
+		}
 		return sigPart{t: types.InvalidType}
 	}
 	return sigPart{t: v.Type}

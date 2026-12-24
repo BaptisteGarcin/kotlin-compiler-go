@@ -2,11 +2,11 @@
 
 The box tests of JetBrains/kotlin v2.5.0 (`compiler/testData/codegen/box`), each compiled by kc and run: its `box()` must return `"OK"`. `bench/kotlin-tests.sh box` writes this file, and [docs/conformance.md](../../docs/conformance.md) explains it.
 
-Of 7740 test files, 409 are skipped and 7331 run. 7331 pass (100.0%).
+Of 7740 test files, 405 are skipped and 7335 run. 7335 pass (100.0%).
 
 | Result | Tests | Share |
 |:---|---:|---:|
-| pass | 7331 | 100.0% |
+| pass | 7335 | 100.0% |
 | parse/unsupported | 0 | 0.0% |
 | check error | 0 | 0.0% |
 | crash | 0 | 0.0% |
@@ -33,7 +33,6 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | `FREE_COMPILER_ARGS` | 20 | `basics/kt7972.kt`, `basics/unchecked_cast11.kt` |
 | `API_VERSION` | 10 | `delegatedProperty/beforeDeclarationContainerOptimization.kt`, `volatile/volatileBool.kt` |
 | `-Xjava-direct` | 6 | `javaDirect/inheritedInnerClassFromExplicitlyImportedNestedSupertype.kt`, `javaDirect/inheritedNestedClassFromKotlinSupertype.kt` |
-| `LAMBDAS: CLASS` | 4 | `functions/functionNtoString.kt`, `functions/functionNtoStringGeneric.kt` |
 | `TARGET_BACKEND: WASM_JS` | 1 | `casts/wasmCastMessagesWasmJs.kt` |
 | `needs a JDK before 21` | 1 | `extensionFunctions/kt475.kt` |
 
@@ -57,7 +56,7 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | classes | 121 | 121 | 0 | 0 | 0 | 0 | 0 |
 | objects | 120 | 120 | 0 | 0 | 0 | 0 | 0 |
 | closures | 108 | 108 | 0 | 0 | 0 | 0 | 0 |
-| functions | 106 | 106 | 0 | 0 | 0 | 0 | 0 |
+| functions | 108 | 108 | 0 | 0 | 0 | 0 | 0 |
 | when | 106 | 106 | 0 | 0 | 0 | 0 | 0 |
 | enum | 105 | 105 | 0 | 0 | 0 | 0 | 0 |
 | contextParameters | 103 | 103 | 0 | 0 | 0 | 0 | 0 |
@@ -71,8 +70,8 @@ Tests for other backends, that kotlinc's JVM backend ignores, or that need what 
 | casts | 68 | 68 | 0 | 0 | 0 | 0 | 0 |
 | diagnostics | 61 | 61 | 0 | 0 | 0 | 0 | 0 |
 | evaluate | 58 | 58 | 0 | 0 | 0 | 0 | 0 |
+| reflection | 56 | 56 | 0 | 0 | 0 | 0 | 0 |
 | dataClasses | 54 | 54 | 0 | 0 | 0 | 0 | 0 |
-| reflection | 54 | 54 | 0 | 0 | 0 | 0 | 0 |
 | annotations | 53 | 53 | 0 | 0 | 0 | 0 | 0 |
 | extensionFunctions | 52 | 52 | 0 | 0 | 0 | 0 | 0 |
 | inlineEvaluationOrder | 52 | 52 | 0 | 0 | 0 | 0 | 0 |
