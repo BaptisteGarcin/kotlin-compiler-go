@@ -263,6 +263,11 @@ type metroAnalysis struct {
 	// metadata of the factories it writes (see metrofactory.go).
 	generateFactories bool
 	facts             mFactories
+	// assistedTargets are the classes whose assisted MetroFactory kc
+	// wrote, and assistedFactories the @AssistedFactory interfaces whose
+	// Impl it writes for them (see metroassisted.go).
+	assistedTargets   map[*types.ClassSym]bool
+	assistedFactories []*syntax.ClassDecl
 	nDefaults         int // the placeholders of default values written
 }
 
@@ -276,7 +281,8 @@ func newMetroAnalysis(u *Universe, checkers []*Checker) *metroAnalysis {
 	m := &metroAnalysis{u: u, checkers: checkers, checkerOf: map[*types.ClassSym]*Checker{},
 		plan:                &MetroPlan{members: map[string][]string{}, supers: map[string][]string{}, calls: map[string]map[syntax.Pos]string{}},
 		contributesAsInject: true, functionProviders: true, roles: newRoles(),
-		classfiles: map[string]*classfile.Annotated{}, classAnns: map[*types.ClassSym][]*mAnn{}, metas: map[string]mMeta{}, dynamics: map[string]bool{}}
+		classfiles: map[string]*classfile.Annotated{}, classAnns: map[*types.ClassSym][]*mAnn{}, metas: map[string]mMeta{}, dynamics: map[string]bool{},
+		assistedTargets: map[*types.ClassSym]bool{}}
 	for _, c := range checkers {
 		for _, d := range c.classes {
 			if d.Sym != nil {
@@ -308,6 +314,9 @@ func (m *metroAnalysis) run() {
 				m.factories(c, d)
 			}
 		}
+	}
+	if m.generateFactories {
+		m.assistedImpls()
 	}
 	for _, c := range m.checkers {
 		for _, d := range c.classes {

@@ -43,6 +43,9 @@ type mClassMeta struct {
 	injector  bool     // has a MetroMembersInjector
 	injectFns []string // the injector's inject functions, sorted
 	providers [][]byte // ProviderFactoryProtos
+	// assistedImpl is set on an @AssistedFactory with an Impl: its
+	// function's name.
+	assistedImpl string
 }
 
 func (fs *mFactories) of(name string) *mClassMeta {
@@ -87,6 +90,12 @@ func (fs *mFactories) encode() map[string][]byte {
 				ic.msg(2, mi)
 			}
 			md.msg(3, ic)
+		}
+		if cm.assistedImpl != "" {
+			var af pbuf
+			af.str(1, cm.assistedImpl)
+			af.str(2, mImplName)
+			md.msg(4, af)
 		}
 		out[name] = md
 	}
@@ -136,6 +145,10 @@ type mParam struct {
 	value string // what passes the field's value as the declared type
 	anns  string // the parameter's qualifier, as Kotlin
 	wrap  byte   // how the declared type wraps the field's: 0, p, l or q (Provider<Lazy<T>>)
+	// assisted is set on an assisted parameter of an assisted-injected
+	// class: its @Assisted annotation, as Kotlin. Its value is the
+	// factory's invoke's argument, and it has no field.
+	assisted string
 	// def is the parameter's default value, and site where it is: the
 	// factory's functions copy it.
 	def  syntax.Expr
@@ -212,6 +225,47 @@ func (m *metroAnalysis) factoryParam(name string, t types.Type, as []*mAnn) (mPa
 	return p, true
 }
 
+// valueFrom returns what passes the value of field, a Provider, as the
+// parameter's declared type.
+func (p mParam) valueFrom(field string) string {
+	x := backtick(field)
+	switch p.wrap {
+	case 'q':
+		return "dev.zacsweers.metro.internal.ProviderOfLazy.create(" + x + ")"
+	case 'p':
+		return x
+	case 'l':
+		return mDoubleCheckSrc + ".lazy(" + x + ")"
+	}
+	return x + "()"
+}
+
+// dedupeFields returns the fields of a factory whose parameters are ps,
+// as Metro's dedupeParameters: one for each qualified type that its
+// parameters' Providers have, but one for each parameter with a default
+// value, and none for assisted ones. slot gives each parameter's field,
+// or -1.
+func dedupeFields(ps []mParam) (fields []mParam, slot []int) {
+	seen := map[string]int{}
+	for _, p := range ps {
+		switch {
+		case p.assisted != "":
+			slot = append(slot, -1)
+			continue
+		case p.def == nil:
+			k := p.anns + p.field
+			if i, ok := seen[k]; ok {
+				slot = append(slot, i)
+				continue
+			}
+			seen[k] = len(fields)
+		}
+		slot = append(slot, len(fields))
+		fields = append(fields, p)
+	}
+	return fields, slot
+}
+
 // uniqueNames renames parameters whose names repeat, as Metro's name
 // allocator, with a number.
 func uniqueNames(ps []mParam, taken ...string) {
@@ -264,6 +318,9 @@ func (m *metroAnalysis) factories(c *Checker, d *syntax.ClassDecl) {
 	}
 	m.providerFactories(d)
 	m.contributedInterface(d)
+	if m.findRole(m.annsOf(cls), rAssistedFactory) != nil {
+		m.assistedFactories = append(m.assistedFactories, d)
+	}
 }
 
 // contributedInterface writes, for each scope that an interface
@@ -465,18 +522,31 @@ func (m *metroAnalysis) hasInjectedMembers(s *types.ClassSym) bool {
 }
 
 // injectedFactory writes the MetroFactory of an injected class, which
-// also injects its members.
+// also injects its members. An assisted-injected class's factory is no
+// Factory: its invoke takes the assisted parameters, which its
+// @AssistedFactory's Impl passes (see assistedImpls).
 func (m *metroAnalysis) injectedFactory(c *Checker, d *syntax.ClassDecl, injected []mInjected) {
 	cls := d.Sym
-	ctor, pa, _, assisted := m.ctorOf(cls)
-	if ctor == nil || assisted || cls.Abstract || cls.Interface || cls.Object || ctor.Private {
+	ctor, pa, _, assistedCtor := m.ctorOf(cls)
+	if ctor == nil || cls.Abstract || cls.Interface || cls.Object || ctor.Private {
 		return
 	}
 	var ps []mParam
+	assisted := assistedCtor
 	for i, v := range ctor.Params {
 		var as []*mAnn
 		if i < len(pa) {
 			as = pa[i]
+		}
+		if a := m.findRole(as, rAssisted); a != nil {
+			ts, ok := kotlinTypeSrc(v.Type)
+			src, err := m.kotlinAnnSrc(a)
+			if !ok || err != nil {
+				return
+			}
+			ps = append(ps, mParam{name: v.Name, typ: ts, assisted: src})
+			assisted = true
+			continue
 		}
 		p, ok := m.factoryParam(v.Name, v.Type, as)
 		if !ok {
@@ -505,12 +575,27 @@ func (m *metroAnalysis) injectedFactory(c *Checker, d *syntax.ClassDecl, injecte
 			}
 		}
 	}
+	if assisted && assistedDefaultUses(ps) {
+		return
+	}
 	all := slices.Clone(ps)
 	for _, in := range injected {
 		all = append(all, in.params...)
 	}
-	uniqueNames(all)
-	ps = all[:len(ps)]
+	fields, slot := dedupeFields(all)
+	var assistedNames []string
+	for _, p := range ps {
+		if p.assisted != "" {
+			assistedNames = append(assistedNames, p.name)
+		}
+	}
+	uniqueNames(fields, assistedNames...)
+	val := func(i int) string {
+		if slot[i] < 0 {
+			return backtick(all[i].name)
+		}
+		return all[i].valueFrom(fields[slot[i]].name)
+	}
 	self := metroClassName(cls) + targs
 	ft := mFactoryName + targs
 	var b strings.Builder
@@ -518,16 +603,33 @@ func (m *metroAnalysis) injectedFactory(c *Checker, d *syntax.ClassDecl, injecte
 	newInstance := fmt.Sprintf("@kotlin.jvm.JvmStatic fun %s newInstance(%s): %s = %s(%s)\n", tdecl,
 		params(ps, func(p mParam) string { return p.anns + backtick(p.name) + ": " + p.typ + p.defaultSrc("") }), self, self, ctorArgs)
 	mirror := fmt.Sprintf("fun %s declarationMirror(%s): %s = %s\n", tdecl,
-		params(ps, func(p mParam) string { return p.anns + backtick(p.name) + ": " + p.typ + p.mirrorDefault() }), self, mNeverCalled)
-	invoke := "final override fun invoke(): " + self + " {\nval `$instance` = Companion.newInstance(" + params(ps, func(p mParam) string { return p.value }) + ")\n"
+		params(ps, func(p mParam) string {
+			return p.assisted + strings.TrimSuffix(" "+p.anns, " ") + " " + backtick(p.name) + ": " + p.typ + p.mirrorDefault()
+		}), self, mNeverCalled)
+	head, supers := "final override fun invoke(): "+self, " : "+mFactory+"<"+self+">"
+	if assisted {
+		var aps []mParam
+		for _, p := range ps {
+			if p.assisted != "" {
+				aps = append(aps, p)
+			}
+		}
+		head = "operator fun invoke(" + params(aps, func(p mParam) string { return backtick(p.name) + ": " + p.typ }) + "): " + self
+		supers = ""
+	}
+	var args []string
+	for i := range ps {
+		args = append(args, val(i))
+	}
+	invoke := head + " {\nval `$instance` = Companion.newInstance(" + strings.Join(args, ", ") + ")\n"
 	if len(all) == 0 {
-		invoke = "final override fun invoke(): " + self + " = newInstance()\n"
+		invoke = head + " = newInstance()\n"
 	} else {
 		k := len(ps)
 		for _, in := range injected {
 			args := []string{"`$instance`"}
 			for range in.params {
-				args = append(args, all[k].value)
+				args = append(args, val(k))
 				k++
 			}
 			via := mInjectorName
@@ -538,17 +640,51 @@ func (m *metroAnalysis) injectedFactory(c *Checker, d *syntax.ClassDecl, injecte
 		}
 		invoke += "return `$instance`\n}\n"
 	}
-	if len(all) == 0 && len(cls.TypeParams) == 0 {
-		fmt.Fprintf(&b, "object %s : %s<%s> {\n%s@kotlin.jvm.JvmStatic fun create(): %s = this\n%s%s}", mFactoryName, mFactory, self, invoke, mFactoryName, newInstance, mirror)
+	if assisted {
+		b.WriteString("@dev.zacsweers.metro.internal.AssistedMarker\n")
+	}
+	if len(fields) == 0 && len(cls.TypeParams) == 0 {
+		if len(all) > 0 {
+			invoke = strings.Replace(invoke, "Companion.newInstance(", "newInstance(", 1)
+		}
+		fmt.Fprintf(&b, "object %s%s {\n%s@kotlin.jvm.JvmStatic fun create(): %s = this\n%s%s}", mFactoryName, supers, invoke, mFactoryName, newInstance, mirror)
 	} else {
-		fmt.Fprintf(&b, "class %s%s private constructor(%s) : %s<%s> {\n%s%scompanion object {\n", mFactoryName, tdecl,
-			params(all, func(p mParam) string { return "private val " + backtick(p.name) + ": " + p.field }), mFactory, self, invoke, mirror)
+		fmt.Fprintf(&b, "class %s%s private constructor(%s)%s {\n%s%scompanion object {\n", mFactoryName, tdecl,
+			params(fields, func(p mParam) string { return "private val " + backtick(p.name) + ": " + p.field }), supers, invoke, mirror)
 		fmt.Fprintf(&b, "@kotlin.jvm.JvmStatic fun %s create(%s): %s = %s(%s)\n%s}\n}", tdecl,
-			factoryCreateParams(all, ""), ft, ft,
-			params(all, func(p mParam) string { return backtick(p.name) }), newInstance)
+			factoryCreateParams(fields, ""), ft, ft,
+			params(fields, func(p mParam) string { return backtick(p.name) }), newInstance)
 	}
 	m.plan.members[cls.Name] = append(m.plan.members[cls.Name], b.String())
 	m.facts.of(cls.Name).factory = true
+	if assisted {
+		m.assistedTargets[cls] = true
+	}
+}
+
+// assistedDefaultUses reports whether the default value of a parameter
+// that a factory's create takes, of an assisted-injected class, uses an
+// assisted parameter, which create doesn't have: kc writes no factory.
+func assistedDefaultUses(ps []mParam) bool {
+	names := map[string]bool{}
+	for _, p := range ps {
+		if p.assisted != "" {
+			names[p.name] = true
+		}
+	}
+	found := false
+	for _, p := range ps {
+		if p.assisted != "" || p.def == nil {
+			continue
+		}
+		syntax.Inspect(p.def, func(n any) bool {
+			if id, ok := n.(*syntax.Ident); ok && names[id.Name] {
+				found = true
+			}
+			return !found
+		})
+	}
+	return found
 }
 
 // isFactoryContainer reports whether Metro reads the @Provides of a
