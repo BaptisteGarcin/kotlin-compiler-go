@@ -68,6 +68,7 @@ type jimage struct {
 	packages    map[string]string
 	moduleInfos map[string]entry
 	exports     func() map[string]bool // module/package -> exported to all
+	descs       func() map[string]*ModuleDesc
 	// c are the classes read from the image, which the class paths that
 	// share it share (see acquireJDK).
 	c caches
@@ -82,6 +83,10 @@ func (j *jimage) cache() *caches { return &j.c }
 func (j *jimage) exported(pkg string) (module string, ok bool) {
 	return exportedFrom(pkg, j.packages, j.moduleInfos, j.exports)
 }
+
+func (j *jimage) moduleOf(pkg string) string { return j.packages[pkg] }
+
+func (j *jimage) moduleDescs() map[string]*ModuleDesc { return j.descs() }
 
 func (j *jimage) hasPackage(pkg string) bool {
 	_, ok := j.packages[pkg]
@@ -183,6 +188,7 @@ func openJImage(path string) (*jimage, map[string]uint64, error) {
 	}
 	j := &jimage{f: f, packages: map[string]string{}, moduleInfos: map[string]entry{}}
 	j.exports = sync.OnceValue(j.readExports)
+	j.descs = sync.OnceValue(func() map[string]*ModuleDesc { return readJDKModules(j, j.moduleInfos, false) })
 	classes, err := j.index(path)
 	if err != nil {
 		return j, nil, err

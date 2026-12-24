@@ -2,12 +2,12 @@
 
 The diagnostics tests of JetBrains/kotlin v2.5.0 for the JVM (`compiler/testData/diagnostics/`: tests/, testsWithStdLib/, testsWithJvmBackend/, testsWithAnyBackend/, foreignAnnotationsTests/), each compiled by kc. A test's markup marks the diagnostics kotlinc reports, and its `RUN_PIPELINE_TILL` says whether kotlinc stops with errors before code generation (`FRONTEND`, `FIR2IR`, `LOWERINGS`) or goes on to the backend (`CODEGEN`). `bench/kotlin-tests.sh diagnostics` writes this file, and [docs/conformance.md](../../docs/conformance.md) explains it.
 
-Of 11608 test files, 692 are skipped and 10916 run.
+Of 11608 test files, 682 are skipped and 10926 run.
 
 | Result | Tests | Share |
 |:---|---:|---:|
-| rejects invalid | 5734 | 52.5% |
-| accepts valid | 5182 | 47.5% |
+| rejects invalid | 5741 | 52.5% |
+| accepts valid | 5185 | 47.5% |
 | accepts invalid | 0 | 0.0% |
 | rejects valid | 0 | 0.0% |
 | parse/unsupported | 0 | 0.0% |
@@ -15,7 +15,7 @@ Of 11608 test files, 692 are skipped and 10916 run.
 
 *Rejects invalid* and *accepts valid* agree with kotlinc. *Accepts invalid* is code kotlinc rejects that kc compiles; *rejects valid*, code kotlinc compiles that kc's checker rejects. Both are bugs. A *parse/unsupported* test uses a feature kc doesn't support, which says nothing about its checks.
 
-Of the 5734 tests both reject, kc reports an error on the line of an expected one in 5713.
+Of the 5741 tests both reject, kc reports an error on the line of an expected one in 5720.
 
 A test is invalid if it stops before the backend or marks an error: one that runs to it (`CODEGEN`) can mark the JVM backend's errors, such as `CONFLICTING_JVM_DECLARATIONS`. Of the tests run, 269 stop at `FRONTEND` but mark no error: most add the `CHECK_TYPE` helpers, whose names (`_`) kotlinc reports outside the test infrastructure, or have a `RUN_PIPELINE_TILL` the test infrastructure doesn't check (`LANGUAGE_FEATURE_TOGGLED`), and count as valid; the others leave their errors out with the `DIAGNOSTICS` directive. 136 run to the backend and mark one. 9 marked names have no declared severity (debug information, for one), and count as neither.
 
@@ -32,7 +32,6 @@ Tests for other platforms, that need language features off by default or compile
 | `API_VERSION` | 51 | `tests/collectionLiterals/experimentalMarkerWasExperimental.kt`, `tests/deprecated/deprecatedSinceKotlin/error.kt` |
 | `-Xjava-direct` | 16 | `tests/jvm/javaDirect/ambiguousInheritedInnerClassAcrossSourceAndKotlinSupertypes.kt`, `tests/jvm/javaDirect/inheritedInnerShadowsOuterDeclared.kt` |
 | `LANGUAGE_FEATURE_TOGGLED` | 15 | `tests/annotations/positionedValueArgumentForJava.kt`, `tests/callableReference/generic/innerConstructorsThroughInheritedCompanion.kt` |
-| `Java modules (module-info.java)` | 10 | `tests/jvm/modules/dependOnManyModules.kt`, `tests/jvm/modules/jdkModulesFromNamed.kt` |
 | `other sources (.xml)` | 8 | `foreignAnnotationsTests/tests/externalAnnotations/constructorParameterNotNull.kt`, `foreignAnnotationsTests/tests/externalAnnotations/constructorParameterNotNull2.kt` |
 | `JDK_KIND` | 7 | `tests/j+k/javaModuleImportDeclarations.kt`, `tests/jvm/modules/jdkReleaseFlag/jdk11Release12.kt` |
 | `kotlinc crashes` | 6 | `tests/callResolution/eagerLambdaAnalysis/suspendAndSamWithAnonymFun.kt`, `tests/classLiteral/typealiases.kt` |
@@ -55,12 +54,12 @@ Tests kotlinc compiles that kc's checker rejects, by kc's first error, with name
 
 For each expected error of the tests kc checked (not unsupported), whether kc reported an error on its line. Sorted by the errors kc missed.
 
-kc reports 30530 of 30532 expected errors (100.0%) on their lines. Of the 719 diagnostics expected, kc reports every one of 717 on its line; the table lists the other 2.
+kc reports 30549 of 30551 expected errors (100.0%) on their lines. Of the 719 diagnostics expected, kc reports every one of 717 on its line; the table lists the other 2.
 
 | Diagnostic | Expected | Reported | Missed |
 |:---|---:|---:|---:|
-| `UNRESOLVED_IMPORT` | 58 | 57 | 1 |
-| `UNRESOLVED_REFERENCE` | 3467 | 3466 | 1 |
+| `UNRESOLVED_IMPORT` | 59 | 58 | 1 |
+| `UNRESOLVED_REFERENCE` | 3471 | 3470 | 1 |
 
 ### Missed errors by cause
 
@@ -77,7 +76,7 @@ Why kc reports no error on the line of an expected one, the first that applies: 
 
 ### Errors by name
 
-kc reports 30529 of the 30532 expected errors (100.0%) on their lines under kotlinc's names, and 1 (0.0% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
+kc reports 30548 of the 30551 expected errors (100.0%) on their lines under kotlinc's names, and 1 (0.0% of those it reports on their lines) under other names: the error is found, but called something else, or kc reports another error first. [diagnostics-misnamed.tsv](diagnostics-misnamed.tsv) lists each expected error kc doesn't report under its name, with the names kc reports on its line.
 
 Of those, 0 are *secondary*: each of kc's errors on the line is another diagnostic the line expects, so kc found the line's error but not this one, which kotlinc reports as well, most often as a consequence of the first. 1 are *other name*: none of kc's errors on the line is expected there, so kc called the error something else or reported another first. 0 are *mixed*.
 

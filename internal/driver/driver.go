@@ -44,6 +44,11 @@ type Options struct {
 	// name puts it, <package's directories>/<Name>.java under the root
 	// (see javaRootClasses).
 	JavaSourceRoots []string
+	// ModulePath are jars and directories of Java modules, as kotlinc's
+	// -Xmodule-path, and AddModules the modules its -Xadd-modules adds
+	// to the module graph: see classpath.ModuleOptions.
+	ModulePath []string
+	AddModules []string
 	// FriendPaths are the entries of ClassPath whose internal declarations
 	// the module sees, as with kotlinc's -Xfriend-paths: a unit test's main
 	// code.
@@ -438,12 +443,19 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	prefetched := make(chan struct{})
 	go func() {
 		var r cpResult
-		if opts.Libraries != nil && len(javaPaths) == 0 {
+		mods, modErr := moduleOptions(opts, javaPaths)
+		if modErr != nil {
+			r.err = modErr
+		} else if opts.Libraries != nil && len(javaPaths) == 0 && mods == nil {
 			// A shared library's default imports are read once: then
 			// Prefetch finds them read.
 			r.cp, r.lib, r.done, r.shared, r.err = opts.Libraries.get(opts)
 		} else {
-			r.cp, r.err = openClassPath(opts)
+			if mods != nil {
+				r.cp, r.err = openModularClassPath(opts, mods)
+			} else {
+				r.cp, r.err = openClassPath(opts)
+			}
 			if r.err == nil && len(javaPaths) > 0 {
 				r.err = addJava(r.cp, javaPaths, javaRoot, opts.Jobs, java)
 			}

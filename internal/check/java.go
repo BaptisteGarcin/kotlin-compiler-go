@@ -3334,21 +3334,13 @@ func (c *Checker) invisibleJavaOuter(cls *types.ClassSym) *types.ClassSym {
 	}
 }
 
-// checkModuleExport reports a use of a JDK class whose module doesn't
-// export its package to all modules, as the program's unnamed module
-// needs: sun.awt.image's, of java.desktop. The class's type stays, as in
-// FIR.
+// checkModuleExport reports a use of a class whose Java module the
+// code's may not use: a JDK class whose module doesn't export its package
+// to all modules, as the program's unnamed module needs (sun.awt.image's,
+// of java.desktop), and in the Java module system more (see jpms.go). The
+// class's type stays, as in FIR.
 func (c *Checker) checkModuleExport(cls *types.ClassSym, p syntax.Pos) {
-	if c.u.ext == nil || c.u.ext.cp == nil || cls.Source {
-		return
-	}
-	if module, hidden := c.u.ext.cp.ModuleHidden(cls.Name); hidden {
-		pkg := ""
-		if i := strings.LastIndexByte(cls.Name, '/'); i >= 0 {
-			pkg = strings.ReplaceAll(cls.Name[:i], "/", ".")
-		}
-		c.errorf(p, "JAVA_MODULE_DOES_NOT_EXPORT_PACKAGE", "symbol is declared in module '%s' which does not export package '%s'", module, pkg)
-	}
+	c.checkModuleAccess(cls, p)
 }
 
 // boundWith returns the first bound for which has holds of a type

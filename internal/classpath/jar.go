@@ -99,8 +99,12 @@ func (p *Path) addJar(path string, fi os.FileInfo, friend bool) error {
 	for _, zf := range j.resources {
 		p.addResource(zf.Name, entry{src: j, zf: zf})
 	}
+	module := j.module
+	if p.rootModules != nil {
+		module = p.entryModule(path, module)
+	}
 	for _, c := range j.classes {
-		p.add(c.name, entry{src: j, zf: c.zf, friend: friend, module: j.module})
+		p.add(c.name, entry{src: j, zf: c.zf, friend: friend, module: module})
 	}
 	return nil
 }
@@ -115,6 +119,9 @@ func (p *Path) addDir(root string, friend bool) error {
 	var module *Module
 	if mi := filepath.Join(root, "module-info.class"); fileExists(mi) {
 		module = newModule(func() ([]byte, error) { return os.ReadFile(mi) })
+	}
+	if p.rootModules != nil {
+		module = p.entryModule(root, module)
 	}
 	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
