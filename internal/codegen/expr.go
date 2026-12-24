@@ -377,10 +377,10 @@ func (g *gen) expr(x syntax.Expr) {
 		}
 		switch x.Op {
 		case syntax.MINUS:
-			g.exprAs(x.X, x.T)
+			g.operandAs(x.X, x.T)
 			g.code.Op(negOp(x.T))
 		case syntax.PLUS:
-			g.exprAs(x.X, x.T)
+			g.operandAs(x.X, x.T)
 		case syntax.INC, syntax.DEC:
 			if n := len(x.Stmts); n > 0 {
 				// x = x.inc(), then the value.
@@ -824,6 +824,9 @@ func kotlinName(t types.Type) string {
 			name = fmt.Sprintf("kotlin/Function%d", t.A.Len()-1)
 		case name == "":
 			name = t.C.Name
+			if k, ok := kotlinOfJava[name]; ok {
+				name = k // kotlin.CharSequence
+			}
 		}
 		s = strings.NewReplacer("/", ".", "$", ".").Replace(name)
 		if t.IsExtFunc() {
@@ -995,7 +998,7 @@ func (g *gen) binary(x *syntax.Binary) {
 			g.code.Lconst(v) // val n: Long = 2147483647 + 1, computed as Ints
 			return
 		}
-		g.exprAs(x.X, x.OpType)
+		g.operandAs(x.X, x.OpType)
 		g.exprAs(x.Y, x.OpType)
 		g.code.Op(arithOp(x.OpType, x.Op))
 		if x.T.K == types.Char && x.OpType.K == types.Int {
@@ -1378,6 +1381,7 @@ func (g *gen) member(x *syntax.Member) {
 				g.dispatch(x, f.Owner)
 				g.swapUnder(rt)
 			}
+			g.checkRecv(x.X, x.Safe, f.Recv)
 			g.coerceRecv(rt, f.Recv)
 			g.composeGetterArgs(x, f) // which a copy of a composable getter takes too
 			if b := inlineBody(f, nil); b != nil {
@@ -1396,6 +1400,7 @@ func (g *gen) member(x *syntax.Member) {
 			rt = rt.NonNull()
 		}
 		g.safeCall(x, types.JVMRet(f), x.T, func() {
+			g.checkRecv(x.X, x.Safe, f.Recv)
 			g.coerceRecv(rt, f.Recv)
 			g.composeGetterArgs(x, f)               // which a copy of a composable getter takes too
 			g.invokeFun(accessorCall(x, f), f, nil) // copied if inline-only
@@ -2063,6 +2068,9 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 		g.code.Sconst(s) // as kotlinc's, a constant
 		return
 	}
+	if g.assertCall(x) {
+		return
+	}
 	if t := g.tail; x.Tail && t != nil && x.Sym == t.fd.Sym && len(g.srcInl) == 0 && (len(g.inl) == 0 || g.compose == nil) {
 		g.tailCall(x, t)
 		return
@@ -2225,6 +2233,7 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 				}
 				g.contextsUnder(x, f, m.X.Type().NonNull())
 			}
+			g.checkRecv(m.X, m.Safe, f.Recv)
 			g.coerceRecv(rt, f.Recv)
 			if mask := g.callArgs(x, f); f.Static {
 				g.invokeStatic(f.Owner.Name, f, mask, false) // an object's @JvmStatic extension
@@ -2252,6 +2261,7 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 			if under {
 				g.contextsUnder(x, f, m.X.Type().NonNull())
 			}
+			g.checkRecv(m.X, m.Safe, f.Recv)
 			g.coerceRecv(rt, f.Recv)
 			mask := g.callArgs(x, f)
 			switch f.Builtin {
@@ -2319,7 +2329,9 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 				// of a type parameter inferred as the primitive type.
 				g.castErased(types.AnyType.Nullable(), rt)
 			}
+			g.checkBuiltinRecv(x, m)
 			g.builtinMember(x, rt)
+			g.checkBuiltinResult(x)
 		})
 
 	case x.Ctor != nil && (x.Ctor.KotlinAnnotation() || javaAnnotationClass(x.Ctor)):

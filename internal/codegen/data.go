@@ -275,7 +275,7 @@ func (g *gen) jumpIfEqual(t types.Type, label *cf.Label) {
 		g.code.Invoke(cf.INVOKESTATIC, "java/lang/Double", "compare", "(DD)I")
 		g.code.Jump(cf.IFEQ, label)
 	default:
-		g.code.Invoke(cf.INVOKESTATIC, "java/util/Objects", "equals", "(Ljava/lang/Object;Ljava/lang/Object;)Z")
+		g.refEquals()
 		g.code.Jump(cf.IFNE, label)
 	}
 }

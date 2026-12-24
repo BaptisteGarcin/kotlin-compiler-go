@@ -1,6 +1,6 @@
 // Command kc compiles a subset of Kotlin to JVM class files.
 //
-//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-Xjdk-release=version] [-Xstring-concat=mode] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xrender-internal-diagnostic-names] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xescaping-functions=+fq,-fq] [-Xmulti-platform] [-Xfragments names -Xfragment-sources f:path,... -Xfragment-refines a:b,...] [-Xcommon-sources paths] [-XXlenient-mode] [-Xseparate-kmp-compilation] [-Xexpect-actual-classes] [-Xjvm-expose-boxed] [-Xallow-kotlin-package] [-XXLanguage:+Feature] [-Xname-based-destructuring=mode] [-Xexplicit-context-arguments] [-Xcontext-sensitive-resolution] [-Xcompanion-blocks] [-Xcompanion-blocks-and-extensions] [-Xcollection-literals] [-Xlocal-type-aliases] [-Xcallable-references-to-contextual] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] [-cpuprofile file] [-memprofile file] [-blockprofile file] [-features] files-or-dirs...
+//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-Xjdk-release=version] [-Xstring-concat=mode] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xrender-internal-diagnostic-names] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xescaping-functions=+fq,-fq] [-Xmulti-platform] [-Xfragments names -Xfragment-sources f:path,... -Xfragment-refines a:b,...] [-Xcommon-sources paths] [-XXlenient-mode] [-Xseparate-kmp-compilation] [-Xexpect-actual-classes] [-Xjvm-expose-boxed] [-Xallow-kotlin-package] [-Xno-param-assertions] [-Xno-call-assertions] [-Xno-receiver-assertions] [-Xassertions=mode] [-XXLanguage:+Feature] [-Xname-based-destructuring=mode] [-Xexplicit-context-arguments] [-Xcontext-sensitive-resolution] [-Xcompanion-blocks] [-Xcompanion-blocks-and-extensions] [-Xcollection-literals] [-Xlocal-type-aliases] [-Xcallable-references-to-contextual] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] [-cpuprofile file] [-memprofile file] [-blockprofile file] [-features] files-or-dirs...
 //	kc -serve [-libraries N]
 //	kc -version
 //
@@ -29,6 +29,7 @@ import (
 
 	"github.com/barteo/kotlin-compiler-go/internal/check"
 	"github.com/barteo/kotlin-compiler-go/internal/classfile"
+	"github.com/barteo/kotlin-compiler-go/internal/codegen"
 	"github.com/barteo/kotlin-compiler-go/internal/driver"
 	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
@@ -268,6 +269,11 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	allowKotlinPackage := flags.Bool("Xallow-kotlin-package", false, "allow the program's files to be in the kotlin package, as kotlinc's -Xallow-kotlin-package")
 	jvmExposeBoxed := flags.Bool("Xjvm-expose-boxed", false, "expose every declaration with value classes in its signature that @JvmExposeBoxed could expose, as kotlinc's -Xjvm-expose-boxed")
 	jvmDefault := flags.String("jvm-default", "enable", "how interfaces' bodies compile, as with kotlinc: enable (JVM default methods, also in DefaultImpls classes; kotlinc's default), no-compatibility (JVM default methods alone) or disable (DefaultImpls classes)")
+	var assertions codegen.Assertions
+	flags.BoolVar(&assertions.NoParam, "Xno-param-assertions", false, "don't check that the parameters of non-private functions of non-null types aren't null, as kotlinc's -Xno-param-assertions")
+	flags.BoolVar(&assertions.NoCall, "Xno-call-assertions", false, "don't check that values of platform types (from Java) used as non-null types aren't null, as kotlinc's -Xno-call-assertions")
+	flags.BoolVar(&assertions.NoReceiver, "Xno-receiver-assertions", false, "don't check that values of platform types passed as extension receivers aren't null, as kotlinc's -Xno-receiver-assertions")
+	flags.StringVar(&assertions.Mode, "Xassertions", codegen.AssertLegacy, "how calls of kotlin.assert are compiled, as kotlinc's -Xassertions: legacy (the standard library's, which checks kotlin._Assertions.ENABLED; the default), jvm (checked if the class's assertions are enabled, as Java's assert), always-enable or always-disable (not evaluated)")
 	javaParameters := flags.Bool("java-parameters", false, "write methods' parameter names in the class files for Java reflection (java.lang.reflect.Parameter), as kotlinc's -java-parameters")
 	flags.Usage = func() {
 		fmt.Fprintln(stderr, "usage: kc -version | kc -kotlin-version | kc [-d outdir] [-cp path] [-module-name name] [-jvm-target version] [-Xjdk-release=version] [-java-parameters] [-parcelize] [-serialization] [-compose] [-metro] [-Werror] [-nowarn] [-Wextra] [-Xrender-internal-diagnostic-names] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xescaping-functions=+fq,-fq] [-Xmulti-platform] [-Xfragments names -Xfragment-sources f:path,... -Xfragment-refines a:b,...] [-Xcommon-sources paths] [-XXlenient-mode] [-Xseparate-kmp-compilation] [-Xexpect-actual-classes] [-Xjvm-expose-boxed] [-Xallow-kotlin-package] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] files-or-dirs...")
@@ -388,6 +394,10 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 		fmt.Fprintf(stderr, "kc: unsupported -jvm-target %s: 1.8, or 9 to 28\n", *jvmTarget)
 		return 2, nil
 	}
+	if !codegen.ValidAssertionsMode(assertions.Mode) {
+		fmt.Fprintf(stderr, "kc: unsupported -Xassertions=%s: always-enable, always-disable, jvm or legacy\n", assertions.Mode)
+		return 2, nil
+	}
 	switch *stringConcat {
 	case "", "indy-with-constants", "indy", "inline":
 	default:
@@ -401,6 +411,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 		NoJVMDefault: *jvmDefault == "disable", JVMDefaultCompat: *jvmDefault == "enable", JavaParameters: *javaParameters, Parcelize: *parcelize, Serialization: *serialization, Compose: *compose, Metro: *metro, MetroOptions: metroOptions, Debug: *debug, OptIns: optIns,
 		ExtraWarnings: *wextra, ExperimentalWarnings: *experimental, ExplicitAPI: apiMode, ExplicitReturnTypes: returnTypesMode, ReturnValues: returnValueMode, EscapingFunctions: escapingFunctions, MultiPlatform: languageFeatures.On(langfeat.MultiPlatformProjects), Lenient: *lenient, SeparateKmp: *separateKmp, ExpectActualClasses: *expectActualClasses, JvmExposeBoxed: *jvmExposeBoxed, AllowKotlinPackage: *allowKotlinPackage, APIVersion: *apiVersion, JSR305: jsr305Settings, JSpecify: jspecifyLevel, NullabilityAnnotations: nullabilityLevels,
 		Features: languageFeatures, NoWarn: *nowarn, Libraries: libs, JavaTypes: true}
+	opts.Assertions = assertions
 	if opts.Fragments, err = fragmentArgs.Fragments(); err != nil {
 		fmt.Fprintln(stderr, "kc: error:", err)
 		return 2, nil

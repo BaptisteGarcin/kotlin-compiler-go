@@ -1434,9 +1434,12 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   `this` is concatenated as the `String` it returns; `kotlinc`
   concatenates `this`.
 - A value class's inherited members are called on the box.
-- `==` of references, and data classes' `equals`, call
-  `java.util.Objects.equals`, where `kotlinc` calls
-  `Intrinsics.areEqual`.
+- With `-Xassertions=jvm`, the assertions of an interface's bodies, of
+  a suspend lambda, of an object expression and of a copy of an inline
+  function call `desiredAssertionStatus()` each time, where `kotlinc`
+  reads a `$assertionsDisabled` field of the `DefaultImpls` class, of
+  the lambda's or object's class or of the class the copy is in, which
+  it adds.
 - The boxed form of a companion's `@JvmStatic` member that
   `@JvmExposeBoxed` exposes, in the outer class, calls the companion's
   mangled method and boxes its result, where `kotlinc`'s calls the

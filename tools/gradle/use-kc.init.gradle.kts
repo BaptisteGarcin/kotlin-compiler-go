@@ -224,6 +224,7 @@ object KcArgs {
     "-Xjsr305", "-Xjspecify-annotations", "-Xnullability-annotations", "-Xstring-concat",
     "-Xjdk-release", "-Xjvm-default", "-Xdebug", "-Xuse-fir-experimental-checkers",
     "-java-parameters", "-Werror", "-Wextra", "-nowarn", "-no-jdk",
+    "-Xno-param-assertions", "-Xno-call-assertions", "-Xno-receiver-assertions", "-Xassertions",
   )
 
   // Those whose value may be the next argument.
@@ -253,11 +254,10 @@ object KcArgs {
     "-P plugin:androidx.compose.compiler.plugins.kotlin:metricsDestination",
   )
 
-  // kc does without these: a module is checked as Kotlin 2.5's default mode checks it, its
-  // warnings have their own levels, and its null checks stay.
+  // kc does without these: a module is checked as Kotlin 2.5's default mode checks it, and its
+  // warnings have their own levels.
   private val without = setOf(
     "-language-version", "-progressive", "-Xwarning-level",
-    "-Xno-param-assertions", "-Xno-call-assertions", "-Xno-receiver-assertions",
   )
 
   // each returns the arguments, each joined by a space with its value if that is the next one.
@@ -474,6 +474,12 @@ if (gradle.parent == null) {
       for (flag in listOf("-Xexpect-actual-classes", "-Xuse-fir-experimental-checkers", "-Xdebug")) {
         if (flag in freeArgs) args += flag
       }
+      // The null checks the module leaves out, and how its calls of assert compile (the last
+      // -Xassertions counts), as with kotlinc.
+      for (flag in listOf("-Xno-param-assertions", "-Xno-call-assertions", "-Xno-receiver-assertions")) {
+        if (flag in freeArgs) args += flag
+      }
+      freeArgs.lastOrNull { it.startsWith("-Xassertions=") }?.let { args += it }
       freeArgs.filter { it.startsWith("-Xescaping-functions=") }.forEach { args += it }
       // The report levels of JSR-305's nicknames and defaults, as kotlinc's -Xjsr305, in order:
       // Spring's -Xjsr305=strict makes its @Nullable and @NonNullApi errors rather than warnings.

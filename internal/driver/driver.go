@@ -90,6 +90,9 @@ type Options struct {
 	// JavaParameters is kotlinc's -java-parameters: the class files list
 	// methods' parameters for java.lang.reflect.Parameter.
 	JavaParameters bool
+	// Assertions are kotlinc's -Xno-param-assertions, -Xno-call-assertions,
+	// -Xno-receiver-assertions and -Xassertions: which checks the code makes.
+	Assertions codegen.Assertions
 	// Parcelize compiles as kotlinc does with the parcelize compiler
 	// plugin: classes annotated @Parcelize get their Parcelable members.
 	Parcelize bool
@@ -674,6 +677,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 		APIVersion: opts.APIVersion, Program: codegen.ProgramClasses(files), ClassFile: cp.Load,
 		Inlines: codegen.InlineFiles(files), Lambdas: codegen.LambdaNames(files),
 		PreRelease: opts.Features.PreRelease(), AreEqual: opts.Features.On(langfeat.FullValueClasses)}
+	genOpts.Assertions = opts.Assertions
 	if opts.Compose {
 		genOpts.ShouldExecute = hasMethod(cp, "androidx/compose/runtime/Composer", "shouldExecute", "(ZI)Z")
 	}

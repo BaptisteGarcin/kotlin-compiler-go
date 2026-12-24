@@ -279,7 +279,7 @@ func commonSkip(t *test) string {
 			return "API_VERSION"
 		}
 	}
-	for _, d := range []string{"LANGUAGE_VERSION", "FREE_COMPILER_ARGS", "ASSERTIONS_MODE", "ALLOW_KOTLIN_PACKAGE"} {
+	for _, d := range []string{"LANGUAGE_VERSION", "FREE_COMPILER_ARGS", "ALLOW_KOTLIN_PACKAGE"} {
 		if t.has(d) && !(d == "ALLOW_KOTLIN_PACKAGE" && allowsKotlinPackage(t)) {
 			return d
 		}
@@ -305,4 +305,23 @@ func slicesContainsFold(vs []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// assertionsFlags returns the flags of test t's checks, for both
+// compilers: -Xassertions of its ASSERTIONS_MODE (always-enable,
+// always-disable, jvm or legacy), and -Xno-param-assertions and
+// -Xno-call-assertions of DISABLE_PARAM_ASSERTIONS and
+// DISABLE_CALL_ASSERTIONS.
+func assertionsFlags(t *test) []string {
+	var flags []string
+	for _, v := range t.values("ASSERTIONS_MODE") {
+		flags = append(flags, "-Xassertions="+v)
+	}
+	if t.has("DISABLE_PARAM_ASSERTIONS") {
+		flags = append(flags, "-Xno-param-assertions")
+	}
+	if t.has("DISABLE_CALL_ASSERTIONS") {
+		flags = append(flags, "-Xno-call-assertions")
+	}
+	return flags
 }

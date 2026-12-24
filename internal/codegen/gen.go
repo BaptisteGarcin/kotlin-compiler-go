@@ -55,6 +55,10 @@ type gen struct {
 	// kotlinc doesn't check for null where an annotation makes the
 	// parameter's type non-null.
 	javaArg syntax.Expr
+	// unboxed is the operand of a primitive operator being generated
+	// (the receiver of +, either side of <), whose platform box kotlinc
+	// unboxes without a check: see operandAs.
+	unboxed syntax.Expr
 	loops   []loopLabels
 	tries   []*tryCtx       // the try blocks the code is in, innermost last
 	lam     *lambdaCtx      // set in a lambda's method
@@ -293,6 +297,9 @@ type fileState struct {
 	// the order of whenOrder: see switch.go.
 	whenMaps  map[string]*whenMappings
 	whenOrder []string
+	// assertFields are the classes whose static initializers set their
+	// $assertionsDisabled: see assertionsInit.
+	assertFields map[string]bool
 }
 
 // privateMethod is a method that other classes call through a static
@@ -362,11 +369,13 @@ type Options struct {
 	// that makes kotlinc mark its class files as pre-release ones (xi
 	// flag 2), which a stable compiler refuses to read: companion blocks.
 	PreRelease bool
-	// AreEqual is set with FullValueClasses: == of references calls
-	// Intrinsics.areEqual, as kotlinc's does, which doesn't take an
-	// instance to equal itself before calling equals, as
-	// java.util.Objects.equals does: a value's equals decides.
+	// AreEqual is set with FullValueClasses. Unused: == of references
+	// calls Intrinsics.areEqual whenever the standard library is on the
+	// class path (see refEquals).
 	AreEqual bool
+	// Assertions are kotlinc's options of the checks the code makes:
+	// -Xno-param-assertions and its like, and -Xassertions.
+	Assertions Assertions
 }
 
 // ProgramClasses returns the named classes the files declare, nested
@@ -999,11 +1008,13 @@ func (g *gen) facade() *cf.Class {
 			g.propertyAnnotations(c, ad.Name, nil, ad.Annotations, all, annotationsAccess(ad.Visibility), false)
 		}
 	}
+	g.assertionsField(c, fileCode(g.file.Decls))
 	inits := g.topProps(c, props, cf.AccPublic|cf.AccStatic|cf.AccFinal, nil)
-	if len(inits) > 0 || len(g.file.KProps) > 0 {
+	if len(inits) > 0 || len(g.file.KProps) > 0 || g.needsAssertField(c, fileCode(g.file.Decls)) {
 		g.code = c.NewMethod(cf.AccStatic, "<clinit>", "()V")
 		g.prefix = "_clinit_$lambda"
 		g.retType = types.UnitType
+		g.assertionsInit(c, fileCode(g.file.Decls))
 		g.kprops(g.file.KProps)
 		for _, p := range inits {
 			if defaultInit(p.Sym, p.Init) {
@@ -1609,6 +1620,9 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 	c.SourceFile = filepath.Base(g.file.Path)
 	c.Permitted = g.permitted(cls)
 	g.cls, g.owner = c, cls
+	if !cls.Object || cls.CompanionOf != nil {
+		g.assertionsField(c, classCode(cd))
+	}
 	for _, v := range cd.Captures {
 		c.AddField(cf.AccFinal|cf.AccSynthetic, captureField(cd, v), storageDesc(v))
 		// As kotlinc's, with the signature of a result of its type.
@@ -3149,13 +3163,16 @@ func (g *gen) staticInit(cd *syntax.ClassDecl) {
 		}
 	}
 	bs := blocks(cd)
-	if obj == nil && cls.Entries == nil && len(cd.KProps) == 0 && len(consts) == 0 && !cd.Parcelize && g.shared.stableInits[cd] == nil && len(bs) == 0 {
+	if obj == nil && cls.Entries == nil && len(cd.KProps) == 0 && len(consts) == 0 && !cd.Parcelize && g.shared.stableInits[cd] == nil && len(bs) == 0 && !g.needsAssertField(g.cls, classCode(cd)) {
 		return
 	}
 	g.code = g.cls.NewMethod(cf.AccStatic, "<clinit>", "()V")
 	g.prefix = "_clinit_$lambda"
 	g.retType = types.UnitType
 	g.loops, g.tries = nil, nil
+	if obj != cls {
+		g.assertionsInit(g.cls, classCode(cd)) // an object's, after its instance
+	}
 	for _, pd := range consts {
 		g.exprAs(pd.Init, pd.Sym.Type)
 		g.code.FieldInsn(cf.PUTSTATIC, cls.Name, pd.Name, desc(pd.Sym.Type))
@@ -3233,6 +3250,7 @@ func (g *gen) staticInit(cd *syntax.ClassDecl) {
 			g.code.Op(cf.DUP)
 			g.code.Invoke(cf.INVOKESPECIAL, cls.Name, "<init>", "()V")
 			g.code.FieldInsn(cf.PUTSTATIC, cls.Name, "$$INSTANCE", d)
+			g.assertionsInit(g.cls, classCode(cd))
 			if !initsInOuter(cd) {
 				g.staticInits(cd)
 			}
@@ -3270,6 +3288,7 @@ func (g *gen) staticInit(cd *syntax.ClassDecl) {
 			}
 			g.code.FieldInsn(cf.PUTSTATIC, owner, name, d)
 			if obj == cls {
+				g.assertionsInit(g.cls, classCode(cd))
 				g.staticInits(cd)
 			} else if ccd := companionDecl(cd); ccd != nil {
 				g.staticInits(ccd)
