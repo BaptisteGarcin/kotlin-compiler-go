@@ -499,6 +499,11 @@ func (g *gen) ident(x *syntax.Ident) {
 			g.outerField(sym.Prop, false)
 			break
 		}
+		if g.fieldElsewhere(sym.Prop) {
+			g.loadThis()
+			g.outerField(sym.Prop, false)
+			break
+		}
 		g.backingField(sym.Prop, true)
 	case types.Prop:
 		if sym.Const {

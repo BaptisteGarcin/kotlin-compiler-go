@@ -224,6 +224,8 @@ object KcArgs {
     "-Xjsr305", "-Xjspecify-annotations", "-Xnullability-annotations", "-Xstring-concat",
     "-Xjdk-release", "-Xjvm-default", "-Xdebug", "-Xuse-fir-experimental-checkers",
     "-java-parameters", "-Werror", "-Wextra", "-nowarn", "-no-jdk",
+    "-Xlambdas",
+    "-Xsam-conversions",
   )
 
   // Those whose value may be the next argument.
@@ -484,6 +486,11 @@ if (gradle.parent == null) {
       freeArgs.filter { it.startsWith("-Xnullability-annotations=") }.forEach { args += it }
       // How string templates are concatenated, as kotlinc's -Xstring-concat: the last one counts.
       freeArgs.filter { it.startsWith("-Xstring-concat=") }.forEach { args += it }
+      // How lambdas compile, as kotlinc's -Xlambdas: indy or class; the last one counts.
+      freeArgs.lastOrNull { it.startsWith("-Xlambdas=") }?.let { args += it }
+      // How SAM conversions compile, as kotlinc's -Xsam-conversions: indy or class; the last one
+      // counts.
+      freeArgs.lastOrNull { it.startsWith("-Xsam-conversions=") }?.let { args += it }
       // The Java release whose API the JDK's classes are, as kotlinc's -Xjdk-release: the last
       // one counts.
       freeArgs.lastOrNull { it.startsWith("-Xjdk-release=") }?.let { args += it }

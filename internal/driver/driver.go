@@ -111,6 +111,12 @@ type Options struct {
 	// variables' values in their continuations as they are, not nulled
 	// out, for debuggers.
 	Debug bool
+	// LambdasClass is kotlinc's -Xlambdas=class: see
+	// codegen.Options.LambdasClass.
+	LambdasClass bool
+	// SAMClass is kotlinc's -Xsam-conversions=class: see
+	// codegen.Options.SAMClass.
+	SAMClass bool
 	// OptIns are the qualified names of the requirement markers the whole
 	// module opts in to, as kotlinc's -opt-in.
 	OptIns []string
@@ -674,6 +680,8 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 		APIVersion: opts.APIVersion, Program: codegen.ProgramClasses(files), ClassFile: cp.Load,
 		Inlines: codegen.InlineFiles(files), Lambdas: codegen.LambdaNames(files),
 		PreRelease: opts.Features.PreRelease(), AreEqual: opts.Features.On(langfeat.FullValueClasses)}
+	genOpts.LambdasClass = opts.LambdasClass
+	genOpts.SAMClass = opts.SAMClass
 	if opts.Compose {
 		genOpts.ShouldExecute = hasMethod(cp, "androidx/compose/runtime/Composer", "shouldExecute", "(ZI)Z")
 	}

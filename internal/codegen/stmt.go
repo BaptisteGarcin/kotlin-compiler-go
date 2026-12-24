@@ -834,6 +834,11 @@ func (g *gen) lvalue(x syntax.Expr) lvalue {
 					load:  func() { g.outerField(p, false) },
 					store: func() { g.outerField(p, true) }}
 			}
+			if g.fieldElsewhere(p) {
+				return lvalue{t: t, prepare: g.loadThis, recv: 1,
+					load:  func() { g.outerField(p, false) },
+					store: func() { g.outerField(p, true) }}
+			}
 			return lvalue{t: t, prepare: g.loadThis, recv: 1,
 				load:  func() { g.getField(p) },
 				store: func() { g.putField(p) }}

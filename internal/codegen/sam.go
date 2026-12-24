@@ -1,6 +1,7 @@
 package codegen
 
 import (
+	"strconv"
 	"strings"
 
 	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
@@ -17,10 +18,19 @@ import (
 // writes it: Facade$sam$pkg_Iface$0, one for each interface a file
 // converts to, named after the file's facade. It also implements
 // FunctionAdapter, by which two wrappers of the same function are equal.
+// One passed for a Java interface is the object of an invokedynamic call
+// site instead (see samIndy), as kotlinc's, except in the code of an
+// inline function that other modules copy and with
+// -Xsam-conversions=class, where it is wrapped too, in a class that isn't
+// a FunctionAdapter.
 
 // samWrap converts function value x.X to fun interface x.T.
 func (g *gen) samWrap(x *syntax.Checked) {
 	iface := x.T.NonNull().C
+	if g.indySAM(iface) {
+		g.samIndy(x)
+		return
+	}
 	fn := desc(x.X.Type())
 	name := g.samWrapper(iface, x.SAM, fn)
 	if types.MayBeNull(x.X.Type()) {
@@ -94,7 +104,12 @@ func (g *gen) samWrapperClass(name, outer string, iface *types.ClassSym, m *type
 		access = cf.AccPublic
 	}
 	c := g.newClass(access|cf.AccFinal|cf.AccSuper|cf.AccSynthetic, name, "java/lang/Object")
+	iface.Ensure()
+	java := iface.External && !iface.FromKotlin // as kotlinc's, not a FunctionAdapter
 	c.Interfaces = []string{iface.Name, adapter}
+	if java {
+		c.Interfaces = c.Interfaces[:1]
+	}
 	c.SourceFile = g.file.Path[strings.LastIndexByte(g.file.Path, '/')+1:]
 	g.cls = c
 	self := "L" + name + ";"
@@ -130,49 +145,19 @@ func (g *gen) samWrapperClass(name, outer string, iface *types.ClassSym, m *type
 		slots[i] = g.code.AllocLocal(p)
 	}
 	field()
-	var kts []types.Type // the Kotlin types of the parameters
-	if m.Ext {
-		kts = append(kts, m.Recv)
-	}
-	for _, p := range m.Params {
-		kts = append(kts, p.Type)
-	}
-	if len(kts) != len(ps) {
-		kts = nil
-	}
-	for i, p := range ps {
-		g.code.Local(loadOpOf(p), slots[i])
-		if i < len(kts) && types.Unboxed(kts[i]) {
-			g.boxValue(kts[i]) // a value class's value, which invoke takes boxed
-		} else if len(p) == 1 {
-			g.box(types.Type{K: types.DescKind(p[0])})
-		}
-	}
-	g.code.InvokeInterface(fnClass, "invoke", "("+strings.Repeat(objectDesc, len(ps))+")"+objectDesc)
-	switch r := cf.RetDesc(d); {
-	case types.Unboxed(types.JVMRet(m)) && r != "V":
-		g.castBox(types.AnyType.Nullable(), types.JVMRet(m))
-		g.unboxValue(types.JVMRet(m))
-	case r == "V":
-		g.code.Op(cf.POP)
-	case len(r) == 1:
-		t := types.Type{K: types.DescKind(r[0])}
-		g.code.Checkcast(boxClass(t.K))
-		g.unbox(t)
-	case r != objectDesc:
-		g.code.Checkcast(className(r))
-	}
-	g.code.Op(returnOpOf(cf.RetDesc(d)))
+	g.invokeAsSAM(m, d, fnClass, slots)
 	g.check()
 
-	g.code = c.NewMethod(cf.AccPublic|cf.AccFinal, "getFunctionDelegate", "()Lkotlin/Function;")
-	g.code.AllocLocal(self)
-	field()
-	g.code.Checkcast("kotlin/Function")
-	g.code.Op(cf.ARETURN)
-	g.check()
+	if !java {
+		g.code = c.NewMethod(cf.AccPublic|cf.AccFinal, "getFunctionDelegate", "()Lkotlin/Function;")
+		g.code.AllocLocal(self)
+		field()
+		g.code.Checkcast("kotlin/Function")
+		g.code.Op(cf.ARETURN)
+		g.check()
 
-	g.adapterEquality(c, iface.Name)
+		g.adapterEquality(c, iface.Name)
+	}
 	g.samForwarders(c, iface)
 
 	c.InnerClasses = append(c.InnerClasses, cf.InnerClassEntry{Inner: name, Access: access | cf.AccStatic | cf.AccFinal})
@@ -223,4 +208,116 @@ func (g *gen) adapterEquality(c *cf.Class, iface string) {
 	g.code.Invoke(cf.INVOKEVIRTUAL, "java/lang/Object", "hashCode", "()I")
 	g.code.Op(cf.IRETURN)
 	g.check()
+}
+
+// invokeAsSAM implements interface method m, of descriptor d, by invoking
+// the function on the stack, of interface fnClass, with the method's
+// arguments, in slots, boxed, and returning its result as the method's.
+func (g *gen) invokeAsSAM(m *types.FunSym, d, fnClass string, slots []int) {
+	ps := cf.DescParams(d)
+	var kts []types.Type // the Kotlin types of the parameters
+	if m.Ext {
+		kts = append(kts, m.Recv)
+	}
+	for _, p := range m.Params {
+		kts = append(kts, p.Type)
+	}
+	if len(kts) != len(ps) {
+		kts = nil
+	}
+	for i, p := range ps {
+		g.code.Local(loadOpOf(p), slots[i])
+		if i < len(kts) && types.Unboxed(kts[i]) {
+			g.boxValue(kts[i]) // a value class's value, which invoke takes boxed
+		} else if len(p) == 1 {
+			g.box(types.Type{K: types.DescKind(p[0])})
+		}
+	}
+	g.code.InvokeInterface(fnClass, "invoke", "("+strings.Repeat(objectDesc, len(ps))+")"+objectDesc)
+	switch r := cf.RetDesc(d); {
+	case types.Unboxed(types.JVMRet(m)) && r != "V":
+		g.castBox(types.AnyType.Nullable(), types.JVMRet(m))
+		g.unboxValue(types.JVMRet(m))
+	case r == "V":
+		g.code.Op(cf.POP)
+	case len(r) == 1:
+		t := types.Type{K: types.DescKind(r[0])}
+		g.code.Checkcast(boxClass(t.K))
+		g.unbox(t)
+	case r != objectDesc:
+		g.code.Checkcast(className(r))
+	}
+	g.code.Op(returnOpOf(cf.RetDesc(d)))
+}
+
+// indySAM reports whether a function value converted to interface iface
+// is an object of an invokedynamic call site, as kotlinc's of a Java
+// interface, whose method, a private static one of the class, invokes the
+// function: one of a Kotlin interface is wrapped in a class (see
+// samWrapper), and so is one in the code of an inline function that
+// other modules copy.
+func (g *gen) indySAM(iface *types.ClassSym) bool {
+	if g.publicInline || g.shared.opts.SAMClass || !iface.External {
+		return false
+	}
+	iface.Ensure()
+	return !iface.FromKotlin
+}
+
+// samIndy converts function value x.X to Java interface x.T with an
+// invokedynamic call site, as kotlinc does: LambdaMetafactory implements
+// the interface by a method that takes the function, and then the
+// interface method's arguments, and invokes it. A null function value is
+// a null interface.
+func (g *gen) samIndy(x *syntax.Checked) {
+	iface := x.T.NonNull().C
+	fn := desc(x.X.Type())
+	m := x.SAM
+	method, samDesc := m.JVM(), samMethodDesc(m)
+	key := g.cls.Name + "." + g.prefix
+	name := g.prefix + "$" + strconv.Itoa(g.shared.count[key])
+	g.shared.count[key]++
+	implDesc := "(" + fn + samDesc[1:]
+
+	access := uint16(cf.AccPrivate | cf.AccStatic | cf.AccFinal) // as kotlinc's, not synthetic
+	if g.inInterface() {
+		access &^= cf.AccFinal
+	}
+	mg := &gen{file: g.file, cls: g.cls, owner: g.owner, shared: g.shared, noLines: 1}
+	mg.code = g.cls.NewMethod(access, name, implDesc)
+	mg.code.Line(g.lineOf(x.Pos())) // the conversion's, as kotlinc's
+	f := mg.code.AllocLocal(fn)
+	var slots []int
+	for _, p := range cf.DescParams(samDesc) {
+		slots = append(slots, mg.code.AllocLocal(p))
+	}
+	mg.code.Local(cf.ALOAD, f)
+	mg.invokeAsSAM(m, samDesc, className(fn), slots)
+	mg.check()
+
+	p := &g.cls.Pool
+	impl := p.Method(g.cls.Name, name, implDesc)
+	if g.inInterface() {
+		impl = p.InterfaceMethod(g.cls.Name, name, implDesc)
+	}
+	bsm := p.Bootstrap(
+		p.MethodHandle(cf.RefInvokeStatic, p.Method("java/lang/invoke/LambdaMetafactory", "metafactory", metafactory)),
+		p.MethodType(samDesc),
+		p.MethodHandle(cf.RefInvokeStatic, impl),
+		p.MethodType(samDesc))
+	site := "(" + fn + ")L" + iface.Name + ";"
+	g.expr(x.X)
+	if !types.MayBeNull(x.X.Type()) {
+		g.code.InvokeDynamic(bsm, method, site)
+		return
+	}
+	isNull, end := cf.NewLabel(), cf.NewLabel()
+	g.code.Op(cf.DUP)
+	g.code.Jump(cf.IFNULL, isNull)
+	g.code.InvokeDynamic(bsm, method, site)
+	g.code.Jump(cf.GOTO, end)
+	g.code.Place(isNull)
+	g.code.Op(cf.POP)
+	g.code.Op(cf.ACONST_NULL)
+	g.code.Place(end)
 }

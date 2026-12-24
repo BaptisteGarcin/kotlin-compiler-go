@@ -22,8 +22,8 @@ import (
 // that method's erased types. An invokedynamic call site creates the
 // lambda object through LambdaMetafactory, passing the captured values.
 //
-// A captured var lives in a one-element array, so the lambda and the
-// enclosing function see each other's assignments.
+// A captured var lives in a kotlin.jvm.internal.Ref (see refbox.go), so
+// the lambda and the enclosing function see each other's assignments.
 
 // metafactory is the bootstrap method of lambda call sites.
 const metafactory = "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;" +
@@ -37,6 +37,11 @@ type lambdaCtx struct {
 	unit  bool                  // a Unit result is kotlin.Unit, not null
 	fun   bool                  // a local function's method: return is a plain return
 	class bool                  // the method of a lambda's class: see lambdaClass
+	// private is set with class on the method of a lambda's class that
+	// isn't in the code of an inline function that other modules copy:
+	// its code is generated as publicInline's, which calls private
+	// members through accessors, but its classes aren't public ABI.
+	private bool
 }
 
 // frameDesc is the start of the descriptor of the method of a lambda or
@@ -310,7 +315,7 @@ func (g *gen) newLambda(x *syntax.Lambda) {
 		g.suspendLambda(x)
 		return
 	}
-	if g.publicInline || x.KProp != nil || x.KFun != nil || varArity(x) || serialLambda(x) || samImpls(x) {
+	if g.publicInline || x.KProp != nil || x.KFun != nil || varArity(x) || serialLambda(x) || samImpls(x) || g.classLambda(x) || g.samClassLambda(x) {
 		g.compatSingleton(x)
 		g.lambdaClass(x)
 		return
@@ -520,25 +525,30 @@ func (g *gen) lambdaMethod(x *syntax.Lambda, name string) (method, samDesc, impl
 // takes the arguments in an array.
 func (g *gen) lambdaClass(x *syntax.Lambda) {
 	var name string
-	serial := serialLambda(x)
+	serial := serialLambda(x) || g.classLambda(x)
 	if x.KFunClass != "" && !g.declaredInCopy(x) {
 		name = x.KFunClass
 	} else if x.SerialClass != "" && !g.declaredInCopy(x) {
 		name = x.SerialClass
+	} else if n := g.classLambdaName(x); n != "" {
+		name = n
 	} else if g.lam != nil && g.lam.class {
 		key := g.cls.Name + ".class"
-		g.shared.count[key]++
-		name = g.cls.Name + "$" + strconv.Itoa(g.shared.count[key])
+		for name == "" || g.lambdaNameUsed(name) {
+			g.shared.count[key]++
+			name = g.cls.Name + "$" + strconv.Itoa(g.shared.count[key])
+		}
 	} else {
 		// A function's default values' lambdas are named after the
 		// function, as its body's are.
 		base := strings.TrimSuffix(strings.TrimSuffix(g.prefix, "$lambda"), "$default")
 		key := g.cls.Name + ".class." + base
-		for name == "" || g.file.Named[name] {
+		for name == "" || g.file.Named[name] || g.lambdaNameUsed(name) {
 			g.shared.count[key]++
 			name = g.cls.Name + "$" + base + "$" + strconv.Itoa(g.shared.count[key])
 		}
 	}
+	g.useLambdaName(name)
 	self := "L" + name + ";"
 
 	var iface, method, samDesc string
@@ -607,7 +617,7 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 	if adapted {
 		access = cf.AccSynthetic
 	}
-	private := (serial || samImpls(x)) && !g.publicInline
+	private := (serial || samImpls(x) || g.samClassLambda(x)) && (!g.publicInline || g.inPrivateClass())
 	if private && !adapted {
 		access = 0 // as kotlinc's
 	}
@@ -663,6 +673,10 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 	ctor := "(" + g.frameDesc(x) + ")V"
 	code := c.NewMethod(access&cf.AccPublic, "<init>", ctor)
 	c.LastMethod().NameParams(frameParams(x)...)
+	if s := methodSig(nil, g.frameParts(x), sigPart{t: types.UnitType}, ctor, 0, inParam); s != "" && x.KFun == nil && kprop == nil {
+		// As kotlinc's: the captures' types.
+		c.LastMethod().SetSignature(s)
+	}
 	code.AllocLocal(self)
 	thisSlot := -1
 	if x.This {
@@ -763,8 +777,8 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 		g.samForwarders(c, x.T.NonNull().C)
 	}
 	h := kmeta.WriteSynthetic()
-	if x.KFun != nil {
-		h.XI = kmeta.XILambda // as kotlinc's function references
+	if x.KFun != nil || g.samClassLambda(x) {
+		h.XI = kmeta.XILambda // as kotlinc's function references and SAM lambdas' classes
 	}
 	if serial {
 		// The lambda's function, which reflect() reads, as kotlinc
@@ -782,7 +796,9 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 		}
 		h = kmeta.WriteLambda(f)
 	}
-	h = g.inlineXI(h, kmeta.XIInlineLambda)
+	if !g.inPrivateClass() {
+		h = g.inlineXI(h, kmeta.XIInlineLambda)
+	}
 	if serial && g.copiedFromPublicInline(x) {
 		// A copy of the class of a public inline function's lambda,
 		// which kotlinc would use: as public as it.
@@ -1014,7 +1030,7 @@ func lambdaField(v *types.VarSym) string {
 // reads the captures from c's fields.
 func (g *gen) classMethod(c *cf.Class, l *syntax.Lambda, method, samDesc string, in []types.Type, out types.Type, unit bool, reified *bool) {
 	name, self := c.Name, "L"+c.Name+";"
-	lc := &lambdaCtx{slots: map[*types.VarSym]int{}, out: out, unit: unit, class: true}
+	lc := &lambdaCtx{slots: map[*types.VarSym]int{}, out: out, unit: unit, class: true, private: !g.publicInline || g.inPrivateClass()}
 	lg := &gen{file: g.file, cls: c, owner: g.thisClass(), shared: g.shared, copied: g.copyStack(), prefix: "invoke$lambda", lam: lc, noLines: g.noLines, lines: g.lines.inLambda(),
 		publicInline: true, reifiedUse: reified, lambdaReified: g.reifiedSubst()}
 	lg.code = c.NewMethod(cf.AccPublic|cf.AccFinal, method, samDesc)

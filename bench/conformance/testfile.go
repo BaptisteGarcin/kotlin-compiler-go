@@ -284,9 +284,6 @@ func commonSkip(t *test) string {
 			return d
 		}
 	}
-	if t.anyOf("LAMBDAS", "CLASS") {
-		return "LAMBDAS: CLASS" // -Xlambdas=class, which kc doesn't have
-	}
 	for _, f := range t.files() {
 		if !strings.HasSuffix(f.name, ".kt") && !isJava(f) {
 			return "other sources (" + filepath.Ext(f.name) + ")"

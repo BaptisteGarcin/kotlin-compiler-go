@@ -281,6 +281,12 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 		if v := moduleDirective(t, m, "API_VERSION"); v != "" && v != "LATEST" {
 			args = append(args, "-api-version", v)
 		}
+		if t.anyOf("LAMBDAS", "CLASS") {
+			args = append(args, "-Xlambdas=class")
+		}
+		if t.anyOf("SAM_CONVERSIONS", "CLASS") {
+			args = append(args, "-Xsam-conversions=class")
+		}
 		if hasDirective(t, m, "JVM_EXPOSE_BOXED") {
 			args = append(args, "-Xjvm-expose-boxed")
 		}
