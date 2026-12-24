@@ -435,8 +435,10 @@ func (c *Checker) unresolvedIdent(x *syntax.Ident, want types.Type) types.Type {
 		if obj := c.starObject(x.Name, cls); obj != nil {
 			return objectValue(x, obj)
 		}
-		if c.delegateExpr == syntax.Expr(x) {
-			// See delegateValueOf.
+		if c.delegateExpr == syntax.Expr(x) || cls == c.builtinClass(x.Name) && (c.dotRecv == nil || c.dotRecv.X != syntax.Expr(x)) {
+			// See delegateValueOf. Or a built-in class, which is no
+			// value: List is the companion of a star-imported class
+			// List, but not in List.f().
 			if obj := c.valueObjectPast(x.Name); obj != nil && c.usable(obj, x.P) {
 				c.checkClassVisible(obj, x.P)
 				return objectValue(x, obj)

@@ -202,10 +202,10 @@ func (c *Checker) callIdent(x *syntax.Call, fn *syntax.Ident, want types.Type, s
 			// outside a context(a: A) fun foo() is val foo: () -> R's.
 			return c.invoke(x, want, sink)
 		}
-		if t, ok := c.elaCtorOrFuns(x, c.findClass(name), fs, fn.P, want, sink); ok {
+		if t, ok := c.elaCtorOrFuns(x, c.callClass(name, x), fs, fn.P, want, sink); ok {
 			return t
 		}
-		if cls := c.findClass(name); c.ctorBeatsFuns(cls, fs, x) {
+		if cls := c.callClass(name, x); c.ctorBeatsFuns(cls, fs, x) {
 			return c.construct(x, cls, fn.P, want, sink)
 		} else if c.starCtorTiesFuns(name, cls, fs, x) {
 			c.errorf(fn.P, "OVERLOAD_RESOLUTION_AMBIGUITY", "overload resolution ambiguity: %s is a constructor and a function of the star imports", name)
@@ -217,7 +217,7 @@ func (c *Checker) callIdent(x *syntax.Call, fn *syntax.Ident, want types.Type, s
 		if !c.libraryCallable(name) {
 			// Or to a library class of the same name, imported with
 			// them: Items() next to a program's Items(range).
-			if cls := c.findClass(name); cls != nil && cls.External && constructible(cls) && c.ctorsFit(cls, fs, x) {
+			if cls := c.callClass(name, x); cls != nil && cls.External && constructible(cls) && c.ctorsFit(cls, fs, x) {
 				return c.construct(x, cls, fn.P, want, sink)
 			}
 			return c.resolve(x, methodCallees(fs, nil), want, sink)
@@ -248,7 +248,7 @@ func (c *Checker) callIdent(x *syntax.Call, fn *syntax.Ident, want types.Type, s
 		// A(y: Int) and class A private constructor(x: Boolean, y: Int)
 		// is fun A's ARGUMENT_TYPE_MISMATCH.
 		maps := func(f *types.FunSym) bool { _, ok := mapArgs(f, x); return ok }
-		if cls := c.findClass(name); cls != nil && !cls.External && constructible(cls) && !cls.Interface && !cls.Object &&
+		if cls := c.callClass(name, x); cls != nil && !cls.External && constructible(cls) && !cls.Interface && !cls.Object &&
 			slices.ContainsFunc(fs, maps) && !slices.ContainsFunc(userCtors(cls), maps) {
 			return c.resolve(x, methodCallees(fs, nil), want, sink)
 		}
@@ -281,8 +281,11 @@ func (c *Checker) callIdent(x *syntax.Call, fn *syntax.Ident, want types.Type, s
 	if name == "kc$coerce" && c.state.plugin {
 		return c.coerceCall(x)
 	}
-	alias := c.findClassifier(name).alias
-	cls := c.findClass(name)
+	callee := c.callClassifier(name, x)
+	alias, cls := callee.alias, callee.cls
+	if alias != nil {
+		cls = c.aliasClass(alias)
+	}
 	if k := c.packageClassifierPastBounds(name, x); k != (classifier{}) {
 		alias, cls = k.alias, k.cls
 		if alias != nil {
@@ -1513,6 +1516,78 @@ func (c *Checker) packageClassTaking(name string, cls *types.ClassSym, x *syntax
 	return alt
 }
 
+// callClassifier returns the class or typealias that call x of simple name
+// name is of, if it is a constructor's or a SAM constructor's: what
+// findClassifier finds, unless that is a built-in class that a default
+// import gives and that doesn't take the call. K2 resolves those before
+// the star imports, but a call that has no candidate there, or none that
+// fits, goes to the next level of scope. With import java.util.function.*,
+// Function { } is java.util.function.Function's SAM constructor, although
+// the type Function is kotlin.Function; with import java.awt.*, List(3)
+// constructs a java.awt.List. Classifiers of several star imports are
+// ambiguous, and K2 skips them.
+func (c *Checker) callClassifier(name string, x *syntax.Call) classifier {
+	k := c.findClassifier(name)
+	if alt := c.starPastBuiltin(name, k); alt != (classifier{}) && !c.builtinTakes(k.cls, x) {
+		return alt
+	}
+	if name == "Any" && len(x.Args) == 0 && !c.hidesBuiltin(name) && len(c.starNearest(name)) > 0 {
+		return classifier{} // kotlin.Any's constructor, which comes first too
+	}
+	return k
+}
+
+// callClass is callClassifier's class, also of a typealias.
+func (c *Checker) callClass(name string, x *syntax.Call) *types.ClassSym {
+	k := c.callClassifier(name, x)
+	if k.alias != nil {
+		return c.aliasClass(k.alias)
+	}
+	return k.cls
+}
+
+// starPastBuiltin returns the class or typealias that the file's star
+// imports give simple name name, if k, which it resolves to, is a built-in
+// class that a default import gives and theirs has something to call.
+func (c *Checker) starPastBuiltin(name string, k classifier) classifier {
+	if k.cls == nil || k.alias != nil || !k.cls.External && !k.cls.Array || !builtinClasses[name] && types.ArrayByName(name) == nil || k.cls != c.defaultClass(name) {
+		return classifier{}
+	}
+	ks := c.starNearest(name)
+	if len(ks) != 1 || ks[0].cls == k.cls {
+		return classifier{}
+	}
+	cls := ks[0].cls
+	if ks[0].alias != nil {
+		cls = c.aliasClass(ks[0].alias)
+	}
+	if cls == nil {
+		return classifier{}
+	}
+	if cls.Ensure(); constructible(cls) || cls.Object || cls.Companion != nil || cls.Interface && c.sam(cls) != nil {
+		return ks[0]
+	}
+	return classifier{}
+}
+
+// builtinTakes reports whether a constructor of built-in class cls takes
+// call x. An interface has none.
+func (c *Checker) builtinTakes(cls *types.ClassSym, x *syntax.Call) bool {
+	switch {
+	case cls.Array:
+		if n := len(x.Args); n == 0 || n > 2 || n == 1 && cls == types.ArrayClass {
+			return false
+		}
+		t := c.argTypes(x)[0]
+		return t.K == types.Int || t.K == types.Invalid
+	case isAnnotationClass(cls):
+		return true
+	case cls.Interface:
+		return false
+	}
+	return c.anyMayTake(cls.Ctors, x) && c.takeTypes(cls.Ctors, x, c.argTypes(x))
+}
+
 // packageClassifierPastBounds returns the class or typealias named name of
 // the code's package when name is an explicitly imported typealias whose
 // expansion, with call x's type arguments, gives its class a type argument
@@ -1633,7 +1708,7 @@ func (c *Checker) importTakes(name string, x *syntax.Call) bool {
 // inner class's takes none without an outer instance in scope: Inner()
 // in a companion with fun Inner(x: String) is that function's call.
 func (c *Checker) ctorTakes(name string, x *syntax.Call) bool {
-	cls := c.findClass(name)
+	cls := c.callClass(name, x)
 	if cls == nil || cls.Object || cls.Interface {
 		return false
 	}

@@ -767,7 +767,7 @@ func (c *Checker) checkRef1(x *syntax.Lambda, w lambdaWant) ([]types.Type, types
 			return nil, types.InvalidType, false
 		}
 		// Only a Kotlin fun interface has a constructor to refer to.
-		if cls := c.lookupClass(r.Name); c.javaSAMIface(cls) {
+		if cls := c.refClasses(r.Name)[0]; c.javaSAMIface(cls) {
 			c.errorf(p, "JAVA_SAM_INTERFACE_CONSTRUCTOR_REFERENCE", "Java SAM interface constructor references are prohibited: %s", refString(r))
 			return nil, types.InvalidType, false
 		}
@@ -2029,7 +2029,10 @@ func (c *Checker) refFuns(r *syntax.CallableRef, recvType types.Type, static *ty
 		if c.stringCtorRef(r) {
 			return nil // String(), see stringCtorRef
 		}
-		if cls := c.lookupClass(r.Name); cls != nil {
+		for _, cls := range c.refClasses(r.Name) {
+			if cls == nil {
+				continue
+			}
 			cls.Ensure()
 			if f := c.samCtorRef(cls); f != nil {
 				fs = append(fs, f) // ::KRunnable
@@ -2985,6 +2988,29 @@ func (c *Checker) refRecvCands(r *syntax.CallableRef, recvType types.Type, stati
 func (c *Checker) companionNames(comp *types.ClassSym, name string) bool {
 	t := ensured(comp).This()
 	return c.hasCallable(comp, name) || c.hasInner(comp, name) || len(c.extCallees(name, t)) > 0 || c.hasExtProp(name, t)
+}
+
+// refClasses returns the classes whose constructors ::name may refer to,
+// for a simple name: the one it names, nil if none, but instead of a
+// built-in interface, or after another built-in class, the star imports'
+// (see callClassifier).
+func (c *Checker) refClasses(name string) []*types.ClassSym {
+	cls := c.lookupClass(name)
+	if cls == nil {
+		return []*types.ClassSym{nil}
+	}
+	k := c.starPastBuiltin(name, c.findClassifier(name))
+	alt := k.cls
+	if k.alias != nil {
+		alt = c.aliasClass(k.alias)
+	}
+	switch {
+	case alt == nil:
+		return []*types.ClassSym{cls}
+	case cls.Interface && !isAnnotationClass(cls):
+		return []*types.ClassSym{alt}
+	}
+	return []*types.ClassSym{cls, alt}
 }
 
 func (c *Checker) javaSAMIface(cls *types.ClassSym) bool {

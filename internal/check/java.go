@@ -1943,7 +1943,8 @@ type classifier struct {
 
 // findClassifier resolves a simple name of a class or a typealias, in
 // Kotlin's order: nested in the enclosing classes, explicit imports, the
-// file's package, star imports, then the default imports.
+// file's package, the built-in classes (see builtinClass), star imports,
+// then the default imports.
 func (c *Checker) findClassifier(name string) classifier {
 	if c.scope != nil {
 		var skip func(*types.ClassSym) bool
@@ -2021,6 +2022,34 @@ func (c *Checker) findClassifier1(name string) classifier {
 	if a, ok := c.pkg.Aliases[name]; ok && own && visible(classifier{alias: a}) {
 		return classifier{alias: a}
 	}
+	// The program's own classes in a default-imported package, as
+	// kotlin.RichError of a program compiled with -Xallow-kotlin-package.
+	defaults := func() classifier {
+		for _, pkg := range defaultPackages {
+			if p := c.u.Pkgs[pkg]; p != nil && p != c.pkg && !c.renamedAway(p.Name, name) {
+				if cls, ok := p.Classes[name]; ok && visible(classifier{cls: cls}) {
+					return classifier{cls: cls}
+				}
+				if a, ok := p.Aliases[name]; ok && visible(classifier{alias: a}) {
+					return classifier{alias: a}
+				}
+			}
+		}
+		return classifier{}
+	}
+	if len(c.userStars) > 0 || len(c.starOwners) > 0 {
+		// The built-in classes come before the program's packages that
+		// the file star-imports too, as before the class path's: List is
+		// kotlin.collections.List, whatever class List they have.
+		if cls := c.builtinClass(name); cls != nil {
+			if k := defaults(); k != (classifier{}) {
+				return k
+			}
+			if visible(classifier{cls: cls}) {
+				return classifier{cls: cls}
+			}
+		}
+	}
 	for _, p := range c.userStars {
 		if c.renamedAway(p.Name, name) {
 			continue
@@ -2041,17 +2070,8 @@ func (c *Checker) findClassifier1(name string) classifier {
 			return classifier{alias: a}
 		}
 	}
-	// The program's own classes in a default-imported package, as
-	// kotlin.RichError of a program compiled with -Xallow-kotlin-package.
-	for _, pkg := range defaultPackages {
-		if p := c.u.Pkgs[pkg]; p != nil && p != c.pkg && !c.renamedAway(p.Name, name) {
-			if cls, ok := p.Classes[name]; ok && visible(classifier{cls: cls}) {
-				return classifier{cls: cls}
-			}
-			if a, ok := p.Aliases[name]; ok && visible(classifier{alias: a}) {
-				return classifier{alias: a}
-			}
-		}
+	if k := defaults(); k != (classifier{}) {
+		return k
 	}
 	if cls := c.extClass(name); cls != nil && visible(classifier{cls: cls}) {
 		return classifier{cls: cls}
@@ -2141,30 +2161,39 @@ func (c *Checker) libraryAliasPath(qname string, cls *types.ClassSym) bool {
 	return ext.pkgClassAlias(ext.pkgRef(qname[:i]), qname[i+1:]) == cls
 }
 
+// builtinClass returns the class built into the compiler that a default
+// import gives simple name name, which comes before the star imports, or
+// nil: import java.lang.reflect.* doesn't hide kotlin.Array. A class of
+// that name in the file's own package on the class path hides it.
+func (c *Checker) builtinClass(name string) *types.ClassSym {
+	if cls := types.ArrayByName(name); cls != nil && !c.renamedAway("kotlin", name) {
+		return cls
+	}
+	ext := c.u.ext
+	if !builtinClasses[name] || !ext.kotlin {
+		return nil
+	}
+	if own := strings.ReplaceAll(c.file.Package, ".", "/"); len(c.stars) > 0 && c.stars[0] == own && ext.hasPackage(own) && !c.renamedAway(own, name) {
+		if cls := ext.pkgClass(c.file.Package, name); cls != nil {
+			return cls
+		}
+	}
+	for _, r := range ext.defaultRefs() {
+		if cls := ext.pkgClassIn(r, name); cls != nil && !c.renamedAway(r.name, name) {
+			return cls
+		}
+	}
+	return nil
+}
+
 // extClass resolves a simple name of a class on the class path.
 func (c *Checker) extClass(name string) *types.ClassSym {
 	if kotlinTypes[name] {
 		return nil
 	}
 	ext := c.u.ext
-	// A built-in class, as kotlin.Array, comes before the star imports:
-	// import java.lang.reflect.* doesn't hide it.
-	if cls := types.ArrayByName(name); cls != nil && !c.renamedAway("kotlin", name) {
+	if cls := c.builtinClass(name); cls != nil && (c.skipClassifier == nil || !c.skipClassifier(classifier{cls: cls})) {
 		return cls
-	}
-	if builtinClasses[name] && ext.kotlin {
-		// But after the file's own package's: a Java interface Function
-		// in it hides kotlin.Function.
-		if own := strings.ReplaceAll(c.file.Package, ".", "/"); len(c.stars) > 0 && c.stars[0] == own && ext.hasPackage(own) && !c.renamedAway(own, name) {
-			if cls := ext.pkgClass(c.file.Package, name); cls != nil {
-				return cls
-			}
-		}
-		for _, r := range ext.defaultRefs() {
-			if cls := ext.pkgClassIn(r, name); cls != nil && !c.renamedAway(r.name, name) {
-				return cls
-			}
-		}
 	}
 	// A class deprecated with level HIDDEN gives way to another star
 	// import's, as K2's.
@@ -2772,6 +2801,21 @@ func (c *Checker) lookupClass(name string) *types.ClassSym {
 			// A nested class of a class on the class path: Thread.State.
 			if cls := c.u.ext.class(first.Name + "$" + strings.Join(parts[1:], "$")); cls != nil {
 				return cls
+			}
+			// Or one of a star-imported class of a built-in one's name,
+			// which has no such class: K2 resolves the whole path at
+			// each level of scope.
+			if ks := c.starNearest(parts[0]); first == c.builtinClass(parts[0]) && len(ks) == 1 {
+				cls := ks[0].cls
+				for _, n := range parts[1:] {
+					if cls == nil {
+						break
+					}
+					cls = c.nestedOf(cls, n)
+				}
+				if cls != nil {
+					return cls
+				}
 			}
 		}
 		if cls := c.u.ext.class(strings.ReplaceAll(name, ".", "/")); cls != nil {
@@ -5562,7 +5606,7 @@ func (c *Checker) objectForFunction(f *types.FunSym, x *syntax.Call) bool {
 			if _, isLambda := k.Args[0].(*syntax.Lambda); isLambda {
 				var cls *types.ClassSym
 				if id, ok := k.Fun.(*syntax.Ident); ok {
-					cls = c.findClass(id.Name)
+					cls = c.callClass(id.Name, k)
 				} else if q := c.qualifiedName(k.Fun); q != "" {
 					cls = c.u.ext.class(strings.ReplaceAll(q, ".", "/"))
 				}
