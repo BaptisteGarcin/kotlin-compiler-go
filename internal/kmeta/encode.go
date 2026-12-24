@@ -20,9 +20,10 @@ type Header struct {
 	XS string // a multi-file part's facade
 }
 
-// Version is the metadata version kc writes, which kotlinc 1.9 and later
-// read, the module file's.
-var Version = []int{1, 9, 0}
+// Version is the metadata version kc writes, the module file's too:
+// kotlinc 2.5's, which kotlinc 2.4 and later read (kotlinc reads one
+// version ahead of its own).
+var Version = []int{2, 5, 0}
 
 // XI is the extra flags kotlinc 2.x writes: 16 for code compiled by the
 // JVM IR backend, 32 for its stable ABI.
@@ -40,6 +41,10 @@ const XIPreRelease = 2
 // XINoReflect is the flag kotlinc writes on synthetic classes that
 // kotlin-reflect doesn't see: lambdas' and companion blocks' holders.
 const XINoReflect = 256
+
+// XIPublicSynthetic is the visibility, public, that kotlinc writes in xi's
+// bits 8 and up for a public synthetic class: a DefaultImpls class.
+const XIPublicSynthetic = 3 << 8
 
 // enc appends protobuf fields to b.
 type enc struct{ b []byte }
@@ -436,9 +441,12 @@ func (w *writer) class(c *Class) []byte {
 	for _, a := range c.Aliases {
 		e.msg(11, w.typeAlias(a))
 	}
-	for _, n := range c.EnumEntries {
+	for i, n := range c.EnumEntries {
 		var ee enc
 		ee.int(1, w.st.str(n))
+		if i < len(c.EntryAnnotations) {
+			w.annotations(&ee, 2, c.EntryAnnotations[i])
+		}
 		e.msg(13, ee.b)
 	}
 	if len(c.SealedSubclasses) > 0 {
@@ -454,6 +462,7 @@ func (w *writer) class(c *Class) []byte {
 	if c.Underlying != nil {
 		e.msg(18, w.typ(c.Underlying))
 	}
+	w.annotations(&e, 25, c.Annotations)
 	w.requirements(&e, c.Requirements)
 	w.requirementTable(&e)
 	for _, pd := range c.PluginData {
@@ -485,6 +494,7 @@ func (w *writer) constructor(k *Constructor) []byte {
 	for _, p := range k.Params {
 		e.msg(2, w.param(p))
 	}
+	w.annotations(&e, 3, k.Annotations)
 	w.requirements(&e, k.Requirements)
 	types := make([]*Type, len(k.Params))
 	for i, p := range k.Params {
@@ -546,6 +556,7 @@ func (w *writer) function(f *Function) []byte {
 		x.msg(2, pd.Data)
 		e.msg(33, x.b)
 	}
+	w.annotations(&e, 34, f.RecvAnnotations)
 	types := make([]*Type, 0, len(f.Params)+1)
 	if f.Recv != nil {
 		types = append(types, f.Recv)
@@ -598,7 +609,13 @@ func (w *writer) property(p *Property) []byte {
 	if p.CompanionRecv != nil {
 		e.msg(18, w.typ(p.CompanionRecv))
 	}
+	w.annotations(&e, 14, p.Annotations)
+	w.annotations(&e, 15, p.GetterAnnotations)
+	w.annotations(&e, 16, p.SetterAnnotations)
 	w.requirements(&e, p.Requirements)
+	w.annotations(&e, 33, p.RecvAnnotations)
+	w.annotations(&e, 34, p.FieldAnnotations)
+	w.annotations(&e, 35, p.DelegateAnnotations)
 	if c := p.GetterContract; c != nil && !c.empty() {
 		e.msg(40, w.contract(c))
 	}
@@ -694,6 +711,12 @@ func (w *writer) annotationValue(v AnnotationValue) []byte {
 			e.msg(9, w.annotationValue(el))
 		}
 	}
+	if v.Unsigned {
+		e.int(10, 1) // flags: isUnsigned
+	}
+	if v.ArrayDims != 0 {
+		e.int(11, v.ArrayDims)
+	}
 	return e.b
 }
 
@@ -707,10 +730,18 @@ func (w *writer) param(p *Param) []byte {
 	if p.Vararg != nil {
 		e.msg(4, w.typ(p.Vararg))
 	}
+	w.annotations(&e, 7, p.Annotations)
 	if p.EqualityBound != nil {
 		e.msg(9, w.typ(p.EqualityBound))
 	}
 	return e.b
+}
+
+// annotations writes annotations as as field.
+func (w *writer) annotations(e *enc, field int, as []*Annotation) {
+	for _, a := range as {
+		e.msg(field, w.annotation(a))
+	}
 }
 
 func (w *writer) typeParam(p *TypeParam) []byte {

@@ -77,8 +77,11 @@ func writeAnnotations(add adder, as []syntax.Annotation, p placement) bool {
 	}
 	contained := map[*types.ClassSym]bool{}
 	for _, a := range placed {
-		c := a.Class.Container
-		if count[a.Class] < 2 || c == nil {
+		var c *types.ClassSym
+		if count[a.Class] >= 2 {
+			c = containerOf(a.Class)
+		}
+		if c == nil {
 			add(annotationOf(a), a.Class.Retention == types.RetentionRuntime)
 			continue
 		}
@@ -272,6 +275,11 @@ func (g *gen) annotateFun(m cf.MemberRef, fd *syntax.FunDecl, private bool, extr
 	if deprecated(fd.Annotations) {
 		m.Deprecate()
 	}
+	from := 0
+	if g.implsThis && g.owner != nil {
+		from = len(g.owner.TypeParams) // a DefaultImpls method's, after the interface's
+	}
+	typeParamAnnotations(m.AnnotateType, fd.TypeParams, cf.TargetTypeParam, from)
 	if !private {
 		nullability(add, sym.Ret)
 	}
@@ -379,6 +387,13 @@ func (g *gen) propertyAnnotations(c *cf.Class, getter string, recv *types.Type, 
 // @java.lang.annotation.Retention, kotlinc doesn't write again: a class
 // file with two is one the JVM rejects when it reads them.
 func annotationClassMeta(c *cf.Class, cd *syntax.ClassDecl) {
+	javaMetaAnnotations(c, cd, true)
+}
+
+// javaMetaAnnotations writes the Java meta-annotations of annotation
+// class cd on c, cd's class or its repeatable container, which hasn't
+// Documented.
+func javaMetaAnnotations(c *cf.Class, cd *syntax.ClassDecl, documented bool) {
 	cls := cd.Sym
 	has := func(name string) bool {
 		for i := range cd.Annotations {
@@ -393,7 +408,7 @@ func annotationClassMeta(c *cf.Class, cd *syntax.ClassDecl) {
 		}
 		return false
 	}
-	if has("kotlin/annotation/MustBeDocumented") && !has("java/lang/annotation/Documented") {
+	if documented && has("kotlin/annotation/MustBeDocumented") && !has("java/lang/annotation/Documented") {
 		c.Annotate(cf.Annotation{Type: "Ljava/lang/annotation/Documented;"}, true)
 	}
 	if !has("java/lang/annotation/Retention") {
@@ -539,13 +554,14 @@ func (g *gen) propAnnotations(c *cf.Class, p *syntax.PropDecl, recv *types.Type)
 // function generated from the accessor's own declaration, for a
 // setter's parameter ("setparam") and for an extension's receiver.
 func (g *gen) accessorAnnotations(m cf.MemberRef, p *syntax.PropDecl, site string) {
-	writeAnnotations(methodAdder(m), p.Annotations, placement{site: site})
+	writeAnnotations(methodAdder(m), accessorFirst(p.Annotations), placement{site: site})
+	typeParamAnnotations(m.AnnotateType, p.TypeParams, cf.TargetTypeParam, 0)
 	i := 0
 	if p.Recv != nil {
 		writeAnnotations(paramAdder(m, 0), p.RecvAnnotations, placement{site: "receiver"})
 		i = 1
 	}
-	if site == "set" {
+	if site == "set" && !bodilessSetter(p) {
 		writeAnnotations(paramAdder(m, i), p.Annotations, placement{site: "setparam"})
 	}
 	if deprecated(p.Annotations) {
@@ -558,7 +574,7 @@ func (g *gen) accessorAnnotations(m cf.MemberRef, p *syntax.PropDecl, site strin
 // nullability annotations.
 func (g *gen) defaultAccessorAnnotations(m cf.MemberRef, as []syntax.Annotation, site string, t types.Type) {
 	add := methodAdder(m)
-	writeAnnotations(add, as, placement{site: site})
+	writeAnnotations(add, accessorFirst(as), placement{site: site})
 	if deprecated(as) {
 		m.Deprecate()
 	}
@@ -574,13 +590,14 @@ func (g *gen) defaultAccessorAnnotations(m cf.MemberRef, as []syntax.Annotation,
 // places there, and its nullability annotation.
 // fieldModifiers returns the access flags that a field's annotations as
 // stand for: ACC_VOLATILE for @Volatile (kotlin.jvm's, or
-// kotlin.concurrent's, an alias of it) and ACC_TRANSIENT for @Transient.
-// Both have SOURCE retention, so only the flags keep them.
+// kotlin.concurrent's, an alias of it), ACC_TRANSIENT for @Transient and
+// ACC_SYNTHETIC for @JvmSynthetic. They have SOURCE retention, so only
+// the flags keep them.
 func fieldModifiers(as []syntax.Annotation) uint16 {
 	acc := uint16(0)
 	for _, a := range as {
 		cls := a.Source
-		if cls == nil || a.Target != "" && a.Target != "field" {
+		if cls == nil || a.Target != "" && a.Target != "field" && a.Target != "delegate" {
 			continue
 		}
 		switch cls.Name {
@@ -588,6 +605,8 @@ func fieldModifiers(as []syntax.Annotation) uint16 {
 			acc |= cf.AccVolatile
 		case "kotlin/jvm/Transient":
 			acc |= cf.AccTransient
+		case "kotlin/jvm/JvmSynthetic":
+			acc |= cf.AccSynthetic // the only target of a property's
 		}
 	}
 	return acc
@@ -656,11 +675,31 @@ func stubAnnotations(m cf.MemberRef, fd *syntax.FunDecl, recv bool, params []*ty
 func classPropAnnotations(p *types.VarSym) (as []syntax.Annotation, field, prop placement) {
 	switch d := p.Decl.(type) {
 	case *syntax.PropDecl:
+		if d.DelegateOf != nil {
+			as, field := fieldPlacement(d)
+			return as, field, site("")
+		}
 		return d.Annotations, placement{"field", onField}, placement{"property", onProperty}
 	case *syntax.CtorParam:
 		return d.Modifiers.Annotations, placement{"field", onCtorField}, placement{"property", onCtorProperty}
 	}
 	return nil, site("field"), site("property")
+}
+
+// fieldPlacement returns the annotations of the field of property p, and
+// their placement: a delegated property's field, its delegate's, has
+// those of the property with the use-site target delegate.
+func fieldPlacement(p *syntax.PropDecl) ([]syntax.Annotation, placement) {
+	if p.DelegateOf != nil {
+		var as []syntax.Annotation
+		for _, a := range p.DelegateOf.Annotations {
+			if a.Target == "delegate" {
+				as = append(as, a)
+			}
+		}
+		return as, site("delegate")
+	}
+	return p.Annotations, placement{"field", onField}
 }
 
 // annotateCtor writes the annotations of a constructor m and of its
@@ -742,4 +781,66 @@ func unsignedConst(e syntax.Expr, depth int) (int64, bool) {
 		return ref(e.Prop)
 	}
 	return 0, false
+}
+
+// annotationPropAnnotations writes the $annotations methods of the
+// properties of annotation class cls, whose class is c, as kotlinc writes
+// them: named after the annotation's methods, in a DefaultImpls class.
+func (g *gen) annotationPropAnnotations(c *cf.Class, cls *types.ClassSym) {
+	for _, p := range cls.Props {
+		as, _, prop := classPropAnnotations(p)
+		impls := g.implsOf(cls, c)
+		if name, d := g.propertyAnnotations(impls, p.Name, nil, as, prop, cf.AccPublic, false); name != "" {
+			g.shared.annotated[p] = [2]string{name, d}
+			g.shared.impls[cls] = impls
+		}
+	}
+}
+
+// underlyingAnnotations writes the $annotations method of value class
+// c's underlying property u, after its getter, as kotlinc writes it.
+func (g *gen) underlyingAnnotations(c *cf.Class, u *types.VarSym) {
+	as, _, prop := classPropAnnotations(u)
+	if name, d := g.propertyAnnotations(c, types.GetterJVM(u), nil, as, prop, propAnnotationsAccess(u), false); name != "" {
+		g.shared.annotated[u] = [2]string{name, d}
+	}
+}
+
+// defaultBodyAnnotations writes the annotations of member m of interface
+// iface, which has a body, on its DefaultImpls method ref, as kotlinc
+// writes them before the method's java.lang.Deprecated: the function's or
+// the accessor's and the property's for it, and those of its type
+// parameters, after the interface's, its receiver and its parameters,
+// after the instance.
+func defaultBodyAnnotations(ref cf.MemberRef, m defaultBody, iface *types.ClassSym) {
+	add := methodAdder(ref)
+	i := 1
+	switch {
+	case m.decl != nil:
+		fd := m.decl
+		writeAnnotations(add, fd.Annotations, all)
+		typeParamAnnotations(ref.AnnotateType, fd.TypeParams, cf.TargetTypeParam, len(iface.TypeParams))
+		if fd.RecvSym != nil {
+			writeAnnotations(paramAdder(ref, i), fd.RecvAnnotations, site("receiver"))
+			i++
+		}
+		for j := range fd.Params {
+			writeAnnotations(paramAdder(ref, i+j), fd.Params[j].Annotations, all)
+		}
+	case m.prop != nil && m.acc != nil:
+		p := m.prop
+		writeAnnotations(add, m.acc.Annotations, all)
+		writeAnnotations(add, accessorFirst(p.Annotations), site(m.site))
+		typeParamAnnotations(ref.AnnotateType, p.TypeParams, cf.TargetTypeParam, len(iface.TypeParams))
+		if p.Recv != nil {
+			writeAnnotations(paramAdder(ref, i), p.RecvAnnotations, site("receiver"))
+			i++
+		}
+		if m.site == "set" {
+			writeAnnotations(paramAdder(ref, i), p.Annotations, site("setparam"))
+			if len(m.acc.Params) == 1 {
+				writeAnnotations(paramAdder(ref, i), m.acc.Params[0].Annotations, all)
+			}
+		}
+	}
 }

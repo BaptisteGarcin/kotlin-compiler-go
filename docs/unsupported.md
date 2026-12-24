@@ -1539,9 +1539,11 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   keeps the library's SMAP and gets no `$i$a$` markers.
 - A copy keeps some locals that `kotlinc`'s doesn't, such as the
   arguments of omitted parameters, so state machines save them as well.
-- The metadata version is 1.9, which `kotlinc` 1.9 and later read, and
-  declarations' annotations aren't repeated in metadata, as `kotlinc`
-  does.
+- Metadata repeats declarations' annotations, as `kotlinc` 2.5 does
+  (`AnnotationsInMetadata`), but a few that `kotlinc` keeps in its class
+  files are missing from `kc`'s: a data class's `copy` and a value
+  class's constructor, `<init>` and `constructor-impl`, don't have the
+  constructor parameters' annotations.
 - Synthetic classes are named otherwise: `kotlinc` numbers every lambda
   of a function, `kc` only those that become classes, and `kc` copies
   an inline function's objects and continuations as its own classes
@@ -1555,12 +1557,12 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   declare, give them other ids than `kotlinc`'s, which numbers them as
   its serializer meets them, member by member. Neither names a type
   parameter a reader can find.
-- An inferred type keeps no typealias: where a declaration's type is
-  inferred from an expression of an alias type (`val r = f()` where `f`
-  returns an `Id`), or from a lambda whose parameters are written with
-  one, `kotlinc` writes the alias as the type's abbreviation, and `kc`
-  writes the type expanded. Types written with an alias keep it, at
-  every level.
+- An inferred type keeps its typealias as `kotlinc`'s does through
+  calls (generic ones too), constructor calls of aliases, lambdas, `!!`,
+  smart casts, `?:`, `if`, `when` and `try`: `val r = f()` where `f`
+  returns an `Id` is an `Id` in metadata. Through other expressions, as
+  operators' results, `kc` writes the type expanded where `kotlinc` may
+  keep the alias as its abbreviation.
 - The nullable type of a type parameter bounded by another that is
   bounded by a primitive type or by a value class over one, `U?` of
   `<T : Int, U : T>`, is the box in descriptors, as `T?` is. `kotlinc`
@@ -1569,10 +1571,14 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 - With `-jvm-default=disable`, the `$default` method of an interface
   function without a body is in the interface if none of the interface's
   functions has a body; `kotlinc` puts it in `DefaultImpls`.
-- Annotations on type parameters, and on types, are in metadata, but not
-  in `RuntimeVisibleTypeAnnotations` attributes, where `kotlinc` writes
-  those on type parameters (and those on types too with
-  `-Xemit-jvm-type-annotations`).
+- The annotations of a local function's type parameters aren't type
+  annotations of its method, as `kotlinc` writes them. With
+  `-Xemit-jvm-type-annotations`, only the types written in source get
+  type annotations: `kotlinc` also carries a Java method's `TYPE_USE`
+  annotations of its result into an inferred type, and annotates the
+  types of lambdas' methods. Those of suspend and composable functions,
+  extension properties' accessors and enum and value classes'
+  constructors aren't written either.
 
 **Compiler plugins**
 

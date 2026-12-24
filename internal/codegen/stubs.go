@@ -667,11 +667,17 @@ func (g *gen) defaultImpls(cd *syntax.ClassDecl, iface *cf.Class) *cf.Class {
 		// against the interface calls its default methods.
 		ref := c.LastMethod()
 		ref.Deprecate()
+		defaultBodyAnnotations(ref, m, cd.Sym)
 		ref.Annotate(cf.Annotation{Type: "Ljava/lang/Deprecated;"}, true)
 		nullability(methodAdder(ref), m.ret)
 		nullability(paramAdder(ref, 0), types.ClassType(cd.Sym))
+		from := 1
+		if m.recv != nil {
+			nullability(paramAdder(ref, 1), *m.recv)
+			from = 2
+		}
 		for i, p := range m.params {
-			nullability(paramAdder(ref, i+1), p.Type)
+			nullability(paramAdder(ref, from+i), p.Type)
 		}
 		pds := cf.DescParams(d)
 		slots := make([]int, len(pds))
@@ -679,10 +685,16 @@ func (g *gen) defaultImpls(cd *syntax.ClassDecl, iface *cf.Class) *cf.Class {
 			slots[i] = code.AllocLocal(pd)
 		}
 		code.NameLocal(slots[0], "$this")
-		if len(m.params) == len(pds)-1 {
+		ps := slots[1:]
+		if m.recv != nil && len(m.params) == len(ps)-1 {
+			code.NameLocal(ps[0], "$receiver")
+			g.checkParam(ps[0], *m.recv, "$receiver")
+			ps = ps[1:]
+		}
+		if len(m.params) == len(ps) {
 			for i, p := range m.params {
-				code.NameLocal(slots[i+1], p.Name)
-				g.checkParam(slots[i+1], p.Type, p.Name)
+				code.NameLocal(ps[i], p.Name)
+				g.checkParam(ps[i], p.Type, p.Name)
 			}
 		}
 		for i, pd := range pds {

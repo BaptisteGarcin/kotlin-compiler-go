@@ -25,9 +25,11 @@ type ModulePart struct {
 // refer to in the module's string and qualified name tables.
 func WriteModule(facades map[string][]ModulePart, optional []*Class) []byte {
 	var out []byte
-	for _, v := range []uint32{3, 1, 9, 0, 0} { // version 1.9.0, then no flags
-		out = binary.BigEndian.AppendUint32(out, v)
+	out = binary.BigEndian.AppendUint32(out, uint32(len(Version)))
+	for _, v := range Version {
+		out = binary.BigEndian.AppendUint32(out, uint32(v))
 	}
+	out = binary.BigEndian.AppendUint32(out, 0) // no flags
 	pkgs := make([]string, 0, len(facades))
 	for p := range facades {
 		pkgs = append(pkgs, p)

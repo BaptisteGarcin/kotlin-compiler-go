@@ -4,6 +4,7 @@
 package classfile
 
 import (
+	"cmp"
 	"encoding/binary"
 	"fmt"
 	"hash/maphash"
@@ -460,7 +461,14 @@ type member struct {
 
 // annotations are the annotations of a class, member or parameter: those
 // visible to reflection and those that aren't.
-type annotations struct{ visible, invisible []Annotation }
+type annotations struct {
+	visible, invisible []Annotation
+	// typeVisible and typeInvisible are the type annotations, and
+	// typesLater the TypeAnnotators that add more once the class is
+	// written.
+	typeVisible, typeInvisible []TypeAnnotation
+	typesLater                 []TypeAnnotator
+}
 
 func (a *annotations) add(an Annotation, visible bool) {
 	if visible {
@@ -701,7 +709,8 @@ func (c *Class) appendAnnotationAttrs(b []byte, as annotations) ([]byte, int) {
 	}
 	enc("RuntimeVisibleAnnotations", as.visible)
 	enc("RuntimeInvisibleAnnotations", as.invisible)
-	return b, n
+	b, k := c.appendTypeAnnotationAttrs(b, as)
+	return b, n + k
 }
 
 // appendMemberAttrs appends the annotation attributes of a member and
@@ -717,6 +726,7 @@ func (c *Class) appendMemberAttrs(b []byte, m *member) ([]byte, int) {
 		b = u2(u4(u2(b, name), 2), c.Utf8(m.signature))
 		n++
 	}
+	m.anns.annotateTypes(cmp.Or(m.signature, m.descriptor))
 	b, k := c.appendAnnotationAttrs(b, m.anns)
 	n += k
 	if len(m.params) > 0 {
@@ -871,6 +881,7 @@ func (c *Class) Bytes() []byte {
 		b = u2(u2(u4(u2(b, name), 4), c.Class(e.Class)), m)
 		n++
 	}
+	anns.annotateTypes(c.signature())
 	b, k := c.appendAnnotationAttrs(b, anns)
 	n += k
 	if len(c.Permitted) > 0 {
