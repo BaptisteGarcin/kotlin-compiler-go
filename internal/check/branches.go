@@ -315,6 +315,37 @@ func (c *Checker) unitOrNull(a, b types.Type) types.Type {
 	return types.InvalidType
 }
 
+// lambdaBranch reports whether x is an if or a when with a branch that is
+// a lambda which takes its parameters' types from what is expected of it.
+func lambdaBranch(x syntax.Expr) bool {
+	takes := func(b *syntax.Block) bool {
+		if l := blockLambda(b); l != nil {
+			return !l.Anon && !l.SuspendMod && untypedParams(l)
+		}
+		return b != nil && len(b.Stmts) == 1 && lambdaBranch(lastExpr(b))
+	}
+	switch x := x.(type) {
+	case *syntax.If:
+		return x.Else != nil && (takes(x.Then) || takes(x.Else))
+	case *syntax.When:
+		return slices.ContainsFunc(x.Branches, func(b *syntax.WhenBranch) bool { return takes(b.Body) })
+	}
+	return false
+}
+
+// takesFun reports whether candidates cs all take a function for
+// argument i, a fun interface or a value of a type the call infers, which
+// may be one.
+func takesFun(cs []*candidate, i int) bool {
+	return !slices.ContainsFunc(cs, func(cd *candidate) bool {
+		if i >= len(cd.params) {
+			return true
+		}
+		p := cd.params[i].Flex()
+		return p.K != types.TypeVar && !p.IsFunc() && !samInterface(p.NonNull())
+	})
+}
+
 // blockLambda returns the lambda that a branch's block is, or nil.
 func blockLambda(b *syntax.Block) *syntax.Lambda {
 	if b == nil || len(b.Stmts) != 1 {
@@ -394,8 +425,17 @@ func (c *Checker) ifBranch(b *syntax.Block, want types.Type, valueUsed, together
 		// Foo(if (b) { -> } else null) for an expected Foo<suspend ()
 		// -> Unit> is a suspend lambda (see sinkBranches).
 		if es, ok := b.Stmts[0].(*syntax.ExprStmt); ok {
-			if l, ok := es.X.(*syntax.Lambda); ok && l.Arrow && len(l.Params) == 0 && !l.Anon && l.Ref == nil && !l.SuspendMod {
+			if l, ok := es.X.(*syntax.Lambda); ok && (l.Arrow && len(l.Params) == 0 && l.Ref == nil || c.funSink && (l.Ref != nil || untypedParams(l))) && !l.Anon && !l.SuspendMod {
 				*pending = append(*pending, pendingBranch{body: b, lambda: true, sunk: true, scope: c.scope})
+				return types.NothingType
+			}
+			if c.funSink && lambdaBranch(es.X) {
+				// if (a) { ... } else if (b) { ... } else { ... }
+				inner := newSystem(c)
+				c.branchSink, c.branchArg, c.branchFun = inner, true, true
+				t := c.block(b, want, valueUsed)
+				c.branchSink, c.branchArg, c.branchFun = nil, false, false
+				*pending = append(*pending, pendingBranch{sys: inner, t: t, body: b, scope: c.scope})
 				return types.NothingType
 			}
 		}

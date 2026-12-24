@@ -2016,6 +2016,23 @@ func (g *gen) invokeDefault(f *types.FunSym, mask argMask) {
 }
 
 func (g *gen) call(x *syntax.Call) {
+	g.call1(x)
+	if x.CastFrom.K != types.Invalid && g.code.Reachable() {
+		g.smartCast(x.CastFrom, x.T)
+	}
+}
+
+// leftAs returns the type that call1 leaves x's result as.
+func leftAs(x *syntax.Call) types.Type {
+	if x.CastFrom.K != types.Invalid {
+		return x.CastFrom
+	}
+	return x.T
+}
+
+// call1 generates call x, but for the cast of its result to one of the
+// types that its receiver's other types give it.
+func (g *gen) call1(x *syntax.Call) {
 	if x.Value != nil {
 		g.expr(x.Value)
 		g.coerce(x.Value.Type(), x.T)
@@ -2132,7 +2149,7 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 			g.contextArgs(x, f)
 			g.callArgs(x, f)
 			g.invokeSuperBody(s, f)
-			g.coerce(types.JVMRet(f), x.T)
+			g.coerce(types.JVMRet(f), leftAs(x))
 			return
 		}
 	}
@@ -2216,7 +2233,7 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 			}
 			g.contextArgs(x, f)
 		}
-		g.safeCall(m, types.JVMRet(f), x.T, func() {
+		g.safeCall(m, types.JVMRet(f), leftAs(x), func() {
 			if under {
 				// This goes below the receiver, unboxed if primitive.
 				if !f.Static {
@@ -2248,7 +2265,7 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 		if !under {
 			g.contextArgs(x, f)
 		}
-		g.safeCall(m, types.JVMRet(f), x.T, func() {
+		g.safeCall(m, types.JVMRet(f), leftAs(x), func() {
 			if under {
 				g.contextsUnder(x, f, m.X.Type().NonNull())
 			}
@@ -2288,13 +2305,13 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 		if f.Owner.VarArity() {
 			g.argArray(x, f)
 			g.code.InvokeInterface(f.Owner.Name, f.Name, f.Desc)
-			g.coerce(types.JVMRet(f), x.T)
+			g.coerce(types.JVMRet(f), leftAs(x))
 			return
 		}
 		g.args(x, f)
 		g.composeArgs(f, nil, g.invokeArgs(x))
 		g.code.InvokeInterface(f.Owner.Name, f.Name, funDesc(f))
-		g.coerce(types.JVMRet(f), x.T)
+		g.coerce(types.JVMRet(f), leftAs(x))
 
 	case x.Builtin == types.ArrayGet || x.Builtin == types.ArraySet || x.Builtin == types.ArrayClone:
 		m := x.Fun.(*syntax.Member)
@@ -2377,7 +2394,7 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 		} else {
 			g.invokeStatic(owner.Name, f, mask, owner.Interface)
 		}
-		g.coerce(types.JVMRet(f), x.T)
+		g.coerce(types.JVMRet(f), leftAs(x))
 
 	case x.Sym.Owner != nil && x.Sym.Owner.External:
 		f := x.Sym
@@ -2392,10 +2409,10 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 			} else {
 				g.invokeMember(f, g.thisClass().This(), g.callArgs(x, f))
 			}
-			g.coerce(types.JVMRet(f), x.T)
+			g.coerce(types.JVMRet(f), leftAs(x))
 			return
 		}
-		g.safeCall(m, types.JVMRet(f), x.T, func() {
+		g.safeCall(m, types.JVMRet(f), leftAs(x), func() {
 			if f.Impl || f.Inline != nil {
 				// A class-path value class's member: a static method; or
 				// an inline member with reified type parameters, copied.
@@ -2464,7 +2481,7 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 		}
 		if m, ok := x.Fun.(*syntax.Member); ok {
 			cls := recvClass(m.T)
-			g.safeCall(m, types.JVMRet(f), x.T, func() {
+			g.safeCall(m, types.JVMRet(f), leftAs(x), func() {
 				if t := heldRecv(m); t != m.T {
 					g.boxHeld(t)
 				}
@@ -2474,14 +2491,14 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 		}
 		g.loadThis() // implicit this
 		invoke(g.thisClass(), g.thisClass().This())
-		g.coerce(types.JVMRet(f), x.T)
+		g.coerce(types.JVMRet(f), leftAs(x))
 
 	default:
 		f := x.Sym
 		g.contextArgs(x, f)
 		g.invokeFun(x, f, g.callArgs(x, f))
 		g.returned(f)
-		g.coerce(types.JVMRet(f), x.T)
+		g.coerce(types.JVMRet(f), leftAs(x))
 	}
 }
 

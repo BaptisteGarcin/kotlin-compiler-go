@@ -1,6 +1,6 @@
 // Command kc compiles a subset of Kotlin to JVM class files.
 //
-//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-Xjdk-release=version] [-Xstring-concat=mode] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xrender-internal-diagnostic-names] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xescaping-functions=+fq,-fq] [-Xmulti-platform] [-Xfragments names -Xfragment-sources f:path,... -Xfragment-refines a:b,...] [-Xcommon-sources paths] [-XXlenient-mode] [-Xseparate-kmp-compilation] [-Xexpect-actual-classes] [-Xjvm-expose-boxed] [-Xallow-kotlin-package] [-XXLanguage:+Feature] [-Xname-based-destructuring=mode] [-Xexplicit-context-arguments] [-Xcontext-sensitive-resolution] [-Xcompanion-blocks] [-Xcompanion-blocks-and-extensions] [-Xcollection-literals] [-Xlocal-type-aliases] [-Xcallable-references-to-contextual] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] [-cpuprofile file] [-memprofile file] [-blockprofile file] [-features] files-or-dirs...
+//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-Xjdk-release=version] [-Xstring-concat=mode] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xrender-internal-diagnostic-names] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xescaping-functions=+fq,-fq] [-Xmulti-platform] [-Xfragments names -Xfragment-sources f:path,... -Xfragment-refines a:b,...] [-Xcommon-sources paths] [-XXlenient-mode] [-Xseparate-kmp-compilation] [-Xexpect-actual-classes] [-Xjvm-expose-boxed] [-Xallow-kotlin-package] [-XXLanguage:+Feature] [-Xname-based-destructuring=mode] [-Xexplicit-context-arguments] [-Xcontext-sensitive-resolution] [-Xcompanion-blocks] [-Xcompanion-blocks-and-extensions] [-Xcollection-literals] [-Xlocal-type-aliases] [-Xconsistent-data-class-copy-visibility] [-Xcallable-references-to-contextual] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] [-cpuprofile file] [-memprofile file] [-blockprofile file] [-features] files-or-dirs...
 //	kc -serve [-libraries N]
 //	kc -version
 //
@@ -256,6 +256,12 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	flags.BoolFunc("Xlocal-type-aliases", "typealiases declared in blocks and local classes, as kotlinc's -Xlocal-type-aliases", func(v string) error {
 		if v != "false" {
 			langArgs.LocalTypeAliasesFlag()
+		}
+		return nil
+	})
+	flags.BoolFunc("Xconsistent-data-class-copy-visibility", "give data classes' copy() the visibility of their primary constructors, as kotlinc's -Xconsistent-data-class-copy-visibility: as @ConsistentCopyVisibility on each that isn't annotated @ExposedCopyVisibility", func(v string) error {
+		if v != "false" {
+			langArgs.ConsistentDataClassCopyVisibilityFlag()
 		}
 		return nil
 	})

@@ -49,7 +49,9 @@ own tests.
     type arguments), `DATA_CLASS_COPY_VISIBILITY_WILL_BE_CHANGED_WARNING`,
     `DATA_CLASS_INVISIBLE_COPY_USAGE_WARNING`,
     `NON_PUBLIC_DATA_COPY_CALL_FROM_PUBLIC_INLINE_WARNING` (not of a
-    library's data class in an inline function),
+    library's data class in an inline function; these three are errors,
+    under their `_ERROR` names, with
+    `ErrorAboutDataClassCopyVisibilityChange`),
     `TYPE_PARAMETER_AS_REIFIED_DEPRECATION_WARNING`,
     `TYPE_INTERSECTION_AS_REIFIED_DEPRECATION_WARNING`,
     `IDENTITY_SENSITIVE_OPERATIONS_WITH_VALUE_TYPE` and
@@ -421,6 +423,11 @@ own tests.
   (`-Xlocal-type-aliases`, or `-XXLanguage:+LocalTypeAliases`:
   `typealias` in a block or a local class, resolved where it is
   declared, with pre-release binaries, as `kotlinc` writes them), the
+  constructor's visibility of a data class's `copy()`
+  (`-Xconsistent-data-class-copy-visibility`, or
+  `-XXLanguage:+DataClassCopyRespectsConstructorVisibility`), the errors
+  of a `copy()` that exposes a non-public constructor
+  (`-XXLanguage:+ErrorAboutDataClassCopyVisibilityChange`), the
   errors of useless type arguments
   (`-XXLanguage:+ForbidUselessTypeArgumentsIn26`: the KTLC-390 warnings
   are errors, and a typealias of an object written with type arguments
@@ -765,12 +772,13 @@ own tests.
     variables before that call's lambda is analyzed, as K2's `K` of
     `elvis(x: K?, y: K)` does, where the elvis's type is inferred from
     it alone: `val x = find { it.length } ?: ""`, an inferred body, a
-    receiver or a statement. Not where the elvis is a generic call's
-    argument, `listOf(find { it.length } ?: "")`, nor in a builder's
+    receiver, a statement or an argument for a type that the call
+    infers, `listOf(find { it.length } ?: "")`. Not in a builder's
     lambda where the right side has a lambda, an `if`, a `when` or a
-    `try`, or is a call on a literal, `1 to 2`. A branch of the right
-    side that only its expected type infers, the `nul()` of
-    `find { it.length } ?: if (b) nul() else ""`, isn't inferred. On the
+    `try`, or is a call on a literal, `1 to 2`. An elvis whose two sides
+    are both generic calls that only the outer call's parameter infers
+    isn't inferred where that call has overloads, as `yieldAll` and
+    `buildList`'s `addAll` in `addAll(nul() ?: emptyList())`. On the
     right of `==`, or in `"" + x`, `kc` compiles it, where K2 expects an
     `Any?` and rejects it.
   - A builder's variable read on the left of an elvis that is an
@@ -1080,15 +1088,16 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   type with one of a class type that has another instance as a
   supertype (`C & MyList<E>` for a `C : MyList<String>`), and
   incomparable upper bounds of a variable. Other smart casts are to the
-  target type alone. A member called on an intersection has the
-  return type of the component it's taken from, where K2 intersects
-  the components' return types: after `b as Box<Int>` of a
-  `Box<String>`, `b.get()` is an `Int`, not `String & Int`. A call on an
+  target type alone. A member called on an intersection whose
+  components are instances of one class has the return type of the one
+  it's taken from, where K2 intersects them: after `b as Box<Int>` of a
+  `Box<String>`, `b.get()` is an `Int`, not `String & Int`. So has a
+  generic member, or one whose results are type parameters, of
+  components of different classes. A call on an
   intersection takes the first component with a member of the name
   whose parameters take its arguments (of those without parameters, the
   one with the most specific result, a Kotlin one over a Java method's
-  platform type), and a property read on one is
-  the intersection of its types only over components of the same class;
+  platform type);
   where a call's variable is constrained by an intersection whose
   components are different instances of one class, inference forks
   over them as K2 does, taking the first whose constraint system holds,
@@ -1135,9 +1144,14 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   takes an expected receiver and context parameters as its first
   parameters, as in K2, only where it is a branch's value, the
   initializer of a property or variable of a declared type, or an
-  argument for a parameter whose type is a type parameter. Only a branch lambda written without parameters
-  (`{ -> }`) of an `if` or `when` that is a generic call's argument is
-  postponed with the call, as K2's synthetic call's arguments are.
+  argument for a parameter whose type is a type parameter. The branch
+  lambdas and references of an `if` or `when` that is a call's argument
+  are postponed with the call, as K2's synthetic call's arguments are,
+  where the parameter is of a function type, a fun interface or a type
+  parameter (`list.map(if (b) { { it.length } } else { { 1 } })`), but
+  not a lambda after other statements of its branch, nor one passed to a
+  SAM constructor with type arguments that is an argument itself
+  (`f("a", F<String, Int>(if (b) { { it.length } } else { { 1 } }))`).
 - Conversions during inference are partial. A function value passed for
   a suspend function type with variables gives the converted type's
   constraint, and so does a generic call's result (`id(f)`) whose

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
 
@@ -171,6 +172,81 @@ func (c *Checker) approxIntersections(t types.Type) types.Type {
 	}
 	if args != nil {
 		t.A = types.MakeArgs(args)
+	}
+	return t
+}
+
+// intersectionResult returns the type of call x of a member of its
+// receiver, of type t, a value of an intersection type or of a type
+// parameter with several bounds: the intersection of the results that
+// the member's declarations in the components have, as K2's intersection
+// scope has it, x.self() of an A & B for A's self(): A and B's self(): B
+// being an A & B. The call is that of the component t is from, whose
+// result is cast if the intersection's class is another's.
+func (c *Checker) intersectionResult(x *syntax.Call, t types.Type) types.Type {
+	fn, ok := x.Fun.(*syntax.Member)
+	if f := x.Sym; !ok || f == nil || f.Owner == nil || f.Ext || x.Invoke || x.Ctor != nil || len(f.TypeParams) > 0 {
+		return t
+	}
+	null := fn.Safe && types.MayBeNull(fn.X.Type())
+	r := c.componentsResult(fn.X.Type(), x.Sym.Owner, t, func(b types.Type, cls *types.ClassSym) (types.Type, bool) {
+		var found *types.FunSym
+		for _, f := range c.javaMethods(cls, fn.Name) {
+			if len(f.Params) != len(x.Sym.Params) || f.Ext != x.Sym.Ext || f.Static != x.Sym.Static {
+				continue
+			}
+			if found != nil || len(f.TypeParams) > 0 {
+				return types.InvalidType, false
+			}
+			for i, p := range f.Params {
+				if p.Type.HasParams() || !c.sameType(p.Type, x.Sym.Params[i].Type) {
+					return types.InvalidType, false
+				}
+			}
+			found = f
+		}
+		if found == nil || found == x.Sym || found.InProgress {
+			return types.InvalidType, false
+		}
+		ensureFun(found)
+		u := c.memberSubst(b, found.Owner).Apply(found.Ret)
+		if null {
+			u = u.Nullable()
+		}
+		return u, true
+	})
+	if needsCast(t, r) {
+		x.CastFrom = t
+	}
+	return r
+}
+
+// componentsResult intersects t, the type of a member that owner
+// declares, of a receiver of type rt, with the types that result gives of
+// the other components of rt, if they are of classes.
+func (c *Checker) componentsResult(rt types.Type, owner *types.ClassSym, t types.Type, result func(b types.Type, cls *types.ClassSym) (types.Type, bool)) types.Type {
+	rt = rt.Flex().NonNull()
+	object := func(t types.Type) bool {
+		return !t.P && !types.IsValue(t) && (t.K == types.Any || (t.K == types.Class || t.K == types.String) && intersectable(t))
+	}
+	if rt.K != types.TypeParam || len(rt.Param().Bounds) < 2 || !object(t) {
+		return t
+	}
+	ts := []types.Type{t}
+	for _, b := range rt.Param().Bounds {
+		cls := c.classOf(b.NonNull())
+		if cls == nil || cls.IsSubclassOf(owner) {
+			continue
+		}
+		if u, ok := result(b.NonNull(), cls); ok && object(u) {
+			ts = append(ts, u)
+		}
+	}
+	if len(ts) == 1 {
+		return t
+	}
+	if r := c.intersect(ts); r.K != types.Invalid {
+		return r
 	}
 	return t
 }

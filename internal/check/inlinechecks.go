@@ -186,6 +186,9 @@ func (c *Checker) inlineAccess(d *syntax.FunDecl, protectedAPI bool) {
 				if _, ok := recv.(*syntax.Super); !ok {
 					protected(n.P, recv, f.Owner, &fd.Modifiers, "function", f.Name)
 				}
+			} else if generatedDataMember(f) && f.Protected {
+				// The copy() of a protected constructor.
+				protected(calleePos(n), receiver(n.Fun), f.Owner, &syntax.Modifiers{Visibility: syntax.Protected}, "function", f.Name)
 			} else if f.Decl == nil && f.Protected {
 				recv := receiver(n.Fun)
 				if _, ok := recv.(*syntax.Super); !ok {

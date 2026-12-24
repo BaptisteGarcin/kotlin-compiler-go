@@ -502,6 +502,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 		c.callArgErrors()
 		if !opts.Signatures {
 			c.inferredBoundErrors()
+			c.dataCopyUseErrors()
 		}
 		c.wrappedLHSErrors()
 		c.inferredActualTypes()

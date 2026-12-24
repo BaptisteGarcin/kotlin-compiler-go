@@ -1056,12 +1056,22 @@ func (c *Checker) memberOn(x *syntax.Member, xt types.Type) types.Type {
 		// A T? that is Unit is Unit?, which keeps its value.
 		t = c.unitResult(x.Prop.Type, c.memberSubst(rt, x.Prop.Owner).Apply(x.Prop.Type))
 		t = c.intersectionProp(xt.NonNull(), rt, x.Prop, t)
+		declared := t
+		t = c.componentsResult(xt, x.Prop.Owner, t, func(b types.Type, cls *types.ClassSym) (types.Type, bool) {
+			p := c.userProp(cls, x.Name)
+			if p == nil || p.Owner == nil || p == x.Prop || p.Mutable || x.Prop.Mutable {
+				return types.InvalidType, false
+			}
+			ensureVar(p)
+			return c.memberSubst(b, p.Owner).Apply(p.Type), true
+		})
+		x.Cast = x.Cast || needsCast(declared, t)
 		t = c.starBoundsProp(rt, x.Prop, t)
 		if !x.Safe && c.stableOn(x.Prop, rt) {
 			// A smart cast of a.b.
 			x.T = t
 			if k, ok := c.narrowKeyOf(x); ok && k.t != t {
-				x.Cast = needsCast(t, k.t)
+				x.Cast = needsCast(declared, k.t)
 				t = k.t
 			}
 		}

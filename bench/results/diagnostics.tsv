@@ -2790,17 +2790,17 @@ tests/dataClassNonPublicConstructor/deprecationPhase1_optIn.kt	rejects invalid	o
 tests/dataClassNonPublicConstructor/deprecationPhase1_optOut.kt	accepts valid		
 tests/dataClassNonPublicConstructor/deprecationPhase1_warning.kt	rejects invalid	on an expected line	
 tests/dataClassNonPublicConstructor/deprecationPhase1_wrongAnnotationTarget.kt	rejects invalid	on an expected line	
-tests/dataClassNonPublicConstructor/deprecationPhase2_customCopy.kt	skip	LANGUAGE	
-tests/dataClassNonPublicConstructor/deprecationPhase2_inlineFun.kt	skip	LANGUAGE	
-tests/dataClassNonPublicConstructor/deprecationPhase2_internalConstructor.kt	skip	LANGUAGE	
-tests/dataClassNonPublicConstructor/deprecationPhase2_optIn.kt	skip	LANGUAGE	
-tests/dataClassNonPublicConstructor/deprecationPhase2_optOut.kt	skip	LANGUAGE	
-tests/dataClassNonPublicConstructor/deprecationPhase2_privateConstructor.kt	skip	LANGUAGE	
-tests/dataClassNonPublicConstructor/deprecationPhase2_protectedConstructor.kt	skip	LANGUAGE	
-tests/dataClassNonPublicConstructor/deprecationPhase3_inlineFun.kt	skip	LANGUAGE	
-tests/dataClassNonPublicConstructor/deprecationPhase3_invisibleReference.kt	skip	LANGUAGE	
-tests/dataClassNonPublicConstructor/deprecationPhase3_optIn.kt	skip	LANGUAGE	
-tests/dataClassNonPublicConstructor/deprecationPhase3_optOut.kt	skip	LANGUAGE	
+tests/dataClassNonPublicConstructor/deprecationPhase2_customCopy.kt	rejects invalid	on an expected line	
+tests/dataClassNonPublicConstructor/deprecationPhase2_inlineFun.kt	rejects invalid	on an expected line	
+tests/dataClassNonPublicConstructor/deprecationPhase2_internalConstructor.kt	rejects invalid	on an expected line	
+tests/dataClassNonPublicConstructor/deprecationPhase2_optIn.kt	rejects invalid	on an expected line	
+tests/dataClassNonPublicConstructor/deprecationPhase2_optOut.kt	rejects invalid	on an expected line	
+tests/dataClassNonPublicConstructor/deprecationPhase2_privateConstructor.kt	rejects invalid	on an expected line	
+tests/dataClassNonPublicConstructor/deprecationPhase2_protectedConstructor.kt	rejects invalid	on an expected line	
+tests/dataClassNonPublicConstructor/deprecationPhase3_inlineFun.kt	rejects invalid	on an expected line	
+tests/dataClassNonPublicConstructor/deprecationPhase3_invisibleReference.kt	rejects invalid	on an expected line	
+tests/dataClassNonPublicConstructor/deprecationPhase3_optIn.kt	rejects invalid	on an expected line	
+tests/dataClassNonPublicConstructor/deprecationPhase3_optOut.kt	rejects invalid	on an expected line	
 tests/dataClassWithInheritedComponent.kt	rejects invalid	on an expected line	
 tests/dataClasses/companionDataObject.kt	rejects invalid	on an expected line	
 tests/dataClasses/componentNamedComponent1.kt	accepts valid		
@@ -2840,7 +2840,7 @@ tests/dataClasses/propertyTypeCollisionAndAnnotations.kt	accepts valid
 tests/dataClasses/propertyTypeCollisionAndAnnotationsOld.kt	accepts valid		
 tests/dataClasses/propertyTypeCollisionOld.kt	accepts valid		
 tests/dataClasses/repeatedProperties.kt	rejects invalid	on an expected line	
-tests/dataClasses/sealedDataClass.kt	skip	LANGUAGE	
+tests/dataClasses/sealedDataClass.kt	rejects invalid	on an expected line	
 tests/dataClasses/strange.kt	rejects invalid	on an expected line	
 tests/dataClasses/twoValParams.kt	accepts valid		
 tests/dataClasses/twoVarParams.kt	accepts valid		
@@ -3415,7 +3415,7 @@ tests/diagnostics/explicitDelegationCallRequired.kt	rejects invalid	on an expect
 tests/diagnostics/functionAsExpression/Parameters.kt	rejects invalid	on an expected line	
 tests/diagnostics/implicitNestedClassFromSuperClass.kt	accepts valid		
 tests/diagnostics/implicitNestedClassFromSuperInterface.kt	rejects invalid	on an expected line	
-tests/diagnostics/incompatibleModifiers.kt	skip	LANGUAGE	
+tests/diagnostics/incompatibleModifiers.kt	rejects invalid	on an expected line	
 tests/diagnostics/infixFunctions.kt	rejects invalid	on an expected line	
 tests/diagnostics/instanceAccessBeforeSuperCall.kt	rejects invalid	on an expected line	
 tests/diagnostics/instanceAccessBeforeSuperCallErrorOnRed.kt	rejects invalid	on an expected line	
@@ -3940,7 +3940,7 @@ tests/falseNegativeSuperCallWithDefaults.kt	rejects invalid	on an expected line
 tests/falseNegativeUpperBoundViolated.kt	rejects invalid	on an expected line	
 tests/falseNegativeUpperBoundViolated_WithPlaceholderAndOuterFunction.kt	rejects invalid	on an expected line	
 tests/falseOperatorAssignmentWithBooleanNot.kt	accepts valid		
-tests/falsePositiveRedundantVisibility.kt	skip	LANGUAGE	
+tests/falsePositiveRedundantVisibility.kt	accepts valid		
 tests/falsePositiveSenselessNullInWhen.kt	accepts valid		
 tests/falsePropertyAmongEnums.kt	skip	LANGUAGE	
 tests/falsePropertyAmongEnumsWithProperAnalysis.kt	rejects invalid	on an expected line	
@@ -8717,7 +8717,7 @@ tests/sealed/kt44861.kt	accepts valid
 tests/sealed/nonExhaustiveByNegation.kt	rejects invalid	on an expected line	
 tests/sealed/privateSealedConstructors_error.kt	rejects invalid	on an expected line	
 tests/sealed/privateSealedConstructors_warning.kt	rejects invalid	on an expected line	
-tests/sealed/privateTypeInConstructor.kt	skip	LANGUAGE	
+tests/sealed/privateTypeInConstructor.kt	rejects invalid	on an expected line	
 tests/sealed/protectedConstructors.kt	rejects invalid	on an expected line	
 tests/sealed/sealedInheritorErrorMessage.kt	rejects invalid	on an expected line	
 tests/sealed/sealedJavaClass.kt	skip	LANGUAGE	
@@ -8731,7 +8731,7 @@ tests/secondaryConstructors/constructorInObject.kt	rejects invalid	on an expecte
 tests/secondaryConstructors/constructorInTrait.kt	rejects invalid	on an expected line	
 tests/secondaryConstructors/ctrsAnnotationResolve.kt	rejects invalid	on an expected line	
 tests/secondaryConstructors/cyclicDelegationCalls.kt	rejects invalid	on an expected line	
-tests/secondaryConstructors/dataClasses.kt	skip	LANGUAGE	
+tests/secondaryConstructors/dataClasses.kt	rejects invalid	on an expected line	
 tests/secondaryConstructors/dataFlowInDelegationCall.kt	accepts valid		
 tests/secondaryConstructors/delegationByWithoutPrimary.kt	rejects invalid	on an expected line	
 tests/secondaryConstructors/enums.kt	rejects invalid	on an expected line	

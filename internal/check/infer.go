@@ -122,6 +122,9 @@ type tvar struct {
 	// the code can give: openResult's. One without bounds, of a lambda
 	// whose body has errors, is the error type, without another error.
 	synth bool
+	// branch is set for the variable of an if's or a when's lambda
+	// branches (see sinkLambda).
+	branch bool
 	// approx is set when the variable was fixed to the approximation of
 	// a captured star, of its own bounds or a projection's, whose
 	// bounds K2 doesn't check (see noteInferredBounds).

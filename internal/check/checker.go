@@ -1052,7 +1052,11 @@ type checking struct {
 	// postponed arguments (see branch). lambdaSink is set while the
 	// branches of such an if or when are checked.
 	branchArg, lambdaSink bool
-	tailSink              *system
+	// branchFun is set with branchArg where the call takes a function:
+	// the lambdas of the branches that take their parameters' types from
+	// it are postponed too, funSink while those are checked.
+	branchFun, funSink bool
+	tailSink           *system
 	// refBody is the call a callable reference with an expected function
 	// type makes, and refRet the result that type expects: see
 	// byRefResult.

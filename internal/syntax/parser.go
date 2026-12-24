@@ -2212,7 +2212,7 @@ func (p *parser) parseClass(m Modifiers) *ClassDecl {
 	}
 	if p.at(LPAREN) {
 		cd.HasPrimary, cd.WrittenPrimary = true, true
-		p.next()
+		cd.PrimaryP = p.next().Pos
 		for !p.at(RPAREN) {
 			m := p.modifiers()
 			NoContexts(&m, "value parameters", p)

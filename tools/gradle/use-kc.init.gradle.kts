@@ -209,11 +209,11 @@ object KcKotlin {
 // kotlinc's arguments that a module's free compiler arguments may hold, by what kc does with
 // them. Any other argument may change the class files in a way kc doesn't know: unknown.
 object KcArgs {
-  // The experimental language features' own flags that kc takes too.
+  // The flags of language features that are off by default that kc takes too.
   val features = setOf(
     "-Xexplicit-context-arguments", "-Xcontext-sensitive-resolution", "-Xcollection-literals",
     "-Xcallable-references-to-contextual", "-Xcompanion-blocks", "-Xcompanion-blocks-and-extensions",
-    "-Xlocal-type-aliases",
+    "-Xlocal-type-aliases", "-Xconsistent-data-class-copy-visibility",
   )
 
   // Passed on to kc, below, under this name or another.

@@ -166,10 +166,15 @@ func (c *Checker) takeBranchSink() *system {
 // completeBranches completes them, and returns the type of all: that of
 // the first, which the others' are below, or of the others, result.
 func (c *Checker) sinkBranches(sink *system, pending []pendingBranch, result types.Type) types.Type {
+	var lambdas types.Type // the variable of the lambda branches
 	for _, p := range pending {
 		bt := p.t
 		if p.sunk {
-			bt = c.sinkLambda(sink, p)
+			first := lambdas.K == types.Invalid
+			if lambdas = c.sinkLambda(sink, p, lambdas); !first {
+				continue
+			}
+			bt = lambdas
 		} else if p.lambda {
 			bt = c.branchLambda(p, result, noWant)
 		} else if p.sys != nil {
@@ -277,12 +282,20 @@ func untypedDelegate(p *syntax.PropDecl) bool {
 // is below, if it has no other bounds, or p: a lambda passed for tv has
 // that type, whose result it constrains, and tv is then fixed to it:
 // { materialize() } of run(select({ materialize() }, ...)) for an Int
-// is a () -> R, R of run's, whose Int infers materialize's T.
+// is a () -> R, R of run's, whose Int infers materialize's T. The
+// variables of nested ifs' lambda branches (see tvar.branch) are below
+// each other's.
 func (s *system) funcShape(tv *tvar, p types.Type) types.Type {
-	if len(tv.lower) > 0 || len(tv.upper) != 1 {
+	lower, upper := tv.lower, tv.upper
+	if tv.branch {
+		other := func(t types.Type) bool { u := s.unfixedVar(s.apply(t)); return u != nil && u.branch }
+		lower = slices.DeleteFunc(slices.Clone(lower), other)
+		upper = slices.DeleteFunc(slices.Clone(upper), other)
+	}
+	if len(lower) > 0 || len(upper) != 1 {
 		return p
 	}
-	if u := s.apply(tv.upper[0]); u.HasVars() && u.Flex().IsFunc() && s.unfixedVar(u) == nil {
+	if u := s.apply(upper[0]); u.HasVars() && u.Flex().IsFunc() && s.unfixedVar(u) == nil {
 		return u
 	}
 	return p
@@ -298,12 +311,16 @@ func untypedResult(l *syntax.Lambda) bool {
 }
 
 // sinkLambda makes the lambda of branch p a postponed argument of sink,
-// for a variable of its own, and returns the variable.
-func (c *Checker) sinkLambda(sink *system, p pendingBranch) types.Type {
+// for v, the variable of the lambda branches before it, or a new one if it
+// is the first, and returns the variable.
+func (c *Checker) sinkLambda(sink *system, p pendingBranch, v types.Type) types.Type {
 	l := p.body.Stmts[0].(*syntax.ExprStmt).X.(*syntax.Lambda)
-	k := &types.TypeParamSym{Name: "K"}
-	v := sink.fresh([]*types.TypeParamSym{k}, nil, l.P)[k].T
-	sink.lambdas = append(sink.lambdas, pendingLambda{l, v, p.scope, false, false, false, false, slices.Clip(c.lambdas)})
+	if v.K == types.Invalid {
+		k := &types.TypeParamSym{Name: "K"}
+		v = sink.fresh([]*types.TypeParamSym{k}, nil, l.P)[k].T
+		sink.byVar[v.Param()].branch = true
+	}
+	sink.lambdas = append(sink.lambdas, pendingLambda{l, v, p.scope, true, false, false, false, slices.Clip(c.lambdas)})
 	body := p.body
 	sink.fixups = append(sink.fixups, func(s *system) { body.T = s.final(v) })
 	return v

@@ -2017,7 +2017,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	// A generic call passed to one of several plain candidates, as
 	// listOf() in this(name, listOf()), is inferred with the candidate it
 	// fits: with the generic path, below.
-	if targs == nil && !anyGeneric(byArity) && (len(byArity) == 1 || !hasLambda(x.Args) && !hasCall(x.Args) && !slices.ContainsFunc(x.Args, c.clBranchArg)) {
+	if targs == nil && !anyGeneric(byArity) && (len(byArity) == 1 || !hasLambda(x.Args) && !hasCall(x.Args) && !slices.ContainsFunc(x.Args, c.clBranchArg) && !slices.ContainsFunc(x.Args, lambdaBranch)) {
 		return c.resolvePlain(x, byArity, want)
 	}
 	if targs != nil {
@@ -2283,21 +2283,28 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 			clBranches = append(clBranches, i)
 			continue
 		}
-		if branchValue(a) && !plain {
+		funs := branchValue(a) && lambdaBranch(a) && takesFun(cs, i)
+		if branchValue(a) && (!plain || funs) {
 			// As K2's synthetic call of an if or a when, branches that are
 			// generic calls not inferred on their own are inferred with
 			// this call: compareBy's T in nullsLast(if (b) compareBy({
 			// it.a }) else compareBy({ it.b })) for a Comparator<Foo?>.
 			inner := newSystem(c)
 			c.branchSink, c.branchArg = inner, true
+			c.branchFun = funs
 			t := c.value(a, noWant)
 			ts[i] = t
-			c.branchSink, c.branchArg = nil, false
+			c.branchSink, c.branchArg, c.branchFun = nil, false, false
 			if len(inner.vars) > 0 || len(inner.fixups) > 0 {
 				inner.fixups = append(inner.fixups, func(s *system) { a.SetType(s.final(t)) })
 				partials = append(partials, inner)
 			}
 			continue
+		}
+		if !slices.ContainsFunc(cs, func(cd *candidate) bool { return !cd.params[i].HasVars() }) {
+			// An elvis passed for a type the call infers has no proper
+			// type expected of it: K2 fixes its variable first.
+			a = c.standalone(a)
 		}
 		ts[i] = c.value(a, noWant)
 	}
@@ -5343,10 +5350,11 @@ func (c *Checker) suspendConverted(a syntax.Expr, pt types.Type) syntax.Expr {
 // (see samValue), and returns the interface's method and function type.
 func (c *Checker) samConstraint(cd *candidate, t, p types.Type, a syntax.Expr) (*types.FunSym, types.Type, bool) {
 	pt := p.NonNull()
-	if _, call := a.(*syntax.Call); call && samInterface(pt) && cd.sys.lambdaTyped(t) {
+	if _, call := a.(*syntax.Call); (call || branchValue(a)) && samInterface(pt) && cd.sys.lambdaTyped(t) {
 		// As K2 (isCallWithGenericReturnTypeAndMatchingLambda), a generic
 		// call whose result is the type of its own lambda, id { 1 }, is
-		// converted as the lambda would be.
+		// converted as the lambda would be, and so is an if or a when
+		// whose branches are lambdas.
 		if m, ft := c.samTarget(pt); m != nil && !m.Composable && !m.Ext {
 			return m, ft, true
 		}

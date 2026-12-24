@@ -90,7 +90,7 @@ func (c *Checker) call1(x *syntax.Call, want types.Type, sink *system) types.Typ
 	case *syntax.Ident:
 		return c.callIdent(x, fn, want, sink)
 	case *syntax.Member:
-		return c.callMember(x, fn, want, sink)
+		return c.intersectionResult(x, c.callMember(x, fn, want, sink))
 	}
 	return c.invoke(x, want, sink)
 }

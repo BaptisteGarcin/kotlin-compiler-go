@@ -1,6 +1,9 @@
 package check
 
 import (
+	"strings"
+
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -10,6 +13,35 @@ import (
 // (KT-11914). In Kotlin 2.5 ErrorAboutDataClassCopyVisibilityChange and
 // DataClassCopyRespectsConstructorVisibility are off by default, so they
 // are warnings: the _WARNING forms of kotlinc's deprecation diagnostics.
+// The former makes them errors, and the latter,
+// -Xconsistent-data-class-copy-visibility, gives copy() that visibility.
+
+// consistentCopy reports whether the copy() of data class d has the
+// visibility of its primary constructor: with @ConsistentCopyVisibility,
+// or, with DataClassCopyRespectsConstructorVisibility, without
+// @ExposedCopyVisibility.
+func (c *Checker) consistentCopy(d *syntax.ClassDecl) bool {
+	if d.Find("", "ConsistentCopyVisibility") != nil {
+		return true
+	}
+	return c.u.features.On(langfeat.DataClassCopyRespectsConstructorVisibility) && d.Find("", "ExposedCopyVisibility") == nil
+}
+
+// copyVisibilityChange reports, at p, name with message format and args:
+// a warning, name_WARNING, whose message kt11914 ends, or, with
+// ErrorAboutDataClassCopyVisibilityChange, the error name_ERROR.
+func (c *Checker) copyVisibilityChange(p syntax.Pos, name, format string, args ...any) {
+	if c.u.features.On(langfeat.ErrorAboutDataClassCopyVisibilityChange) {
+		c.errorf(p, name+"_ERROR", strings.TrimRight(format, "\n"), args...)
+		return
+	}
+	if !strings.HasSuffix(format, "\n") {
+		format += " "
+	}
+	c.warnf(p, name+"_WARNING", format+kt11914, args...)
+}
+
+const kt11914 = "This will become an error in a future release. See: https://youtrack.jetbrains.com/issue/KT-11914"
 
 // copyVisibilityWillChange warns of data class d's non-public primary
 // constructor, which its copy() exposes, unless @ConsistentCopyVisibility
@@ -17,19 +49,26 @@ import (
 // (DATA_CLASS_COPY_VISIBILITY_WILL_BE_CHANGED,
 // FirDataClassNonPublicConstructorChecker).
 func (c *Checker) copyVisibilityWillChange(d *syntax.ClassDecl) {
-	if !d.Data || d.Object || d.Interface || d.CtorMods.Visibility == syntax.Public {
+	// A sealed class's constructor is protected unless it says otherwise,
+	// though data classes can't be sealed.
+	_, _, written := writtenVisibility(d.CtorMods.Written)
+	sealed := d.Sealed && d.WrittenPrimary && !written
+	if !d.Data || d.Object || d.Interface || d.CtorMods.Visibility == syntax.Public && !sealed {
 		return
 	}
-	if d.Find("", "ConsistentCopyVisibility") != nil || d.Find("", "ExposedCopyVisibility") != nil {
+	if c.consistentCopy(d) || d.Find("", "ExposedCopyVisibility") != nil {
 		return
 	}
 	p := d.P
+	if sealed {
+		p = d.PrimaryP
+	}
 	for _, w := range d.CtorMods.Written {
 		if w.Name == "private" || w.Name == "internal" || w.Name == "protected" {
 			p = w.P
 		}
 	}
-	c.warnf(p, "DATA_CLASS_COPY_VISIBILITY_WILL_BE_CHANGED_WARNING", "Non-public primary constructor is exposed via the generated 'copy()' method of the 'data' class.\n\nThe generated 'copy()' will change its visibility in future releases.\n\nTo suppress the warning do one of the following:\n- Annotate the data class with the '@ConsistentCopyVisibility' annotation.\n- Use the '-Xconsistent-data-class-copy-visibility' compiler flag.\n- Annotate the data class with the '@ExposedCopyVisibility' annotation \n  (Discouraged, but can be used to keep binary compatibility).\n\nTo learn more, see the documentation of the '@ConsistentCopyVisibility' and '@ExposedCopyVisibility' annotations.\n\nThis will become an error in a future release. See: https://youtrack.jetbrains.com/issue/KT-11914")
+	c.copyVisibilityChange(p, "DATA_CLASS_COPY_VISIBILITY_WILL_BE_CHANGED", "Non-public primary constructor is exposed via the generated 'copy()' method of the 'data' class.\n\nThe generated 'copy()' will change its visibility in future releases.\n\nTo suppress the warning do one of the following:\n- Annotate the data class with the '@ConsistentCopyVisibility' annotation.\n- Use the '-Xconsistent-data-class-copy-visibility' compiler flag.\n- Annotate the data class with the '@ExposedCopyVisibility' annotation \n  (Discouraged, but can be used to keep binary compatibility).\n\nTo learn more, see the documentation of the '@ConsistentCopyVisibility' and '@ExposedCopyVisibility' annotations.\n\n")
 }
 
 // dataCopy returns the data class whose generated copy() f is, as
@@ -61,14 +100,14 @@ func dataCopy(f *types.FunSym) *types.ClassSym {
 }
 
 // primaryCtorVisibility returns the visibility of the primary constructor
-// of program class cls, and whether cls has @ConsistentCopyVisibility,
-// which gives copy() that visibility.
-func primaryCtorVisibility(cls *types.ClassSym) (vis syntax.Visibility, consistent bool) {
+// of program class cls, and whether its copy() has that visibility (see
+// consistentCopy).
+func (c *Checker) primaryCtorVisibility(cls *types.ClassSym) (vis syntax.Visibility, consistent bool) {
 	d, ok := cls.Decl.(*syntax.ClassDecl)
 	if !ok {
 		return syntax.Public, false
 	}
-	return d.CtorMods.Visibility, d.Find("", "ConsistentCopyVisibility") != nil
+	return d.CtorMods.Visibility, c.consistentCopy(d)
 }
 
 // lexicallyIn reports whether position p of the file being checked is in
@@ -93,9 +132,9 @@ func (c *Checker) invisibleCopyUse(f *types.FunSym, p syntax.Pos) {
 		return
 	}
 	if cls.HiddenPrimary == nil {
-		vis, consistent := primaryCtorVisibility(cls)
-		// With @ConsistentCopyVisibility copy() is as visible as the
-		// constructor. An internal constructor is the module's.
+		vis, consistent := c.primaryCtorVisibility(cls)
+		// A consistent copy() is as visible as the constructor. An
+		// internal constructor is the module's.
 		if consistent || vis == syntax.Public || vis == syntax.Internal || c.lexicallyIn(cls, p) {
 			return
 		}
@@ -103,7 +142,7 @@ func (c *Checker) invisibleCopyUse(f *types.FunSym, p syntax.Pos) {
 	if c.file != nil && c.file.SuppressInvisible {
 		return
 	}
-	c.warnf(p, "DATA_CLASS_INVISIBLE_COPY_USAGE_WARNING", "This 'copy()' exposes the non-public primary constructor of a 'data class'. See the appropriate 'data class' documentation or contact the 'data class' author for migration guidance. This will become an error in a future release. See: https://youtrack.jetbrains.com/issue/KT-11914")
+	c.copyVisibilityChange(p, "DATA_CLASS_INVISIBLE_COPY_USAGE", "This 'copy()' exposes the non-public primary constructor of a 'data class'. See the appropriate 'data class' documentation or contact the 'data class' author for migration guidance.")
 }
 
 // dataCopyUses reports the uses of data classes' copy() in node n of the
@@ -117,22 +156,49 @@ func (c *Checker) dataCopyUses(n any, refCalls map[*syntax.Call]bool) {
 	case *syntax.Lambda:
 		if n.Ref != nil && n.Ref.Name == "copy" {
 			if f := refCallee(n); f != nil {
-				c.invisibleCopyUse(f, n.P)
+				c.invisibleCopyUse(f, n.Ref.NameP)
 			}
 		}
 	}
 }
 
+// dataCopyUseErrors is dataCopyUses of the file's code where they are
+// errors, with ErrorAboutDataClassCopyVisibilityChange, which are
+// reported without warnings too.
+func (c *Checker) dataCopyUseErrors() {
+	if !c.u.features.On(langfeat.ErrorAboutDataClassCopyVisibilityChange) {
+		return
+	}
+	refCalls := map[*syntax.Call]bool{}
+	walkCode(c.file.Decls, func(n any) bool {
+		if l, ok := n.(*syntax.Lambda); ok && l.Ref != nil {
+			if x := refCallOf(l); x != nil {
+				refCalls[x] = true
+			}
+		}
+		c.dataCopyUses(n, refCalls)
+		return true
+	})
+}
+
 // refCallee returns the function callable reference l calls, or nil.
 func refCallee(l *syntax.Lambda) *types.FunSym {
-	var f *types.FunSym
+	if x := refCallOf(l); x != nil {
+		return x.Sym
+	}
+	return nil
+}
+
+// refCallOf returns the call callable reference l makes, or nil.
+func refCallOf(l *syntax.Lambda) *syntax.Call {
+	var call *syntax.Call
 	syntax.Inspect(l.Body, func(m any) bool {
-		if x, ok := m.(*syntax.Call); ok && f == nil && x.Sym != nil && x.Sym.Name == l.Ref.Name {
-			f = x.Sym
+		if x, ok := m.(*syntax.Call); ok && call == nil && x.Sym != nil && x.Sym.Name == l.Ref.Name {
+			call = x
 		}
-		return f == nil
+		return call == nil
 	})
-	return f
+	return call
 }
 
 // nonPublicCopyInInline warns of the uses in public-API inline function
@@ -154,17 +220,17 @@ func (c *Checker) nonPublicCopyInInline(d *syntax.FunDecl, cls *types.ClassSym) 
 		if k == nil || k.HiddenPrimary != nil || !publicAPIClass(k) {
 			return
 		}
-		if vis, consistent := primaryCtorVisibility(k); consistent || vis != syntax.Private && vis != syntax.Internal {
+		if vis, consistent := c.primaryCtorVisibility(k); consistent || vis != syntax.Private && vis != syntax.Internal {
 			return
 		}
-		c.warnf(p, "NON_PUBLIC_DATA_COPY_CALL_FROM_PUBLIC_INLINE_WARNING", "This 'copy' usage exposes the non-public primary constructor of a 'data class'. The 'copy' will change its visibility in future versions of Kotlin. The public-API inline %s will not be able to access non-public-API 'copy'. See https://youtrack.jetbrains.com/issue/KT-11914. This will become an error in a future release. See: https://youtrack.jetbrains.com/issue/KT-11914", what)
+		c.copyVisibilityChange(p, "NON_PUBLIC_DATA_COPY_CALL_FROM_PUBLIC_INLINE", "This 'copy' usage exposes the non-public primary constructor of a 'data class'. The 'copy' will change its visibility in future versions of Kotlin. The public-API inline %s will not be able to access non-public-API 'copy'. See https://youtrack.jetbrains.com/issue/KT-11914.", what)
 	}
 	inspectInline(d, func(n any) bool {
 		switch n := n.(type) {
 		case *syntax.Lambda:
 			if n.Ref != nil && n.Ref.Name == "copy" {
 				if f := refCallee(n); f != nil {
-					report(f, n.P)
+					report(f, n.Ref.NameP)
 				}
 				return false
 			}

@@ -100,6 +100,15 @@ const (
 	// constructor or Executor.execute runs later, and that is assigned
 	// while it may run (experimental, test-only in kotlinc 2.5).
 	ReportEscapingCapturedVariable
+	// DataClassCopyRespectsConstructorVisibility: the copy() of a data
+	// class is as visible as its primary constructor, as with
+	// @ConsistentCopyVisibility, unless the class is annotated
+	// @ExposedCopyVisibility (KT-11914, no version yet).
+	DataClassCopyRespectsConstructorVisibility
+	// ErrorAboutDataClassCopyVisibilityChange: the warnings that copy()
+	// will have the primary constructor's visibility are errors
+	// (KT-11914, no version yet).
+	ErrorAboutDataClassCopyVisibilityChange
 	numFeatures
 )
 
@@ -126,6 +135,8 @@ var names = [numFeatures]string{
 	LocalTypeAliases:                                         "LocalTypeAliases",
 	ForbidUselessTypeArgumentsIn26:                           "ForbidUselessTypeArgumentsIn26",
 	ReportEscapingCapturedVariable:                           "ReportEscapingCapturedVariable",
+	DataClassCopyRespectsConstructorVisibility:               "DataClassCopyRespectsConstructorVisibility",
+	ErrorAboutDataClassCopyVisibilityChange:                  "ErrorAboutDataClassCopyVisibilityChange",
 }
 
 // String is kotlinc's name of the feature.
@@ -237,6 +248,12 @@ func (a *Args) CollectionLiteralsFlag() {
 // LocalTypeAliasesFlag takes kotlinc's -Xlocal-type-aliases.
 func (a *Args) LocalTypeAliasesFlag() {
 	a.set = a.set.With(LocalTypeAliases, true)
+}
+
+// ConsistentDataClassCopyVisibilityFlag takes kotlinc's
+// -Xconsistent-data-class-copy-visibility.
+func (a *Args) ConsistentDataClassCopyVisibilityFlag() {
+	a.set = a.set.With(DataClassCopyRespectsConstructorVisibility, true)
 }
 
 // CallableReferencesToContextualFlag takes kotlinc's

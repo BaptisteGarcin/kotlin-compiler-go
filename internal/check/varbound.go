@@ -26,16 +26,19 @@ func (c *Checker) propBound(x *syntax.Member, t types.Type) types.Type {
 	return c.boundWith(t, has)
 }
 
-// specificPropBound returns the component of intersection t whose
-// property name, of a class of the program, has a type that is a
-// subtype of the others', as K2's intersection scope reads the most
-// specific of them: foo of an A & B & C, String for B's var foo: String
-// and C's val foo: String?. It is invalid if none is narrower.
+// specificPropBound returns the component of t, an intersection or a type
+// parameter with several bounds, whose property name, of a class of the
+// program, K2's intersection scope reads: the first that is a var, even
+// where a val's type is narrower, String? for B's var foo: String? and
+// C's val foo: String, and of vals alone the one whose type is a subtype
+// of the others'. It is invalid if that is the first with the property,
+// which kc reads anyway, or there is none.
 func (c *Checker) specificPropBound(t types.Type, name string) types.Type {
-	if t.K != types.TypeParam || !t.IsIntersection() {
+	if t.K != types.TypeParam || len(t.Param().Bounds) < 2 {
 		return types.InvalidType
 	}
 	var bounds, ts []types.Type
+	mutable := -1
 	for _, b := range t.Param().Bounds {
 		cls := c.classOf(b.NonNull())
 		if cls == nil || cls.External {
@@ -51,9 +54,15 @@ func (c *Checker) specificPropBound(t types.Type, name string) types.Type {
 			return types.InvalidType
 		}
 		bounds, ts = append(bounds, b.NonNull()), append(ts, u)
+		if p.Mutable && mutable < 0 {
+			mutable = len(bounds) - 1
+		}
 	}
-	if len(ts) < 2 {
+	if len(ts) < 2 || mutable == 0 {
 		return types.InvalidType
+	}
+	if mutable > 0 {
+		return bounds[mutable]
 	}
 	for i, u := range ts {
 		if i == 0 {

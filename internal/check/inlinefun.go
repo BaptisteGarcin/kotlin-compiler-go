@@ -772,6 +772,12 @@ func (c *Checker) reifiedDeprecated(pos syntax.Pos, tp string, t types.Type) boo
 	return true
 }
 
+// generatedDataMember reports whether f is a member that the compiler
+// gives a data class of the program: copy or a componentN.
+func generatedDataMember(f *types.FunSym) bool {
+	return f.Decl == nil && f.Owner != nil && f.Owner.Data && f.Owner.Decl != nil && (f.Name == "copy" || strings.HasPrefix(f.Name, "component"))
+}
+
 // publicInline checks the body of an inline function that is public API,
 // public or protected in a public class: its copies are compiled into
 // other code, which can't use the private and internal declarations the
@@ -867,13 +873,37 @@ func (c *Checker) publicInline(d *syntax.FunDecl, cls *types.ClassSym) {
 			c.errorf(p, diag, "public-API inline function cannot access non-public-API function '%s'", f.Name)
 		}
 	}
+	// generated checks a call or reference at p of f, a data class's
+	// generated member: its copy() of its constructor's visibility, or
+	// componentN of an internal or private property, which @PublishedApi
+	// on either doesn't publish.
+	generated := func(p syntax.Pos, f *types.FunSym) {
+		if generatedDataMember(f) && (f.Private || f.Module != "") && !localType(types.ClassType(f.Owner)) {
+			c.errorf(p, "NON_PUBLIC_CALL_FROM_PUBLIC_INLINE", "public-API inline function cannot access non-public-API function")
+		}
+	}
+	// seen are the calls that callable references and destructuring
+	// declarations make, which generated checks at their names.
+	seen := map[*syntax.Call]bool{}
 	var visit func(n any) bool
 	visit = func(n any) bool {
 		switch n := n.(type) {
 		case *syntax.ObjectExpr:
 			syntax.InspectClass(n.Decl, visit) // its class is copied too
 			return false
+		case *syntax.Lambda:
+			if n.Ref != nil {
+				if x := refCallOf(n); x != nil {
+					generated(n.Ref.NameP, x.Sym)
+					seen[x] = true
+				}
+			}
 		case *syntax.Destructure:
+			for _, s := range n.Stmts {
+				if x, ok := s.Init.(*syntax.Call); ok {
+					seen[x] = true
+				}
+			}
 			// A data class's componentN of an internal or private
 			// property, which @PublishedApi doesn't publish, of _ too:
 			// at its name.
@@ -940,6 +970,9 @@ func (c *Checker) publicInline(d *syntax.FunDecl, cls *types.ClassSym) {
 						report(n.P, "constructor", cd.Name, m)
 					}
 				} else {
+					if !seen[n] {
+						generated(calleePos(n), f)
+					}
 					fun(n.P, f)
 				}
 			}

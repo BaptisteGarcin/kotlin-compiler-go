@@ -51,7 +51,9 @@ func (c *Checker) localWarnings() {
 	walkCode(c.file.Decls, func(n any) bool {
 		c.unusedNode(u, n)
 		c.divisionWarning(n)
-		c.dataCopyUses(n, refCalls)
+		if !c.u.features.On(langfeat.ErrorAboutDataClassCopyVisibilityChange) {
+			c.dataCopyUses(n, refCalls)
+		}
 		if d, ok := n.(*syntax.Destructure); ok {
 			c.shortFormWarnings(d)
 		}

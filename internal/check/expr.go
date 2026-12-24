@@ -1055,9 +1055,10 @@ func (c *Checker) ctorsFit(cls *types.ClassSym, fs []*types.FunSym, x *syntax.Ca
 // sinkLambdas sets lambdaSink to on, and returns the function that
 // restores it. branchArg is consumed.
 func (c *Checker) sinkLambdas(on bool) func() {
-	saved := c.lambdaSink
-	c.lambdaSink, c.branchArg = on, false
-	return func() { c.lambdaSink = saved }
+	saved, savedFun := c.lambdaSink, c.funSink
+	c.lambdaSink, c.funSink = on, on && c.branchFun
+	c.branchArg, c.branchFun = false, false
+	return func() { c.lambdaSink, c.funSink = saved, savedFun }
 }
 
 // starsBounded returns t, a value's type, with its star arguments of

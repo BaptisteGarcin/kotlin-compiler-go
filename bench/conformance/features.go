@@ -64,6 +64,8 @@ var kcFeatures = map[string]bool{
 	"LocalTypeAliases":                                         true,
 	"ForbidUselessTypeArgumentsIn26":                           true,
 	"ReportEscapingCapturedVariable":                           true,
+	"DataClassCopyRespectsConstructorVisibility":               true,
+	"ErrorAboutDataClassCopyVisibilityChange":                  true,
 }
 
 // kcToggles reports whether kc can set the LANGUAGE directive's value f,

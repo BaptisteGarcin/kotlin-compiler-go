@@ -550,6 +550,7 @@ func (l *lowerer) class(n psi.NodeRef, m syntax.Modifiers) *syntax.ClassDecl {
 		}
 		if ps.Valid() {
 			cd.HasPrimary, cd.WrittenPrimary = true, true
+			cd.PrimaryP = l.pos(ps)
 			cd.CtorParams = l.ctorParams(ps)
 		}
 	}

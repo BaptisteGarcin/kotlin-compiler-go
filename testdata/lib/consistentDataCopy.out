@@ -1,0 +1,24 @@
+Secret(x=2, s=s)
+extension 2
+Inside(x=6)
+extension 4
+Guarded(x=10)
+extension 6
+extension 8
+Open(x=2, hidden=7)
+Generic(t=b, list=[a, b])2
+Exposed(x=10)
+Secret: private final copy
+Secret: static copy$default
+Inside: public final copy$lib
+Inside: public static copy$lib$default
+Guarded: protected final copy
+Guarded: public static copy$default
+Published: public final copy$lib
+Published: public static copy$lib$default
+Exposed: public final copy
+Exposed: public static copy$default
+Open: public final copy
+Open: public static copy$default
+Generic: private final copy
+Generic: static copy$default

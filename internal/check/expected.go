@@ -130,6 +130,9 @@ func (c *Checker) elvisRight(y syntax.Expr, want, xt types.Type, hint bool) type
 		}
 		return yt
 	}
+	if want.K != types.Invalid && !types.MayBeNull(want) && c.nullableBranch(y, want) {
+		want = want.Nullable()
+	}
 	yt := c.value(y, want)
 	if lit := c.clArg(y); lit != nil && len(c.errs) > n {
 		// A collection literal is of the left side's class, as
@@ -150,6 +153,42 @@ func (c *Checker) elvisRight(y syntax.Expr, want, xt types.Type, hint bool) type
 	}
 	c.errs = c.errs[:n]
 	return c.value(y, noWant)
+}
+
+// nullableBranch reports whether y, an if, a when or a try, has a
+// branch that is a generic call which can't infer its variables with want
+// expected of it, but can with the nullable, as nullable() of
+// nullable() ?: if (b) nullable() else "" with a String. It checks copies
+// of y, and none in a builder's lambda, whose variables they'd constrain.
+func (c *Checker) nullableBranch(y syntax.Expr, want types.Type) bool {
+	if !callBranch(y) || len(c.pclaRuns) > 0 {
+		return false
+	}
+	fails := func(want types.Type) bool {
+		defer c.startTrial()()
+		n := len(c.errs)
+		c.value(cloneTreeAt(y), want)
+		return c.cannotInferSince(n)
+	}
+	return fails(want) && !fails(want.Nullable())
+}
+
+// callBranch reports whether x is an if, a when or a try with a branch
+// whose value is a call without type arguments.
+func callBranch(x syntax.Expr) bool {
+	calls := func(b *syntax.Block) bool {
+		e := lastExpr(b)
+		return e != nil && (retryableCall(e) || callBranch(e))
+	}
+	switch x := x.(type) {
+	case *syntax.If:
+		return x.Else != nil && (calls(x.Then) || calls(x.Else))
+	case *syntax.When:
+		return slices.ContainsFunc(x.Branches, func(b *syntax.WhenBranch) bool { return calls(b.Body) })
+	case *syntax.Try:
+		return calls(x.Body) || slices.ContainsFunc(x.Catches, func(k *syntax.Catch) bool { return calls(k.Body) })
+	}
+	return false
 }
 
 // branchTrial completes the pending branch t of an if or when, of system

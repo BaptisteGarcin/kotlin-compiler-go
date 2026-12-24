@@ -911,7 +911,7 @@ func (c *Checker) dataMembers(d *syntax.ClassDecl) {
 	}
 	if !declaresCopy(cls, params) && len(params) == len(d.CtorParams) {
 		copy := &types.FunSym{Name: "copy", Owner: cls, Params: params, Ret: cls.This(), Resolved: true, Final: true}
-		if d.Find("", "ConsistentCopyVisibility") != nil {
+		if c.consistentCopy(d) {
 			// With the constructor's visibility: copy$module for an
 			// internal one.
 			copy.Private = d.CtorMods.Visibility == syntax.Private

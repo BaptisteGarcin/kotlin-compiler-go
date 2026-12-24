@@ -1,0 +1,35 @@
+3 listOf: java.util.List<java.lang.String> (Kotlin reflection is not available) = [abc]
+3 id: java.lang.String (Kotlin reflection is not available) = abc
+ABC chars: java.lang.String (Kotlin reflection is not available) = abc
+3 mapOf: java.util.Map<java.lang.String, java.lang.String> (Kotlin reflection is not available) = {a=abc}
+3 Box: int (Kotlin reflection is not available) = 3
+ABC expected: java.util.List<java.lang.CharSequence> (Kotlin reflection is not available) = [abc, e]
+3 pass: int (Kotlin reflection is not available) = 3
+1 first: java.lang.String (Kotlin reflection is not available) = abc
+3 chain: java.util.List<java.lang.String> (Kotlin reflection is not available) = [abc]
+3 if: java.util.List<java.lang.String> (Kotlin reflection is not available) = [abc]
+listOf: java.util.List<java.lang.String> (Kotlin reflection is not available) = [d]
+id: java.lang.String (Kotlin reflection is not available) = d
+chars: java.lang.String (Kotlin reflection is not available) = d
+mapOf: java.util.Map<java.lang.String, java.lang.String> (Kotlin reflection is not available) = {a=d}
+Box: int (Kotlin reflection is not available) = 1
+expected: java.util.List<java.lang.CharSequence> (Kotlin reflection is not available) = [d, e]
+pass: int (Kotlin reflection is not available) = 1
+first: java.lang.String (Kotlin reflection is not available) = d
+chain: java.util.List<java.lang.String> (Kotlin reflection is not available) = [d]
+if: java.util.List<java.lang.String> (Kotlin reflection is not available) = [n]
+if: java.lang.String? (Kotlin reflection is not available) = abc
+when: java.lang.Integer? (Kotlin reflection is not available) = 3
+try: java.lang.String? (Kotlin reflection is not available) = abc
+3 lambda: java.lang.String? (Kotlin reflection is not available) = abc
+argument: java.util.List<java.lang.String?> (Kotlin reflection is not available) = [abc]
+if: java.lang.String? (Kotlin reflection is not available) = null
+when: java.lang.Integer? (Kotlin reflection is not available) = 1
+try: java.lang.String? (Kotlin reflection is not available) = t
+lambda: java.lang.String? (Kotlin reflection is not available) = null
+argument: java.util.List<java.lang.String?> (Kotlin reflection is not available) = [null]
+if: java.lang.String? (Kotlin reflection is not available) = d
+when: java.lang.Integer? (Kotlin reflection is not available) = 1
+try: java.lang.String? (Kotlin reflection is not available) = t
+lambda: java.lang.String? (Kotlin reflection is not available) = d
+argument: java.util.List<java.lang.String?> (Kotlin reflection is not available) = [d]

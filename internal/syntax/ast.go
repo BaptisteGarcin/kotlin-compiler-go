@@ -1080,6 +1080,8 @@ type ClassDecl struct {
 	// WrittenPrimary is set if the class's header declares a primary
 	// constructor's parameter list, if an empty one: interface I().
 	WrittenPrimary bool
+	// PrimaryP is the position of that list's (.
+	PrimaryP Pos
 	// Parcelize is set by the checker on a class annotated @Parcelize, to
 	// which it adds the parcelize plugin's members: its static field
 	// CREATOR holds an instance of its class Creator.
@@ -2157,7 +2159,11 @@ type Call struct {
 	Outer Expr
 	// Tail is set by the checker on a tailrec function's call of itself
 	// in tail position, which jumps back to the start of its body.
-	Tail     bool
+	Tail bool
+	// CastFrom is set by the checker on a call whose result, of that
+	// type, is cast to T: that of a member of a value of several types,
+	// each of which declares it with another result.
+	CastFrom types.Type
 	Operator bool // a call that an operator makes: Sym must be operator
 	// Group is set by the checker on a call in composable code of an
 	// inline function that isn't composable, whose inlined lambda calls

@@ -402,6 +402,9 @@ func flagOptions(opts *Options, flags []string) {
 		if f == "-Xlocal-type-aliases" {
 			lang.LocalTypeAliasesFlag()
 		}
+		if f == "-Xconsistent-data-class-copy-visibility" {
+			lang.ConsistentDataClassCopyVisibilityFlag()
+		}
 	}
 	for _, f := range flags {
 		if v, ok := strings.CutPrefix(f, "-XXLanguage:"); ok {
