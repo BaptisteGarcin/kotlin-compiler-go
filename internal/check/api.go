@@ -480,6 +480,7 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 	}
 
 	optInErrors(checkers, checked, jobs)
+	moduleAccessErrors(checked, jobs)
 	localClassNames(checkers)
 	returnValueStatuses(checkers)
 	var errs, warns []*syntax.Error

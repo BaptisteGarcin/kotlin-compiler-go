@@ -675,6 +675,25 @@ own tests.
   `A<Int>` isn't the first module's `A`. kc reads those type arguments only
   from Kotlin metadata, not from Java generic signatures: a Java class's
   method that names the other class keeps the first class.
+- Java modules (JPMS) are as `kotlinc`'s command line sets them up: a
+  `module-info.java` among the Java sources (given as a file, or at the
+  root of an `-Xjava-source-roots` directory) makes the compile a named
+  module, whose class path is its module path too; `-Xmodule-path` and
+  `-Xadd-modules` (`ALL-MODULE-PATH` too) add modules to the unnamed
+  module's graph. A named module sees the JDK's modules it reads only,
+  and a use of a class, or of a function or property of one or of a
+  file facade, that the code's module may not use is
+  `JAVA_MODULE_DOES_NOT_EXPORT_PACKAGE`,
+  `JAVA_MODULE_DOES_NOT_DEPEND_ON_MODULE` or
+  `JAVA_MODULE_DOES_NOT_READ_UNNAMED_MODULE`, as in K2. A module the
+  graph needs that isn't found, and a named module that doesn't read
+  `kotlin.stdlib`, are errors, as `kotlinc`'s. In part: the unnamed
+  module sees all of the JDK's modules, where `kotlinc` sees those of
+  the default root modules' graph (the JDK's modules that export a
+  package, and those they read), the program's own output directory on
+  the class path isn't part of its named module, and `kotlinc`'s warning
+  of a module path entry whose module's name an earlier one has isn't
+  reported (the earlier one is the module).
 - Builder inference follows the rules of K2's PCLA: a builder's lambda
   is checked once, with the builder's variables unfixed, on the
   constraint system that the builder's call shares with the calls in

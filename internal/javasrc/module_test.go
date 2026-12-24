@@ -2,6 +2,7 @@ package javasrc
 
 import (
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -30,5 +31,43 @@ func TestModule(t *testing.T) {
 	info, err := s.ModuleInfo(mi)
 	if err != nil || info.NullMarked != 1 {
 		t.Errorf("ModuleInfo = %+v, %v; want NullMarked", info, err)
+	}
+}
+
+// A module declaration's requires and exports directives are read, as
+// the module graph needs them; opens, uses and provides are skipped.
+func TestModuleDirectives(t *testing.T) {
+	src := `module m.a {
+    requires transitive java.logging;
+    requires static q;
+    requires transitive;
+    exports a;
+    exports a.impl to m.b, m.c;
+    opens a.res;
+    uses a.Service;
+    provides a.Service with a.impl.ServiceImpl, a.impl.Other;
+    requires kotlin.stdlib;
+}
+`
+	f, err := Parse("module-info.java", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := f.Module
+	if m == nil || m.Name != "m.a" {
+		t.Fatalf("Module = %+v", m)
+	}
+	wantReq := []ModuleRequire{{"java.logging", true, false}, {"q", false, true}, {"transitive", false, false}, {"kotlin.stdlib", false, false}}
+	if !reflect.DeepEqual(m.Requires, wantReq) {
+		t.Errorf("Requires = %+v, want %+v", m.Requires, wantReq)
+	}
+	wantExp := []ModuleExport{{"a", nil}, {"a.impl", []string{"m.b", "m.c"}}}
+	if !reflect.DeepEqual(m.Exports, wantExp) {
+		t.Errorf("Exports = %+v, want %+v", m.Exports, wantExp)
+	}
+	// A module named module.
+	f, err = Parse("module-info.java", "module module {\n exports foo;\n requires kotlin.stdlib;\n}\n")
+	if err != nil || f.Module == nil || f.Module.Name != "module" || len(f.Module.Exports) != 1 || len(f.Module.Requires) != 1 {
+		t.Fatalf("Module = %+v, %v", f.Module, err)
 	}
 }

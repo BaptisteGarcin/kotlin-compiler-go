@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -76,16 +75,6 @@ func diagSkip(t *test) string {
 	}
 	if r := jdkSkip(t); r != "" {
 		return r
-	}
-	for _, f := range t.files() {
-		if path.Base(f.name) == "module-info.java" && !strings.HasPrefix(t.path, foreignSuite) {
-			// What a named Java module reads and exports, which kc
-			// doesn't check (JAVA_MODULE_DOES_NOT_EXPORT_PACKAGE of a
-			// module of the class path, not of the JDK). Those of
-			// foreignSuite test a module's annotations, as jSpecify's
-			// @NullMarked, which kc reads.
-			return "Java modules (module-info.java)"
-		}
 	}
 	if t.has("IDE_MODE") && t.marks("IMPLICIT_PROPERTY_TYPE_MAKES_BEHAVIOR_ORDER_DEPENDANT_ERROR") {
 		// Checked as the IDE does, which reports the command line's

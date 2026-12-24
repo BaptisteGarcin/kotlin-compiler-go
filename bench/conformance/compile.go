@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"fmt"
@@ -202,8 +203,28 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 			}
 			friends = append(friends, f...)
 		}
-		cp = append(cp, deps...)
+		// A module that the test infrastructure compiles as a Java module
+		// without a module-info.java (FORCE_COMPILE_AS_JAVA_MODULE), the
+		// unnamed module, reads its dependencies from the module path
+		// only, and ADDITIONAL_JAVA_MODULES adds modules to its graph
+		// (-Xadd-modules). A named module's class path is its module path
+		// too, as kotlinc's command line makes it.
+		var modulePath []string
+		if hasDirective(t, m, "FORCE_COMPILE_AS_JAVA_MODULE") && len(javaModuleRoots(javas)) == 0 {
+			modulePath = deps
+		} else {
+			cp = append(cp, deps...)
+		}
 		args := []string{"-d", out, "-module-name", m.name}
+		if len(modulePath) > 0 {
+			args = append(args, "-Xmodule-path="+strings.Join(modulePath, string(os.PathListSeparator)))
+		}
+		if add := moduleDirective(t, m, "ADDITIONAL_JAVA_MODULES"); add != "" {
+			args = append(args, "-Xadd-modules="+strings.Join(strings.Fields(strings.ReplaceAll(add, ",", " ")), ","))
+		}
+		// javac, which compiles the module's Java sources, reads the
+		// module path's classes from its class path, as before.
+		javacCP := slices.Concat(cp, modulePath)
 		if len(frags) > 1 {
 			var names, refines []string
 			for _, fm := range frags {
@@ -330,13 +351,13 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 		if !kotlin {
 			res.outDirs = append(res.outDirs, out)
 			if !later && javaAfter {
-				if msg, err := c.javacErrors(out, append(cp, out), javas); err != nil || msg != "" {
+				if msg, err := c.javacErrors(out, append(javacCP, out), javas); err != nil || msg != "" {
 					res.javac = msg
 					return res, err
 				}
 			}
 			if later && len(javas) > 0 {
-				if err := c.compileJava(out, cp, javas); err != nil {
+				if err := c.compileJava(out, javacCP, javas); err != nil {
 					return nil, err
 				}
 				if !t.fullJDK() {
@@ -361,13 +382,13 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 		if !failed {
 			switch {
 			case later && len(javas) > 0:
-				if err := c.compileJava(out, append(cp, out), javas); err != nil {
+				if err := c.compileJava(out, append(javacCP, out), javas); err != nil {
 					return nil, err
 				}
 			case javaAfter:
 				// The test's own Java sources, which call the Kotlin
 				// classes: javac's errors are kc's, as a missing member.
-				if msg, err := c.javacErrors(out, append(cp, out), javas); err != nil || msg != "" {
+				if msg, err := c.javacErrors(out, append(javacCP, out), javas); err != nil || msg != "" {
 					res.javac = msg
 					return res, err
 				}
@@ -427,10 +448,13 @@ func javaModuleRoots(javas []string) []string {
 // module-info.class, from the module path.
 func (c *compiler) compileJava(out string, cp, javas []string) error {
 	args := []string{"-d", out, "-nowarn", "-proc:none"}
-	if len(javaModuleRoots(javas)) > 0 {
+	if roots := javaModuleRoots(javas); len(roots) > 0 {
 		var mp, rest []string
 		for _, e := range cp {
-			if _, err := os.Stat(filepath.Join(e, "module-info.class")); err == nil {
+			if e == out {
+				continue
+			}
+			if namedModule(e) {
 				mp = append(mp, e)
 			} else {
 				rest = append(rest, e)
@@ -440,6 +464,12 @@ func (c *compiler) compileJava(out string, cp, javas []string) error {
 			args = append(args, "--module-path", strings.Join(mp, string(os.PathListSeparator)))
 		}
 		cp = rest
+		// The module's Kotlin classes, which kc compiled into out, are
+		// the module's too, as its packages that only they are in,
+		// which its module-info.java may export.
+		if name := moduleName(roots[0]); name != "" && hasClasses(out) {
+			args = append(args, "--patch-module", name+"="+out)
+		}
 	}
 	if len(cp) > 0 {
 		args = append(args, "-cp", strings.Join(cp, string(os.PathListSeparator)))
@@ -460,6 +490,57 @@ func (c *compiler) compileJava(out string, cp, javas []string) error {
 		return fmt.Errorf("javac: %v\n%s", err, b)
 	}
 	return nil
+}
+
+// namedModule reports whether the class path entry e, a jar or a
+// directory, is a named Java module: it has a module-info.class, at its
+// root or, in a multi-release jar, among its versions' classes.
+func namedModule(e string) bool {
+	if _, err := os.Stat(filepath.Join(e, "module-info.class")); err == nil {
+		return true
+	}
+	if !strings.HasSuffix(e, ".jar") {
+		return false
+	}
+	z, err := zip.OpenReader(e)
+	if err != nil {
+		return false
+	}
+	defer z.Close()
+	for _, f := range z.File {
+		if f.Name == "module-info.class" || strings.HasPrefix(f.Name, "META-INF/versions/") && strings.HasSuffix(f.Name, "/module-info.class") {
+			return true
+		}
+	}
+	return false
+}
+
+// moduleName returns the name of the module that the module-info.java
+// in the directory root declares, or "".
+func moduleName(root string) string {
+	b, err := os.ReadFile(filepath.Join(root, "module-info.java"))
+	if err != nil {
+		return ""
+	}
+	if m := moduleDecl.FindSubmatch(b); m != nil {
+		return string(m[1])
+	}
+	return ""
+}
+
+var moduleDecl = regexp.MustCompile(`(?m)^\s*(?:open\s+)?module\s+([\w.]+)`)
+
+// hasClasses reports whether the directory dir has a class file.
+func hasClasses(dir string) bool {
+	found := false
+	filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(p, ".class") {
+			found = true
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	return found
 }
 
 // javacErrors compiles the Java sources javas against the class path cp
