@@ -157,14 +157,23 @@ func (rs *mRoles) javax(pkg string) {
 // dagger adds Dagger's annotations and types, and javax.inject's and
 // jakarta.inject's, as Metro's includeDaggerAnnotations.
 // anvil adds Anvil's annotations, which Metro reads as its own: its
-// contributions, @MergeComponent and @MergeSubcomponent.
+// contributions, @MergeComponent, and @MergeSubcomponent and
+// @ContributesSubcomponent, which are graph extensions, with their
+// factories; and Dagger's, as Metro's includeAnvilAnnotations. Metro
+// reads no parentScope: a @ContributesSubcomponent is a graph extension of
+// its scope that a parent graph exposes as any other, through an accessor
+// of a contributed interface. Nor does it read Anvil's compat
+// @MergeModules and @MergeInterfaces, which so merge nothing.
 func (rs *mRoles) anvil() {
 	const a = "com/squareup/anvil/annotations/"
 	rs.add(rContributesTo, a+"ContributesTo")
 	rs.add(rContributesBinding, a+"ContributesBinding")
 	rs.add(rContributesIntoSet, a+"ContributesMultibinding")
 	rs.add(rGraph, a+"MergeComponent")
-	rs.add(rGraphExtension, a+"MergeSubcomponent")
+	rs.add(rGraphFactory, a+"MergeComponent.Factory")
+	rs.add(rGraphExtension, a+"MergeSubcomponent", a+"ContributesSubcomponent")
+	rs.add(rGraphExtensionFactory, a+"MergeSubcomponent.Factory", a+"ContributesSubcomponent.Factory")
+	rs.dagger()
 }
 
 func (rs *mRoles) dagger() {
@@ -236,6 +245,8 @@ type metroAnalysis struct {
 	// contributesAsInject and functionProviders are Metro's options of
 	// those names.
 	contributesAsInject, functionProviders bool
+	// anvilInterop is Metro's enableDaggerAnvilInterop (see options).
+	anvilInterop bool
 	// derivedBindings is enable-derived-bindings: @Provides and @Binds
 	// functions with type parameters bind the types they return for each
 	// of their type arguments.
@@ -293,7 +304,6 @@ func (m *metroAnalysis) run() {
 			m.contributions(c, d)
 			m.memberInjectionSite(c, d)
 			m.derivedSite(c, d)
-			m.anvilSite(c, d)
 			if m.generateFactories {
 				m.factories(c, d)
 			}
@@ -897,27 +907,6 @@ func (m *metroAnalysis) genericContribution(c *Checker, d *syntax.ClassDecl, a *
 	return true
 }
 
-// anvilSite reports the Anvil annotations of a class that kc doesn't
-// implement, with interop-include-anvil-annotations.
-func (m *metroAnalysis) anvilSite(c *Checker, d *syntax.ClassDecl) {
-	const a = "com/squareup/anvil/annotations/"
-	if !m.roles[rContributesTo][a+"ContributesTo"] {
-		return
-	}
-	for _, an := range c.fromSource(d.Annotations, d.Sym) {
-		switch an.cls {
-		case a + "ContributesSubcomponent", a + "compat/MergeModules", a + "compat/MergeInterfaces":
-			m.unsupported(c, d.P, "kc can't compile Anvil's @%s", an.cls[strings.LastIndexByte(an.cls, '/')+1:])
-		case a + "ContributesBinding", a + "ContributesMultibinding":
-			for _, arg := range []string{"priority", "rank"} {
-				if _, ok := an.args[arg]; ok {
-					m.unsupported(c, d.P, "kc can't compile the %s of Anvil's contributions", arg)
-				}
-			}
-		}
-	}
-}
-
 // derivedSite reports, as Metro, the @Provides and @Binds functions of a
 // class that have type parameters: while derived bindings are disabled,
 // all of them; while they are enabled, those that contribute to a
@@ -1130,6 +1119,7 @@ func (m *metroAnalysis) implicitKey(key *mAnn, cls *types.ClassSym) *mAnn {
 
 // boundType returns the type a contribution annotation binds a class as.
 func (m *metroAnalysis) boundType(cls *types.ClassSym, a *mAnn) (types.Type, error) {
+	cls = ensured(cls) // the class path's, whose supertypes are read lazily
 	if b, ok := a.args["boundType"]; ok && b.tag == 'c' && b.class != mNothing && b.class != "kotlin/Unit" {
 		// Anvil's.
 		if k := m.class(b.class); k != nil {
@@ -1387,6 +1377,26 @@ func (m *metroAnalysis) outer(cls *types.ClassSym) *types.ClassSym {
 		}
 	}
 	return nil
+}
+
+// nested returns the classes nested in cls: the program's, or those
+// that a class file of the class path lists in its InnerClasses.
+func (m *metroAnalysis) nested(cls *types.ClassSym) []*types.ClassSym {
+	var out []*types.ClassSym
+	if len(cls.Nested) > 0 || isSource(cls) {
+		for _, n := range slices.Sorted(maps.Keys(cls.Nested)) {
+			out = append(out, cls.Nested[n])
+		}
+		return out
+	}
+	if cf := m.classfile(cls.Name); cf != nil {
+		for _, n := range cf.Nested {
+			if k := m.class(n); k != nil && m.outer(k) == cls {
+				out = append(out, k)
+			}
+		}
+	}
+	return out
 }
 
 // importsMetroFun reports whether the file can call Metro's function

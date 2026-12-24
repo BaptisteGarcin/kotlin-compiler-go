@@ -3003,14 +3003,6 @@ func TestMetroInteropKC(t *testing.T) {
 			want:    "impl [a3] {k=map} impl 3\n",
 			anvil:   true,
 		},
-		"anvil subcomponent contribution": {
-			app: "import com.squareup.anvil.annotations.*\nabstract class S private constructor()\n" +
-				"@ContributesSubcomponent(S::class, parentScope = Unit::class) interface Child\nfun main() {}",
-			options: map[string]string{"interop-include-anvil-annotations": "true"},
-			want:    "kc can't compile Anvil's @ContributesSubcomponent",
-			feature: true,
-			anvil:   true,
-		},
 		"custom origin": {
 			app: "import dev.zacsweers.metro.*\nimport kotlin.reflect.KClass\nannotation class MyOrigin(val value: KClass<*>)\n" +
 				"abstract class S private constructor()\ninterface Svc { fun s(): String }\n" +

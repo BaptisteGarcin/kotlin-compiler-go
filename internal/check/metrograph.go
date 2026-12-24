@@ -362,14 +362,18 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn mRole, factoryName string) bool {
 	for _, s := range m.scopesOf(m.annsOf(cls)) {
 		gr.scopes[s] = true
 	}
-	for _, e := range append(a.args["excludes"].classes(), a.args["exclude"].classes()...) { // Anvil's exclude
+	excludes := a.args["excludes"].classes()
+	if _, ok := a.args["excludes"]; !ok && m.anvilInterop {
+		excludes = a.args["exclude"].classes() // Anvil's
+	}
+	for _, e := range excludes {
 		gr.excluded[e] = true
 	}
 
 	// The factory and its parameters.
 	var factory *types.ClassSym
 	var create *mMember
-	for _, n := range cls.Nested {
+	for _, n := range m.nested(cls) {
 		if m.findRole(m.annsOf(n), factoryAnn) != nil {
 			factory = n
 		}
@@ -849,7 +853,7 @@ func (gr *mGraph) contributedBinding(cls *types.ClassSym, a *mAnn) error {
 	if !ok {
 		return fmt.Errorf("kc can't name %s", cls.DisplayName())
 	}
-	prio := contributionPriority(a)
+	prio := m.contributionPriority(a)
 	alias := func(key string) *mBinding {
 		return &mBinding{key: key, t: bound, what: cls.DisplayName() + " as " + bound.String(), deps: []*mReq{dep},
 			expr: func(args []string) string { return args[0] }, priority: prio, from: cls.Name}
@@ -875,10 +879,15 @@ func (gr *mGraph) contributedBinding(cls *types.ClassSym, a *mAnn) error {
 	return nil
 }
 
-// contributionPriority returns the priority of @ContributesBinding a.
-func contributionPriority(a *mAnn) int64 {
-	if p, ok := a.args["priority"]; ok {
+// contributionPriority returns the priority of @ContributesBinding a, as
+// Metro reads it: its Int priority, or with Anvil interop Anvil's rank.
+// Anvil's deprecated priority, an enum, Metro ignores.
+func (m *metroAnalysis) contributionPriority(a *mAnn) int64 {
+	if p, ok := a.args["priority"]; ok && p.isInt() {
 		return p.num
+	}
+	if r, ok := a.args["rank"]; ok && r.isInt() && m.anvilInterop {
+		return r.num
 	}
 	return math.MinInt32
 }
@@ -893,7 +902,7 @@ func (m *metroAnalysis) contributedPriority(cls *types.ClassSym, key string) int
 		}
 		if t, err := m.boundType(cls, a); err == nil {
 			if k, ok := keyOf(t, m.qualifier(anns)); ok && k == key {
-				return contributionPriority(a)
+				return m.contributionPriority(a)
 			}
 		}
 	}
