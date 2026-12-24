@@ -2271,7 +2271,9 @@ func (t *classTable) loadKotlin(cls *types.ClassSym, info *classfile.Info, kc *k
 		}
 	}
 	annots, throws := annotatedMethods(info), throwingMethods(info)
-	if cls.Interface {
+	if cls.Interface && info.Access&classfile.AccAnnotation == 0 {
+		// Not an annotation class's: kotlinc 2.5 doesn't load the
+		// annotations of its properties (JvmLoadAnnotationsOnAnnotationProperties).
 		annots = t.defaultImplsAnnots(cls, kc, annots)
 	}
 	hidden := map[string]bool{}
