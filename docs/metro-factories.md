@@ -20,17 +20,26 @@ For a module compiled with Metro 1.6.0, where `lib` is the package:
 | a class with `@Inject` members | `lib/Svc$MetroMembersInjector` | `: MembersInjector<Svc>`, with a `Provider` for each member, `injectMembers(Svc)`, a `Companion` with `create(...)`, and static `injectX(Svc, T)` for each member, named after the property or function (`injectSetY` for `setY`) |
 | `@Provides fun s(): String` in object `Mod` | `lib/Mod$SMetroFactory` | an `object` (`INSTANCE`) `: Factory<String>`, with static `create()` and static `s()`, which calls the function |
 | `@Provides fun l(): Long` in graph `G` | `lib/G$LMetroFactory` | a class with the receiver as `instance`, and static `create(G)` and `l(G)` |
+| `@AssistedInject class Foo(@Assisted x: Int, d: Dep)` | `lib/Foo$MetroFactory` | as an `@Inject` class's, annotated `@AssistedMarker`, but no `Factory`: `invoke(x: Int): Foo` takes the assisted parameters, and `create` only the others' `Provider`s; `declarationMirror` keeps their `@Assisted` |
+| `@AssistedFactory interface F { fun create(x: Int): Foo }` | `lib/F$Impl` | `: F`, with a private constructor that takes the target's `MetroFactory` as `delegateFactory`, whose `invoke` its function calls, and a `Companion` with `create(delegateFactory): Provider<F>` (also static) |
 
 A `@Provides` factory is named with the function's name, capitalized,
 followed by `MetroFactory`: `s` gives `SMetroFactory`. Parameters become
-`Provider` fields and `create` parameters, in declaration order. Each of
+`Provider` fields and `create` parameters, in declaration order. A
+class's factory has one field for each qualified type that its
+constructor's and injected members' parameters request, whether as `T`,
+`Provider<T>`, `Lazy<T>` or `() -> T`, but one for each parameter with a
+default value, and none for assisted parameters; `newInstance` and
+`declarationMirror` take the constructor's parameters as declared. Each of
 these classes is nested in its declaration's class, as an `InnerClasses`
 entry, and the outer class's Kotlin metadata lists it as nested.
 
 Metro also keeps a protobuf message in the Kotlin metadata of each class
 it reads from other modules: `DependencyGraphProto` for graphs,
 `InjectedClassProto` for injected classes, and binding containers'
-too. The message sits in the class's compiler-plugin data, under the
+too, and `AssistedFactoryImplProto`, the function's name and `Impl`,
+for an `@AssistedFactory`. The message sits in the class's
+compiler-plugin data, under the
 plugin id `dev.zacsweers.metro.compiler`. It names the factories, for
 example `lib/G.LMetroFactory` with its function `l`, and that is how
 Metro, compiling a graph in another module, finds the `@Provides` of a
@@ -50,7 +59,11 @@ Metro's compiler jar, under `dev/zacsweers/metro/compiler/proto`.
    codegen. Each `declarationMirror` and `create` keeps the parameters'
    qualifiers, which Metro reads from them, and a parameter's default
    value is copied from its declaration into `newInstance`, the
-   `@Provides` helper and `create`, whose `Provider` computes it.
+   `@Provides` helper and `create`, whose `Provider` computes it. An
+   `@AssistedFactory` interface gets its `Impl` once the factory of the
+   class its function returns is written, after all classes'
+   (`internal/check/metroassisted.go`); `create` wraps it with
+   `providerOf`, where Metro's `InstanceFactory` is the same.
 2. **Metadata.** `syntax.ClassDecl.PluginData` holds the plan's message
    for a class, which codegen copies to `kmeta.Class.PluginData`, written
    as the class's `compilerPluginData` (field 33). The messages hold
@@ -71,7 +84,10 @@ Metro's compiler jar, under `dev/zacsweers/metro/compiler/proto`.
    library with `kc` and the option, and a program against it with
    `kotlinc` and Metro 1.6.0 and with `kc`, runs both and compares their
    output. The factories' shapes, as `javap -p` prints them, are Metro's
-   for the declarations in the table.
+   for the declarations in the table. `TestMetroAssistedFactories` does
+   the same for assisted injection, and compares the public methods,
+   fields and the annotations Metro reads of the classes that kc and
+   Metro write.
 
 What `kc` doesn't write a factory for, and so what a `kotlinc` graph
 can't use from a `kc` module, is listed in

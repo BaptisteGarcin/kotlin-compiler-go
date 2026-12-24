@@ -2407,8 +2407,8 @@ func TestMetro(t *testing.T) {
 		"unscoped graph": {src: "@Inject @SingleIn(AppScope::class) class A\n@DependencyGraph interface G { val a: A }",
 			msg: "[Metro/IncompatiblyScopedBindings]"},
 		"extension with parameters": {src: "@GraphExtension interface E {\n@GraphExtension.Factory interface F { fun create(@Provides s: String): E }\n}\n@DependencyGraph interface G { val e: E }", msg: "takes parameters"},
-		"guice interop": {src: "@DependencyGraph interface G", feature: true, msg: "enable-guice-runtime-interop",
-			options: map[string]string{"enable-guice-runtime-interop": "true"}},
+		"kotlin-inject interop": {src: "@DependencyGraph interface G", feature: true, msg: "interop-include-kotlin-inject-annotations",
+			options: map[string]string{"interop-include-kotlin-inject-annotations": "true"}},
 		"generic graph":                 {src: "@DependencyGraph interface G<T> { val t: T\n@DependencyGraph.Factory interface F<T> { fun create(@Provides t: T): G<T> } }", feature: true},
 		"generic contributed interface": {src: "@ContributesTo(AppScope::class) interface C<T>\n@DependencyGraph(AppScope::class) interface G", feature: true},
 		"provides in a generic supertype": {src: "interface M<T> { @Provides fun l(x: T): List<T> = listOf(x) }\n@DependencyGraph interface G : M<String> { val l: List<String>\n@Provides fun s(): String = \"\" }",
@@ -3004,14 +3004,6 @@ func TestMetroInteropKC(t *testing.T) {
 				"println(\"${g.svc.s()} ${g.set.map { it.s() }} ${g.map.mapValues { it.value.s() }} ${p.child().create().svc.s()} ${p.n}\") }",
 			options: map[string]string{"interop-include-anvil-annotations": "true", daggerInterop: "true", "interop-include-javax-annotations": "true"},
 			want:    "impl [a3] {k=map} impl 3\n",
-			anvil:   true,
-		},
-		"anvil subcomponent contribution": {
-			app: "import com.squareup.anvil.annotations.*\nabstract class S private constructor()\n" +
-				"@ContributesSubcomponent(S::class, parentScope = Unit::class) interface Child\nfun main() {}",
-			options: map[string]string{"interop-include-anvil-annotations": "true"},
-			want:    "kc can't compile Anvil's @ContributesSubcomponent",
-			feature: true,
 			anvil:   true,
 		},
 		"custom origin": {

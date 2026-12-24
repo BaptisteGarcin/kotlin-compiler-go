@@ -157,14 +157,23 @@ func (rs *mRoles) javax(pkg string) {
 // dagger adds Dagger's annotations and types, and javax.inject's and
 // jakarta.inject's, as Metro's includeDaggerAnnotations.
 // anvil adds Anvil's annotations, which Metro reads as its own: its
-// contributions, @MergeComponent and @MergeSubcomponent.
+// contributions, @MergeComponent, and @MergeSubcomponent and
+// @ContributesSubcomponent, which are graph extensions, with their
+// factories; and Dagger's, as Metro's includeAnvilAnnotations. Metro
+// reads no parentScope: a @ContributesSubcomponent is a graph extension of
+// its scope that a parent graph exposes as any other, through an accessor
+// of a contributed interface. Nor does it read Anvil's compat
+// @MergeModules and @MergeInterfaces, which so merge nothing.
 func (rs *mRoles) anvil() {
 	const a = "com/squareup/anvil/annotations/"
 	rs.add(rContributesTo, a+"ContributesTo")
 	rs.add(rContributesBinding, a+"ContributesBinding")
 	rs.add(rContributesIntoSet, a+"ContributesMultibinding")
 	rs.add(rGraph, a+"MergeComponent")
-	rs.add(rGraphExtension, a+"MergeSubcomponent")
+	rs.add(rGraphFactory, a+"MergeComponent.Factory")
+	rs.add(rGraphExtension, a+"MergeSubcomponent", a+"ContributesSubcomponent")
+	rs.add(rGraphExtensionFactory, a+"MergeSubcomponent.Factory", a+"ContributesSubcomponent.Factory")
+	rs.dagger()
 }
 
 func (rs *mRoles) dagger() {
@@ -187,6 +196,24 @@ func (rs *mRoles) dagger() {
 	rs.add(rProvider, "dagger/internal/Provider")
 	rs.add(rProvides, "dagger/Provides", "dagger/BindsInstance")
 	rs.javax("javax/inject")
+	rs.javax("jakarta/inject")
+}
+
+// guice adds Guice's annotations and Provider, and jakarta.inject's, as
+// Metro's includeGuiceAnnotations. Guice has no assisted factory: its
+// assisted-injected classes are created with Metro's @AssistedFactory.
+func (rs *mRoles) guice() {
+	const g = "com/google/inject/"
+	rs.add(rInject, g+"Inject")
+	rs.add(rProvides, g+"Provides")
+	rs.add(rProvider, g+"Provider")
+	rs.add(rAssisted, g+"assistedinject/Assisted")
+	rs.add(rAssistedInject, g+"assistedinject/AssistedInject")
+	rs.add(rQualifier, g+"BindingAnnotation")
+	rs.add(rScope, g+"ScopeAnnotation")
+	rs.add(rMapKey, g+"multibindings/MapKey")
+	rs.add(rIntoMap, g+"multibindings/ProvidesIntoMap")
+	rs.add(rIntoSet, g+"multibindings/ProvidesIntoSet")
 	rs.javax("jakarta/inject")
 }
 
@@ -236,6 +263,11 @@ type metroAnalysis struct {
 	// contributesAsInject and functionProviders are Metro's options of
 	// those names.
 	contributesAsInject, functionProviders bool
+	// anvilInterop is Metro's enableDaggerAnvilInterop (see options).
+	anvilInterop bool
+	// guiceInterop is Metro's enableGuiceRuntimeInterop: Guice's modules
+	// are binding containers.
+	guiceInterop bool
 	// derivedBindings is enable-derived-bindings: @Provides and @Binds
 	// functions with type parameters bind the types they return for each
 	// of their type arguments.
@@ -252,6 +284,11 @@ type metroAnalysis struct {
 	// metadata of the factories it writes (see metrofactory.go).
 	generateFactories bool
 	facts             mFactories
+	// assistedTargets are the classes whose assisted MetroFactory kc
+	// wrote, and assistedFactories the @AssistedFactory interfaces whose
+	// Impl it writes for them (see metroassisted.go).
+	assistedTargets   map[*types.ClassSym]bool
+	assistedFactories []*syntax.ClassDecl
 	nDefaults         int // the placeholders of default values written
 }
 
@@ -265,7 +302,8 @@ func newMetroAnalysis(u *Universe, checkers []*Checker) *metroAnalysis {
 	m := &metroAnalysis{u: u, checkers: checkers, checkerOf: map[*types.ClassSym]*Checker{},
 		plan:                &MetroPlan{members: map[string][]string{}, supers: map[string][]string{}, calls: map[string]map[syntax.Pos]string{}},
 		contributesAsInject: true, functionProviders: true, roles: newRoles(),
-		classfiles: map[string]*classfile.Annotated{}, classAnns: map[*types.ClassSym][]*mAnn{}, metas: map[string]mMeta{}, dynamics: map[string]bool{}}
+		classfiles: map[string]*classfile.Annotated{}, classAnns: map[*types.ClassSym][]*mAnn{}, metas: map[string]mMeta{}, dynamics: map[string]bool{},
+		assistedTargets: map[*types.ClassSym]bool{}}
 	for _, c := range checkers {
 		for _, d := range c.classes {
 			if d.Sym != nil {
@@ -292,12 +330,15 @@ func (m *metroAnalysis) run() {
 			}
 			m.contributions(c, d)
 			m.memberInjectionSite(c, d)
+			m.multibindingSite(c, d)
 			m.derivedSite(c, d)
-			m.anvilSite(c, d)
 			if m.generateFactories {
 				m.factories(c, d)
 			}
 		}
+	}
+	if m.generateFactories {
+		m.assistedImpls()
 	}
 	for _, c := range m.checkers {
 		for _, d := range c.classes {
@@ -316,6 +357,35 @@ func (m *metroAnalysis) run() {
 
 // class returns the class with an internal name, the program's or the
 // class path's, or nil.
+// isContainer reports whether class cls is a binding container:
+// annotated as one or, with Guice's interop, a com.google.inject.Module,
+// as Metro's isBindingContainer.
+func (m *metroAnalysis) isContainer(cls *types.ClassSym) bool {
+	if m.findRole(m.annsOf(cls), rBindingContainer) != nil {
+		return true
+	}
+	if !m.guiceInterop {
+		return false
+	}
+	seen := map[*types.ClassSym]bool{}
+	var walk func(k *types.ClassSym) bool
+	walk = func(k *types.ClassSym) bool {
+		if k == nil || seen[k] {
+			return false
+		}
+		seen[k] = true
+		k = ensured(k) // the class path's, whose supertypes are read lazily
+		if k.Name == "com/google/inject/Module" {
+			return true
+		}
+		if walk(k.Super) {
+			return true
+		}
+		return slices.ContainsFunc(k.Interfaces, walk)
+	}
+	return walk(cls)
+}
+
 func (m *metroAnalysis) class(name string) *types.ClassSym {
 	if cls := m.u.sourceClass(name); cls != nil {
 		return cls
@@ -897,27 +967,6 @@ func (m *metroAnalysis) genericContribution(c *Checker, d *syntax.ClassDecl, a *
 	return true
 }
 
-// anvilSite reports the Anvil annotations of a class that kc doesn't
-// implement, with interop-include-anvil-annotations.
-func (m *metroAnalysis) anvilSite(c *Checker, d *syntax.ClassDecl) {
-	const a = "com/squareup/anvil/annotations/"
-	if !m.roles[rContributesTo][a+"ContributesTo"] {
-		return
-	}
-	for _, an := range c.fromSource(d.Annotations, d.Sym) {
-		switch an.cls {
-		case a + "ContributesSubcomponent", a + "compat/MergeModules", a + "compat/MergeInterfaces":
-			m.unsupported(c, d.P, "kc can't compile Anvil's @%s", an.cls[strings.LastIndexByte(an.cls, '/')+1:])
-		case a + "ContributesBinding", a + "ContributesMultibinding":
-			for _, arg := range []string{"priority", "rank"} {
-				if _, ok := an.args[arg]; ok {
-					m.unsupported(c, d.P, "kc can't compile the %s of Anvil's contributions", arg)
-				}
-			}
-		}
-	}
-}
-
 // derivedSite reports, as Metro, the @Provides and @Binds functions of a
 // class that have type parameters: while derived bindings are disabled,
 // all of them; while they are enabled, those that contribute to a
@@ -1010,6 +1059,34 @@ func (m *metroAnalysis) memberInjectionSite(c *Checker, d *syntax.ClassDecl) {
 			continue
 		}
 		return
+	}
+}
+
+// multibindingSite reports, as Metro's MultibindsChecker, the members
+// of class d that are @IntoSet, @IntoMap or @ElementsIntoSet, or that the
+// interop options make so, as Guice's @ProvidesIntoSet, but neither
+// @Provides nor @Binds.
+func (m *metroAnalysis) multibindingSite(c *Checker, d *syntax.ClassDecl) {
+	for _, md := range d.Members {
+		var as []syntax.Annotation
+		var p syntax.Pos
+		switch md := md.(type) {
+		case *syntax.PropDecl:
+			as, p = md.Annotations, md.NameP
+		case *syntax.FunDecl:
+			as, p = md.Annotations, md.NameP
+		default:
+			continue
+		}
+		if len(as) == 0 {
+			continue
+		}
+		anns := c.fromSource(as, d.Sym)
+		if m.findRole(anns, rIntoSet) == nil && m.findRole(anns, rIntoMap) == nil && m.findRole(anns, rElementsIntoSet) == nil ||
+			m.findRole(anns, rProvides) != nil || m.findRole(anns, rBinds) != nil {
+			continue
+		}
+		m.errorf(c, p, "", "`@IntoSet`, `@IntoMap`, and `@ElementsIntoSet` must be used in conjunction with `@Provides` or `@Binds` annotations.")
 	}
 }
 
@@ -1130,6 +1207,7 @@ func (m *metroAnalysis) implicitKey(key *mAnn, cls *types.ClassSym) *mAnn {
 
 // boundType returns the type a contribution annotation binds a class as.
 func (m *metroAnalysis) boundType(cls *types.ClassSym, a *mAnn) (types.Type, error) {
+	cls = ensured(cls) // the class path's, whose supertypes are read lazily
 	if b, ok := a.args["boundType"]; ok && b.tag == 'c' && b.class != mNothing && b.class != "kotlin/Unit" {
 		// Anvil's.
 		if k := m.class(b.class); k != nil {
@@ -1269,7 +1347,7 @@ func (m *metroAnalysis) dynamicGraph(c *Checker, x *syntax.Call, scope, g *types
 				k = t.C
 			}
 		}
-		if k != nil && !k.Local && m.findRole(m.annsOf(k), rBindingContainer) == nil {
+		if k != nil && !k.Local && !m.isContainer(k) {
 			m.errorf(c, rootPos(e), "", "`%s` only accepts concrete, non-local binding container types as arguments. '%s' is not a binding container.", x.Sym.Name, k.DisplayName())
 			return ""
 		}
@@ -1387,6 +1465,26 @@ func (m *metroAnalysis) outer(cls *types.ClassSym) *types.ClassSym {
 		}
 	}
 	return nil
+}
+
+// nested returns the classes nested in cls: the program's, or those
+// that a class file of the class path lists in its InnerClasses.
+func (m *metroAnalysis) nested(cls *types.ClassSym) []*types.ClassSym {
+	var out []*types.ClassSym
+	if len(cls.Nested) > 0 || isSource(cls) {
+		for _, n := range slices.Sorted(maps.Keys(cls.Nested)) {
+			out = append(out, cls.Nested[n])
+		}
+		return out
+	}
+	if cf := m.classfile(cls.Name); cf != nil {
+		for _, n := range cf.Nested {
+			if k := m.class(n); k != nil && m.outer(k) == cls {
+				out = append(out, k)
+			}
+		}
+	}
+	return out
 }
 
 // importsMetroFun reports whether the file can call Metro's function
