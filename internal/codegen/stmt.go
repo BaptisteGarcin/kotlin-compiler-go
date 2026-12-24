@@ -110,17 +110,8 @@ func (g *gen) stmt(s syntax.Stmt) {
 			}
 			break
 		}
-		if t := s.Sym.Type; s.Sym.Boxed() {
-			g.setSlot(s.Sym, g.code.AllocLocal(storageDesc(s.Sym)))
-			g.named(s.Sym)
-			g.newBox(t)
-			if s.Init != nil {
-				g.code.Op(cf.DUP)
-				g.code.Iconst(0)
-				g.exprAs(s.Init, t)
-				g.arrayStore(t)
-			}
-			g.code.Local(cf.ASTORE, g.slot(s.Sym))
+		if s.Sym.Boxed() {
+			g.declareBox(s)
 			break
 		}
 		g.setSlot(s.Sym, g.code.AllocLocal(desc(s.Sym.Type)))
@@ -810,13 +801,13 @@ func (g *gen) lvalue(x syntax.Expr) lvalue {
 					}}
 			}
 			if sym.Boxed() {
-				return lvalue{t: t, recv: 2,
+				return lvalue{t: t, recv: boxRecv(sym),
 					prepare: func() {
 						g.loadStorage(sym)
-						g.code.Iconst(0)
+						g.boxIndex(sym)
 					},
-					load:  func() { g.arrayLoad(t) },
-					store: func() { g.arrayStore(t) }}
+					load:  func() { g.boxGet(sym) },
+					store: func() { g.boxPut(sym) }}
 			}
 			return lvalue{t: t, prepare: func() {},
 				load:  func() { g.code.Local(loadOp(t), g.slot(sym)) },
@@ -840,6 +831,11 @@ func (g *gen) lvalue(x syntax.Expr) lvalue {
 			if sym.OuterOf != nil {
 				// The accessor's this, as in ident.
 				return lvalue{t: t, prepare: func() { g.loadStorage(sym.OuterOf) }, recv: 1,
+					load:  func() { g.outerField(p, false) },
+					store: func() { g.outerField(p, true) }}
+			}
+			if g.fieldElsewhere(p) {
+				return lvalue{t: t, prepare: g.loadThis, recv: 1,
 					load:  func() { g.outerField(p, false) },
 					store: func() { g.outerField(p, true) }}
 			}

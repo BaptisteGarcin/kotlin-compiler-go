@@ -1,6 +1,6 @@
 // Command kc compiles a subset of Kotlin to JVM class files.
 //
-//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-Xjdk-release=version] [-Xmodule-path=path] [-Xadd-modules=modules] [-Xstring-concat=mode] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xrender-internal-diagnostic-names] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xescaping-functions=+fq,-fq] [-Xmulti-platform] [-Xfragments names -Xfragment-sources f:path,... -Xfragment-refines a:b,...] [-Xcommon-sources paths] [-XXlenient-mode] [-Xseparate-kmp-compilation] [-Xexpect-actual-classes] [-Xjvm-expose-boxed] [-Xemit-jvm-type-annotations] [-Xallow-kotlin-package] [-Xno-param-assertions] [-Xno-call-assertions] [-Xno-receiver-assertions] [-Xassertions=mode] [-XXLanguage:+Feature] [-Xname-based-destructuring=mode] [-Xexplicit-context-arguments] [-Xcontext-sensitive-resolution] [-Xcompanion-blocks] [-Xcompanion-blocks-and-extensions] [-Xcollection-literals] [-Xlocal-type-aliases] [-Xconsistent-data-class-copy-visibility] [-Xcallable-references-to-contextual] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] [-cpuprofile file] [-memprofile file] [-blockprofile file] [-features] files-or-dirs...
+//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-Xjdk-release=version] [-Xmodule-path=path] [-Xadd-modules=modules] [-Xstring-concat=mode] [-Xlambdas=mode] [-Xsam-conversions=mode] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xrender-internal-diagnostic-names] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xescaping-functions=+fq,-fq] [-Xmulti-platform] [-Xfragments names -Xfragment-sources f:path,... -Xfragment-refines a:b,...] [-Xcommon-sources paths] [-XXlenient-mode] [-Xseparate-kmp-compilation] [-Xexpect-actual-classes] [-Xjvm-expose-boxed] [-Xemit-jvm-type-annotations] [-Xallow-kotlin-package] [-Xno-param-assertions] [-Xno-call-assertions] [-Xno-receiver-assertions] [-Xassertions=mode] [-XXLanguage:+Feature] [-Xname-based-destructuring=mode] [-Xexplicit-context-arguments] [-Xcontext-sensitive-resolution] [-Xcompanion-blocks] [-Xcompanion-blocks-and-extensions] [-Xcollection-literals] [-Xlocal-type-aliases] [-Xconsistent-data-class-copy-visibility] [-Xcallable-references-to-contextual] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] [-cpuprofile file] [-memprofile file] [-blockprofile file] [-features] files-or-dirs...
 //	kc -serve [-libraries N]
 //	kc -version
 //
@@ -185,6 +185,8 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	// change's.)
 	jvmTarget := flags.String("jvm-target", "1.8", "the JVM version the class files are for, as kotlinc's -jvm-target: 1.8, or 9 to 28. Inline functions of class files built for a higher one can't be inlined")
 	jdkRelease := flags.String("Xjdk-release", "", "compile against the API of this Java release, as kotlinc's -Xjdk-release and javac's --release: 1.8 or 8, or 9 and later, read from the JDK's lib/ct.sym; also the -jvm-target, unless given (1.8 for 8)")
+	lambdas := flags.String("Xlambdas", "indy", "how lambdas of function types compile, as kotlinc's -Xlambdas: indy (the default: invokedynamic call sites, LambdaMetafactory) or class (a class of its own for each, which extends kotlin.jvm.internal.Lambda)")
+	samConversions := flags.String("Xsam-conversions", "indy", "how lambdas and function values converted to Java and fun interfaces compile, as kotlinc's -Xsam-conversions: indy (the default: invokedynamic call sites, LambdaMetafactory) or class (a class of its own for each lambda, a wrapper class for function values)")
 	stringConcat := flags.String("Xstring-concat", "", "how string templates are concatenated from -jvm-target 9, as kotlinc's -Xstring-concat: indy-with-constants (the default: StringConcatFactory.makeConcatWithConstants), indy (makeConcat) or inline (StringBuilder)")
 	explicitAPI := flags.String("Xexplicit-api", "disable", "kotlinc's explicit API mode: strict (errors) or warning (warnings) where a declaration of the public API doesn't say its visibility or its inferred type, or disable")
 	explicitReturnTypes := flags.String("XXexplicit-return-types", "disable", "as kotlinc's -XXexplicit-return-types: strict (errors) or warning (warnings) where a declaration of the public API doesn't say its inferred type, or disable")
@@ -416,12 +418,22 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	if major, _ := classfile.TargetMajor(*jvmTarget); major < classfile.Java9 && (*stringConcat == "indy" || *stringConcat == "indy-with-constants") && !*nowarn {
 		fmt.Fprintf(stderr, "kc: warning: `-Xstring-concat=%s` does nothing with JVM target `%s`.\n", *stringConcat, *jvmTarget)
 	}
+	if *samConversions != "indy" && *samConversions != "class" {
+		fmt.Fprintf(stderr, "kc: unsupported -Xsam-conversions %s: indy or class\n", *samConversions)
+		return 2, nil
+	}
+	if *lambdas != "indy" && *lambdas != "class" {
+		fmt.Fprintf(stderr, "kc: unsupported -Xlambdas %s: indy or class\n", *lambdas)
+		return 2, nil
+	}
 	opts := driver.Options{OutDir: *outDir, JVMTarget: *jvmTarget, StringConcat: *stringConcat, Jobs: *jobs, JDKHome: *jdkHome, NoJDK: *noJDK, JDKRelease: releaseNum, ModuleName: *moduleName,
 		NoJVMDefault: *jvmDefault == "disable", JVMDefaultCompat: *jvmDefault == "enable", JavaParameters: *javaParameters, Parcelize: *parcelize, Serialization: *serialization, Compose: *compose, Metro: *metro, MetroOptions: metroOptions, Debug: *debug, OptIns: optIns,
 		ExtraWarnings: *wextra, ExperimentalWarnings: *experimental, ExplicitAPI: apiMode, ExplicitReturnTypes: returnTypesMode, ReturnValues: returnValueMode, EscapingFunctions: escapingFunctions, MultiPlatform: languageFeatures.On(langfeat.MultiPlatformProjects), Lenient: *lenient, SeparateKmp: *separateKmp, ExpectActualClasses: *expectActualClasses, JvmExposeBoxed: *jvmExposeBoxed, AllowKotlinPackage: *allowKotlinPackage, APIVersion: *apiVersion, JSR305: jsr305Settings, JSpecify: jspecifyLevel, NullabilityAnnotations: nullabilityLevels,
 		Features: languageFeatures, NoWarn: *nowarn, Libraries: libs, JavaTypes: true}
 	opts.Assertions = assertions
 	opts.EmitTypeAnnotations = *emitTypeAnnotations
+	opts.LambdasClass = *lambdas == "class"
+	opts.SAMClass = *samConversions == "class"
 	if opts.Fragments, err = fragmentArgs.Fragments(); err != nil {
 		fmt.Fprintln(stderr, "kc: error:", err)
 		return 2, nil

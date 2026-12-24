@@ -851,6 +851,8 @@ Java classes directly for the rest. Also:
 - Suspend functions and coroutines aren't available.
 - Programs that use function types need the interfaces `kc` writes to
   `kc/jvm/functions/` in the output directory.
+- A `var` that lambdas, objects or local functions capture is kept in a
+  one-element array of its type, not a `kotlin.jvm.internal.Ref`.
 
 ## Inlining
 
@@ -1422,8 +1424,6 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 
 **Classes and members**
 
-- A captured `var` is kept in a one-element array, in lambdas, objects
-  and coroutines, not a `kotlin.jvm.internal.Ref`.
 - Lambda methods take and return erased types (`Object`), where
   `kotlinc`'s take the lambda's own types and let `LambdaMetafactory`
   box. They take the enclosing object before the captures, and lambdas in
@@ -1431,8 +1431,20 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   in an `init` block, and a lambda in a property's initializer, take the
   values of the `val` constructor parameters they use, where `kotlinc`'s
   read their fields.
-- Function values (not lambdas) converted to Java SAM interfaces use
-  `$sam$` wrapper classes, where `kotlinc` uses `invokedynamic`.
+- With `-Xlambdas=class`, a callable reference converted to a function
+  type is still an `invokedynamic` call site, where `kotlinc`'s is an
+  object of a class of its own that extends `FunctionReferenceImpl`. So,
+  with `-Xsam-conversions=class`, is one converted to a Java or fun
+  interface, and the class of a lambda converted to one implements the
+  interface's method with its erased types, without `kotlinc`'s bridge.
+  Where `kc` names an object expression's class differently from
+  `kotlinc` (the objects after a lambda in the same function), a lambda's
+  class can get another name than `kotlinc`'s too. A class or object
+  expression in such a lambda is nested in the lambda's enclosing class,
+  not in the lambda's class, and a lambda in the arguments of an object
+  expression's superclass constructor is created in the object's
+  constructor, not in the function around it, which reflection's
+  enclosing method and class show.
 - A lambda annotated `@JvmSerializableLambda` and converted to a fun
   interface or Java interface is compiled to `invokedynamic`, where
   `kotlinc` generates a class for it; neither is `Serializable`. Where

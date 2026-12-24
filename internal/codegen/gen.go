@@ -380,6 +380,15 @@ type Options struct {
 	// Assertions are kotlinc's options of the checks the code makes:
 	// -Xno-param-assertions and its like, and -Xassertions.
 	Assertions Assertions
+	// LambdasClass is kotlinc's -Xlambdas=class: a lambda of a function
+	// type is an object of a class of its own (see classLambda), not of
+	// an invokedynamic call site.
+	LambdasClass bool
+	// SAMClass is kotlinc's -Xsam-conversions=class: a lambda converted
+	// to a Java or fun interface is an object of a class of its own, and
+	// a function value converted to a Java interface is wrapped in a
+	// class (see samWrapper), not an invokedynamic call site.
+	SAMClass bool
 }
 
 // ProgramClasses returns the named classes the files declare, nested

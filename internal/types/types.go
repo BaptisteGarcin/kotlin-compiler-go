@@ -320,7 +320,8 @@ type VarSym struct {
 	Kind      VarKind
 	Mutable   bool
 	// Captured is set when a lambda uses a Local or Param. A captured var
-	// is kept in a one-element array that the lambda shares.
+	// is kept in a kotlin.jvm.internal.Ref holder that the lambda shares
+	// (a one-element array without the standard library).
 	Captured bool
 	Owner    *ClassSym // Prop, Static
 	Facade   string    // Global: internal name of the file facade class
@@ -657,7 +658,8 @@ func (v *VarSym) FieldClass() string {
 }
 
 // Boxed reports whether v is a var captured by a lambda, or a val a
-// lambda assigns, which is kept in a one-element array.
+// lambda assigns, which is kept in a kotlin.jvm.internal.Ref holder (a
+// one-element array without the standard library).
 func (v *VarSym) Boxed() bool { return v.Captured && (v.Mutable || v.InitInLambda) && v.Kind == Local }
 
 // UnitLocal reports whether v is a local of type Unit, which has no

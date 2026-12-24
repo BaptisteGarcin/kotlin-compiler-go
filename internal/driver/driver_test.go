@@ -336,6 +336,7 @@ func flagOptions(opts *Options, flags []string) {
 	opts.JavaParameters = slices.Contains(flags, "-java-parameters")
 	opts.JvmExposeBoxed = slices.Contains(flags, "-Xjvm-expose-boxed")
 	opts.AllowKotlinPackage = slices.Contains(flags, "-Xallow-kotlin-package")
+	opts.LambdasClass = slices.Contains(flags, "-Xlambdas=class")
 	if i := slices.Index(flags, "-jvm-target"); i >= 0 && i+1 < len(flags) {
 		opts.JVMTarget = flags[i+1]
 	}

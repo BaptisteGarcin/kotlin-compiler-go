@@ -1,0 +1,18 @@
+2
+24
+nested 10
+18
+2
+kept
+top
+[a, b]
+lambdasclass.StdlibLambdasClassKt$main$a$1
+lambdasclass.StdlibLambdasClassKt$main$b$1
+lambdasclass.StdlibLambdasClassKt$main$inc$1
+kotlin.jvm.internal.Lambda
+Function0<java.lang.Integer>
+Function2<java.lang.String, java.lang.Integer, java.lang.Integer>
+false
+obj
+[3, 2, 1]
+[2, 4, 6]
