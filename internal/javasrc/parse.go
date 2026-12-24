@@ -24,11 +24,31 @@ type File struct {
 	Module *ModuleDecl
 }
 
-// ModuleDecl is a module declaration: its name, dotted, and its
-// annotations. Its directives aren't read.
+// ModuleDecl is a module declaration: its name, dotted, its annotations,
+// and its requires and exports directives, which make the module graph
+// (see classpath.ModuleDesc). Its opens, uses and provides directives
+// aren't kept.
 type ModuleDecl struct {
 	Name        string
 	Annotations []*Annotation
+	Requires    []ModuleRequire
+	Exports     []ModuleExport
+}
+
+// ModuleRequire is a module declaration's requires directive: the
+// module it reads, and whether the modules that read it read that one
+// too (requires transitive).
+type ModuleRequire struct {
+	Module     string
+	Transitive bool
+	Static     bool
+}
+
+// ModuleExport is a module declaration's exports directive: a package,
+// dotted, and the modules it is exported to, or none if to all.
+type ModuleExport struct {
+	Package string
+	To      []string
 }
 
 // Import is an import declaration.
@@ -346,6 +366,7 @@ func (p *parser) compilationUnit() {
 			}
 			p.next() // module
 			p.file.Module = &ModuleDecl{Name: p.qualified(), Annotations: mods.Annotations}
+			p.moduleBody(p.file.Module)
 			return
 		}
 		c := p.typeDecl(mods, nil)
@@ -354,6 +375,59 @@ func (p *parser) compilationUnit() {
 		}
 		p.file.Classes = append(p.file.Classes, c)
 		mods = p.modifiers()
+	}
+}
+
+// moduleBody parses the directives of module declaration m, between
+// braces. A directive it can't read ends them: the module keeps those
+// before it.
+func (p *parser) moduleBody(m *ModuleDecl) {
+	defer func() {
+		if r := recover(); r != nil {
+			if _, ok := r.(parseError); !ok {
+				panic(r)
+			}
+		}
+	}()
+	p.expect("{")
+	for !p.is("}") && p.tok().kind != tEOF {
+		switch {
+		case p.accept(";"):
+		case p.isWord("requires"):
+			p.next()
+			r := ModuleRequire{}
+			// requires transitive; reads a module named transitive.
+			for (p.isWord("transitive") || p.isWord("static")) && p.peek(1).kind == tIdent {
+				if p.next().text == "transitive" {
+					r.Transitive = true
+				} else {
+					r.Static = true
+				}
+			}
+			r.Module = p.qualified()
+			p.expect(";")
+			m.Requires = append(m.Requires, r)
+		case p.isWord("exports") || p.isWord("opens"):
+			exports := p.next().text == "exports"
+			e := ModuleExport{Package: p.qualified()}
+			if p.isWord("to") {
+				p.next()
+				e.To = append(e.To, p.qualified())
+				for p.accept(",") {
+					e.To = append(e.To, p.qualified())
+				}
+			}
+			p.expect(";")
+			if exports {
+				m.Exports = append(m.Exports, e)
+			}
+		default:
+			// uses and provides, which name classes.
+			for !p.is(";") && !p.is("}") && p.tok().kind != tEOF {
+				p.next()
+			}
+			p.accept(";")
+		}
 	}
 }
 

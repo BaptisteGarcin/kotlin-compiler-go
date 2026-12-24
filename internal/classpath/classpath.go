@@ -54,7 +54,11 @@ type entry struct {
 // its root, or a module-info.java of the sources. Its classes see what
 // its annotations say of their code, as jSpecify's @NullMarked.
 type Module struct {
-	info func() (*classfile.Info, error)
+	info func() (*classfile.Info, error) // nil if it has no module-info
+	// desc is the module in the module system, which a compile of a
+	// named module, or of the module path's modules, sees: see
+	// OpenModules. It is nil otherwise.
+	desc *ModuleDesc
 }
 
 // newModule returns the module of the module-info.class data reads.
@@ -85,7 +89,7 @@ func (p *Path) Module(name string) (*classfile.Info, error) {
 		}
 		return nil, nil
 	}
-	if e.module == nil {
+	if e.module == nil || e.module.info == nil {
 		return nil, nil
 	}
 	return e.module.info()
@@ -137,6 +141,11 @@ type Path struct {
 	// merged caches Classes's merge of an overlay's packages with its
 	// base's: string -> []string.
 	merged sync.Map
+	// mods is the Java module graph of a path OpenModules opened, and
+	// rootModules the modules of its entries that are modules of it, by
+	// their cleaned paths.
+	mods        *modules
+	rootModules map[string]*ModuleDesc
 
 	// own caches the classes p reads from sources that aren't shared:
 	// those of a jar or the JDK's image are cached in the store's file,
@@ -178,6 +187,10 @@ type jdkImage interface {
 	// exported reports whether the module of pkg exports it to all
 	// modules, and returns the module.
 	exported(pkg string) (module string, ok bool)
+	// moduleOf returns the module of package pkg, or "", and
+	// moduleDescs the image's modules, by name.
+	moduleOf(pkg string) string
+	moduleDescs() map[string]*ModuleDesc
 }
 
 // Counter accumulates a count and a duration from several goroutines.
@@ -215,6 +228,11 @@ func Open(jdkHome string, entries []string, friends ...string) (*Path, error) {
 // which javac's --release reads. A release that is the JDK's own is its
 // module image's.
 func OpenRelease(jdkHome string, release int, entries []string, friends ...string) (*Path, error) {
+	return openPath(jdkHome, release, entries, friends, nil)
+}
+
+// openPath is OpenRelease, and OpenModules if mo isn't nil.
+func openPath(jdkHome string, release int, entries, friends []string, mo *ModuleOptions) (*Path, error) {
 	start := time.Now()
 	// The JDK has about 28,000 classes in 1,000 packages.
 	p := &Path{
@@ -244,6 +262,13 @@ func OpenRelease(jdkHome string, release int, entries []string, friends ...strin
 			}
 		}
 	}
+	if mo != nil {
+		if err := p.readModuleRoots(mo, entries); err != nil {
+			p.Close()
+			closeJDK()
+			return nil, err
+		}
+	}
 	if err := p.addEntries(entries, friends); err != nil {
 		p.Close()
 		closeJDK()
@@ -257,6 +282,14 @@ func OpenRelease(jdkHome string, release int, entries []string, friends ...strin
 		}
 		p.files = append(p.files, r.f)
 		p.image, p.jdk = r.f.image, r.f.jdk
+	}
+	if mo != nil {
+		if err := p.addEntries(p.resolveModules(mo, entries), friends); err != nil {
+			p.Close()
+			return nil, err
+		}
+	}
+	if p.jdk != nil {
 		// The entries' classes hide the JDK's, which are duplicates.
 		for name := range p.classes {
 			if _, dup := p.jdk[name]; dup {
@@ -329,7 +362,7 @@ func (p *Path) lookup(name string) (entry, bool) {
 		return e, true
 	}
 	loc, ok := p.jdk[name]
-	if !ok {
+	if !ok || p.mods != nil && !p.jdkVisible(name) {
 		return entry{}, false
 	}
 	return p.image.entry(loc), true
@@ -338,7 +371,7 @@ func (p *Path) lookup(name string) (entry, bool) {
 // inJDK reports whether name is a class of p's own that p reads from the
 // JDK's image: one of the image's that classes doesn't hide.
 func (p *Path) inJDK(name string) bool {
-	if _, ok := p.jdk[name]; !ok {
+	if _, ok := p.jdk[name]; !ok || p.mods != nil && !p.jdkVisible(name) {
 		return false
 	}
 	_, hidden := p.classes[name]
@@ -351,6 +384,9 @@ func (p *Path) eachName(f func(name string)) {
 		f(name)
 	}
 	for name := range p.jdk {
+		if p.mods != nil && !p.jdkVisible(name) {
+			continue
+		}
 		if p.jdkHidden > 0 {
 			if _, hidden := p.classes[name]; hidden {
 				continue
@@ -668,7 +704,7 @@ func (p *Path) HasPackage(pkg string) bool {
 	if p.packages[pkg] {
 		return true
 	}
-	if p.image != nil && p.image.hasPackage(pkg) {
+	if p.image != nil && p.image.hasPackage(pkg) && p.jdkPackageVisible(pkg) {
 		return true
 	}
 	return p.base != nil && p.base.HasPackage(pkg)

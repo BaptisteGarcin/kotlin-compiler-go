@@ -1,6 +1,6 @@
 // Command kc compiles a subset of Kotlin to JVM class files.
 //
-//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-Xjdk-release=version] [-Xstring-concat=mode] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xrender-internal-diagnostic-names] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xescaping-functions=+fq,-fq] [-Xmulti-platform] [-Xfragments names -Xfragment-sources f:path,... -Xfragment-refines a:b,...] [-Xcommon-sources paths] [-XXlenient-mode] [-Xseparate-kmp-compilation] [-Xexpect-actual-classes] [-Xjvm-expose-boxed] [-Xallow-kotlin-package] [-XXLanguage:+Feature] [-Xname-based-destructuring=mode] [-Xexplicit-context-arguments] [-Xcontext-sensitive-resolution] [-Xcompanion-blocks] [-Xcompanion-blocks-and-extensions] [-Xcollection-literals] [-Xlocal-type-aliases] [-Xcallable-references-to-contextual] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] [-cpuprofile file] [-memprofile file] [-blockprofile file] [-features] files-or-dirs...
+//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-Xjdk-release=version] [-Xmodule-path=path] [-Xadd-modules=modules] [-Xstring-concat=mode] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xrender-internal-diagnostic-names] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xescaping-functions=+fq,-fq] [-Xmulti-platform] [-Xfragments names -Xfragment-sources f:path,... -Xfragment-refines a:b,...] [-Xcommon-sources paths] [-XXlenient-mode] [-Xseparate-kmp-compilation] [-Xexpect-actual-classes] [-Xjvm-expose-boxed] [-Xallow-kotlin-package] [-XXLanguage:+Feature] [-Xname-based-destructuring=mode] [-Xexplicit-context-arguments] [-Xcontext-sensitive-resolution] [-Xcompanion-blocks] [-Xcompanion-blocks-and-extensions] [-Xcollection-literals] [-Xlocal-type-aliases] [-Xcallable-references-to-contextual] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] [-cpuprofile file] [-memprofile file] [-blockprofile file] [-features] files-or-dirs...
 //	kc -serve [-libraries N]
 //	kc -version
 //
@@ -140,6 +140,8 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	flags.StringVar(&classPath, "cp", "", "class path: jars and directories separated by "+string(os.PathListSeparator))
 	flags.StringVar(&classPath, "classpath", "", "same as -cp")
 	friendPaths := flags.String("friend-paths", "", "entries of the class path whose internal declarations are visible, as a unit test's main code (kotlinc's -Xfriend-paths), separated by "+string(os.PathListSeparator))
+	modulePath := flags.String("Xmodule-path", "", "jars and directories of Java modules, separated by the path list separator, as kotlinc's -Xmodule-path: the modules of the unnamed module's graph (see -Xadd-modules) or those a named module, of a module-info.java of the Java sources, reads")
+	addModules := flags.String("Xadd-modules", "", "modules, separated by commas, that the module graph has besides those the compile's module reads, as kotlinc's -Xadd-modules: ALL-MODULE-PATH for all of -Xmodule-path's")
 	javaRoots := flags.String("Xjava-source-roots", "", "directories of Java sources, separated by commas, as kotlinc's -Xjava-source-roots: the Kotlin code sees a top-level class of one only in the file its name puts it in, <package's directories>/<Name>.java")
 	buildPaths := flags.String("build-cp", "", "entries of the class path that the build writes, as its earlier modules' jars and class directories, separated by "+string(os.PathListSeparator)+": kc -serve reads them anew for each compile over the others, which it keeps")
 	jdkHome := flags.String("jdk-home", "", "JDK whose classes to use (default: $JAVA_HOME, or the java command on PATH)")
@@ -410,6 +412,12 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	}
 	if *friendPaths != "" {
 		opts.FriendPaths = filepath.SplitList(*friendPaths)
+	}
+	if *modulePath != "" {
+		opts.ModulePath = filepath.SplitList(*modulePath)
+	}
+	if *addModules != "" {
+		opts.AddModules = strings.Split(*addModules, ",")
 	}
 	if *javaRoots != "" {
 		opts.JavaSourceRoots = strings.Split(*javaRoots, ",")

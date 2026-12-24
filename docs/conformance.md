@@ -355,10 +355,14 @@ Four things differ from the test infrastructure:
   sources that a later one depends on are compiled with javac as a
   module, on the module path. java9-annotations, which they require
   (`requires java9_annotations`), is compiled with its own
-  `module-info.java`. Of these, only those of `foreignAnnotationsTests/`
-  run, which test a module's annotations, as jSpecify's `@NullMarked` on
-  one (`java11Tests/jspecify/moduleAnnotations/`); the others test what
-  a module reads and exports, which `kc` doesn't check, and are skipped.
+  `module-info.java`; a jar of the class path that is a named module, as
+  the standard library, is on javac's module path, and the module's
+  Kotlin classes, which kc compiled, patch it (`--patch-module`). A
+  module with `FORCE_COMPILE_AS_JAVA_MODULE` and no `module-info.java`,
+  the unnamed module, has its dependencies on the module path
+  (`-Xmodule-path`) and not on the class path, and its
+  `ADDITIONAL_JAVA_MODULES` are `-Xadd-modules`, as the test
+  infrastructure's `JvmEnvironmentConfigurator` sets them up.
 - **Switched-off backend errors.** A test that switches off
   `CONFLICTING_JVM_DECLARATIONS`, `CONFLICTING_INHERITED_JVM_DECLARATIONS`
   or `ACCIDENTAL_OVERRIDE` with the `DIAGNOSTICS` directive still runs

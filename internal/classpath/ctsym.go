@@ -39,6 +39,7 @@ type ctSym struct {
 	packages    map[string]string
 	moduleInfos map[string]entry
 	exports     func() map[string]bool
+	descs       func() map[string]*ModuleDesc
 	c           caches
 }
 
@@ -54,6 +55,10 @@ func (s *ctSym) hasPackage(pkg string) bool {
 	_, ok := s.packages[pkg]
 	return ok
 }
+
+func (s *ctSym) moduleOf(pkg string) string { return s.packages[pkg] }
+
+func (s *ctSym) moduleDescs() map[string]*ModuleDesc { return s.descs() }
 
 func (s *ctSym) exported(pkg string) (module string, ok bool) {
 	return exportedFrom(pkg, s.packages, s.moduleInfos, s.exports)
@@ -112,6 +117,7 @@ func openCtSym(path string, release int) (s *ctSym, classes map[string]uint64, o
 	}
 	s = &ctSym{r: r, packages: map[string]string{}, moduleInfos: map[string]entry{}}
 	s.exports = sync.OnceValue(func() map[string]bool { return moduleExports(s, s.moduleInfos) })
+	s.descs = sync.OnceValue(func() map[string]*ModuleDesc { return readJDKModules(s, s.moduleInfos, true) })
 	code := releaseCode(release)
 	byModule := own >= 12
 	classes = make(map[string]uint64, 1<<15)
