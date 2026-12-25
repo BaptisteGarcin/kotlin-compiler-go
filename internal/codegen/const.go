@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
-	"unicode/utf16"
 	"unicode/utf8"
 
 	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
@@ -259,7 +258,7 @@ func (ev evaluator) of(e syntax.Expr, depth int) (any, bool) {
 			// A constant String's length, in UTF-16 units: "abc".length.
 			if v, ok := ev.of(e.X, depth+1); ok {
 				if s, ok := v.(string); ok {
-					return int64(len(utf16.Encode([]rune(s)))), true
+					return int64(len(cf.Units(s))), true
 				}
 			}
 			return nil, false
@@ -273,6 +272,9 @@ func (ev evaluator) of(e syntax.Expr, depth int) (any, bool) {
 			}
 			if e.Builtin == types.RefName {
 				if l, ok := e.X.(*syntax.Lambda); ok && l.Ref != nil {
+					if l.Ref.Shown {
+						return nil, false
+					}
 					return l.RefName(), true // O::f.name, which doesn't read O
 				}
 				return ev.of(e.X, depth+1) // ::f.name, the literal
@@ -681,7 +683,7 @@ func (ev evaluator) constBinary(e *syntax.Binary, depth int) (any, bool) {
 		if !ok {
 			return nil, false
 		}
-		return x.(string) + s, true
+		return cf.JoinSurrogates(x.(string) + s), true
 	}
 	t := e.Type()
 	switch {
@@ -883,7 +885,7 @@ func constString(v any, t types.Type) (string, bool) {
 		return strconv.FormatInt(i, 10), ok
 	case types.Char:
 		i, ok := v.(int64)
-		return string(rune(i)), ok && (i < 0xD800 || i > 0xDFFF)
+		return string(cf.AppendChar(nil, rune(i))), ok
 	case types.Bool:
 		i, ok := v.(int64)
 		return strconv.FormatBool(i != 0), ok

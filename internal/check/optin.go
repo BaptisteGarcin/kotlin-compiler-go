@@ -1931,7 +1931,9 @@ func (w *optWalker) visit(n any) bool {
 			}
 		}
 	case *syntax.Call:
-		w.call(n)
+		if n.Explain == nil { // the overload power-assert picks isn't written
+			w.call(n)
+		}
 	case *syntax.Binary:
 		if n.Call != nil {
 			w.call(n.Call)
@@ -1960,6 +1962,11 @@ func (w *optWalker) visit(n any) bool {
 func (w *optWalker) call(n *syntax.Call) {
 	if n == nil {
 		return
+	}
+	if n.Explained != nil {
+		as := *n
+		as.Sym, as.Explained = n.Explained.Sym, nil
+		n = &as
 	}
 	if f := n.Sym; f != nil && f.Abstract && (f.Declared != nil || isInlineDecl(f)) {
 		// An abstract inline member, whose DECLARATION_CANT_BE_INLINED a

@@ -11,19 +11,21 @@ import (
 
 // The ids of kotlinc's plugins that take annotations, in -P.
 const (
-	allOpenPluginID    = "org.jetbrains.kotlin.allopen"
-	noArgPluginID      = "org.jetbrains.kotlin.noarg"
-	receiverPluginID   = "org.jetbrains.kotlin.samWithReceiver"
-	assignmentPluginID = "org.jetbrains.kotlin.assignment"
+	allOpenPluginID     = "org.jetbrains.kotlin.allopen"
+	noArgPluginID       = "org.jetbrains.kotlin.noarg"
+	receiverPluginID    = "org.jetbrains.kotlin.samWithReceiver"
+	powerAssertPluginID = "org.jetbrains.kotlin.powerassert"
+	assignmentPluginID  = "org.jetbrains.kotlin.assignment"
 )
 
 // pluginOptions are the compiler plugins' options, from -P. The all-open
-// no-arg, sam-with-receiver and assignment plugins are on if they have annotations.
+// no-arg, sam-with-receiver and assignment plugins are on if they have
+// annotations, and power-assert if it has functions.
 type pluginOptions struct {
-	metro                       map[string]string
-	allOpen, noArg              []string // the annotations' qualified names
-	noArgInit                   bool
-	samWithReceiver, assignment []string
+	metro                                    map[string]string
+	allOpen, noArg                           []string // the annotations' qualified names
+	noArgInit                                bool
+	samWithReceiver, assignment, powerAssert []string
 }
 
 // set reads v, options of kotlinc's -P: plugin:<id>:<key>=<value>, or
@@ -67,6 +69,12 @@ func (o *pluginOptions) option(v string) error {
 				return nil
 			}
 			return fmt.Errorf("unsupported option %s of plugin %s: only annotation, preset and invokeInitializers", key, id)
+		case powerAssertPluginID:
+			if key != "function" {
+				return fmt.Errorf("unsupported option %s of plugin %s: only function", key, id)
+			}
+			o.powerAssert = addNames(o.powerAssert, value)
+			return nil
 		case receiverPluginID, assignmentPluginID:
 			if key != "annotation" {
 				return fmt.Errorf("unsupported option %s of plugin %s: only annotation", key, id)
@@ -79,7 +87,7 @@ func (o *pluginOptions) option(v string) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("unsupported plugin option %s: only plugin:<id>:key=value of %s", v, strings.Join([]string{driver.MetroPluginID, allOpenPluginID, noArgPluginID, receiverPluginID, assignmentPluginID}, ", "))
+	return fmt.Errorf("unsupported plugin option %s: only plugin:<id>:key=value of %s", v, strings.Join([]string{driver.MetroPluginID, allOpenPluginID, noArgPluginID, receiverPluginID, assignmentPluginID, powerAssertPluginID}, ", "))
 }
 
 func addPreset(names *[]string, presets map[string][]string, id, preset string) error {

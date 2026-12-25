@@ -2,11 +2,11 @@ package codegen
 
 import (
 	"cmp"
+	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"math"
 	"strconv"
 	"strings"
 	"unicode"
-	"unicode/utf16"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -295,7 +295,7 @@ func applyConst(name string, x any, xt types.Type, args []any, argTypes []types.
 		if !ok1 || !ok2 || xt.K != types.String {
 			return nil, false
 		}
-		u := utf16.Encode([]rune(s))
+		u := cf.Units(s)
 		if i < 0 || i >= int64(len(u)) {
 			return nil, false
 		}
@@ -566,7 +566,7 @@ func compareConst(x any, xt types.Type, y any, yt types.Type) (int, bool) {
 // javaStringCompare compares s and t as Java's String.compareTo does: the
 // difference of their first different UTF-16 units, or of their lengths.
 func javaStringCompare(s, t string) int {
-	a, b := utf16.Encode([]rune(s)), utf16.Encode([]rune(t))
+	a, b := cf.Units(s), cf.Units(t)
 	for i := range min(len(a), len(b)) {
 		if a[i] != b[i] {
 			return int(a[i]) - int(b[i])

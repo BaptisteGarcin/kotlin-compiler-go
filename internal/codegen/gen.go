@@ -37,6 +37,12 @@ type loopLabels struct {
 }
 
 type gen struct {
+	// explain are the calls around the code that the power-assert plugin
+	// gives a message, explaining the innermost expression of theirs
+	// being generated and explained the one that is to be generated next,
+	// without keeping its value again.
+	explain               *explains
+	explaining, explained syntax.Expr
 	// preArgs are the value arguments of calls that explicitContextArgs
 	// evaluated, and the locals that hold them.
 	preArgs map[syntax.Expr]int

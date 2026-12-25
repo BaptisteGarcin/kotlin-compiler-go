@@ -12,6 +12,8 @@ import (
 // File is a parsed source file.
 type File struct {
 	Path string
+	// Src is the source, which the driver sets for the power-assert plugin.
+	Src string
 	// Lines is the number of the file's lines, as kotlinc counts them in
 	// an SMAP: one more than its newlines.
 	Lines    int
@@ -2151,6 +2153,16 @@ type Index struct {
 	Call *Call // x.get(args), or x.set(args, value) for an assignment
 }
 
+// Explain is what a call that the power-assert plugin gives a message
+// keeps the values of: that of the expression, or
+// *WhenCond, At i goes to the i-th
+// element of the array Var, and the N+i-th tells that it was evaluated.
+type Explain struct {
+	Var *types.VarSym
+	N   int
+	At  map[any]int
+}
+
 type Call struct {
 	exprBase
 	Fun      Expr       // *Ident or *Member, or any expression if Invoke
@@ -2188,6 +2200,11 @@ type Call struct {
 	Safe    bool
 	SafeDot Pos
 	Stmts   []Stmt
+	// Explained is set by the checker on a call that the power-assert
+	// plugin gives a message: the call as it was, where Stmts end with the
+	// one made instead, on which Explain is set.
+	Explained *Call
+	Explain   *Explain
 	// Outer is set by the checker on a call of an inner class's
 	// constructor: the instance of the outer class it is in, which the
 	// constructor takes first.
@@ -2484,6 +2501,9 @@ type CallableRef struct {
 	Type  *TypeRef // the left side when it has type arguments
 	Name  string
 	NameP Pos // where Name is written
+	// Shown is set on a reference whose value power-assert shows, which is
+	// then evaluated even where its name is all that is read.
+	Shown bool
 
 	// Set by the checker.
 	Bound     *types.VarSym // a local holding a bound receiver, x in x::m

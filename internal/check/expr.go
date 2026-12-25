@@ -72,7 +72,7 @@ func safeUnitCall(x syntax.Expr, t types.Type) bool {
 
 // rangeExpr checks an expression in a position where ranges are allowed.
 func (c *Checker) rangeExpr(x syntax.Expr) types.Type {
-	c.allowRange = true
+	c.allowRange = !c.explaining // power-assert shows its value
 	return c.expr(c.standalone(x), noWant)
 }
 

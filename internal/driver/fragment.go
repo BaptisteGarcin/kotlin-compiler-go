@@ -197,6 +197,9 @@ func fragmentViews(frontend string, paths, srcs []string, lib *check.Library, jo
 				ok = false
 				break
 			}
+			if len(lib.PowerAssert) > 0 {
+				f.Src = srcs[i]
+			}
 			files = append(files, f)
 			if of[i] == k {
 				only[f] = true

@@ -1612,6 +1612,11 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 
 **Compiler plugins**
 
+- The power-assert plugin leaves a call in a lambda whose types come from
+  builder inference (`buildList { assert(add(1)) }`) without its message.
+  The `@PowerAssert` annotation and its runtime library, for functions
+  that take a `CallExplanation`, are not applied: only the functions the
+  `function` option names.
 - The parcelize plugin reads a `FileDescriptor` with
   `Parcel.readFileDescriptor()`, which returns a `ParcelFileDescriptor`.
   `kotlinc` casts it to `FileDescriptor`, which fails, except for the

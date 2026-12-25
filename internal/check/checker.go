@@ -8,6 +8,7 @@ import (
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
+	"github.com/barteo/kotlin-compiler-go/psi"
 )
 
 var builtins = map[string]*types.FunSym{
@@ -139,6 +140,13 @@ type Checker struct {
 	// intersection override of a property of this smart cast to a
 	// subclass (see castThisProp), which don't initialize it.
 	castThisAssigns map[syntax.Expr]bool
+	// powerTrial is set while powerCall checks a copy of a call, and
+	// powerTree is the file's psi tree, once it needs it.
+	powerTrial bool
+	// explaining is set while the arguments of a call that power-assert
+	// explains are checked.
+	explaining bool
+	powerTree  *psi.Snapshot
 	// annotated is what annotatedClasses.has found for this file.
 	annotated map[annotatedKey]bool
 	// writtenTargets are the targets of assignments, x = v and x += v,

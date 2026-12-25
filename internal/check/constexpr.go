@@ -2,10 +2,10 @@ package check
 
 import (
 	"cmp"
+	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"slices"
 	"strings"
 	"unicode"
-	"unicode/utf16"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
@@ -598,7 +598,7 @@ func outOfBounds(s, i syntax.Expr) bool {
 			v, ok2 = lit.Val, true
 		}
 	}
-	return ok1 && ok2 && (v < 0 || v >= int64(len(utf16.Encode([]rune(str)))))
+	return ok1 && ok2 && (v < 0 || v >= int64(len(cf.Units(str))))
 }
 
 // blankTrimMargin reports whether x is a call of the standard library's

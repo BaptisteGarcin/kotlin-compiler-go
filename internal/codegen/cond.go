@@ -9,6 +9,17 @@ import (
 // Conditions are generated as jumps: cond jumps to l if x evaluates to
 // jumpIf and falls through otherwise.
 func (g *gen) cond(x syntax.Expr, l *cf.Label, jumpIf bool) {
+	if g.explain != nil {
+		if e, _ := g.explain.of(x); e != nil && g.explaining != x {
+			g.exprAs(x, types.BoolType)
+			if jumpIf {
+				g.code.Jump(cf.IFNE, l)
+			} else {
+				g.code.Jump(cf.IFEQ, l)
+			}
+			return
+		}
+	}
 	switch x := x.(type) {
 	case *syntax.BoolLit:
 		if x.Val == jumpIf {
@@ -450,7 +461,7 @@ type safeEqual struct {
 // v isn't evaluated and the result is false for ==, true for !=. A
 // constant v may come first: 0 == a?.b. It reports whether x is one.
 func (g *gen) safeEquals(x *syntax.Binary, l *cf.Label, jumpIf bool) bool {
-	if x.Op != syntax.EQ && x.Op != syntax.NE {
+	if x.Op != syntax.EQ && x.Op != syntax.NE || g.explain != nil {
 		return false
 	}
 	left, right := x.X, x.Y

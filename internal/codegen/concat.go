@@ -1,8 +1,8 @@
 package codegen
 
 import (
+	"slices"
 	"strings"
-	"unicode/utf16"
 
 	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
@@ -66,16 +66,21 @@ func (g *gen) concatMode() string {
 // stringConcat generates a concatenation, x: a string template, String +
 // or String.plus.
 func (g *gen) stringConcat(x syntax.Expr) {
-	g.concat(concatItems(x), false)
+	g.concat(g.concatItems(x), false)
 }
 
 // concatItems returns the arguments of concatenation x, flattened and
 // with adjacent constants folded, as kotlinc's.
-func concatItems(x syntax.Expr) []concatItem {
+func (g *gen) concatItems(x syntax.Expr) []concatItem {
 	var items []concatItem
 	var add func(e syntax.Expr)
 	add = func(e syntax.Expr) {
-		if s, ok := concatConst(e); ok {
+		kept, _ := g.explain.of(e)
+		if kept != nil && e != x {
+			items = append(items, concatItem{x: e, t: e.Type()})
+			return
+		}
+		if s, ok := concatConst(e); ok && (kept == nil || !partsShown(g, e)) {
 			items = append(items, constItem(s))
 			return
 		}
@@ -110,12 +115,24 @@ func concatItems(x syntax.Expr) []concatItem {
 	return foldConcat(items)
 }
 
+// partsShown reports whether power-assert shows a part of template e.
+func partsShown(g *gen, e syntax.Expr) bool {
+	l, ok := e.(*syntax.StringLit)
+	return ok && slices.ContainsFunc(l.Parts, func(p syntax.TmplPart) bool {
+		if p.X == nil {
+			return false
+		}
+		shown, _ := g.explain.of(p.X)
+		return shown != nil
+	})
+}
+
 // foldConcat joins adjacent constants.
 func foldConcat(items []concatItem) []concatItem {
 	var out []concatItem
 	for _, it := range items {
 		if n := len(out); it.isConst && n > 0 && out[n-1].isConst {
-			out[n-1].s += it.s
+			out[n-1].s = cf.JoinSurrogates(out[n-1].s + it.s)
 			continue
 		}
 		out = append(out, it)
@@ -317,7 +334,7 @@ func plainAppend(t types.Type) string {
 func (g *gen) appendItem(it concatItem) {
 	sb := "java/lang/StringBuilder"
 	if it.isConst {
-		if u := utf16.Encode([]rune(it.s)); len(u) == 1 {
+		if u := cf.Units(it.s); len(u) == 1 {
 			g.code.Iconst(int32(u[0])) // append(C), as kotlinc's
 			g.code.Invoke(cf.INVOKEVIRTUAL, sb, "append", "(C)L"+sb+";")
 			return

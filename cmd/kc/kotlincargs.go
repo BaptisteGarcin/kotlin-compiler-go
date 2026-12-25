@@ -63,7 +63,7 @@ var pluginJars = []struct{ prefix, flag string }{
 	{"kotlin-parcelize-compiler", "-parcelize"}, {"parcelize-compiler", "-parcelize"},
 	{"kotlin-compose-compiler-plugin", "-compose"}, {"compose-compiler-plugin", "-compose"},
 	{"kotlin-allopen-compiler-plugin", ""}, {"allopen-compiler-plugin", ""}, {"kotlin-noarg-compiler-plugin", ""}, {"noarg-compiler-plugin", ""},
-	{"kotlin-sam-with-receiver-compiler-plugin", ""}, {"sam-with-receiver-compiler-plugin", ""}, {"kotlin-assignment-compiler-plugin", ""}, {"assignment-compiler-plugin", ""},
+	{"kotlin-sam-with-receiver-compiler-plugin", ""}, {"sam-with-receiver-compiler-plugin", ""}, {"kotlin-assignment-compiler-plugin", ""}, {"assignment-compiler-plugin", ""}, {"kotlin-power-assert-compiler-plugin", ""}, {"power-assert-compiler-plugin", ""},
 	{"kotlin-scripting-", ""},
 }
 
@@ -207,7 +207,7 @@ jars:
 				continue jars
 			}
 		}
-		return nil, fmt.Errorf("kc doesn't have the compiler plugin %s: only all-open, no-arg, sam-with-receiver, assignment, serialization, parcelize, Compose and, with -metro, Metro", jar)
+		return nil, fmt.Errorf("kc doesn't have the compiler plugin %s: only all-open, no-arg, sam-with-receiver, assignment, power-assert, serialization, parcelize, Compose and, with -metro, Metro", jar)
 	}
 	return out, nil
 }

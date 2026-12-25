@@ -186,7 +186,7 @@ func ModifiedUTF8Len(s string) int {
 			i++
 			continue
 		}
-		r, w := utf8.DecodeRuneInString(s[i:])
+		r, w := nextRune(s, i)
 		n += runeLen(r)
 		i += w
 	}
@@ -211,13 +211,15 @@ func runeLen(r rune) int {
 func SplitString(s string) []string {
 	var parts []string
 	start, n := 0, 0
-	for i, r := range s {
+	for i := 0; i < len(s); {
+		r, w := nextRune(s, i)
 		l := runeLen(r)
 		if n+l > MaxStringConstant {
 			parts = append(parts, s[start:i])
 			start, n = i, 0
 		}
 		n += l
+		i += w
 	}
 	return append(parts, s[start:])
 }
@@ -233,7 +235,9 @@ func appendModifiedUTF8(out []byte, s string) []byte {
 	if ascii {
 		return append(out, s...)
 	}
-	for _, r := range s {
+	for i := 0; i < len(s); {
+		r, w := nextRune(s, i)
+		i += w
 		switch {
 		case r != 0 && r < 0x80:
 			out = append(out, byte(r))

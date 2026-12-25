@@ -50,6 +50,9 @@ type Library struct {
 	// SamWithReceiver and Assignment are the qualified names of the
 	// annotations of the plugins of those names: see smallplugins.go.
 	SamWithReceiver, Assignment []string
+	// PowerAssert are the qualified names of the functions of the
+	// power-assert plugin: see powerassert.go.
+	PowerAssert []string
 	// Serialization is set, by EnableSerialization, to compile as kotlinc
 	// does with the kotlinx.serialization compiler plugin: see
 	// serialization.go.

@@ -5,6 +5,8 @@ import (
 	"sync"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 )
 
 // lexer turns source into tokens. Newlines are significant in Kotlin, so
@@ -662,7 +664,7 @@ func (lx *lexer) str(p Pos) {
 	var sb strings.Builder
 	flush := func() {
 		if sb.Len() > 0 {
-			parts = append(parts, StrPart{Lit: sb.String()})
+			parts = append(parts, StrPart{Lit: classfile.JoinSurrogates(sb.String())})
 			sb.Reset()
 		}
 	}
@@ -703,7 +705,7 @@ func (lx *lexer) str(p Pos) {
 					lx.errorf(ep, "invalid unicode escape")
 				}
 				lx.advance(4)
-				sb.WriteRune(r)
+				sb.Write(classfile.AppendChar(nil, r))
 			default:
 				lx.errorf(ep, "illegal escape: \\"+string(e))
 			}

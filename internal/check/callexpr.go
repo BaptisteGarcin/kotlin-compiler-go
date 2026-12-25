@@ -9,6 +9,11 @@ import (
 )
 
 func (c *Checker) call(x *syntax.Call, want types.Type, sink *system) types.Type {
+	if c.u.powerNames != nil {
+		if t, ok := c.powerCall(x, want); ok {
+			return t
+		}
+	}
 	type mark struct{ cons, joined, extra int }
 	var marks []mark
 	amb := c.ambiguities

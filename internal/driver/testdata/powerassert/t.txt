@@ -1,0 +1,102 @@
+
+assert(run { getFalse() })
+       |
+       false
+
+
+assert(two() + two() == 5)
+       |     | |     |
+       |     | |     false
+       |     | 2
+       |     4
+       2
+
+null given
+require(s != null) { "null given" }
+        | |
+        | false
+        null
+
+3
+
+assert(p.u == 4u && p.l == 5L)
+       | | |
+       | | false
+       | 3
+       P(name=x, n=1, u=3, l=5)
+
+
+assert(p.u == 3u && p.l == 6L)
+       | | |        | | |
+       | | |        | | false
+       | | |        | 5
+       | | |        P(name=x, n=1, u=3, l=5)
+       | | true
+       | 3
+       P(name=x, n=1, u=3, l=5)
+
+bad 1
+check(t is String && t.length == 4) { "bad ${p.n}" }
+      | |            | |      |
+      | |            | |      false
+      | |            | 3
+      | |            txt
+      | true
+      txt
+
+
+assert(p.n == 9 || p.l > 6L)
+       | | |       | | |
+       | | |       | | false
+       | | |       | 5
+       | | |       P(name=x, n=1, u=3, l=5)
+       | | false
+       | 1
+       P(name=x, n=1, u=3, l=5)
+
+
+check(p.n > 0)
+      | | |
+      | | false
+      | 0
+      P(name=null, n=0, u=3, l=5)
+
+
+assert(i < 2)
+       | |
+       | false
+       2
+
+
+assert("😀" + é == é)
+            | | |  |
+            | | |  😀
+            | | false
+            | 😀
+            😀😀
+
+
+assert(p.name?.length ?: 0 > 3)
+       | |     |           |
+       | |     |           false
+       | |     1
+       | x
+       P(name=x, n=1, u=3, l=5)
+
+
+requireNotNull(p.name?.takeIf { it.length > 3 })
+               | |     |
+               | |     null
+               | x
+               P(name=x, n=1, u=3, l=5)
+
+
+     	assert(p.n > 3 &&
+     	       | | |
+     	       | | false
+     	       | 1
+     	       P(name=x, n=1, u=3, l=5)
+
+p.n < 4 ||
+false)
+

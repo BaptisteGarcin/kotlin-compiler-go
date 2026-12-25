@@ -389,6 +389,9 @@ var assertions = map[string]types.Builtin{
 // its Preconditions.kt, as kotlinc's minimal one for its tests, has no
 // require.
 func (c *Checker) assertionBuiltin(name string) bool {
+	if c.u.powerNames[name] && c.u.ext.class("kotlin/PreconditionsKt") != nil {
+		return false // the power-assert plugin looks at its overloads
+	}
 	facade := "kotlin/PreconditionsKt"
 	if name == "TODO" {
 		facade = "kotlin/StandardKt"

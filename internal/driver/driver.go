@@ -114,7 +114,11 @@ type Options struct {
 	// SamWithReceiver and Assignment are the annotations of the plugins of
 	// those names, as AllOpen.
 	SamWithReceiver, Assignment []string
-	NoArgInitializers           bool
+	// PowerAssert are the functions, by qualified name, of the power-assert
+	// plugin.
+	PowerAssert []string
+	// NoArgInitializers makes no-arg constructors run initializers.
+	NoArgInitializers bool
 	// Serialization compiles as kotlinc does with the kotlinx.serialization
 	// compiler plugin: classes annotated @Serializable get their
 	// serializers.
@@ -371,6 +375,7 @@ func newLibrary(cp *classpath.Path, opts Options) *check.Library {
 	lib.Parcelize = opts.Parcelize
 	lib.AllOpen, lib.NoArg, lib.NoArgInitializers = opts.AllOpen, opts.NoArg, opts.NoArgInitializers
 	lib.SamWithReceiver, lib.Assignment = opts.SamWithReceiver, opts.Assignment
+	lib.PowerAssert = opts.PowerAssert
 	lib.Compose = opts.Compose
 	lib.OptIns = opts.OptIns
 	lib.SetAPIVersion(opts.APIVersion)
@@ -555,6 +560,9 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 		}
 		srcs[i] = psi.SourceText(src)
 		files[i], errLists[i], softLists[i] = parse(frontend, paths[i], srcs[i])
+		if len(opts.PowerAssert) > 0 && files[i] != nil {
+			files[i].Src = srcs[i]
+		}
 	})
 	if err := errors.Join(ioErrs...); err != nil {
 		return err
@@ -1338,6 +1346,9 @@ func planMetro(files []*syntax.File, srcs []string, frontend string, lib *check.
 	again := make([]*syntax.File, len(files), len(files)+len(plan.Files))
 	parallel(len(files), jobs, func(i int) {
 		again[i], _, _ = parse(frontend, files[i].Path, srcs[i])
+		if again[i] != nil {
+			again[i].Src = files[i].Src
+		}
 	})
 	for _, f := range plan.Files {
 		pf, perrs := syntax.Parse(f.Path, f.Src)

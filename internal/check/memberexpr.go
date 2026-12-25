@@ -887,6 +887,9 @@ func (c *Checker) member1(x *syntax.Member) types.Type {
 			return types.InvalidType
 		}
 		x.Builtin = types.RefName
+		if c.explaining {
+			return types.StringType // power-assert shows the reference
+		}
 		if l.Ref.BoundExpr != nil && (!effectless(l.Ref.BoundExpr) || objectRef(l.Ref.BoundExpr)) {
 			// (i++)::toString.name evaluates i++, and O::f.name reads O,
 			// which initializes it, as kotlinc's.

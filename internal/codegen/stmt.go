@@ -1217,7 +1217,7 @@ func (g *gen) assign(s *syntax.Assign) {
 	lv.load()
 	if lv.t.Flex().NonNull() == types.StringType {
 		// s + v: the value, on the stack, and v's arguments.
-		g.concat(append([]concatItem{{t: lv.t}}, concatItems(s.Value)...), true)
+		g.concat(append([]concatItem{{t: lv.t}}, g.concatItems(s.Value)...), true)
 	} else {
 		// Computed in the operator's type: c += 1 on a Char adds Ints.
 		op := s.OpType

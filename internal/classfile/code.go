@@ -297,7 +297,9 @@ func (c *Code) Class() string { return c.class }
 // String's.
 func utf16Len(s string) int {
 	n := 0
-	for _, r := range s {
+	for i := 0; i < len(s); {
+		r, w := nextRune(s, i)
+		i += w
 		n++
 		if r > 0xFFFF {
 			n++

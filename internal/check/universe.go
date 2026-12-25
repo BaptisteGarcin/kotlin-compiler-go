@@ -219,6 +219,9 @@ type config struct {
 	// samWithReceiver and assign are Library.SamWithReceiver and
 	// Assignment.
 	samWithReceiver, assign []string
+	// powerAssert is Library.PowerAssert, and powerNames its simple names.
+	powerAssert []string
+	powerNames  map[string]bool
 	// allOpen, noArg and noArgInit are Library.AllOpen, NoArg and
 	// NoArgInitializers.
 	allOpen, noArg []string

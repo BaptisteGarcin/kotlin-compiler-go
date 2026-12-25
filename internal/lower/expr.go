@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/barteo/kotlin-compiler-go/internal/classfile"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 	"github.com/barteo/kotlin-compiler-go/psi"
@@ -1101,7 +1102,7 @@ func (l *lowerer) stringLit(n psi.NodeRef) syntax.Expr {
 	var sb strings.Builder
 	flush := func() {
 		if sb.Len() > 0 {
-			s.Parts = append(s.Parts, syntax.TmplPart{Lit: sb.String()})
+			s.Parts = append(s.Parts, syntax.TmplPart{Lit: classfile.JoinSurrogates(sb.String())})
 			sb.Reset()
 		}
 	}
@@ -1119,7 +1120,7 @@ func (l *lowerer) stringLit(n psi.NodeRef) syntax.Expr {
 				l.fail(e, "illegal escape: %s", seq)
 			}
 			if strings.HasPrefix(seq, `\u`) {
-				sb.WriteRune(r)
+				sb.Write(classfile.AppendChar(nil, r))
 			} else {
 				sb.WriteByte(byte(r))
 			}

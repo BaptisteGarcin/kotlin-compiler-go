@@ -280,6 +280,13 @@ func (g *gen) ifValue(x *syntax.If, t types.Type) {
 // expr generates x, leaving a value of type x.Type() on the stack
 // (nothing for Unit and Nothing).
 func (g *gen) expr(x syntax.Expr) {
+	if g.explain != nil && g.explained != x {
+		if e, i := g.explain.of(x); e != nil {
+			g.explainedExpr(x, e, i)
+			return
+		}
+	}
+	g.explained = nil
 	switch x := x.(type) {
 	case *syntax.Ident:
 		g.ident(x)
@@ -1460,7 +1467,12 @@ func (g *gen) member(x *syntax.Member) {
 		if l, ok := x.X.(*syntax.Lambda); ok {
 			// The name of a reference whose receiver has effects, which
 			// are kept.
-			g.refReceiver(l)
+			if l.Ref.Shown {
+				g.expr(l)
+				g.code.Op(cf.POP)
+			} else {
+				g.refReceiver(l)
+			}
 			g.code.Sconst(l.RefName())
 			return
 		}
@@ -2081,6 +2093,11 @@ func leftAs(x *syntax.Call) types.Type {
 // call1 generates call x, but for the cast of its result to one of the
 // types that its receiver's other types give it.
 func (g *gen) call1(x *syntax.Call) {
+	if x.Explain != nil {
+		saved := g.explain
+		g.explain = &explains{x.Explain, saved}
+		defer func() { g.explain = saved }()
+	}
 	if x.Value != nil {
 		g.expr(x.Value)
 		g.coerce(x.Value.Type(), x.T)
@@ -2792,7 +2809,7 @@ func (g *gen) builtinMember(x *syntax.Call, rt types.Type) {
 		g.code.Invoke(cf.INVOKEVIRTUAL, str, "toCharArray", "()[C")
 	case types.StrPlus:
 		// s?.plus(x): the receiver, on the stack, and x's arguments.
-		g.concat(append([]concatItem{{t: rt}}, concatItems(x.Args[0])...), true)
+		g.concat(append([]concatItem{{t: rt}}, g.concatItems(x.Args[0])...), true)
 	case types.CharMethod:
 		m := types.CharMethods[x.Fun.(*syntax.Member).Name]
 		g.code.Invoke(cf.INVOKESTATIC, "java/lang/Character", m, "(C)"+desc(builtinRet(x)))
@@ -2991,7 +3008,7 @@ func (g *gen) when(x *syntax.When, t types.Type, value bool) {
 		})
 	}
 	matched := false
-	switched := g.whenSwitch(x, ord, body, end)
+	switched := g.explain == nil && g.whenSwitch(x, ord, body, end)
 	for i, br := range x.Branches {
 		if br.Else && br.Guard == nil {
 			body(i, br.Body)
@@ -3015,6 +3032,17 @@ func (g *gen) when(x *syntax.When, t types.Type, value bool) {
 			case c.Is || c.NotIs:
 				g.code.Local(loadOp(subj.Type), g.slot(subj))
 				g.instanceOf(subj.Type, c.Target)
+				if e, k := g.explain.of(c); e != nil {
+					if c.NotIs {
+						g.code.Iconst(1)
+						g.code.Op(cf.IXOR)
+					}
+					g.keepValue(types.BoolType, e, k)
+					if c.NotIs {
+						g.code.Iconst(1)
+						g.code.Op(cf.IXOR)
+					}
+				}
 				if c.Is == jumpIf {
 					g.code.Jump(cf.IFNE, target)
 				} else {
