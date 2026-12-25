@@ -2688,9 +2688,11 @@ func (w *optWalker) inlineTarget(p syntax.Pos, class string) {
 func generated(d syntax.Decl) bool {
 	switch d := d.(type) {
 	case *syntax.FunDecl:
-		return d.Generated
+		return d.Generated || d.Plugin // in a companion object of the program's too
 	case *syntax.PropDecl:
-		return d.Generated
+		return d.Generated || d.Plugin
+	case *syntax.InitBlock:
+		return d.Plugin
 	case *syntax.ClassDecl:
 		return d.Generated || d.Synthetic
 	}

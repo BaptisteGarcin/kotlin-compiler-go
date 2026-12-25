@@ -107,7 +107,7 @@ func (g *gen) materialize(d *syntax.FunDecl, v *types.VarSym, l *syntax.Lambda, 
 	saved, inline, class, own := g.srcInl, l.Inline, l.Class, g.ownClass
 	if l.Suspend && l.Class == "" {
 		g.ownClass = l
-		base := g.cls.Name + "$" + g.code.Name() + "$$inlined$" + d.Name
+		base := g.copiesName(g.code.Name(), d.Name)
 		for l.Class == "" || g.file.Named[l.Class] {
 			g.shared.count[base]++
 			l.Class = base + "$" + strconv.Itoa(g.shared.count[base])

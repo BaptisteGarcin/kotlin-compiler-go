@@ -1116,10 +1116,25 @@ func (c *Checker) userProp1(cls *types.ClassSym, name string, inherited bool) *t
 		}
 		return true
 	})
-	if p == nil {
+	if p == nil && hidden != nil && !c.hasJavaGetter(cls, name) {
 		p = hidden
 	}
 	return c.propAlt(p)
+}
+
+// hasJavaGetter reports whether the code can see a getter of a property
+// name of class cls that K2 reads as a Java one's, which it finds where
+// it can't see the class's own property of the name: order of a class
+// with a private var order that implements Java's int getOrder().
+func (c *Checker) hasJavaGetter(cls *types.ClassSym, name string) bool {
+	for _, g := range javaGetterNames(name) {
+		if slices.ContainsFunc(c.accessible(cls, c.javaMethods(cls, g)), func(f *types.FunSym) bool {
+			return len(f.Params) == 0 && len(f.TypeParams) == 0 && !f.Static && c.javaAccessorIn(cls, f)
+		}) {
+			return true
+		}
+	}
+	return false
 }
 
 // accessible drops the members of class on (nil for a super call) that
@@ -1436,12 +1451,14 @@ func mapTypeArgs(t types.Type, f func(types.Type) types.Type) types.Type {
 
 // invArray returns the type of a Java method's array parameter, T[], which
 // Kotlin sees as Array<(out) T>!, as Array<T>!: an override may declare
-// either.
+// either. So may it where an annotation says whether the array is null
+// (types.Type.F).
 func invArray(t types.Type) types.Type {
-	if !t.P || t.K != types.Class || t.C != types.ArrayClass || t.A.Get(0).V != types.Out {
+	if !t.P && !t.F || t.K != types.Class || t.C != types.ArrayClass || t.A.Get(0).V != types.Out {
 		return t
 	}
-	return types.GenericType(t.C, []types.Arg{{T: t.A.Get(0).T}}).Platform()
+	t.A = types.MakeArgs([]types.Arg{{T: t.A.Get(0).T}})
+	return t
 }
 
 // sameBounds reports whether the type parameters of methods f and g,

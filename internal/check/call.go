@@ -2161,6 +2161,11 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 				if x.SAM && cd.explicit && x.Ctor == nil {
 					cd.params[j] = flexSamTypeArgs(cl.f.Owner, cd.params[j], declaresParamTypes(x.Args[j]))
 				}
+				if cd.explicit && x.Ctor == nil && cl.f.Owner != nil && isJavaClass(cl.f.Owner) && !expectsType(x.Args[j]) {
+					if p, ok := flexArg(cl.argType(j, x.Args), cl.tparams, cd.sub); ok {
+						cd.params[j] = p
+					}
+				}
 				cd.params[j] = c.nullableUnitResult(cl.argType(j, x.Args), cd.params[j], cd.sub)
 				if l, ok := x.Args[j].(*syntax.Lambda); ok && leftBare(l) {
 					cd.params[j] = bareUnitResult(cd.params[j])

@@ -939,6 +939,7 @@ func (c *Checker) genericCompanion(in *serialInfo) {
 	if in.kind == serialPlain {
 		members[1].(*syntax.PropDecl).Plugin = true
 		in.cached = members[2].(*syntax.InitBlock)
+		in.cached.Plugin = true
 	}
 }
 

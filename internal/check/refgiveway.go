@@ -40,6 +40,11 @@ func (c *Checker) refsMissAll(cands []callee, x *syntax.Call) bool {
 		fits := true
 		for i, ts := range shapes {
 			p := sub.ApplyIn(cl.argType(i, x.Args))
+			if m, f := c.samTarget(p); m != nil && !m.Ext && f.K != types.Invalid {
+				// A property's reference, a KProperty1<C, V>, converts to a
+				// fun interface too, being a (C) -> V.
+				p = f
+			}
 			var fit *system
 			for _, ft := range ts {
 				if s, ok := c.refFits(sys, ft, p); ok {

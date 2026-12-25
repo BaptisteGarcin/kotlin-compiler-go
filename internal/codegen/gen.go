@@ -145,6 +145,9 @@ type gen struct {
 	// serializers are the call's syntax.Call.Serializers.
 	serializers map[string]syntax.Expr
 	prefix      string // lambda methods are named prefix$0, prefix$1, ...
+	// accessor is prefix in a property accessor's body, "" elsewhere, and
+	// accessorName the accessor's name, getX.
+	accessor, accessorName string
 	// noLines is positive in code without lines of its own, as the
 	// methods the compiler generates: line numbers aren't recorded.
 	noLines int
@@ -1446,6 +1449,15 @@ func (g *gen) external(fd *syntax.FunDecl, access uint16, d string) cf.MemberRef
 func (g *gen) functionBody(fd *syntax.FunDecl) {
 	sym := fd.Sym
 	g.prefix = sym.Name + "$lambda"
+	if fd.Property != "" {
+		// As kotlinc's, whose accessors are <get-x> and <set-x>.
+		kind := "_get_"
+		if len(fd.Params) > 0 {
+			kind = "_set_"
+		}
+		g.prefix = kind + fd.Property + "_$lambda"
+		g.accessor, g.accessorName = g.prefix, sym.Name
+	}
 	g.retType = types.JVMRet(sym)
 	g.plugin = fd.Plugin
 	g.loops, g.tries = nil, nil

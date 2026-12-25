@@ -108,7 +108,8 @@ func (c *Checker) syntheticPropRef(x *syntax.Lambda) {
 	if !ok || m.Getter == nil || m.Getter.Ext || m.Getter.Static || m.Getter.Owner == nil || m.Name != x.Ref.Name || m.Getter.Name == x.Ref.Name {
 		return
 	}
-	if !isJavaClass(m.Getter.Owner) || kotlinPropAbove(m.Getter.Owner, x.Ref.Name, m.Getter.Name) || c.delegateRefs[x] {
+	// The getter may be the program's override of a Java one.
+	if !isJavaClass(m.Getter.Owner) && m.Getter.Owner.External || kotlinPropAbove(m.Getter.Owner, x.Ref.Name, m.Getter.Name) || c.delegateRefs[x] {
 		return
 	}
 	c.unsupportedFeature(x.Ref.NameP, "references to synthetic java properties")
@@ -123,7 +124,8 @@ func kotlinPropAbove(cls *types.ClassSym, name, getter string) bool {
 	cls.Supertypes(func(k *types.ClassSym) bool {
 		k.Ensure()
 		mapped := platformMapped[k.Name] != "" || k.External && !k.FromKotlin && !isJavaClass(k)
-		if !isJavaClass(k) && (k.KProps[name] != nil || k.Prop(name) != nil) || mapped && len(k.Methods[getter]) > 0 {
+		p := k.Prop(name)
+		if !isJavaClass(k) && (k.KProps[name] != nil || p != nil && !p.Private) || mapped && len(k.Methods[getter]) > 0 {
 			found = true
 		}
 		return !found

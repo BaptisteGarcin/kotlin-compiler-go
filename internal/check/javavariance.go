@@ -1,6 +1,8 @@
 package check
 
 import (
+	"slices"
+
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -76,4 +78,76 @@ func dropOut(t types.Type, covariant bool) types.Type {
 	}
 	t.A = types.MakeArgs(args)
 	return t
+}
+
+// flexArg returns t, the declared type of a Java method's parameter, with
+// the call's type arguments sub, those of the method's type parameters
+// tps that are platform types inside it, T! of a Class<T>, as K2's
+// (T & Any .. T?): for a T given as String?, the parameter takes a
+// Class<String> and a Class<String?>, though a Kotlin function's
+// Class<T>, or a Java one's of its class's T, only takes the second. A
+// Java collection's stay as given, for javaVariance. It reports whether
+// there are any.
+func flexArg(t types.Type, tps []*types.TypeParamSym, sub types.Subst) (types.Type, bool) {
+	found := false
+	if t.K == types.Class && t.C.ReadOnly != nil {
+		return t, false
+	}
+	var in func(t types.Type) types.Type
+	in = func(t types.Type) types.Type {
+		if t.K != types.Class || t.A == nil {
+			return t
+		}
+		args := slices.Clone(t.A.List)
+		for i, a := range args {
+			if a.V == types.Star || a.Raw {
+				continue
+			}
+			if a.T.K != types.TypeParam || !a.T.P || !slices.Contains(tps, a.T.Param()) {
+				args[i].T = in(a.T)
+				continue
+			}
+			if b, ok := sub[a.T.Param()]; ok && b.V == types.Inv && !b.Raw && b.T.N && !b.T.P {
+				args[i].T, found = b.T.NonNull().Platform(), true
+			}
+		}
+		t.A = types.MakeArgs(args)
+		return t
+	}
+	t = in(t)
+	return sub.ApplyIn(t), found
+}
+
+// expectsType reports whether argument a is one whose type the
+// parameter's may decide, a lambda or a call: { x -> } for a J<String?>
+// has a String? parameter, whatever else the parameter takes.
+func expectsType(a syntax.Expr) bool {
+	switch unchecked(a).(type) {
+	case *syntax.Ident, *syntax.Member, *syntax.This, *syntax.As:
+		return false
+	}
+	return true
+}
+
+// javaClassFits reports whether x is k.java of a KClass<C>, of type from,
+// where a Class<C?>, to, is expected: K2 infers the T of KClass<T>.java,
+// which has no bound though KClass's does, as C or as C?. It does so for
+// no other Class<C>, a variable's or javaObjectType.
+func (c *Checker) javaClassFits(x syntax.Expr, from, to types.Type) bool {
+	m, ok := unchecked(x).(*syntax.Member)
+	if !ok || m.Name != "java" {
+		return false
+	}
+	if lit, ok := unchecked(m.X).(*syntax.ClassLit); ok {
+		if lit.Bound {
+			return false
+		}
+	} else if k := m.X.Type(); k.K != types.Class || k.C.Name != "kotlin/reflect/KClass" {
+		return false
+	}
+	if from.K != types.Class || to.K != types.Class || from.C != to.C || from.C.Name != "java/lang/Class" || from.A.Len() != 1 || to.A.Len() != 1 {
+		return false
+	}
+	f, t := from.A.Get(0), to.A.Get(0)
+	return f.V == types.Inv && t.V == types.Inv && t.T.N && !t.T.P && c.sameType(f.T.Nullable(), t.T)
 }

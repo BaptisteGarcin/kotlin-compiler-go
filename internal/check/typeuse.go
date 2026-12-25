@@ -285,7 +285,7 @@ func nullMarkedType(t types.Type) types.Type {
 	case t.K == types.TypeParam:
 		return types.ParamType(t.Param())
 	}
-	return t.NonNull()
+	return nonNullJava(t)
 }
 
 // typeUseOf returns the typeUse of a Java declaration's type: the type

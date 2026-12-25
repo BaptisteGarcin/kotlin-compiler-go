@@ -103,7 +103,7 @@ func (g *gen) nameCopy(x *syntax.Lambda, s *srcInline) func() {
 	key := lambdaCopy{x, s}
 	name := g.shared.lambdaCopies[key]
 	if name == "" {
-		base := g.cls.Name + "$" + g.code.Name() + "$$inlined$" + s.d.Name
+		base := g.copiesName(g.code.Name(), s.d.Name)
 		for name == "" || g.file.Named[name] {
 			g.shared.count[base]++
 			name = base + "$" + strconv.Itoa(g.shared.count[base])

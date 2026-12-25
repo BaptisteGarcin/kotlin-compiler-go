@@ -125,7 +125,7 @@ func (g *gen) nameObjects(d *syntax.FunDecl, keep func(*syntax.ObjectExpr) bool)
 	if g.shared.copies == nil {
 		g.shared.copies = map[*types.ClassSym]*objectCopy{}
 	}
-	base := g.cls.Name + "$" + g.code.Name() + "$$inlined$" + d.Name
+	base := g.copiesName(g.code.Name(), d.Name)
 	var rename func(cd *syntax.ClassDecl, from, to string)
 	rename = func(cd *syntax.ClassDecl, from, to string) {
 		g.shared.renamed = append(g.shared.renamed, renamed{cls: cd.Sym, name: cd.Sym.Name, copy: g.shared.copies[cd.Sym]})

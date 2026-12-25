@@ -1330,6 +1330,9 @@ type InitBlock struct {
 	P           Pos
 	Body        *Block
 	Annotations []Annotation // which are errors
+	// Plugin is set by the checker on one it declares as a compiler
+	// plugin's: serialization's, which sets $cachedDescriptor.
+	Plugin bool
 }
 
 // CompanionBlock is a companion block in a class's body, companion { val

@@ -1290,17 +1290,27 @@ func enhance(as []string, t types.Type) types.Type {
 	case notNull && javaCollection(t):
 		return t
 	case notNull:
-		return t.NonNull()
+		return nonNullJava(t)
 	}
 	return nullableJava(t)
 }
 
+// nonNullJava returns t, a type of a Java declaration, made non-null by
+// an annotation or null-marked code: an array still is one of subtypes'
+// too, as K2's Array<(out) T>.
+func nonNullJava(t types.Type) types.Type {
+	n := t.NonNull()
+	n.F = n.F || t.P && t.K == types.Class && t.C == types.ArrayClass
+	return n
+}
+
 // nullableJava returns t, a type of a Java declaration, made nullable by
 // an annotation: a Java collection stays both the mutable collection and
-// the read-only one, as K2's (Mutable)List<T>?.
+// the read-only one, as K2's (Mutable)List<T>?, and an array one of
+// subtypes' too, Array<(out) T>?.
 func nullableJava(t types.Type) types.Type {
 	n := t.Nullable()
-	n.F = javaCollection(t)
+	n.F = javaCollection(t) || t.P && t.K == types.Class && t.C == types.ArrayClass
 	return n
 }
 
@@ -5844,8 +5854,10 @@ func (c *Checker) javaProperty1(x *syntax.Member, rt types.Type, all bool) (type
 	for _, f := range c.accessible(cls, c.javaMethods(cls, setterName)) {
 		// Not of a vararg parameter, setSomething5(int... value), as K2
 		// has it: the property is a val
-		// (syntheticExtensions/javaProperties/FalseSetters.kt).
-		if c.javaAccessorIn(cls, f) && len(f.Params) == 1 && !f.Params[0].Vararg && !f.Unsupported && len(f.TypeParams) == 0 && c.pairedSetter(cls, f, getters) {
+		// (syntheticExtensions/javaProperties/FalseSetters.kt). It may be
+		// a Kotlin function that overrides nothing: only the getter needs
+		// to be a Java one's.
+		if !f.Static && !f.Ext && !f.Suspend && len(f.Params) == 1 && !f.Params[0].Vararg && !f.Unsupported && len(f.TypeParams) == 0 && c.pairedSetter(cls, f, getters) {
 			x.Setter = f
 		}
 	}

@@ -316,5 +316,20 @@ func (in *inliner) copyClassPrefix() string {
 	if n := g.code.Name(); strings.HasPrefix(n, method+"-") {
 		method = n // mangled
 	}
-	return g.cls.Name + "$" + method + "$$inlined$" + in.b.Name
+	return g.copiesName(method, in.b.Name)
+}
+
+// copiesName returns the start of the names of the classes that a copy
+// of inline function f makes in method: Caller$method$$inlined$f. As
+// kotlinc's, whose names of these aren't identifiers, a constructor, an
+// initializer and a property's accessor are special, but for a value
+// class's getX-impl.
+func (g *gen) copiesName(method, f string) string {
+	switch n := g.code.Name(); {
+	case n == "<init>" || n == "<clinit>", g.accessor != "" && g.prefix == g.accessor && !strings.Contains(n, "-impl"):
+		method = "special"
+	case g.accessor != "" && g.prefix == g.accessor:
+		method = n
+	}
+	return g.cls.Name + "$" + method + "$$inlined$" + f
 }
