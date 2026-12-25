@@ -202,8 +202,11 @@ fun plain(): Int { return "abcd".half }
 func TestReuseCorpus(t *testing.T) {
 	root := os.Getenv("KC_REUSE_CORPUS")
 	lib := stdlib()
-	if root == "" || lib == "" {
-		t.Skip("set KC_REUSE_CORPUS to a directory of kotlinc's tests, and KOTLIN_HOME")
+	if root == "" {
+		t.Skip("set KC_REUSE_CORPUS to a directory of kotlinc's tests")
+	}
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
 	}
 	marker := regexp.MustCompile(`(?m)^// FILE: *(\S+) *\n`)
 	var tests []string
