@@ -89,6 +89,9 @@ type Annotation struct {
 	Strings []string
 	// toks are the tokens of its arguments, without the parentheses.
 	toks []token
+	// desc is the descriptor of an annotation that isn't written, which
+	// has no name: it doesn't need to be on the class path.
+	desc string
 }
 
 // Class is a class, interface, enum, record or annotation type.
@@ -546,12 +549,12 @@ func (p *parser) typeDecl(mods Modifiers, outer *Class) *Class {
 	if c.Kind == KindRecord {
 		p.expect("(")
 		for !p.is(")") {
-			p.modifiers()
+			mods := p.modifiers()
 			t := p.typ()
 			if p.accept("...") {
 				t.addDims(1, nil)
 			}
-			c.Components = append(c.Components, &Param{Type: t, Name: p.ident()})
+			c.Components = append(c.Components, &Param{Type: t, Name: p.ident(), Annotations: mods.Annotations})
 			if !p.accept(",") {
 				break
 			}

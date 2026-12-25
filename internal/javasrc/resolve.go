@@ -772,7 +772,7 @@ func (s *Set) Info(name string) (*classfile.Info, error) {
 		if name != "java/lang/Object" {
 			info.Super = "java/lang/Object"
 		}
-		if len(c.Extends) > 0 {
+		if len(c.Extends) > 0 && !s.cyclic(c) {
 			info.Super, _ = r.superType(c.Extends[0])
 			r.unresolved(info, c.Extends[0])
 		}
@@ -1094,6 +1094,25 @@ func (s *Set) Info(name string) (*classfile.Info, error) {
 			classfile.Member{Access: classfile.AccPublic | classfile.AccStatic, Name: "valueOf", Desc: "(Ljava/lang/String;)L" + name + ";"})
 	}
 	return info, nil
+}
+
+// cyclic reports whether class c is its own superclass, by way of others:
+// javac rejects it, and what looks through superclasses would not end.
+func (s *Set) cyclic(c *Class) bool {
+	k := c
+	for range len(s.classes) {
+		if len(k.Extends) == 0 || k.Kind != KindClass {
+			return false
+		}
+		n, _ := superResolver(s, k).classType(k.Extends[0])
+		if k = s.classes[n]; k == nil {
+			return false
+		}
+		if k == c {
+			return true
+		}
+	}
+	return false
 }
 
 // superResolver resolves the names in class k's supertypes: in the scope

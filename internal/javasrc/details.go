@@ -67,6 +67,9 @@ func (s *Set) Details(name string) *classfile.Details {
 func (r *resolver) annotations(as []*Annotation) []classfile.Annotation {
 	var out []classfile.Annotation
 	for _, a := range as {
+		if a.desc != "" {
+			continue // nullability's
+		}
 		t := &Type{}
 		for _, seg := range strings.Split(a.Name, ".") {
 			t.Segs = append(t.Segs, Seg{Name: seg})
@@ -93,6 +96,10 @@ var nullabilityNames = map[string]bool{"NotNull": true, "Nullable": true, "NonNu
 func (r *resolver) nullability(as []*Annotation) []string {
 	var out []string
 	for _, a := range as {
+		if a.desc != "" {
+			out = append(out, a.desc)
+			continue
+		}
 		if !nullabilityNames[a.Name[strings.LastIndexByte(a.Name, '.')+1:]] {
 			continue
 		}

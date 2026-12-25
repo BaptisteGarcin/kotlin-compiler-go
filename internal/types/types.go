@@ -343,7 +343,7 @@ type VarSym struct {
 	// WarnMut is, for a Java field, the mutability that annotations
 	// kotlinc only warns by give its collection type (see WarnMut).
 	WarnMut WarnMut
-	// NotNullColl is set on a Java field whose type, a Java collection,
+	// NotNullColl is set on a Java field or parameter whose type, a Java collection,
 	// an annotation or null-marked code makes not null, which stays a
 	// platform type (see FunSym.NotNullRet).
 	NotNullColl bool

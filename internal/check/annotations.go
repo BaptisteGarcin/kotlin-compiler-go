@@ -151,6 +151,7 @@ func (c *Checker) checkAnnotations(as []syntax.Annotation, owner *types.ClassSym
 			rec.Annotation(c.file, a, cls)
 		}
 		c.dslMarkerTarget(a, cls, site)
+		c.lombokAnnotation(a, cls)
 		switch cls.Name {
 		case "java/lang/annotation/Target":
 			if javaTarget == nil && a.Target == "" {

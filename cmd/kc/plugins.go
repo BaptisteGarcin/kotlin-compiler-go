@@ -16,6 +16,7 @@ const (
 	receiverPluginID    = "org.jetbrains.kotlin.samWithReceiver"
 	powerAssertPluginID = "org.jetbrains.kotlin.powerassert"
 	assignmentPluginID  = "org.jetbrains.kotlin.assignment"
+	lombokPluginID      = "org.jetbrains.kotlin.lombok"
 )
 
 // pluginOptions are the compiler plugins' options, from -P. The all-open
@@ -26,6 +27,7 @@ type pluginOptions struct {
 	allOpen, noArg                           []string // the annotations' qualified names
 	noArgInit                                bool
 	samWithReceiver, assignment, powerAssert []string
+	lombokConfig                             string // the path of a lombok.config
 }
 
 // set reads v, options of kotlinc's -P: plugin:<id>:<key>=<value>, or
@@ -75,6 +77,12 @@ func (o *pluginOptions) option(v string) error {
 			}
 			o.powerAssert = addNames(o.powerAssert, value)
 			return nil
+		case lombokPluginID:
+			if key != "config" {
+				return fmt.Errorf("unsupported option %s of plugin %s: only config", key, id)
+			}
+			o.lombokConfig = value
+			return nil
 		case receiverPluginID, assignmentPluginID:
 			if key != "annotation" {
 				return fmt.Errorf("unsupported option %s of plugin %s: only annotation", key, id)
@@ -87,7 +95,7 @@ func (o *pluginOptions) option(v string) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("unsupported plugin option %s: only plugin:<id>:key=value of %s", v, strings.Join([]string{driver.MetroPluginID, allOpenPluginID, noArgPluginID, receiverPluginID, assignmentPluginID, powerAssertPluginID}, ", "))
+	return fmt.Errorf("unsupported plugin option %s: only plugin:<id>:key=value of %s", v, strings.Join([]string{driver.MetroPluginID, allOpenPluginID, noArgPluginID, receiverPluginID, assignmentPluginID, powerAssertPluginID, lombokPluginID}, ", "))
 }
 
 func addPreset(names *[]string, presets map[string][]string, id, preset string) error {

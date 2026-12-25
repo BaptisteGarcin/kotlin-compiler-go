@@ -1617,6 +1617,10 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   The `@PowerAssert` annotation and its runtime library, for functions
   that take a `CallExplanation`, are not applied: only the functions the
   `function` option names.
+- The lombok plugin gives Kotlin code the members of the module's Java
+  classes only. Lombok's annotations on Kotlin classes, for which
+  `kotlinc`'s plugin generates code (loggers, `@ToString`,
+  `@EqualsAndHashCode`, `@NoArgsConstructor`, `@Builder`), are errors.
 - The parcelize plugin reads a `FileDescriptor` with
   `Parcel.readFileDescriptor()`, which returns a `ParcelFileDescriptor`.
   `kotlinc` casts it to `FileDescriptor`, which fails, except for the

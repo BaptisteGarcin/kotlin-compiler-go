@@ -921,11 +921,13 @@ func (t *classTable) enhanceMethod(f *types.FunSym, m classfile.Member, off int,
 		as, flexible = t.withStrict(as, paramWarnAnnotations(m, j, off, pt), t.paramScopes(m, j, off, scopes), "PARAMETER", pt)
 		p.Merged = p.Merged || pt.P && (flexible || j-off >= 0 && paramWhen(m, j-off) == "UNKNOWN")
 		e := enhanceSignature(as, withMutability(as, pt))
-		if u := t.typeUseOf(m.TypeNulls, classfile.TargetParam, j, decl, array, false, marked, t.paramScopes(m, j, off, scopes)); u.active() {
+		u := t.typeUseOf(m.TypeNulls, classfile.TargetParam, j, decl, array, false, marked, t.paramScopes(m, j, off, scopes))
+		if u.active() {
 			u.topKind = nullKindOf(as)
 			e = u.apply(e, nil, true)
 		}
 		p.Type = e
+		p.NotNullColl = (nullKindOf(as) == nullNotNull || u.active() && u.marked && u.topKind == nullNone) && javaCollection(e) && e.P
 		if pt.P && e.IsPrimitive() {
 			// A java.lang.Long that isn't null is a Long, which the
 			// method still takes boxed.

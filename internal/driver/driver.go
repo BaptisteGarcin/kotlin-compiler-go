@@ -117,6 +117,10 @@ type Options struct {
 	// PowerAssert are the functions, by qualified name, of the power-assert
 	// plugin.
 	PowerAssert []string
+	// Lombok applies the lombok plugin to the Java sources, with the text
+	// of its configuration file, LombokConfig.
+	Lombok       bool
+	LombokConfig string
 	// NoArgInitializers makes no-arg constructors run initializers.
 	NoArgInitializers bool
 	// Serialization compiles as kotlinc does with the kotlinx.serialization
@@ -376,6 +380,7 @@ func newLibrary(cp *classpath.Path, opts Options) *check.Library {
 	lib.AllOpen, lib.NoArg, lib.NoArgInitializers = opts.AllOpen, opts.NoArg, opts.NoArgInitializers
 	lib.SamWithReceiver, lib.Assignment = opts.SamWithReceiver, opts.Assignment
 	lib.PowerAssert = opts.PowerAssert
+	lib.Lombok = opts.Lombok
 	lib.Compose = opts.Compose
 	lib.OptIns = opts.OptIns
 	lib.SetAPIVersion(opts.APIVersion)
@@ -503,7 +508,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 			// layered over it so the jars stay shared.
 			var add func(*classpath.Path) error
 			if len(javaPaths) > 0 {
-				add = func(cp *classpath.Path) error { return addJava(cp, javaPaths, javaRoot, opts.Jobs, java) }
+				add = func(cp *classpath.Path) error { return addJava(cp, javaPaths, javaRoot, opts, java) }
 			}
 			r.cp, r.lib, r.done, r.shared, r.err = opts.Libraries.getWithJava(opts, add)
 		} else {
@@ -513,7 +518,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 				r.cp, r.err = openClassPath(opts)
 			}
 			if r.err == nil && len(javaPaths) > 0 {
-				r.err = addJava(r.cp, javaPaths, javaRoot, opts.Jobs, java)
+				r.err = addJava(r.cp, javaPaths, javaRoot, opts, java)
 			}
 			if r.err == nil {
 				r.lib = newLibrary(r.cp, opts)
@@ -917,10 +922,10 @@ func hasMethod(cp *classpath.Path, class, name, desc string) bool {
 
 // addJava parses the module's Java sources and adds their classes to the
 // class path, ahead of its own.
-func addJava(cp *classpath.Path, paths []string, roots map[string]string, jobs int, outside *javaOutside) error {
+func addJava(cp *classpath.Path, paths []string, roots map[string]string, opts Options, outside *javaOutside) error {
 	files := make([]*javasrc.File, len(paths))
 	errs := make([]error, len(paths))
-	parallel(len(paths), jobs, func(i int) {
+	parallel(len(paths), opts.Jobs, func(i int) {
 		src, err := os.ReadFile(paths[i])
 		if err != nil {
 			errs[i] = err
@@ -939,6 +944,9 @@ func addJava(cp *classpath.Path, paths []string, roots map[string]string, jobs i
 	})
 	if err := errors.Join(errs...); err != nil {
 		return err
+	}
+	if opts.Lombok {
+		javasrc.NewLombok(opts.LombokConfig).Apply(files)
 	}
 	addJavaSet(cp, files, outside)
 	return nil

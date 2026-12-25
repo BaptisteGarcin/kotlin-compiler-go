@@ -375,6 +375,7 @@ if (gradle.parent == null) {
         "sam-with-receiver-compiler-plugin" to "",
         "assignment-compiler-plugin" to "",
         "power-assert-compiler-plugin" to "",
+        "lombok-compiler-plugin" to "-lombok",
       )
       val ignored = (System.getenv("KC_IGNORE_PLUGINS") ?: "compose-stability-compiler")
         .split(',').map { it.trim() }.filter { it.isNotEmpty() } + "kotlin-scripting-compiler-embeddable"
@@ -540,8 +541,8 @@ if (gradle.parent == null) {
       }
       val configs = (call(task, "getPluginOptions") as org.gradle.api.provider.Provider<*>).get() as List<*>
       // The all-open and no-arg plugins' (kotlin-spring's and kotlin-jpa's) presets and annotations,
-      // those of the plugins of kotlin-dsl, and power-assert's functions.
-      val annotated = listOf("allopen", "noarg", "samWithReceiver", "assignment", "powerassert")
+      // those of the plugins of kotlin-dsl, power-assert's functions and lombok's config.
+      val annotated = listOf("allopen", "noarg", "samWithReceiver", "assignment", "powerassert", "lombok")
       for (id in annotated.map { "org.jetbrains.kotlin.$it" }) {
         for (config in configs) {
           for (option in ((call(config!!, "allOptions") as Map<*, *>)[id] as List<*>?).orEmpty()) {

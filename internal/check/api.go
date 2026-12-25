@@ -50,6 +50,10 @@ type Library struct {
 	// SamWithReceiver and Assignment are the qualified names of the
 	// annotations of the plugins of those names: see smallplugins.go.
 	SamWithReceiver, Assignment []string
+	// Lombok says that kotlinc's lombok plugin applies: its annotations on
+	// Kotlin declarations are reported (see lombokAnnotation). The members
+	// of Java classes are given to their sources, by javasrc.Lombok.
+	Lombok bool
 	// PowerAssert are the qualified names of the functions of the
 	// power-assert plugin: see powerassert.go.
 	PowerAssert []string

@@ -2624,6 +2624,7 @@ func (c *Checker) resolve1(x *syntax.Call, cands []callee, want types.Type, sink
 	c.dslCall(x, &best.callee)
 	c.setContexts(x, &best.callee, best.sys, best.sub)
 	ensureFun(f)
+	c.notNullCollArgs(x)
 	c.recursiveCallOrRef(x, f)
 	c.suspendFunCall(x, f)
 	c.composeFunCall(x.P, f)
@@ -4564,6 +4565,7 @@ func (c *Checker) resolvePlain(x *syntax.Call, cs []callee, want types.Type) typ
 	c.setContexts(x, best, nil, nil)
 	c.javaVariances(x, best, func(i int) types.Type { return best.argType(i, x.Args) })
 	ensureFun(f)
+	c.notNullCollArgs(x)
 	c.recursiveCallOrRef(x, f)
 	c.suspendFunCall(x, f)
 	c.composeFunCall(x.P, f)
@@ -6607,6 +6609,37 @@ func (c *Checker) refRecvRuledOut(r *syntax.CallableRef, pt types.Type) bool {
 		return !c.subtype(types.ClassType(cls), recv)
 	}
 	return !c.subtype(recv, types.ClassType(cls))
+}
+
+// notNullCollArgs reports the arguments of call x that may be null where
+// the parameter is a Java collection that an annotation or null-marked
+// code makes not null, which kc keeps a platform type (see
+// types.VarSym.NotNullColl).
+func (c *Checker) notNullCollArgs(x *syntax.Call) {
+	for k, a := range x.Args {
+		i := k
+		if x.ArgMap != nil {
+			if k >= len(x.ArgMap) {
+				break
+			}
+			i = x.ArgMap[k]
+		}
+		if i < 0 || i >= len(x.Sym.Params) {
+			continue
+		}
+		p, t := x.Sym.Params[i], a.Type()
+		if !p.NotNullColl || p.Vararg || t.K == types.Invalid || t.P || !types.MayBeNull(t) {
+			continue
+		}
+		name := "ARGUMENT_TYPE_MISMATCH"
+		if isNullLit(a) {
+			name = "NULL_FOR_NONNULL_TYPE"
+		}
+		pos := syntax.StartPos(a)
+		if !slices.ContainsFunc(c.errs, func(e *syntax.Error) bool { return e.Pos == pos && e.Name == name }) {
+			c.errorf(pos, name, "type mismatch: inferred type is %s but %s was expected", t, p.Type.NonNull())
+		}
+	}
 }
 
 // uninferredDNNArgs reports the arguments of call x of best, of types ts,
