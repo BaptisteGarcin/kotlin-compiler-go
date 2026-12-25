@@ -575,11 +575,16 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 		return 1, nil
 	}
 	if jar != "" {
-		runtime := ""
+		var runtime []string
 		if more.includeRuntime {
-			if runtime = findStdlib(opts.ClassPath); runtime == "" {
+			stdlib := findJar(opts.ClassPath, "kotlin-stdlib")
+			if stdlib == "" {
 				fmt.Fprintln(stderr, "kc: error: -include-runtime: no kotlin-stdlib jar on the class path")
 				return 1, nil
+			}
+			runtime = append(runtime, stdlib)
+			if reflect := findJar(opts.ClassPath, "kotlin-reflect"); reflect != "" && !more.noReflect {
+				runtime = append(runtime, reflect)
 			}
 		}
 		if err := writeJar(jar, opts.OutDir, runtime); err != nil {

@@ -52,8 +52,8 @@ How each number is measured, and the full tables with CPU time, are in
   warnings, it reports more than 170 kinds, such as deprecations, opt-ins,
   useless and unchecked casts, unreachable code and unnecessary safe
   calls: 99.98% of those the diagnostics tests expect.
-- **Anything but the JVM.** There is no Kotlin/Native, JS or Wasm, and no
-  language versions.
+- **Anything but the JVM.** There is no Kotlin/Native, JS or Wasm.
+- **Refusing later features under an earlier `-language-version`.**
 - **Incremental compilation, a Gradle plugin and IDE support.**
 - **Identical output.** The class files work the same, but differ in
   places. For example, `kc` shares the objects of inline functions where
@@ -165,7 +165,9 @@ Arguments can be files or directories. Flags:
 
 | Flag | Meaning |
 |---|---|
-| `-d` | output directory (default `.`) |
+| `-d` | output directory (default `.`), or a `.jar` file, whose manifest names the class with `main` |
+| `-include-runtime` | with `-d x.jar`, add the class path's `kotlin-stdlib` and, without `-no-reflect`, `kotlin-reflect`, as `kotlinc` |
+| `-kotlin-home`, `-no-stdlib`, `-no-reflect` | which of a Kotlin distribution's libraries are on the class path, as in `kotlinc`; without `-kotlin-home`, `kc` adds none |
 | `-cp`, `-classpath` | jars and directories to compile against |
 | `-jdk-home` | JDK whose classes to use, after the class path's (default: `$JAVA_HOME`, or the JDK of `java` on `PATH`) |
 | `-no-jdk` | don't use JDK classes |
@@ -177,6 +179,7 @@ Arguments can be files or directories. Flags:
 | `-P plugin:org.jetbrains.kotlin.allopen:preset=spring` | apply the all-open plugin, as `kotlin("plugin.spring")` does; also `preset=quarkus`, `micronaut` or `jpa`, and `annotation=<name>` |
 | `-P plugin:org.jetbrains.kotlin.noarg:preset=jpa` | apply the no-arg plugin, as `kotlin("plugin.jpa")` does; also `annotation=<name>` and `invokeInitializers=true` |
 | `-P` | a Metro option, as `kotlinc`'s `-P plugin:dev.zacsweers.metro.compiler:key=value`; may be repeated |
+| `-Xplugin` | the plugins above by their jars, as `kotlinc` takes them: `kc` runs its own in their place, and refuses another |
 | `-jvm-default` | how interface bodies compile, as in `kotlinc` (default `enable`, as `kotlinc`'s: default methods, and `DefaultImpls` classes too) |
 | `-jvm-target` | the JVM version the class files are for, as in `kotlinc`: `1.8` (the default), or `9` to `28`; a library's inline functions built for a higher one are errors |
 | `-java-parameters` | write the names of methods' parameters into the class files for Java reflection (`java.lang.reflect.Parameter`), as in `kotlinc` |
@@ -190,6 +193,7 @@ Arguments can be files or directories. Flags:
 | `-Xfragments`, `-Xfragment-sources`, `-Xfragment-refines`, `-Xcommon-sources`, `-XXlenient-mode` | a multiplatform module's fragments (source sets) and which refine which, compiled together with expect declarations matched with actual ones, as in `kotlinc` |
 | `-Xseparate-kmp-compilation` | with `-Xmulti-platform`, `kotlinc`'s separate compilation scheme: the classes the declarations' signatures name whose supertypes the class path lacks are errors (`MISSING_DEPENDENCY_SUPERCLASS`) |
 | `-Xjvm-expose-boxed` | expose every declaration with value classes in its signature that `@JvmExposeBoxed` could expose, as in `kotlinc` |
+| `-language-version` | compile as an earlier language version, `2.0` to `2.5` (the default): the features on by default, the metadata's version, and errors that were warnings. A later version's syntax isn't refused |
 | `-api-version` | the version of the standard library's API the program may use, as in `kotlinc`: `2.2` to `2.5` (the default); declarations of a later `@SinceKotlin` version are unavailable |
 | `-Xjsr305` | the report level of JSR-305's nicknames and defaults (as Spring's `@Nullable` and `@NonNullApi`), as in `kotlinc`: `ignore`, `warn` (the default) or `strict`, `under-migration:level` and `@fq.Name:level`; may be repeated |
 | `-Xjspecify-annotations` | the report level of jSpecify's nullability annotations, as in `kotlinc`: `strict` (the default: they make types), `warn` (warnings only) or `ignore` (as if absent, and with them the defaults of JSR-305) |
@@ -213,9 +217,12 @@ Arguments can be files or directories. Flags:
 | `-Xescaping-functions` | with `-XXLanguage:+ReportEscapingCapturedVariable`, add (`+fq.name`) or remove (`-fq.name`) a function whose lambda arguments are judged for escaping local variables, as in `kotlinc`; a list separated by commas |
 | `-Xuse-fir-experimental-checkers` | also report the warnings of `kotlinc`'s experimental checkers (`REDUNDANT_INTERPOLATION_PREFIX`, `EMPTY_RANGE`), as in `kotlinc` |
 | `-Werror` | fail if there are warnings, as in `kotlinc` |
+| `-Xwarning-level` | `NAME:error`, `NAME:warning` or `NAME:disabled` for a warning's name, as in `kotlinc`; several are separated by commas |
 | `-nowarn` | don't print warnings (and don't fail with `-Werror`), as in `kotlinc` |
 | `-Xrender-internal-diagnostic-names` | print each diagnostic's name before its message, `[UNNECESSARY_SAFE_CALL]`, as in `kotlinc` |
 | `@file` | the arguments in `file`, separated by whitespace and grouped by quotes, as `kotlinc`'s and `java`'s argument files |
+
+The options may come among the files. `kc` also takes `kotlinc`'s options that change nothing for it: those that turn on what Kotlin 2.5 does by default (`-Xcontext-parameters`, `-Xwhen-guards`), and those of how `kotlinc` works or what it reports about itself (`-Xbackend-threads`, `-Xreport-perf`). It refuses the others it knows, such as `-Xjava-direct`, and warns of an unknown `-X` option, as `kotlinc` does.
 
 `kc -serve` compiles again and again for a tool that runs many small
 compiles: each line of stdin is one compile's arguments as a JSON array,

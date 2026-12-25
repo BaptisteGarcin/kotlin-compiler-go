@@ -22,8 +22,9 @@ var jarTime = time.Date(1980, 1, 1, 0, 0, 0, 0, time.UTC)
 
 // writeJar writes jar, as kotlinc's -d x.jar: the files of dir, with a
 // manifest that names the class with main, if there is one, and then those
-// of runtime, the standard library's jar, if set (-include-runtime).
-func writeJar(jar, dir, runtime string) (err error) {
+// of the jars runtime, the standard library's and kotlin-reflect's
+// (-include-runtime).
+func writeJar(jar, dir string, runtime []string) (err error) {
 	var files []string
 	main := ""
 	err = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
@@ -83,8 +84,8 @@ func writeJar(jar, dir, runtime string) (err error) {
 			return err
 		}
 	}
-	if runtime != "" {
-		r, err := zip.OpenReader(runtime)
+	for _, lib := range runtime {
+		r, err := zip.OpenReader(lib)
 		if err != nil {
 			return err
 		}
@@ -137,11 +138,12 @@ func wrapManifest(line string) string {
 	return b.String()
 }
 
-// findStdlib returns the Kotlin standard library's jar on the class path,
-// or "".
-func findStdlib(classPath []string) string {
+// findJar returns the jar on the class path of the Kotlin library name,
+// kotlin-stdlib or kotlin-reflect: name.jar or name-VERSION.jar; or "".
+func findJar(classPath []string, name string) string {
 	for _, e := range classPath {
-		if b := filepath.Base(e); strings.HasPrefix(b, "kotlin-stdlib") && strings.HasSuffix(b, ".jar") && !strings.HasPrefix(b, "kotlin-stdlib-jdk") && !strings.HasPrefix(b, "kotlin-stdlib-common") {
+		rest, ok := strings.CutPrefix(filepath.Base(e), name)
+		if ok && (rest == ".jar" || len(rest) > 1 && rest[0] == '-' && rest[1] >= '0' && rest[1] <= '9' && strings.HasSuffix(rest, ".jar") && !strings.HasSuffix(rest, "-sources.jar")) {
 			return e
 		}
 	}
