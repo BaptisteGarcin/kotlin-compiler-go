@@ -1,0 +1,71 @@
+name: Spring and JPA
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  KOTLIN_VERSION: 2.5.0
+  KOTLIN_SHA256: eed3e0c994d7588d27f74e80c5623a97118006d78ed2c5bb756af97903815a27
+
+jobs:
+  spring:
+    # kc's all-open and no-arg plugins against kotlinc's, and a Spring Boot application with
+    # JPA that kc compiles, under Gradle.
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.mod
+      - uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.14.4'
+
+      - name: Build kc
+        run: go build -o bin/ ./cmd/kc
+
+      - name: Install kotlinc ${{ env.KOTLIN_VERSION }}
+        run: |
+          zip=kotlin-compiler-$KOTLIN_VERSION.zip
+          curl -sSfLo $zip "https://github.com/JetBrains/kotlin/releases/download/v$KOTLIN_VERSION/$zip"
+          [ "$RUNNER_OS" != Linux ] || echo "$KOTLIN_SHA256  $zip" | sha256sum -c -
+          unzip -q $zip -d "$RUNNER_TEMP" && rm $zip
+          echo "KOTLIN_HOME=$RUNNER_TEMP/kotlinc" >> "$GITHUB_ENV"
+          # On Windows kotlinc is a batch file: the test only compares kc's build with its files.
+          [ "$RUNNER_OS" = Windows ] || echo "$RUNNER_TEMP/kotlinc/bin" >> "$GITHUB_PATH"
+
+      - name: Compare with kotlinc
+        run: go test ./internal/driver -run '^TestAllOpen$' -v
+
+      - name: Build and test a Spring Boot application with kc
+        env:
+          KC: ${{ github.workspace }}/bin/kc${{ runner.os == 'Windows' && '.exe' || '' }}
+          KC_STRICT: '1'
+        run: |
+          gradle -p examples/spring-jpa test --console=plain --init-script "$GITHUB_WORKSPACE/tools/gradle/use-kc.init.gradle.kts" | tee log.txt
+          grep -q 'kc: :compileKotlin: 1 files' log.txt
