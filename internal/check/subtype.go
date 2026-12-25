@@ -21,7 +21,27 @@ func (c *Checker) subtype(t, u types.Type) bool {
 	if ro, ok := readOnlyView(u); ok {
 		return c.subtype1(t, ro)
 	}
+	if out, ok := outArrayView(u); ok {
+		return c.subtype1(t, out)
+	}
 	return false
+}
+
+// outArrayView returns a Java array type, Object[] as Array<Any!>!, as its
+// upper bound: Kotlin sees it as Array<(out) Any!>!, which also takes the
+// arrays of subtypes, as in a List<Array<Long>> for a Java List<Object[]>.
+// An element type that isn't a platform one is Kotlin's: the Array<Any>!
+// that a Java T! is for a T of Array<Any> takes no Array<Long>.
+func outArrayView(u types.Type) (types.Type, bool) {
+	if !u.P && !u.F || u.K != types.Class || u.C != types.ArrayClass || u.A.Len() != 1 {
+		return u, false
+	}
+	a := u.A.Get(0)
+	if a.V != types.Inv || !a.T.P && !u.F {
+		return u, false
+	}
+	u.A, u.F = types.MakeArgs([]types.Arg{{V: types.Out, T: a.T}}), false
+	return u, true
 }
 
 // readOnlyView returns a platform mutable collection type as the read-only

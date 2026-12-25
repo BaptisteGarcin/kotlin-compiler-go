@@ -96,6 +96,10 @@ class Library(private val authors: Authors, private val books: Books, private va
 
     fun count(name: String): Int = jdbc.queryForObject("select count(*) from author where name = ?", Int::class.java, name) ?: 0
 
+    // A List<Array<String>> for a Java List<Object[]>.
+    fun rename(vararg names: Pair<String, String>): Int =
+        jdbc.batchUpdate("update author set name = ? where name = ?", names.map { (old, new) -> arrayOf(new, old) }).sum()
+
     @Async
     fun greet(name: String): CompletableFuture<String> =
         CompletableFuture.completedFuture("${greeting.word.repeat(greeting.times)} $name from ${Thread.currentThread().name}")

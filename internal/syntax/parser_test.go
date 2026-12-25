@@ -28,6 +28,7 @@ func TestParseValid(t *testing.T) {
 		{"anonymous function", "fun f() = fun(x: Int) = x"},
 		{"labels in backticks", "fun f(p: Int) {\n `yield`@ p\n `a b`@ for (i in 1..2) { break@`a b` }\n}"},
 		{"type arguments of a call's result", "val a = f()<String>(1)\nval b = g()<Int>() { }"},
+		{"type arguments of a literal", "val a = \"a\"<Int>()\nval b = 1<List<String>>()\nval c = (x)<Int>(1) { }\nval d = \"a\" < \"b\""},
 		{"anonymous function on next line", "val f =\n    fun (x: Int): Int { return x }"},
 		{"anonymous extension function", "fun f(x: Int) = when (x) {\n 0 -> null\n else -> fun Int.() { }\n}"},
 		{"when guard", "fun f(x: Int) = when (x) { 1 if x > 0 -> 1\n else if x < 0 -> 2\n else -> 0 }"},

@@ -38,6 +38,11 @@ class ApplicationTest(@Autowired val library: Library, @Autowired val authors: A
         assertEquals(1, library.count("Ada"))
     }
 
+    @Test fun `a batch of arrays is written`() {
+        assertEquals(1, library.rename("Ada" to "Grace", "Bob" to "Rob"))
+        assertEquals(1, library.count("Grace"))
+    }
+
     @Test fun `async methods run elsewhere`() {
         val said = library.greet("Ada").get()
         assertTrue(said.startsWith("HiHi Ada from ") && !said.endsWith(Thread.currentThread().name), said)

@@ -3293,9 +3293,9 @@ func (p *parser) parsePostfix() Expr {
 				if p.toks[p.i+1].Kind == LPAREN && p.gtInParens(p.i+1) {
 					p.ltParen = true
 				}
-			case *Call:
-				// f()<T>(): an invoke operator's type arguments, on the
-				// result of a call.
+			default:
+				// f()<T>() and "a"<T>(): an invoke operator's type
+				// arguments, on the value of any other expression.
 				if p.typeArgsAhead() {
 					x = p.parseCall(x, p.parseTypeArgs())
 					continue

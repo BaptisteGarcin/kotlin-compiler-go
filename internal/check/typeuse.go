@@ -207,6 +207,17 @@ func (u *typeUse) apply(t types.Type, path []classfile.PathStep, top bool) types
 // make it and the types inside it, where no annotation says (see
 // typeUse.def).
 func (u *typeUse) applyIn(t types.Type, path []classfile.PathStep, top bool, def nullKind) types.Type {
+	if !top && t.P && t.K == types.Class && t.C == types.ArrayClass && t.A.Get(0).V == types.Inv {
+		// An array inside another type still takes arrays of subtypes,
+		// Array<(out) Any>, whatever its and its elements' nullability.
+		t = u.applyIn1(t, path, top, def)
+		t.F = true
+		return t
+	}
+	return u.applyIn1(t, path, top, def)
+}
+
+func (u *typeUse) applyIn1(t types.Type, path []classfile.PathStep, top bool, def nullKind) types.Type {
 	kind := nullNone
 	if !top {
 		kind, def = u.kindAt(path, def)

@@ -58,7 +58,9 @@ type Type struct {
 	M uint8
 	// F marks a Java collection type that an annotation makes nullable
 	// or non-null, which is still, as a platform one is, both the mutable
-	// collection and the read-only one: K2's (Mutable)List<T>?.
+	// collection and the read-only one: K2's (Mutable)List<T>?. And a
+	// Java array type inside another that annotations were read in, which
+	// still takes arrays of subtypes: K2's Array<(out) T>.
 	F bool
 	// Q marks a Java collection type that a mutability annotation makes
 	// the mutable collection only (@Mutable): a platform MutableList<T>
