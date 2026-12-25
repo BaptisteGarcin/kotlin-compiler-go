@@ -344,6 +344,9 @@ type Options struct {
 	// Composer has shouldExecute, which skippable composables ask whether
 	// to run their bodies; older runtimes' have skipping only.
 	Compose, ShouldExecute bool
+	// StableTypes are the patterns of the Compose plugin's stability
+	// configuration files.
+	StableTypes []StabilityPattern
 	// JVMDefaultCompat is set to compile as kotlinc's -jvm-default=enable
 	// does: classes get bridges to the default methods they inherit from
 	// Kotlin interfaces. See defaultBridges.

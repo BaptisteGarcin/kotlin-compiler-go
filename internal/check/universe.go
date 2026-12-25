@@ -219,6 +219,8 @@ type config struct {
 	// samWithReceiver and assign are Library.SamWithReceiver and
 	// Assignment.
 	samWithReceiver, assign []string
+	// parcelizeAnnotations is Library.ParcelizeAnnotations.
+	parcelizeAnnotations []string
 	// lombok is Library.Lombok.
 	lombok bool
 	// powerAssert is Library.PowerAssert, and powerNames its simple names.

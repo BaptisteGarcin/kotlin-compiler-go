@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
@@ -166,30 +167,33 @@ func (c *Checker) parcelizeInherited(cd *syntax.ClassDecl, outer string) bool {
 }
 
 // parcelizeAnnotated reports whether a class of the file is annotated
-// @kotlinx.parcelize.Parcelize.
+// @kotlinx.parcelize.Parcelize, or with an annotation that the plugin's
+// additionalAnnotation option names.
 func (c *Checker) parcelizeAnnotated(cd *syntax.ClassDecl) bool {
-	for _, a := range cd.Annotations {
+	is := func(a *syntax.Annotation, name string) bool {
 		if a.Target != "" {
-			continue
+			return false
 		}
-		if a.Name == "kotlinx.parcelize.Parcelize" {
-			return true
-		}
-		if a.Name == "Parcelize" && c.importsParcelize() {
+		i := strings.LastIndexByte(name, '.')
+		return a.Name == name || a.Name == name[i+1:] && c.importsAs(name[:max(i, 0)], name)
+	}
+	for i := range cd.Annotations {
+		a := &cd.Annotations[i]
+		if is(a, "kotlinx.parcelize.Parcelize") || slices.ContainsFunc(c.u.parcelizeAnnotations, func(n string) bool { return is(a, n) }) {
 			return true
 		}
 	}
 	return false
 }
 
-// importsParcelize reports whether the file can name kotlinx.parcelize's
-// Parcelize as Parcelize.
-func (c *Checker) importsParcelize() bool {
-	if c.file.Package == "kotlinx.parcelize" {
+// importsAs reports whether the file can name the class name of package
+// pkg by its simple name.
+func (c *Checker) importsAs(pkg, name string) bool {
+	if c.file.Package == pkg {
 		return true
 	}
 	for _, imp := range c.file.Imports {
-		if imp.Star && imp.Path == "kotlinx.parcelize" || !imp.Star && imp.Path == "kotlinx.parcelize.Parcelize" && imp.Alias == "" {
+		if imp.Star && imp.Path == pkg || !imp.Star && imp.Path == name && imp.Alias == "" {
 			return true
 		}
 	}

@@ -173,7 +173,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 		return nil
 	})
 	plugins := pluginOptions{metro: map[string]string{}}
-	flags.Func("P", "compiler plugins' options, as kotlinc's -P: plugin:<id>:key=value, or several separated by commas, of org.jetbrains.kotlin.allopen (annotation, preset: spring, quarkus, micronaut or jpa) and org.jetbrains.kotlin.noarg (annotation, preset: jpa, invokeInitializers), whose annotations turn them on, and of dev.zacsweers.metro.compiler, for -metro; may be repeated", plugins.set)
+	flags.Func("P", "compiler plugins' options, as kotlinc's -P: plugin:<id>:key=value, or several separated by commas, of org.jetbrains.kotlin.allopen (annotation, preset: spring, quarkus, micronaut or jpa) and org.jetbrains.kotlin.noarg (annotation, preset: jpa, invokeInitializers), whose annotations turn them on, of dev.zacsweers.metro.compiler, for -metro, and of the other plugins kc has; may be repeated", plugins.set)
 	// (Keep -Werror and -nowarn above: the flags from here are another
 	// change's.)
 	jvmTarget := flags.String("jvm-target", "1.8", "the JVM version the class files are for, as kotlinc's -jvm-target: 1.8, or 9 to 28. Inline functions of class files built for a higher one can't be inlined")
@@ -437,6 +437,24 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 		fmt.Fprintf(stderr, "kc: unsupported -Xlambdas %s: indy or class\n", *lambdas)
 		return 2, nil
 	}
+	var stabilityConfigs []string
+	if *compose {
+		if !*nowarn {
+			for _, w := range plugins.warnings {
+				fmt.Fprintf(stderr, "warning: %s\n", w)
+			}
+		}
+		for _, path := range plugins.stabilityConfigs {
+			b, err := os.ReadFile(path)
+			if err != nil {
+				if !*nowarn {
+					fmt.Fprintf(stderr, "warning: Stability configuration file not found at %s\n", path)
+				}
+				continue
+			}
+			stabilityConfigs = append(stabilityConfigs, string(b))
+		}
+	}
 	lombokConfig := ""
 	if *lombok && !*nowarn {
 		fmt.Fprintln(stderr, "warning: Lombok Kotlin compiler plugin is an experimental feature. See: https://kotlinlang.org/docs/components-stability.html.")
@@ -452,7 +470,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 		}
 		lombokConfig = string(b)
 	}
-	opts := driver.Options{Lombok: *lombok, LombokConfig: lombokConfig, OutDir: *outDir, JVMTarget: *jvmTarget, StringConcat: *stringConcat, Jobs: *jobs, JDKHome: *jdkHome, NoJDK: *noJDK, JDKRelease: releaseNum, ModuleName: *moduleName,
+	opts := driver.Options{StabilityConfigs: stabilityConfigs, ParcelizeAnnotations: plugins.parcelize, Lombok: *lombok, LombokConfig: lombokConfig, OutDir: *outDir, JVMTarget: *jvmTarget, StringConcat: *stringConcat, Jobs: *jobs, JDKHome: *jdkHome, NoJDK: *noJDK, JDKRelease: releaseNum, ModuleName: *moduleName,
 		NoJVMDefault: *jvmDefault == "disable", JVMDefaultCompat: *jvmDefault == "enable", JavaParameters: *javaParameters, Parcelize: *parcelize, AllOpen: plugins.allOpen, NoArg: plugins.noArg, NoArgInitializers: plugins.noArgInit, SamWithReceiver: plugins.samWithReceiver, Assignment: plugins.assignment, PowerAssert: plugins.powerAssert, Serialization: *serialization, Compose: *compose, Metro: *metro, MetroOptions: plugins.metro, Debug: *debug, OptIns: optIns,
 		ExtraWarnings: *wextra, ExperimentalWarnings: *experimental, ExplicitAPI: apiMode, ExplicitReturnTypes: returnTypesMode, ReturnValues: returnValueMode, EscapingFunctions: escapingFunctions, MultiPlatform: languageFeatures.On(langfeat.MultiPlatformProjects), Lenient: *lenient, SeparateKmp: *separateKmp, ExpectActualClasses: *expectActualClasses, JvmExposeBoxed: *jvmExposeBoxed, AllowKotlinPackage: *allowKotlinPackage, APIVersion: *apiVersion, JSR305: jsr305Settings, JSpecify: jspecifyLevel, NullabilityAnnotations: nullabilityLevels,
 		Features: languageFeatures, NoWarn: *nowarn, Libraries: libs, JavaTypes: true}

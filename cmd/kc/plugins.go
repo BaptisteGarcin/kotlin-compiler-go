@@ -17,6 +17,10 @@ const (
 	powerAssertPluginID = "org.jetbrains.kotlin.powerassert"
 	assignmentPluginID  = "org.jetbrains.kotlin.assignment"
 	lombokPluginID      = "org.jetbrains.kotlin.lombok"
+
+	composePluginID       = "androidx.compose.compiler.plugins.kotlin"
+	serializationPluginID = "org.jetbrains.kotlinx.serialization"
+	parcelizePluginID     = "org.jetbrains.kotlin.parcelize"
 )
 
 // pluginOptions are the compiler plugins' options, from -P. The all-open
@@ -27,7 +31,10 @@ type pluginOptions struct {
 	allOpen, noArg                           []string // the annotations' qualified names
 	noArgInit                                bool
 	samWithReceiver, assignment, powerAssert []string
-	lombokConfig                             string // the path of a lombok.config
+	lombokConfig                             string   // the path of a lombok.config
+	stabilityConfigs                         []string // the paths of Compose's stability configurations
+	parcelize                                []string // annotations as @Parcelize
+	warnings                                 []string // options that kc takes but doesn't do
 }
 
 // set reads v, options of kotlinc's -P: plugin:<id>:<key>=<value>, or
@@ -77,6 +84,22 @@ func (o *pluginOptions) option(v string) error {
 			}
 			o.powerAssert = addNames(o.powerAssert, value)
 			return nil
+		case composePluginID:
+			return o.compose(key, value)
+		case serializationPluginID:
+			if key != "disableIntrinsic" {
+				return fmt.Errorf("unsupported option %s of plugin %s: only disableIntrinsic", key, id)
+			}
+			return nil // the serializers are the same
+		case parcelizePluginID:
+			switch {
+			case key == "additionalAnnotation":
+				o.parcelize = addNames(o.parcelize, value)
+				return nil
+			case key == "experimentalCodeGeneration" && value != "true":
+				return nil
+			}
+			return fmt.Errorf("unsupported option %s=%s of plugin %s: only additionalAnnotation", key, value, id)
 		case lombokPluginID:
 			if key != "config" {
 				return fmt.Errorf("unsupported option %s of plugin %s: only config", key, id)
@@ -95,7 +118,34 @@ func (o *pluginOptions) option(v string) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("unsupported plugin option %s: only plugin:<id>:key=value of %s", v, strings.Join([]string{driver.MetroPluginID, allOpenPluginID, noArgPluginID, receiverPluginID, assignmentPluginID, powerAssertPluginID, lombokPluginID}, ", "))
+	return fmt.Errorf("unsupported plugin option %s: only plugin:<id>:key=value of %s", v, strings.Join([]string{driver.MetroPluginID, allOpenPluginID, noArgPluginID, receiverPluginID, assignmentPluginID, powerAssertPluginID, lombokPluginID, composePluginID, serializationPluginID, parcelizePluginID}, ", "))
+}
+
+// compose reads an option of the Compose plugin. Those that only add what
+// tools read, or that turn off optimizations, change nothing in what the
+// program does: kc takes them.
+func (o *pluginOptions) compose(key, value string) error {
+	switch key {
+	case "stabilityConfigurationPath":
+		o.stabilityConfigs = addNames(o.stabilityConfigs, value)
+	case "featureFlag":
+		switch strings.TrimPrefix(value, "-") {
+		case "OptimizeNonSkippingGroups", "PausableComposition", "StrongSkipping", "IntrinsicRemember":
+		default:
+			o.warnings = append(o.warnings, fmt.Sprintf("kc doesn't have the Compose feature flag %s", value))
+		}
+	case "metricsDestination", "reportsDestination":
+		o.warnings = append(o.warnings, fmt.Sprintf("kc doesn't write Compose's reports and metrics (%s)", key))
+	case "sourceInformation", "traceMarkersEnabled", "generateFunctionKeyMetaClasses", "generateFunctionKeyMetaAnnotations",
+		"nonSkippingGroupOptimization", "suppressKotlinVersionCompatibilityCheck", "skipIrLoweringIfRuntimeNotFound", "targetRuntimeVersion":
+	case "liveLiterals", "liveLiteralsEnabled", "generateDecoys":
+		if value == "true" {
+			return fmt.Errorf("unsupported option %s=%s of plugin %s", key, value, composePluginID)
+		}
+	default:
+		return fmt.Errorf("unknown option %s of plugin %s", key, composePluginID)
+	}
+	return nil
 }
 
 func addPreset(names *[]string, presets map[string][]string, id, preset string) error {

@@ -105,6 +105,9 @@ type Options struct {
 	// Parcelize compiles as kotlinc does with the parcelize compiler
 	// plugin: classes annotated @Parcelize get their Parcelable members.
 	Parcelize bool
+	// ParcelizeAnnotations are the qualified names of annotations that do
+	// what @Parcelize does (the plugin's additionalAnnotation).
+	ParcelizeAnnotations []string
 	// AllOpen are the annotations, by qualified name, of the all-open
 	// compiler plugin, which opens the classes that have them (and
 	// kotlin-spring's), and NoArg those of the no-arg one, which gives them
@@ -130,6 +133,9 @@ type Options struct {
 	// Compose compiles as kotlinc does with the Compose compiler plugin:
 	// @Composable functions take a Composer and change flags.
 	Compose bool
+	// StabilityConfigs are the texts of the Compose plugin's stability
+	// configuration files.
+	StabilityConfigs []string
 	// Metro compiles as kotlinc does with the Metro dependency injection
 	// compiler plugin: @DependencyGraph interfaces get implementations
 	// that build what they return.
@@ -380,6 +386,7 @@ func newLibrary(cp *classpath.Path, opts Options) *check.Library {
 	lib.AllOpen, lib.NoArg, lib.NoArgInitializers = opts.AllOpen, opts.NoArg, opts.NoArgInitializers
 	lib.SamWithReceiver, lib.Assignment = opts.SamWithReceiver, opts.Assignment
 	lib.PowerAssert = opts.PowerAssert
+	lib.ParcelizeAnnotations = opts.ParcelizeAnnotations
 	lib.Lombok = opts.Lombok
 	lib.Compose = opts.Compose
 	lib.OptIns = opts.OptIns
@@ -793,6 +800,13 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	genOpts.Assertions = opts.Assertions
 	if opts.Compose {
 		genOpts.ShouldExecute = hasMethod(cp, "androidx/compose/runtime/Composer", "shouldExecute", "(ZI)Z")
+	}
+	for _, text := range opts.StabilityConfigs {
+		ps, err := codegen.ParseStabilityConfig(text)
+		if err != nil {
+			return err
+		}
+		genOpts.StableTypes = append(genOpts.StableTypes, ps...)
 	}
 	genOpts.EmitTypeAnnotations = opts.EmitTypeAnnotations
 	parts := make([]*cf.Class, len(files)) // the files' parts of multi-file classes

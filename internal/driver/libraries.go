@@ -336,8 +336,8 @@ func libraryKey(opts Options, entries []string) string {
 		jspecify = check.LevelStrict.String() // the default
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "jdk=%q release=%d friends=%q hidden=%t javatypes=%t serialization=%t parcelize=%t allopen=%q noarg=%q noarginit=%t receiver=%q assign=%q power=%q lombok=%t %q compose=%t nojvmdefault=%t jvmdefaultcompat=%t api=%q jsr305=%q jspecify=%q nullability=%q\n",
-		jdk, opts.JDKRelease, opts.FriendPaths, opts.KeepHidden, opts.JavaTypes, opts.Serialization, opts.Parcelize, opts.AllOpen, opts.NoArg, opts.NoArgInitializers, opts.SamWithReceiver, opts.Assignment, opts.PowerAssert, opts.Lombok, opts.LombokConfig, opts.Compose,
+	fmt.Fprintf(&b, "jdk=%q release=%d friends=%q hidden=%t javatypes=%t serialization=%t parcelize=%t %q allopen=%q noarg=%q noarginit=%t receiver=%q assign=%q power=%q lombok=%t %q compose=%t nojvmdefault=%t jvmdefaultcompat=%t api=%q jsr305=%q jspecify=%q nullability=%q\n",
+		jdk, opts.JDKRelease, opts.FriendPaths, opts.KeepHidden, opts.JavaTypes, opts.Serialization, opts.Parcelize, opts.ParcelizeAnnotations, opts.AllOpen, opts.NoArg, opts.NoArgInitializers, opts.SamWithReceiver, opts.Assignment, opts.PowerAssert, opts.Lombok, opts.LombokConfig, opts.Compose,
 		opts.NoJVMDefault, opts.JVMDefaultCompat, opts.APIVersion, opts.JSR305.String(), jspecify, opts.NullabilityAnnotations.String())
 	stamp := func(path string) bool {
 		fi, err := os.Stat(path)

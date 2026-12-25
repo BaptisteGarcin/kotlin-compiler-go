@@ -1036,6 +1036,15 @@ change flags.
 A composable annotated `@JvmOverloads` gets no overloads, as with
 `kotlinc`.
 
+Of the plugin's options, `kc` applies `stabilityConfigurationPath`. It
+takes, and does nothing with, those that change what tools read or how
+much is optimized, not what the program does: `sourceInformation`
+(Android Studio's Layout Inspector then doesn't show where composables
+are), `traceMarkersEnabled`, `generateFunctionKeyMetaClasses`,
+`generateFunctionKeyMetaAnnotations` and `featureFlag`. It warns that it
+doesn't write the files of `reportsDestination` and `metricsDestination`,
+and refuses live literals and decoys.
+
 Without `-compose`, calls of libraries' composables aren't supported:
 `kotlinc` compiles them, without its plugin, to calls of methods that
 don't exist, without the Composer and the change flags, which fail with

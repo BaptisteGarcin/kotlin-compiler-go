@@ -541,9 +541,11 @@ if (gradle.parent == null) {
       }
       val configs = (call(task, "getPluginOptions") as org.gradle.api.provider.Provider<*>).get() as List<*>
       // The all-open and no-arg plugins' (kotlin-spring's and kotlin-jpa's) presets and annotations,
-      // those of the plugins of kotlin-dsl, power-assert's functions and lombok's config.
+      // those of the plugins of kotlin-dsl, power-assert's functions and
+      // lombok's config, and the options of parcelize, serialization and Compose.
       val annotated = listOf("allopen", "noarg", "samWithReceiver", "assignment", "powerassert", "lombok")
-      for (id in annotated.map { "org.jetbrains.kotlin.$it" }) {
+      val others = listOf("org.jetbrains.kotlin.parcelize", "org.jetbrains.kotlinx.serialization", "androidx.compose.compiler.plugins.kotlin")
+      for (id in annotated.map { "org.jetbrains.kotlin.$it" } + others) {
         for (config in configs) {
           for (option in ((call(config!!, "allOptions") as Map<*, *>)[id] as List<*>?).orEmpty()) {
             args += listOf("-P", "plugin:$id:${call(option!!, "getKey")}=${call(option, "getValue")}")

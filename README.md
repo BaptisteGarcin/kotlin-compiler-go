@@ -182,6 +182,8 @@ Arguments can be files or directories. Flags:
 | `-P plugin:org.jetbrains.kotlin.assignment:annotation=<name>` | apply the assignment plugin, as `kotlin-dsl` does: `x = v` for a `val` whose class has the annotation is `x.assign(v)` |
 | `-P plugin:org.jetbrains.kotlin.powerassert:function=<name>` | apply the power-assert plugin to the calls of the function, as `kotlin("plugin.power-assert")` does with its `functions`: a failure shows the value of each part of the condition; may be repeated |
 | `-lombok`, `-P plugin:org.jetbrains.kotlin.lombok:config=<path>` | apply the lombok plugin, as `kotlin("plugin.lombok")` does: Kotlin code sees the members Lombok gives the module's Java classes; `config` is a `lombok.config` |
+| `-P plugin:org.jetbrains.kotlin.parcelize:additionalAnnotation=<name>` | an annotation that does what `@Parcelize` does, with `-parcelize`; may be repeated |
+| `-P plugin:androidx.compose.compiler.plugins.kotlin:stabilityConfigurationPath=<path>` | a stability configuration file, with `-compose`; may be repeated. `kc` takes the plugin's other options too, those for tools without effect: see [docs/unsupported.md](docs/unsupported.md) |
 | `-P` | a Metro option, as `kotlinc`'s `-P plugin:dev.zacsweers.metro.compiler:key=value`; may be repeated |
 | `-Xplugin` | the plugins above by their jars, as `kotlinc` takes them: `kc` runs its own in their place, and refuses another |
 | `-jvm-default` | how interface bodies compile, as in `kotlinc` (default `enable`, as `kotlinc`'s: default methods, and `DefaultImpls` classes too) |

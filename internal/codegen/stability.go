@@ -234,10 +234,18 @@ func (in *stabInfer) ofType(t types.Type, subst map[*types.TypeParamSym]*types.A
 		return unstableStab
 	case types.Unit, types.Bool, types.Int, types.Long, types.Double, types.Char, types.Float, types.Byte, types.Short, types.String:
 		return stableStab
-	case types.Any, types.Nothing, types.Null:
+	case types.Any, types.Range:
+		// Classes that aren't types.Class types.
+		name := "kotlin.Any"
+		if t.K == types.Range {
+			name = "kotlin.ranges." + t.NonNull().String()
+		}
+		if _, ok := configuredMask(in.g.shared.opts.StableTypes, name); ok {
+			return stableStab
+		}
+		return unstableStab // without @StabilityInferred
+	case types.Nothing, types.Null:
 		return unstableStab // classes of the standard library without @StabilityInferred
-	case types.Range:
-		return unstableStab // IntRange and the others
 	case types.TypeParam, types.TypeVar:
 		p := t.Param()
 		if a, ok := subst[p]; ok {
@@ -300,6 +308,9 @@ func (in *stabInfer) ofClass(c *types.ClassSym, subst map[*types.TypeParamSym]*t
 	if mask, ok := stableTypes[c.Name]; ok {
 		m := mask
 		return in.withParams(stableStab, &m, c, subst)
+	}
+	if mask, ok := in.g.configuredStable(c); ok {
+		return in.withParams(stableStab, &mask, c, subst)
 	}
 	cd, _ := c.Decl.(*syntax.ClassDecl)
 	switch {
