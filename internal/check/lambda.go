@@ -1966,6 +1966,9 @@ func (c *Checker) addCapture(l *syntax.Lambda, v *types.VarSym) {
 
 // setThis records that lambda or frame l captures this.
 func (c *Checker) setThis(l *syntax.Lambda) {
+	if !l.This {
+		l.ThisAt = len(l.Captures)
+	}
 	l.This = true
 }
 

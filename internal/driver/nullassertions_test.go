@@ -58,10 +58,7 @@ func TestNullAssertions(t *testing.T) {
 			a.NoParam = slices.Contains(flags, "-Xno-param-assertions")
 			a.NoCall = slices.Contains(flags, "-Xno-call-assertions")
 			a.NoReceiver = slices.Contains(flags, "-Xno-receiver-assertions")
-			compareChecks(t, nullAssertionsSrc, flags, a, describe, map[string]bool{
-				// kc's lambda takes an Object; kotlinc's a String.
-				"AKt.implicitRecv$lambda$0": true,
-			})
+			compareChecks(t, nullAssertionsSrc, flags, a, describe, nil)
 		})
 	}
 }
@@ -107,10 +104,7 @@ func TestAssertionsMode(t *testing.T) {
 	}
 	for _, mode := range []string{codegen.AssertLegacy, codegen.AssertJVM, codegen.AssertAlwaysEnable, codegen.AssertAlwaysDisable} {
 		t.Run(mode, func(t *testing.T) {
-			compareChecks(t, assertSrc, []string{"-Xassertions=" + mode}, codegen.Assertions{Mode: mode}, describe, map[string]bool{
-				// kc's lambda takes an Object; kotlinc's an int.
-				"AKt.lam$lambda$0": true,
-			})
+			compareChecks(t, assertSrc, []string{"-Xassertions=" + mode}, codegen.Assertions{Mode: mode}, describe, nil)
 		})
 	}
 }

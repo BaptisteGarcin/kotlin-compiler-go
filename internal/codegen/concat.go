@@ -153,6 +153,11 @@ func concatRecv(x *syntax.Call) syntax.Expr {
 	if _, ok := m.X.(*syntax.Super); ok {
 		return nil
 	}
+	if types.Unboxed(m.X.Type()) && x.Builtin != types.StrPlus {
+		// A value class's toString-impl, whose String is concatenated,
+		// as kotlinc's.
+		return nil
+	}
 	switch {
 	case x.Builtin == types.StrPlus && len(x.Args) == 1:
 		return m.X

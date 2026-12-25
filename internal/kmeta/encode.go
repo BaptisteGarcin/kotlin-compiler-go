@@ -644,6 +644,7 @@ func (w *writer) property(p *Property) []byte {
 	method(2, p.Synthetic)
 	method(3, p.Getter)
 	method(4, p.Setter)
+	method(5, p.DelegateMethod)
 	if sig.b != nil {
 		e.msg(100, sig.b)
 	}

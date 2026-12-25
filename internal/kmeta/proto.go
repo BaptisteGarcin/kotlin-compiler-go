@@ -308,6 +308,10 @@ type Property struct {
 	// reads, when the setter isn't a default one.
 	SetterParam *Param
 	Field       *JVMSig // the backing field, if it is part of the API
+	// DelegateMethod is the static method of a property delegated to a
+	// property reference, getX$delegate, which makes the reference that
+	// kotlin-reflect's getDelegate returns: such a property has no field.
+	DelegateMethod *JVMSig
 	// Synthetic is the method that holds the property's annotations,
 	// getX$annotations, if it has any.
 	Synthetic *JVMSig
@@ -1520,6 +1524,9 @@ func (s scope) property(msg []byte) *Property {
 			case 2:
 				name, desc := s.methodSig(sd.bytes())
 				p.Synthetic = &JVMSig{name, desc}
+			case 5:
+				name, desc := s.methodSig(sd.bytes())
+				p.DelegateMethod = &JVMSig{name, desc}
 			default:
 				sd.skip(w)
 			}

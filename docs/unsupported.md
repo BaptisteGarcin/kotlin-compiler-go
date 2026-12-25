@@ -1125,11 +1125,11 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   but only over the call's own constraints, not its value's use, and
   with the cast's type first. A variable whose upper constraints don't meet its declared
   bounds, as `T` of `fun <T : Foo> foo(): T?` for a `Bar?`, is inferred
-  from the constraints alone, where Kotlin infers `Foo & Bar`. A private
-  declaration whose inferred type is an intersection, as
-  `private fun f(b: Boolean) = if (b) 1 else ""`, erases to the
-  intersection's first type (here `Comparable`), where kotlinc erases it
-  to `Object`.
+  from the constraints alone, where Kotlin infers `Foo & Bar`. A local
+  variable whose inferred type is an intersection, as
+  `val v = if (b) 1 else ""`, has the intersection's first type (here
+  `Comparable`) in the local variable table, where kotlinc's has
+  `Object`; declarations are approximated as kotlinc's are.
 - A generic candidate of an inner level of scope that doesn't apply once
   its type variables are inferred, out of its bounds or into an empty
   intersection (`INFERRED_TYPE_VARIABLE_INTO_EMPTY_INTERSECTION_WARNING`),
@@ -1424,10 +1424,11 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 
 **Classes and members**
 
-- Lambda methods take and return erased types (`Object`), where
+- The methods of lambdas whose parameters or results are value classes,
+  reified type parameters, `Unit`, `Nothing` or `null`, and of suspend
+  and composable lambdas, take and return erased types (`Object`), where
   `kotlinc`'s take the lambda's own types and let `LambdaMetafactory`
-  box. They take the enclosing object before the captures, and lambdas in
-  objects take the object rather than read `INSTANCE`. A local function
+  box. A value class's lambda takes its `this` boxed. A local function
   in an `init` block, and a lambda in a property's initializer, take the
   values of the `val` constructor parameters they use, where `kotlinc`'s
   read their fields.
@@ -1478,7 +1479,17 @@ yet done. [Design](design.md) describes how `kc` compiles it.
 - In a string template or `+` chain, `toString()` called on an implicit
   `this` is concatenated as the `String` it returns; `kotlinc`
   concatenates `this`.
-- A value class's inherited members are called on the box.
+- A call of the `length` or `get` of a class that implements
+  `CharSequence`, or of the `size` of one that implements a collection
+  type, calls its `getLength()`, `get(int)` or `getSize()`, where
+  `kotlinc`'s calls the bridge of the Java name, `length()`, `charAt(int)`
+  or `size()`. A class that delegates to a `$$delegate_0` field calls the
+  delegate's members through the interface, where `kotlinc`'s field has
+  the delegate's type, whose members it calls.
+- The `$default` method of a member of an interface or of an open or
+  abstract class doesn't check its marker argument, for which
+  `kotlinc`'s throws an `UnsupportedOperationException` ("Super calls
+  with default arguments not supported") if it isn't null.
 - With `-Xassertions=jvm`, the assertions of an interface's bodies, of
   a suspend lambda, of an object expression and of a copy of an inline
   function call `desiredAssertionStatus()` each time, where `kotlinc`
@@ -1490,9 +1501,13 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   mangled method and boxes its result, where `kotlinc`'s calls the
   companion's boxed form. The metadata of a `@JvmSerializableLambda`'s
   class lists its strings in another order than `kotlinc`'s.
-- A property delegated to a final property or a property reference keeps
-  the delegate in a field; `kotlinc` reads it each time through
-  `getX$delegate`. A local delegated property's accessors are inlined
+- A property delegated to a final property, `val s by impl`, keeps the
+  delegate in a field; `kotlinc` reads it again each time and returns it
+  from `getX$delegate`. So does one delegated to a reference to an
+  extension property, and a local one delegated to a property reference,
+  whose accessors `kotlinc` makes local functions. A delegate's receiver
+  that a local class captures is kept in `x$receiver`, where `kotlinc`
+  reads the capture. A local delegated property's accessors are inlined
   where used. The program's own inline `getValue` always gets a
   `KProperty`.
 - The spread operator copies with `clone()` and `System.arraycopy`, not

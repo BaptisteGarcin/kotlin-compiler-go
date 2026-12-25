@@ -1,0 +1,11 @@
+# Methods whose calls differ from kotlinc's in
+# testdata/run/valueInheritedCalls.kt (see TestValueClassInherited), each
+# with why.
+
+# An interface's $default method: kotlinc's throws for a super call
+# (its marker isn't null), kc's doesn't check.
+Defaults.pad$default(LDefaults;IILjava/lang/Object;)I
+
+# The length and get of a class that implements CharSequence: kc calls
+# its getLength() and get(I), kotlinc their bridges length() and charAt(I).
+ValueInheritedCallsKt.main()V

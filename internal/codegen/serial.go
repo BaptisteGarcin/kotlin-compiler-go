@@ -219,7 +219,7 @@ func (g *gen) serialCtor(cd *syntax.ClassDecl, sc *syntax.SecondaryCtor) {
 				continue
 			}
 			g.line(m.P)
-			g.prefix = m.Name + "$lambda"
+			g.prefix = propLambdas(m.Name)
 			set(m, m.Sym, m.Init)
 		case *syntax.InitBlock:
 			g.prefix = "_init_$lambda"

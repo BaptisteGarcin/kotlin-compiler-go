@@ -335,18 +335,31 @@ parts:
   `field` or is `external`. Delegated properties are rewritten by the
   parser into `x$delegate` and accessors calling `getValue`/`setValue`
   with a `KProperty` from `$$delegatedProperties`, left out where an
-  inline `getValue` doesn't read it (`by lazy`).
+  inline `getValue` doesn't read it (`by lazy`). A property delegated to
+  a property reference, `val x by s::p` (`check/refdelegate.go`), has no
+  delegate, as `kotlinc`'s: its accessors read and write `p` on the
+  receiver, kept in `x$receiver` unless they can evaluate it again, and
+  a static `getX$delegate`, which metadata names, makes the reference
+  for `KProperty.getDelegate`.
 - **Lambdas** that aren't inlined are private static methods created
   through `invokedynamic` and `LambdaMetafactory`, named as `kotlinc`
-  names them (`main$lambda$0`); local functions are `main$g`. Without the
-  standard library, function types are `kc/jvm/functions/FunctionN`
-  interfaces written to the output directory.
+  names them (`main$lambda$0`, `x_delegate$lambda$0` in `x`'s delegate);
+  local functions are `main$g`. As `kotlinc`'s, a lambda's method takes
+  and returns the lambda's own types, which the call site's instantiated
+  type boxes, and takes `this` among the captures where the body first
+  uses it (`Lambda.ThisAt`); an object's lambdas read its instance
+  rather than capture it. Without the standard library, function types
+  are `kc/jvm/functions/FunctionN` interfaces written to the output
+  directory.
 - **Value classes** (`internal/types/value.go`, `codegen/value.go`) are
   their underlying value where the type is known, and boxed as `Any`,
   interfaces, type arguments and nullable types where `null` must stay
   apart; `types.Unboxed` decides. Members are static `-impl` methods, and
   functions taking value classes get `kotlinc`'s mangled names
-  (`take-ggICe2c`). A type parameter bounded by one, or by a primitive
+  (`take-ggICe2c`). The members with bodies that a value class inherits
+  from Kotlin interfaces, and `Any`'s `toString` and `hashCode`, have
+  static `-impl` methods too, which callers holding the value call
+  without boxing it (`inheritedImpl`). A type parameter bounded by one, or by a primitive
   type, is held as its bound (`types.HeldAs`), in descriptors and names
   too, and `codegen/heldparams.go` gives expressions that type. A
   parameter with a default value is boxed in `name$default`, and in a

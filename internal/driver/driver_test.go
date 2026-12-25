@@ -1715,8 +1715,8 @@ func compareMembers(t *testing.T, srcs, flags []string, opts Options, min int) {
 				ms[key] = f.Access
 			}
 			for _, m := range info.Methods {
-				// And an enum's $values, which kc inlines.
-				if !strings.Contains(m.Name, "$lambda$") && m.Name != "$values" {
+				// But an enum's $values, which kc inlines.
+				if m.Name != "$values" {
 					ms[m.Name+m.Desc] = m.Access
 				}
 			}
@@ -3529,7 +3529,7 @@ func composeShape(t *testing.T, javap, dir, class string) []string {
 			decl = decl[:i]
 		}
 		name := decl[strings.LastIndexByte(decl, ' ')+1:]
-		if strings.Contains(name, "$lambda$") || name == "{}" || name == "$values" {
+		if name == "{}" || name == "$values" {
 			continue // and an enum's $values, which kc inlines
 		}
 		m := name + " " + strings.TrimPrefix(strings.TrimSpace(lines[1]), "descriptor: ")

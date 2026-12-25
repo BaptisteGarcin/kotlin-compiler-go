@@ -1,5 +1,6 @@
 // The common supertype of builtin types, Number & Comparable<*> or
-// Comparable<*> & Serializable, erases to Number or Object.
+// Comparable<*> & Serializable, is approximated as Any in declarations,
+// as kotlinc does, and erases to Object.
 
 fun mix(b: Boolean) = if (b) 1 else ""
 fun nums(b: Boolean, i: Int, l: Long) = if (b) i else l

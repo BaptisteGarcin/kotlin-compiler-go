@@ -633,6 +633,22 @@ func (c *Checker) delegatedFun(d *syntax.ClassDecl, st *syntax.SuperType, g *typ
 		// codegen's collection bridges call.
 		f.JVMName = ""
 	}
+	if g.Owner.Name == charSequence && !g.Ext {
+		// CharSequence's get and length, charAt() and length() on the
+		// JVM: as kotlinc's, the methods have the Kotlin names, and the
+		// Java ones are bridges to them.
+		switch {
+		case g.Name == "charAt" && len(g.Params) == 1:
+			f.Name, f.JVMName, f.Operator = "get", "", true
+			f.Bridges = []string{"charAt(I)C"}
+		case g.Name == "length" && len(g.Params) == 0:
+			f.JVMName = "getLength"
+			if cls.Value {
+				f.JVMName += "-impl" // a static method, as the class's members
+			}
+			f.Bridges = []string{"length()I"}
+		}
+	}
 	for _, p := range g.Contexts {
 		f.Contexts = append(f.Contexts, &types.VarSym{Name: p.Name, Type: sub.Apply(p.Type), Kind: types.Param, Resolved: true})
 	}

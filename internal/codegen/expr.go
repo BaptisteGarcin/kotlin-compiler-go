@@ -523,6 +523,9 @@ func (g *gen) ident(x *syntax.Ident) {
 			g.code.FieldInsn(cf.GETFIELD, sym.Owner.Name, sym.Name, desc(types.FieldType(sym)))
 			g.lateinit(sym)
 			g.coerce(types.FieldType(sym), sym.Type)
+		} else if t := g.thisClass(); sym.Getter != nil && g.thisUnboxed() && g.inheritedImplGet(sym.Getter, t.This()) {
+			// An interface's property, of which the value class has a
+			// static method.
 		} else {
 			g.boxThis() // a value class's, for an inherited property
 			g.getProp(g.thisClass(), sym)
@@ -1376,18 +1379,29 @@ func (g *gen) member(x *syntax.Member) {
 		// method of this, or of the object in scope.
 		f := x.Getter
 		rt := x.X.Type()
+		var impl *types.ClassSym // a value class, whose static method is called
+		dispatch := func() {
+			if impl = g.implDispatch(x, f, false); impl == nil {
+				g.dispatch(x, f.Owner)
+			}
+		}
 		if x.Safe {
 			rt = rt.NonNull()
 		} else if !f.Static {
-			g.dispatch(x, f.Owner)
+			dispatch()
 		}
 		g.safeCall(x, types.JVMRet(f), x.T, func() {
 			if x.Safe && !f.Static {
-				g.dispatch(x, f.Owner)
+				dispatch()
 				g.swapUnder(rt)
 			}
 			g.checkRecv(x.X, x.Safe, f.Recv)
 			g.coerceRecv(rt, f.Recv)
+			if impl != nil {
+				name, d, _ := g.inheritedImpl(impl, f)
+				g.code.Invoke(cf.INVOKESTATIC, impl.Name, name, d)
+				return
+			}
 			g.composeGetterArgs(x, f) // which a copy of a composable getter takes too
 			if b := inlineBody(f, nil); b != nil {
 				g.inline(b, accessorCall(x, f)) // inline-only, of the class path
@@ -1419,6 +1433,15 @@ func (g *gen) member(x *syntax.Member) {
 		g.safeCall(x, types.JVMRet(x.Getter), x.T, func() {
 			if x.Getter.Impl {
 				g.invokeFun(nil, x.Getter, nil)
+				return
+			}
+			if g.inheritedImplGet(x.Getter, rt) {
+				return
+			}
+			if f := x.Getter; types.Unboxed(rt) && f.Owner == rt.C && !f.Owner.External {
+				// The value class's own, CharSequence's length that it
+				// delegates: a static method, which takes the value.
+				g.code.Invoke(cf.INVOKESTATIC, f.Owner.Name, f.JVM(), "("+desc(f.Owner.Underlying.Type)+funDesc(f)[1:])
 				return
 			}
 			g.boxReceiver(rt)
@@ -1513,6 +1536,9 @@ func (g *gen) member(x *syntax.Member) {
 			return
 		}
 		if rt := x.X.Type().NonNull(); types.Unboxed(rt) {
+			if p.Getter != nil && g.inheritedImplGet(p.Getter, rt) {
+				return // an interface's, which the class has a static method of
+			}
 			g.boxValue(rt) // an inherited property, of the box
 		}
 		switch {
@@ -1577,11 +1603,19 @@ func (g *gen) superThis(s *syntax.Super) {
 // value, as in the class's static methods: its supertypes' members take
 // the box.
 func (g *gen) boxThis() {
-	if o := g.thisClass(); o != nil && o.Value && types.Unboxed(o.This()) {
-		if top := g.code.StackTop(); top.Tag() != cf.VObject || top.Class() != o.Name {
-			g.boxValue(o.This())
-		}
+	if g.thisUnboxed() {
+		g.boxValue(g.thisClass().This())
 	}
+}
+
+// thisUnboxed reports whether this, which loadThis pushed, is a value
+// class's value, unboxed, as in the class's static methods.
+func (g *gen) thisUnboxed() bool {
+	if o := g.thisClass(); o != nil && o.Value && types.Unboxed(o.This()) {
+		top := g.code.StackTop()
+		return top.Tag() != cf.VObject || top.Class() != o.Name
+	}
+	return false
 }
 
 // invokeSuper calls method name of super s's supertype, with descriptor
@@ -1896,8 +1930,12 @@ func (h *heldArgs) release(g *gen) {
 	h.slots = nil
 }
 
-// omits reports whether call x leaves out an argument of f's.
+// omits reports whether call x leaves out an argument of f's. A call
+// without ArgMap passes them all, in order.
 func omits(x *syntax.Call, f *types.FunSym) bool {
+	if x.ArgMap == nil {
+		return false
+	}
 	for j := range f.Params {
 		if !slices.Contains(x.ArgMap, j) {
 			return true
@@ -2240,9 +2278,15 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 		m := x.Fun.(*syntax.Member)
 		rt := m.T
 		under := m.Safe || x.CtxAt != nil // the receiver is evaluated first
+		var impl *types.ClassSym          // a value class, whose static method is called
+		dispatch := func() {
+			if impl = g.implDispatch(m, f, omits(x, f)); impl == nil {
+				g.dispatch(m, f.Owner)
+			}
+		}
 		if !under {
 			if !f.Static {
-				g.dispatch(m, f.Owner)
+				dispatch()
 			}
 			g.contextArgs(x, f)
 		}
@@ -2250,14 +2294,18 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 			if under {
 				// This goes below the receiver, unboxed if primitive.
 				if !f.Static {
-					g.dispatch(m, f.Owner)
+					dispatch()
 					g.swapUnder(m.X.Type().NonNull())
 				}
 				g.contextsUnder(x, f, m.X.Type().NonNull())
 			}
 			g.checkRecv(m.X, m.Safe, f.Recv)
 			g.coerceRecv(rt, f.Recv)
-			if mask := g.callArgs(x, f); f.Static {
+			if impl != nil {
+				g.callArgs(x, f)
+				name, d, _ := g.inheritedImpl(impl, f)
+				g.code.Invoke(cf.INVOKESTATIC, impl.Name, name, d)
+			} else if mask := g.callArgs(x, f); f.Static {
 				g.invokeStatic(f.Owner.Name, f, mask, false) // an object's @JvmStatic extension
 			} else if mask.any() {
 				g.invokeDefault(f, mask)
@@ -2282,6 +2330,9 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 		g.safeCall(m, types.JVMRet(f), leftAs(x), func() {
 			if under {
 				g.contextsUnder(x, f, m.X.Type().NonNull())
+			}
+			if g.hashCodeOf(f, rt) {
+				return
 			}
 			g.checkRecv(m.X, m.Safe, f.Recv)
 			g.coerceRecv(rt, f.Recv)
@@ -2419,6 +2470,10 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 		if !ok {
 			// An inherited method, called on the implicit this.
 			g.loadThis()
+			if g.inheritedImplCall(x, f, g.thisClass().This()) {
+				g.coerce(types.JVMRet(f), leftAs(x))
+				return
+			}
 			g.boxReceiver(g.thisClass().This())
 			g.contextArgs(x, f)
 			if f.Inline != nil {
@@ -2445,6 +2500,9 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 				g.code.Invoke(cf.INVOKESTATIC, f.Owner.Name, f.Name, "(L"+f.Owner.Name+";"+f.Desc[1:])
 				return
 			}
+			if g.inheritedImplCall(x, f, heldRecv(m)) || g.hashCodeOf(f, heldRecv(m)) {
+				return
+			}
 			g.boxReceiver(heldRecv(m))
 			rt := g.boundReceiver(m.T, f)
 			g.contextArgs(x, f)
@@ -2469,6 +2527,9 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 					return
 				}
 				g.code.Invoke(cf.INVOKESTATIC, f.Owner.Name, f.JVM(), "("+desc(f.Owner.Underlying.Type)+d[1:])
+				return
+			}
+			if g.inheritedImplCall(x, f, rt) {
 				return
 			}
 			g.boxReceiver(rt)
@@ -2500,6 +2561,9 @@ func (g *gen) ungroupedCall(x *syntax.Call) {
 			cls := recvClass(m.T)
 			g.safeCall(m, types.JVMRet(f), leftAs(x), func() {
 				if t := heldRecv(m); t != m.T {
+					if g.inheritedImplCall(x, f, t) {
+						return // Any's toString or hashCode of a value class
+					}
 					g.boxHeld(t)
 				}
 				invoke(cls, m.T.NonNull())

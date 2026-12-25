@@ -33,10 +33,13 @@ const metafactory = "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;L
 type lambdaCtx struct {
 	slots map[*types.VarSym]int // captured variables
 	this  int                   // slot of the enclosing object, if it is captured
-	out   types.Type            // the method's erased result type
-	unit  bool                  // a Unit result is kotlin.Unit, not null
-	fun   bool                  // a local function's method: return is a plain return
-	class bool                  // the method of a lambda's class: see lambdaClass
+	// objThis is set on the method of an object's lambda, which doesn't
+	// capture the object: its this is the object's instance.
+	objThis bool
+	out     types.Type // the method's erased result type
+	unit    bool       // a Unit result is kotlin.Unit, not null
+	fun     bool       // a local function's method: return is a plain return
+	class   bool       // the method of a lambda's class: see lambdaClass
 	// private is set with class on the method of a lambda's class that
 	// isn't in the code of an inline function that other modules copy:
 	// its code is generated as publicInline's, which calls private
@@ -47,39 +50,79 @@ type lambdaCtx struct {
 // frameDesc is the start of the descriptor of the method of a lambda or
 // a local function: the enclosing object if it uses this, then the
 // captured variables.
-func (g *gen) frameDesc(x *syntax.Lambda) string {
-	d := ""
-	if x.This {
-		d += "L" + g.thisClass().Name + ";"
-	}
-	for _, v := range x.Captures {
-		d += storageDesc(v)
-	}
-	return d
-}
+func (g *gen) frameDesc(x *syntax.Lambda) string { return g.frameDescIn(x, false) }
 
 // allocFrame allocates the locals of a lambda's or local function's
 // method that frameDesc describes, and records them in lc.
-func (g *gen) allocFrame(x *syntax.Lambda, lc *lambdaCtx) {
-	if x.This {
-		lc.this = g.code.AllocLocal("L" + g.thisClass().Name + ";")
+func (g *gen) allocFrame(x *syntax.Lambda, lc *lambdaCtx) { g.allocFrameIn(x, lc, false) }
+
+// loadFrame pushes the values that frameDesc describes.
+func (g *gen) loadFrame(x *syntax.Lambda) { g.loadFrameIn(x, false) }
+
+// thisAt returns where the frame of lambda x has the enclosing object,
+// among its captures, or -1 if it has none: first, or for the method of
+// a lambda created with invokedynamic, indy, where it first uses it, as
+// kotlinc's, which doesn't capture an object's (see objectFrame).
+func (g *gen) thisAt(x *syntax.Lambda, indy bool) int {
+	switch {
+	case !x.This || indy && g.objectFrame():
+		return -1
+	case indy:
+		return min(x.ThisAt, len(x.Captures))
 	}
-	for _, v := range x.Captures {
-		lc.slots[v] = g.code.AllocLocal(storageDesc(v))
+	return 0
+}
+
+// objectFrame reports whether the lambdas of the code being generated
+// are in an object's or a companion's code, whose methods created with
+// invokedynamic read the object's instance rather than capture it, as
+// kotlinc's.
+func (g *gen) objectFrame() bool {
+	c := g.thisClass()
+	return c != nil && c.Object && !c.Anonymous && g.copyThis == nil
+}
+
+// eachFrame calls this for the enclosing object, at its place (see
+// thisAt), and capture for each captured variable, in frame order.
+func (g *gen) eachFrame(x *syntax.Lambda, indy bool, this func(), capture func(*types.VarSym)) {
+	at := g.thisAt(x, indy)
+	for i, v := range x.Captures {
+		if i == at {
+			this()
+		}
+		capture(v)
+	}
+	if at >= 0 && at == len(x.Captures) {
+		this()
 	}
 }
 
-// loadFrame pushes the values that frameDesc describes.
-func (g *gen) loadFrame(x *syntax.Lambda) {
-	if x.This {
+// frameDescIn is frameDesc, for the method of a lambda created with
+// invokedynamic if indy is set.
+func (g *gen) frameDescIn(x *syntax.Lambda, indy bool) string {
+	d := ""
+	g.eachFrame(x, indy, func() { d += "L" + g.thisClass().Name + ";" }, func(v *types.VarSym) { d += storageDesc(v) })
+	return d
+}
+
+// allocFrameIn is allocFrame, for the method of a lambda created with
+// invokedynamic if indy is set.
+func (g *gen) allocFrameIn(x *syntax.Lambda, lc *lambdaCtx, indy bool) {
+	if x.This && g.thisAt(x, indy) < 0 {
+		lc.objThis = true
+	}
+	g.eachFrame(x, indy, func() { lc.this = g.code.AllocLocal("L" + g.thisClass().Name + ";") }, func(v *types.VarSym) { lc.slots[v] = g.code.AllocLocal(storageDesc(v)) })
+}
+
+// loadFrameIn is loadFrame, for the method of a lambda created with
+// invokedynamic if indy is set.
+func (g *gen) loadFrameIn(x *syntax.Lambda, indy bool) {
+	g.eachFrame(x, indy, func() {
 		g.loadThis()
 		if g.thisClass().Value {
 			g.boxValue(g.thisClass().This())
 		}
-	}
-	for _, v := range x.Captures {
-		g.loadStorage(v)
-	}
+	}, g.loadStorage)
 }
 
 // FunctionInterface generates the interface for function types with n
@@ -216,6 +259,8 @@ func (g *gen) loadThis() {
 	case g.copyThis != nil:
 		// A copied lambda's, in a nested lambda's or object's code.
 		g.loadStorage(g.copyThis)
+	case g.lam != nil && g.lam.objThis:
+		g.objectRef(g.owner) // an object's lambda's: the object's instance
 	case g.lam != nil:
 		g.code.Local(cf.ALOAD, g.lam.this)
 		if g.owner != nil && g.owner.Value {
@@ -341,10 +386,10 @@ func (g *gen) indyLambda(x *syntax.Lambda) {
 	name := g.prefix + "$" + strconv.Itoa(g.shared.count[key])
 	g.shared.count[key]++
 	wrap := g.composeLambdaWrap(x)
-	method, samDesc, implDesc := g.lambdaMethod(x, name)
+	method, samDesc, implDesc, instDesc := g.lambdaMethod(x, name)
 
-	g.loadFrame(x)
-	site := "(" + g.frameDesc(x) + ")L" + x.T.C.Name + ";"
+	g.loadFrameIn(x, true)
+	site := "(" + g.frameDescIn(x, true) + ")L" + x.T.C.Name + ";"
 	p := &g.cls.Pool
 	impl := p.Method(g.cls.Name, name, implDesc)
 	if g.inInterface() {
@@ -356,7 +401,7 @@ func (g *gen) indyLambda(x *syntax.Lambda) {
 		p.MethodHandle(cf.RefInvokeStatic, p.Method("java/lang/invoke/LambdaMetafactory", "metafactory", metafactory)),
 		p.MethodType(samDesc),
 		p.MethodHandle(cf.RefInvokeStatic, impl),
-		p.MethodType(samDesc))
+		p.MethodType(instDesc))
 	g.code.InvokeDynamic(bsm, method, site)
 	wrap()
 }
@@ -407,7 +452,7 @@ func samMethodDesc(f *types.FunSym) string {
 // lambdaMethod generates the method of a lambda. It returns the name and
 // erased descriptor of the interface method the lambda implements, and the
 // descriptor of the generated method.
-func (g *gen) lambdaMethod(x *syntax.Lambda, name string) (method, samDesc, implDesc string) {
+func (g *gen) lambdaMethod(x *syntax.Lambda, name string) (method, samDesc, implDesc, instDesc string) {
 	var in []types.Type
 	var out types.Type
 	if x.SAM != nil {
@@ -435,22 +480,60 @@ func (g *gen) lambdaMethod(x *syntax.Lambda, name string) (method, samDesc, impl
 		}
 	}
 
-	// The enclosing object and the captured variables come first.
-	implDesc = "(" + g.frameDesc(x) + samDesc[1:]
 	// Kotlin's function types return kotlin.Unit for Unit, as kotlinc's
 	// lambdas do; kc's own return null.
 	unit := x.SAM == nil && strings.HasPrefix(x.T.C.Name, types.KotlinFunctionPackage)
+	// As kotlinc's, the method takes the lambda's own types and returns
+	// its result's, where the call site's instantiated method type, with
+	// primitives boxed, can adapt them (see indyTypes).
+	sig, inst := samDesc, samDesc
+	typed := false
+	if ti, to, ok := indyTypes(x, in, unit); ok && !g.hidesAny(append(ti, to)) {
+		erased := in
+		typed, in = true, ti
+		ret := cf.RetDesc(samDesc)
+		samRet := "" // the instantiated type's result, if not ret
+		switch {
+		case x.SAM != nil && !out.IsPrimitive() && out.K != types.Unit && to.K != types.Invalid:
+			// A generic interface's, the lambda's own, as kotlinc's.
+			out, ret, samRet = to, desc(to), desc(boxedJVM(to))
+		case x.SAM != nil:
+			ret = desc(out)
+		case to.K == types.Unit:
+			ret = "Lkotlin/Unit;" // out stays the erased Object, which holds Unit
+		default:
+			out, ret = to, desc(to)
+		}
+		ps, is := "", ""
+		for i, t := range in {
+			ps += desc(t)
+			if erased[i].IsPrimitive() {
+				is += desc(t) // the interface's method's primitive, as kotlinc's
+			} else {
+				is += desc(boxedJVM(t))
+			}
+		}
+		sig, inst = "("+ps+")"+ret, "("+is+")"+ret
+		switch {
+		case samRet != "":
+			inst = "(" + is + ")" + samRet
+		case x.SAM == nil && to.K != types.Unit:
+			inst = "(" + is + ")" + desc(boxedJVM(to))
+		}
+	}
+	// The enclosing object and the captured variables come first.
+	implDesc, instDesc = "("+g.frameDescIn(x, true)+sig[1:], inst
 	lc := &lambdaCtx{slots: map[*types.VarSym]int{}, out: out, unit: unit}
 	lg := &gen{file: g.file, cls: g.cls, owner: g.thisClass(), shared: g.shared, copied: g.copyStack(), prefix: name, lam: lc, noLines: g.noLines, lines: g.lines.inLambda(),
 		publicInline: g.publicInline, reifiedUse: g.reifiedUse, // copies of an inline function copy its lambdas
 		lambdaReified: g.reifiedSubst(), inlineSingletons: g.inlineSingletons}
-	access := uint16(cf.AccPrivate | cf.AccStatic | cf.AccFinal | cf.AccSynthetic)
+	access := uint16(cf.AccPrivate | cf.AccStatic | cf.AccFinal) // not synthetic, as kotlinc's
 	if g.inInterface() {
 		access &^= cf.AccFinal // interface methods can't be final
 	}
 	lg.code = g.cls.NewMethod(access, name, implDesc)
 	lg.retType = x.Ret
-	lg.allocFrame(x, lc)
+	lg.allocFrameIn(x, lc, true)
 
 	// Parameters arrive erased and are converted to the lambda's
 	// parameter types.
@@ -470,6 +553,9 @@ func (g *gen) lambdaMethod(x *syntax.Lambda, name string) (method, samDesc, impl
 		if desc(in[i]) == desc(p.Type) && !boxed || unit {
 			g.setSlot(p, slots[i])
 			lg.named(p)
+			if typed && x.SAM == nil && !unit {
+				lg.checkParam(slots[i], p.Type, paramName(p.Name)) // as kotlinc checks its typed parameters
+			}
 			continue
 		}
 		lg.code.Local(loadOp(in[i]), slots[i])
@@ -501,7 +587,89 @@ func (g *gen) lambdaMethod(x *syntax.Lambda, name string) (method, samDesc, impl
 		lg.code.Op(returnOp(out))
 	}
 	lg.check()
-	return method, samDesc, implDesc
+	return method, samDesc, implDesc, instDesc
+}
+
+// indyTypes returns the types that the method of lambda x, created with
+// invokedynamic, takes and, of a function type's, returns, as kotlinc's:
+// the lambda's parameters' and its result's, primitives unboxed, which
+// the call site's instantiated method type adapts. erased are the
+// interface method's parameter types. It reports false where the method
+// keeps them: a composable lambda, one of kc's own function types, one
+// that takes or returns a value class's value or Unit, Nothing or null
+// as a value, or a type that names a reified type parameter, which
+// copies of an inline function substitute; and for a SAM conversion,
+// where the interface's method takes a primitive the lambda doesn't.
+func indyTypes(x *syntax.Lambda, erased []types.Type, unit bool) (in []types.Type, out types.Type, ok bool) {
+	syms := x.ParamSyms()
+	if x.Composable || x.Suspend || len(syms) != len(erased) || x.SAM == nil && !unit {
+		return nil, out, false
+	}
+	special := func(t types.Type) bool {
+		switch t.K {
+		case types.Unit, types.Nothing, types.Null, types.Invalid:
+			return true
+		}
+		return types.IsValue(types.HeldAs(t)) || reifiedIn(t)
+	}
+	for i, p := range syms {
+		if p == nil || special(p.Type) || erased[i].IsPrimitive() && desc(erased[i]) != desc(p.Type) {
+			return nil, out, false
+		}
+		in = append(in, p.Type)
+	}
+	out = x.Ret
+	if x.SAM != nil {
+		if special(out) {
+			out = types.InvalidType // the interface's result, then
+		}
+		return in, out, true
+	}
+	if out.K == types.Unit && !out.N {
+		return in, out, true
+	}
+	if special(out) {
+		return nil, out, false
+	}
+	return in, out, true
+}
+
+// hidesAny reports whether a type of ts names a class that the file's
+// classes can't name (see hidden), which kotlinc approximates by a
+// supertype: then the lambda keeps the erased types.
+func (g *gen) hidesAny(ts []types.Type) bool {
+	for _, t := range ts {
+		if t.K == types.Invalid {
+			continue // a SAM's result, of the interface's type
+		}
+		d := strings.TrimLeft(desc(t), "[")
+		if strings.HasPrefix(d, "L") && g.hidden(d[1:len(d)-1]) {
+			return true
+		}
+	}
+	return false
+}
+
+// reifiedIn reports whether type t names a reified type parameter.
+func reifiedIn(t types.Type) bool {
+	if t.IsParam() {
+		return t.Param().Reified
+	}
+	for i := range t.A.Len() {
+		if reifiedIn(t.A.Get(i).T) {
+			return true
+		}
+	}
+	return false
+}
+
+// boxedJVM returns type t, of a lambda's parameter or result, as the
+// instantiated method type of its call site has it: a primitive boxed.
+func boxedJVM(t types.Type) types.Type {
+	if t.IsPrimitive() {
+		return t.Nullable()
+	}
+	return t
 }
 
 // lambdaClass creates the object of a lambda in the code of an inline

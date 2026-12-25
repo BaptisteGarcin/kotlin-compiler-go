@@ -70,6 +70,14 @@ func codeShapes(t *testing.T, dir string, describe func(string, classfile.Insn) 
 // golden lists, by name, in testdata/golden.
 func compareShapes(t *testing.T, srcs []string, target, golden string, describe func(string, classfile.Insn) string, describeClass func([]byte) string) {
 	t.Helper()
+	compareShapesIn(t, srcs, target, golden, describe, describeClass, false)
+}
+
+// compareShapesIn is compareShapes, with kc compiling as kotlinc's
+// default -jvm-default=enable if enable is set, and else as
+// no-compatibility, the driver's default.
+func compareShapesIn(t *testing.T, srcs []string, target, golden string, describe func(string, classfile.Insn) string, describeClass func([]byte) string, enable bool) {
+	t.Helper()
 	lib := stdlib()
 	if lib == "" {
 		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
@@ -95,7 +103,7 @@ func compareShapes(t *testing.T, srcs []string, target, golden string, describe 
 	if out, err := compileKotlinc(t, kotlinc, nil, args...); err != nil {
 		t.Fatalf("kotlinc: %v\n%s", err, out)
 	}
-	if err := Compile(srcs, Options{Jobs: runtime.NumCPU(), ClassPath: []string{lib}, OutDir: kcOut, JVMTarget: target}); err != nil {
+	if err := Compile(srcs, Options{Jobs: runtime.NumCPU(), ClassPath: []string{lib}, OutDir: kcOut, JVMTarget: target, JVMDefaultCompat: enable}); err != nil {
 		t.Fatalf("compile: %v", err)
 	}
 	want, wantClasses := codeShapes(t, kotlincOut, describe, describeClass)
