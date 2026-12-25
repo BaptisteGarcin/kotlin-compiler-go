@@ -239,7 +239,7 @@ func lowerFile(s *psi.Snapshot, recovering, signatures bool) (*syntax.File, *Pro
 		}
 	}
 	f := l.file(s.RootNode())
-	f.Lines = len(l.lines)
+	f.Lines, f.ByteCols = len(l.lines), true
 	if len(l.errs) == 0 && !signatures {
 		// Every error element is under a declaration that reports it;
 		// this keeps a file with one from ever lowering cleanly.

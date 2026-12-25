@@ -505,6 +505,14 @@ func (c *Checker) powerMessage(x *syntax.Call, values []powerValue, name string)
 	if err != nil {
 		return "", err
 	}
+	if c.file.ByteCols {
+		values = slices.Clone(values)
+		for i := range values {
+			p := &values[i].p
+			end := c.powerOffset(*p)
+			p.Col = utf8.RuneCountInString(c.powerSrc()[strings.LastIndexByte(c.powerSrc()[:end], '\n')+1:end]) + 1
+		}
+	}
 	indent := -1
 	for _, r := range rows {
 		if n := slices.IndexFunc(r, func(ch rune) bool { return !strings.ContainsRune(" \t\r\f\v", ch) }); n >= 0 && (indent < 0 || n < indent) {
@@ -631,6 +639,9 @@ func (c *Checker) powerOffset(p syntax.Pos) int {
 	src, off := c.powerSrc(), 0
 	for l := 1; l < p.Line; l++ {
 		off += strings.IndexByte(src[off:], '\n') + 1
+	}
+	if c.file.ByteCols {
+		return min(off+p.Col-1, len(src))
 	}
 	for col := 1; col < p.Col && off < len(src); col++ {
 		_, n := utf8.DecodeRuneInString(src[off:])
