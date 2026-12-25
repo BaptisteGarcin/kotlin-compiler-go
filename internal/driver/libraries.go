@@ -112,6 +112,10 @@ type sharedLibrary struct {
 // opened as for a compile without Libraries, and done closes the class
 // path.
 func (ls *Libraries) get(opts Options) (cp *classpath.Path, lib *check.Library, done func(), shared bool, err error) {
+	return ls.getWithJava(opts, nil)
+}
+
+func (ls *Libraries) getWithJava(opts Options, java func(*classpath.Path) error) (cp *classpath.Path, lib *check.Library, done func(), shared bool, err error) {
 	var base, layer []string
 	reordered := false
 	key := ""
@@ -136,6 +140,12 @@ func (ls *Libraries) get(opts Options) (cp *classpath.Path, lib *check.Library, 
 		if err != nil {
 			return nil, nil, nil, false, err
 		}
+		if java != nil {
+			if err := java(cp); err != nil {
+				cp.Close()
+				return nil, nil, nil, false, err
+			}
+		}
 		return cp, newLibrary(cp, opts), func() { cp.Close() }, false, nil
 	}
 	if key == "" {
@@ -151,10 +161,17 @@ func (ls *Libraries) get(opts Options) (cp *classpath.Path, lib *check.Library, 
 		s.refs--
 		ls.trimLocked()
 	})
-	if layer == nil {
+	if layer == nil && java == nil {
 		return s.cp, configure(s.lib.Clone(), opts), release, true, nil
 	}
 	lp, err := s.cp.Layer(layer, opts.FriendPaths...)
+	if err == nil && java != nil {
+		if jerr := java(lp); jerr != nil {
+			lp.Close()
+			release()
+			return nil, nil, nil, false, jerr
+		}
+	}
 	if err == nil && reordered && lp.HidesBase() {
 		// A build output's class that came before an entry of the same
 		// class on the class path: over the shared entries, theirs would

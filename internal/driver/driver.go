@@ -467,10 +467,15 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 		mods, modErr := moduleOptions(opts, javaPaths)
 		if modErr != nil {
 			r.err = modErr
-		} else if opts.Libraries != nil && len(javaPaths) == 0 && mods == nil {
+		} else if opts.Libraries != nil && mods == nil {
 			// A shared library's default imports are read once: then
-			// Prefetch finds them read.
-			r.cp, r.lib, r.done, r.shared, r.err = opts.Libraries.get(opts)
+			// Prefetch finds them read. Java sources, if any, are
+			// layered over it so the jars stay shared.
+			var add func(*classpath.Path) error
+			if len(javaPaths) > 0 {
+				add = func(cp *classpath.Path) error { return addJava(cp, javaPaths, javaRoot, opts.Jobs, java) }
+			}
+			r.cp, r.lib, r.done, r.shared, r.err = opts.Libraries.getWithJava(opts, add)
 		} else {
 			if mods != nil {
 				r.cp, r.err = openModularClassPath(opts, mods)
