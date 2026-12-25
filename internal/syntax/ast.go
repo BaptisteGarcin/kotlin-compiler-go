@@ -11,12 +11,12 @@ import (
 
 // File is a parsed source file.
 type File struct {
-	// ByteCols says that positions\' columns count bytes, as those of the psi
-	// frontend do, not runes.
+	Path string
+	// Src is the source, which the driver sets for the power-assert plugin,
+	// as ByteCols, which says that the positions' columns count bytes, as
+	// the psi frontend's do, not runes.
+	Src      string
 	ByteCols bool
-	Path     string
-	// Src is the source, which the driver sets for the power-assert plugin.
-	Src string
 	// Lines is the number of the file's lines, as kotlinc counts them in
 	// an SMAP: one more than its newlines.
 	Lines    int

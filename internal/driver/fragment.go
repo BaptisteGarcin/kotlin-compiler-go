@@ -198,7 +198,7 @@ func fragmentViews(frontend string, paths, srcs []string, lib *check.Library, jo
 				break
 			}
 			if len(lib.PowerAssert) > 0 {
-				f.Src = srcs[i]
+				f.Src, f.ByteCols = srcs[i], frontend == "psi"
 			}
 			files = append(files, f)
 			if of[i] == k {

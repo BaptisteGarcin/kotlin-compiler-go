@@ -566,7 +566,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 		srcs[i] = psi.SourceText(src)
 		files[i], errLists[i], softLists[i] = parse(frontend, paths[i], srcs[i])
 		if len(opts.PowerAssert) > 0 && files[i] != nil {
-			files[i].Src = srcs[i]
+			files[i].Src, files[i].ByteCols = srcs[i], frontend == "psi"
 		}
 	})
 	if err := errors.Join(ioErrs...); err != nil {
@@ -1355,7 +1355,7 @@ func planMetro(files []*syntax.File, srcs []string, frontend string, lib *check.
 	parallel(len(files), jobs, func(i int) {
 		again[i], _, _ = parse(frontend, files[i].Path, srcs[i])
 		if again[i] != nil {
-			again[i].Src = files[i].Src
+			again[i].Src, again[i].ByteCols = files[i].Src, files[i].ByteCols
 		}
 	})
 	for _, f := range plan.Files {
