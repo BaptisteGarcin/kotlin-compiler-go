@@ -975,15 +975,42 @@ func (p *parser) initializer() []token {
 				if depth == 0 {
 					return p.toks[start:p.pos]
 				}
+			case "<":
+				if n := p.angled(); n > 0 {
+					p.pos += n
+					continue
+				}
 			case ",":
-				// The next variable, or a comma of type arguments as in
-				// new HashMap<K, V>(), which the next variable's name
-				// doesn't follow.
+				// The next variable.
 				if next := p.peek(2); depth == 0 && p.peek(1).kind == tIdent && next.kind == tPunct && strings.Contains("=,;[", next.text) {
 					return p.toks[start:p.pos]
 				}
 			}
 		}
 		p.next()
+	}
+}
+
+// angled returns the number of tokens of the type arguments that start
+// at the current <, as those of new HashMap<K, V[]>(), or 0 if it is an
+// operator: only the tokens of types are before the > that closes them,
+// which no comparison has with a comma, a < b, c being two variables.
+func (p *parser) angled() int {
+	depth := 0
+	for i := 0; ; i++ {
+		t := p.peek(i)
+		switch {
+		case t.kind == tIdent:
+		case t.kind != tPunct:
+			return 0
+		case t.text == "<":
+			depth++
+		case t.text == ">":
+			if depth--; depth == 0 {
+				return i + 1
+			}
+		case !strings.Contains(",.?&[]@", t.text):
+			return 0
+		}
 	}
 }

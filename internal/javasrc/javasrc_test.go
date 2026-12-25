@@ -239,6 +239,26 @@ func TestParseErrors(t *testing.T) {
 	}
 }
 
+// The commas of an initializer's type arguments don't end it.
+func TestInitializerTypeArgs(t *testing.T) {
+	f, err := Parse("A.java", `class A {
+	Object a = new M<Integer, B[]>(), b = new M<X, Y, List<Z[]>>() {}, c = A.<P, Q>of(1);
+	boolean d = x < y, e = x > y;
+	int g = i < j ? 1 : 2, h;
+}
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, fd := range f.Classes[0].Fields {
+		names = append(names, fd.Name)
+	}
+	if got := strings.Join(names, " "); got != "a b c d e g h" {
+		t.Errorf("fields %s", got)
+	}
+}
+
 // A malformed member is left out, and the rest of its class kept.
 func TestParseRecovery(t *testing.T) {
 	src := `class A {
