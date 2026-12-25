@@ -437,7 +437,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 		return 2, nil
 	}
 	opts := driver.Options{OutDir: *outDir, JVMTarget: *jvmTarget, StringConcat: *stringConcat, Jobs: *jobs, JDKHome: *jdkHome, NoJDK: *noJDK, JDKRelease: releaseNum, ModuleName: *moduleName,
-		NoJVMDefault: *jvmDefault == "disable", JVMDefaultCompat: *jvmDefault == "enable", JavaParameters: *javaParameters, Parcelize: *parcelize, AllOpen: plugins.allOpen, NoArg: plugins.noArg, NoArgInitializers: plugins.noArgInit, Serialization: *serialization, Compose: *compose, Metro: *metro, MetroOptions: plugins.metro, Debug: *debug, OptIns: optIns,
+		NoJVMDefault: *jvmDefault == "disable", JVMDefaultCompat: *jvmDefault == "enable", JavaParameters: *javaParameters, Parcelize: *parcelize, AllOpen: plugins.allOpen, NoArg: plugins.noArg, NoArgInitializers: plugins.noArgInit, SamWithReceiver: plugins.samWithReceiver, Assignment: plugins.assignment, Serialization: *serialization, Compose: *compose, Metro: *metro, MetroOptions: plugins.metro, Debug: *debug, OptIns: optIns,
 		ExtraWarnings: *wextra, ExperimentalWarnings: *experimental, ExplicitAPI: apiMode, ExplicitReturnTypes: returnTypesMode, ReturnValues: returnValueMode, EscapingFunctions: escapingFunctions, MultiPlatform: languageFeatures.On(langfeat.MultiPlatformProjects), Lenient: *lenient, SeparateKmp: *separateKmp, ExpectActualClasses: *expectActualClasses, JvmExposeBoxed: *jvmExposeBoxed, AllowKotlinPackage: *allowKotlinPackage, APIVersion: *apiVersion, JSR305: jsr305Settings, JSpecify: jspecifyLevel, NullabilityAnnotations: nullabilityLevels,
 		Features: languageFeatures, NoWarn: *nowarn, Libraries: libs, JavaTypes: true}
 	opts.LambdasClass = *lambdas == "class"

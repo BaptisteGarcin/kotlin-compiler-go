@@ -110,8 +110,11 @@ type Options struct {
 	// kotlin-spring's), and NoArg those of the no-arg one, which gives them
 	// a constructor without parameters (kotlin-jpa's): it runs the class's
 	// initializers with NoArgInitializers.
-	AllOpen, NoArg    []string
-	NoArgInitializers bool
+	AllOpen, NoArg []string
+	// SamWithReceiver and Assignment are the annotations of the plugins of
+	// those names, as AllOpen.
+	SamWithReceiver, Assignment []string
+	NoArgInitializers           bool
 	// Serialization compiles as kotlinc does with the kotlinx.serialization
 	// compiler plugin: classes annotated @Serializable get their
 	// serializers.
@@ -367,6 +370,7 @@ func newLibrary(cp *classpath.Path, opts Options) *check.Library {
 	lib.JVMDefaultCompat = opts.JVMDefaultCompat
 	lib.Parcelize = opts.Parcelize
 	lib.AllOpen, lib.NoArg, lib.NoArgInitializers = opts.AllOpen, opts.NoArg, opts.NoArgInitializers
+	lib.SamWithReceiver, lib.Assignment = opts.SamWithReceiver, opts.Assignment
 	lib.Compose = opts.Compose
 	lib.OptIns = opts.OptIns
 	lib.SetAPIVersion(opts.APIVersion)

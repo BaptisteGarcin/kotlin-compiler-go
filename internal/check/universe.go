@@ -96,6 +96,9 @@ type Universe struct {
 	noReflection bool
 	// parcelSealed is parcelizeSealed's, with parcelize.
 	parcelSealed map[string]bool
+	// receiverSAMs are the interfaces the sam-with-receiver plugin is
+	// for, and assignment the classes the assignment plugin is for.
+	receiverSAMs, assignment *annotatedClasses
 	// openMatch and noArgMatch match the classes of the all-open and
 	// no-arg plugins, or are nil without them.
 	openMatch, noArgMatch *pluginMatcher
@@ -213,6 +216,9 @@ type config struct {
 	// parcelize is Library.Parcelize, and serialization
 	// Library.Serialization, and compose Library.Compose.
 	parcelize, serialization, compose bool
+	// samWithReceiver and assign are Library.SamWithReceiver and
+	// Assignment.
+	samWithReceiver, assign []string
 	// allOpen, noArg and noArgInit are Library.AllOpen, NoArg and
 	// NoArgInitializers.
 	allOpen, noArg []string

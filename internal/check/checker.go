@@ -139,6 +139,8 @@ type Checker struct {
 	// intersection override of a property of this smart cast to a
 	// subclass (see castThisProp), which don't initialize it.
 	castThisAssigns map[syntax.Expr]bool
+	// annotated is what annotatedClasses.has found for this file.
+	annotated map[annotatedKey]bool
 	// writtenTargets are the targets of assignments, x = v and x += v,
 	// and of x++ and x--, as written, by the statement, where the checker
 	// rewrites them, as a receiver's property a to this.a: the

@@ -55,14 +55,15 @@ var features = map[string]string{
 }
 
 // plugins are the compiler plugins kc has, by how the names of their jars
-// begin, and the flags that turn them on: the all-open and no-arg plugins'
-// options (-P) do. The scripting plugin, which kotlinc's distribution and
+// begin, and the flags that turn them on: the options (-P) of those
+// that take annotations do. The scripting plugin, which kotlinc's distribution and
 // build tools always pass, is for scripts, which kc doesn't compile.
 var pluginJars = []struct{ prefix, flag string }{
 	{"kotlin-serialization-compiler-plugin", "-serialization"}, {"kotlinx-serialization-compiler-plugin", "-serialization"}, {"serialization-compiler-plugin", "-serialization"},
 	{"kotlin-parcelize-compiler", "-parcelize"}, {"parcelize-compiler", "-parcelize"},
 	{"kotlin-compose-compiler-plugin", "-compose"}, {"compose-compiler-plugin", "-compose"},
 	{"kotlin-allopen-compiler-plugin", ""}, {"allopen-compiler-plugin", ""}, {"kotlin-noarg-compiler-plugin", ""}, {"noarg-compiler-plugin", ""},
+	{"kotlin-sam-with-receiver-compiler-plugin", ""}, {"sam-with-receiver-compiler-plugin", ""}, {"kotlin-assignment-compiler-plugin", ""}, {"assignment-compiler-plugin", ""},
 	{"kotlin-scripting-", ""},
 }
 
@@ -206,7 +207,7 @@ jars:
 				continue jars
 			}
 		}
-		return nil, fmt.Errorf("kc doesn't have the compiler plugin %s: only all-open, no-arg, serialization, parcelize, Compose and, with -metro, Metro", jar)
+		return nil, fmt.Errorf("kc doesn't have the compiler plugin %s: only all-open, no-arg, sam-with-receiver, assignment, serialization, parcelize, Compose and, with -metro, Metro", jar)
 	}
 	return out, nil
 }

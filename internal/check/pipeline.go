@@ -23,7 +23,7 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 	u := &Universe{ctx: ctx, rec: rec, Pkgs: map[string]*Package{}, prefixes: map[string]bool{}, ext: lib.t,
 		aliasFile: map[*types.AliasSym]*Checker{}, serialInterfaces: map[*syntax.ClassDecl]bool{}, optIns: lib.OptIns, returnValues: opts.ReturnValues,
 		config: config{module: types.ModuleSuffix(lib.Module), noJVMDefault: lib.NoJVMDefault, jvmDefaultCompat: lib.JVMDefaultCompat,
-			parcelize: lib.Parcelize, allOpen: lib.AllOpen, noArg: lib.NoArg, noArgInit: lib.NoArgInitializers, serialization: lib.Serialization, compose: lib.Compose, metro: lib.MetroPlan, partial: opts.Signatures,
+			parcelize: lib.Parcelize, allOpen: lib.AllOpen, noArg: lib.NoArg, noArgInit: lib.NoArgInitializers, samWithReceiver: lib.SamWithReceiver, assign: lib.Assignment, serialization: lib.Serialization, compose: lib.Compose, metro: lib.MetroPlan, partial: opts.Signatures,
 			extraWarnings: opts.ExtraWarnings, experimentalWarnings: opts.ExperimentalWarnings, escapingFunctions: escapingFunctions(opts.EscapingFunctions),
 			explicitAPI: opts.ExplicitAPI, explicitReturnTypes: opts.ExplicitReturnTypes, notMultiplatform: opts.NotMultiplatform, fragments: opts.Fragments, lenient: opts.Lenient, separateKmp: opts.SeparateKmp, expectActualClasses: opts.ExpectActualClasses, matchExpects: opts.MatchExpects, jvmExposeBoxed: opts.JvmExposeBoxed,
 			kotlinPackage: opts.KotlinPackage, features: opts.Features, jvmTarget: max(int(opts.JVMTarget), 52), noJVMTarget: opts.NoJVMTarget}}
@@ -102,6 +102,7 @@ func signatures(ctx context.Context, files []*syntax.File, lib *Library, rec Rec
 		c.resolveSupertypes()
 	}
 	openInherited(u, checkers)
+	u.receiverSAMs, u.assignment = newAnnotatedClasses(u.samWithReceiver, checkers), newAnnotatedClasses(u.assign, checkers)
 	for _, c := range checkers {
 		c.resolveClassBounds()
 	}

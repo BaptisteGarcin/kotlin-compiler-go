@@ -241,6 +241,7 @@ func mainArgs(sym *types.FunSym) bool {
 }
 
 func (c *Checker) checkFun(d *syntax.FunDecl, cls *types.ClassSym) {
+	defer c.assignFun(d)
 	c.pluginSerializer(d)
 	c.parcelBody(d, cls)
 	if d.Inline {

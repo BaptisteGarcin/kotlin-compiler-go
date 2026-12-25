@@ -2324,6 +2324,9 @@ func (c *Checker) assign(s *syntax.Assign) {
 		c.errorf(syntax.StartPos(s.Target), "VARIABLE_EXPECTED", "variable expected")
 		mutable = false
 	}
+	if c.assignCall(s, tt, n) {
+		return
+	}
 	if mutable && c.contextWrite(s) {
 		return
 	}

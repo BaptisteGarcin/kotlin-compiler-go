@@ -47,6 +47,9 @@ type Library struct {
 	// the class's initializers with NoArgInitializers: see allopen.go.
 	AllOpen, NoArg    []string
 	NoArgInitializers bool
+	// SamWithReceiver and Assignment are the qualified names of the
+	// annotations of the plugins of those names: see smallplugins.go.
+	SamWithReceiver, Assignment []string
 	// Serialization is set, by EnableSerialization, to compile as kotlinc
 	// does with the kotlinx.serialization compiler plugin: see
 	// serialization.go.

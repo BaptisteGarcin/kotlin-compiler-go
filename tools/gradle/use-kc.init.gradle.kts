@@ -372,6 +372,8 @@ if (gradle.parent == null) {
         // Turned on by their options, below.
         "allopen-compiler-plugin" to "",
         "noarg-compiler-plugin" to "",
+        "sam-with-receiver-compiler-plugin" to "",
+        "assignment-compiler-plugin" to "",
       )
       val ignored = (System.getenv("KC_IGNORE_PLUGINS") ?: "compose-stability-compiler")
         .split(',').map { it.trim() }.filter { it.isNotEmpty() } + "kotlin-scripting-compiler-embeddable"
@@ -536,8 +538,10 @@ if (gradle.parent == null) {
         if (!flag.isNullOrEmpty() && flag !in args) args += flag
       }
       val configs = (call(task, "getPluginOptions") as org.gradle.api.provider.Provider<*>).get() as List<*>
-      // The all-open and no-arg plugins' (kotlin-spring's and kotlin-jpa's) presets and annotations.
-      for (id in listOf("org.jetbrains.kotlin.allopen", "org.jetbrains.kotlin.noarg")) {
+      // The all-open and no-arg plugins' (kotlin-spring's and kotlin-jpa's) presets and annotations,
+      // and those of the plugins of kotlin-dsl.
+      val annotated = listOf("allopen", "noarg", "samWithReceiver", "assignment")
+      for (id in annotated.map { "org.jetbrains.kotlin.$it" }) {
         for (config in configs) {
           for (option in ((call(config!!, "allOptions") as Map<*, *>)[id] as List<*>?).orEmpty()) {
             args += listOf("-P", "plugin:$id:${call(option!!, "getKey")}=${call(option, "getValue")}")

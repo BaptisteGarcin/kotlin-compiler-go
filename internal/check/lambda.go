@@ -2788,7 +2788,7 @@ func (c *Checker) samTarget(p types.Type) (*types.FunSym, types.Type) {
 	} else {
 		ft = c.u.ext.funcs.Type(ps, ret)
 	}
-	if m.Ext {
+	if m.Ext || len(m.Params) > 0 && c.u.receiverSAMs.has(c, m.Owner) {
 		ft = ft.WithReceiver()
 	}
 	return m, ft.WithContexts(len(ctx))

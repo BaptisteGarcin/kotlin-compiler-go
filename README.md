@@ -178,6 +178,8 @@ Arguments can be files or directories. Flags:
 | `-parcelize`, `-serialization`, `-compose`, `-metro` | apply the parcelize, kotlinx.serialization, Compose and Metro plugins |
 | `-P plugin:org.jetbrains.kotlin.allopen:preset=spring` | apply the all-open plugin, as `kotlin("plugin.spring")` does; also `preset=quarkus`, `micronaut` or `jpa`, and `annotation=<name>` |
 | `-P plugin:org.jetbrains.kotlin.noarg:preset=jpa` | apply the no-arg plugin, as `kotlin("plugin.jpa")` does; also `annotation=<name>` and `invokeInitializers=true` |
+| `-P plugin:org.jetbrains.kotlin.samWithReceiver:annotation=<name>` | apply the sam-with-receiver plugin, as Gradle's `kotlin-dsl` does: a lambda for an interface with the annotation has its method's first parameter as its receiver |
+| `-P plugin:org.jetbrains.kotlin.assignment:annotation=<name>` | apply the assignment plugin, as `kotlin-dsl` does: `x = v` for a `val` whose class has the annotation is `x.assign(v)` |
 | `-P` | a Metro option, as `kotlinc`'s `-P plugin:dev.zacsweers.metro.compiler:key=value`; may be repeated |
 | `-Xplugin` | the plugins above by their jars, as `kotlinc` takes them: `kc` runs its own in their place, and refuses another |
 | `-jvm-default` | how interface bodies compile, as in `kotlinc` (default `enable`, as `kotlinc`'s: default methods, and `DefaultImpls` classes too) |

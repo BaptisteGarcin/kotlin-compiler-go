@@ -136,7 +136,9 @@ func (m *pluginMatcher) annotationsOf(c *Checker, cls *types.ClassSym) []*types.
 			out = append(out, &types.ClassSym{Name: name}) // not on the class path
 		}
 	}
-	return out
+	// A Java source's have values only if they are written with some.
+	cls.Ensure()
+	return append(out, cls.Annotations...)
 }
 
 // class reports whether the plugin takes cls as annotated.

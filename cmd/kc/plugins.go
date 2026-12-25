@@ -9,18 +9,21 @@ import (
 	"github.com/barteo/kotlin-compiler-go/internal/driver"
 )
 
-// The ids of kotlinc's all-open and no-arg plugins, in -P.
+// The ids of kotlinc's plugins that take annotations, in -P.
 const (
-	allOpenPluginID = "org.jetbrains.kotlin.allopen"
-	noArgPluginID   = "org.jetbrains.kotlin.noarg"
+	allOpenPluginID    = "org.jetbrains.kotlin.allopen"
+	noArgPluginID      = "org.jetbrains.kotlin.noarg"
+	receiverPluginID   = "org.jetbrains.kotlin.samWithReceiver"
+	assignmentPluginID = "org.jetbrains.kotlin.assignment"
 )
 
 // pluginOptions are the compiler plugins' options, from -P. The all-open
-// and no-arg plugins are on if they have annotations.
+// no-arg, sam-with-receiver and assignment plugins are on if they have annotations.
 type pluginOptions struct {
-	metro          map[string]string
-	allOpen, noArg []string // the annotations' qualified names
-	noArgInit      bool
+	metro                       map[string]string
+	allOpen, noArg              []string // the annotations' qualified names
+	noArgInit                   bool
+	samWithReceiver, assignment []string
 }
 
 // set reads v, options of kotlinc's -P: plugin:<id>:<key>=<value>, or
@@ -64,9 +67,19 @@ func (o *pluginOptions) option(v string) error {
 				return nil
 			}
 			return fmt.Errorf("unsupported option %s of plugin %s: only annotation, preset and invokeInitializers", key, id)
+		case receiverPluginID, assignmentPluginID:
+			if key != "annotation" {
+				return fmt.Errorf("unsupported option %s of plugin %s: only annotation", key, id)
+			}
+			if id == receiverPluginID {
+				o.samWithReceiver = addNames(o.samWithReceiver, value)
+			} else {
+				o.assignment = addNames(o.assignment, value)
+			}
+			return nil
 		}
 	}
-	return fmt.Errorf("unsupported plugin option %s: only plugin:<id>:key=value of %s, %s and %s", v, driver.MetroPluginID, allOpenPluginID, noArgPluginID)
+	return fmt.Errorf("unsupported plugin option %s: only plugin:<id>:key=value of %s", v, strings.Join([]string{driver.MetroPluginID, allOpenPluginID, noArgPluginID, receiverPluginID, assignmentPluginID}, ", "))
 }
 
 func addPreset(names *[]string, presets map[string][]string, id, preset string) error {
