@@ -706,6 +706,13 @@ func (s *system) sub(a, b types.Type) {
 				b = b.Nullable()
 			}
 			s.addUpper(s.byVar[a.Param()], b)
+		} else if a.K == types.TypeVar && a.P && !b.N && s.strictArgs == 0 {
+			// So does V! <: b, as V <: b!: T of a Java <T> Matcher<T>
+			// hasProperty(String) for a <T : Any> Matcher<T> is below
+			// that T's bound, which both are then inferred as.
+			if w := s.byVar[a.Param()]; w != nil && w != tv {
+				s.addUpper(w, b.Platform())
+			}
 		}
 	case a.K == types.TypeVar && s.byVar[a.Param()] != nil:
 		tv := s.byVar[a.Param()]
@@ -1217,6 +1224,21 @@ func (s *system) addUpper(tv *tvar, t types.Type) {
 					tv.boundUp = append(tv.boundUp, b)
 				}
 				s.addUpper(tv, b)
+			}
+		}
+	}
+	// Below W?, it is below W's bound's nullable form: X of nul(mk()) for
+	// <T : Any> nul(M<T?>) and <X> mk(): M<X> is Any?, and T Any.
+	if a := s.apply(t); a.K == types.TypeVar && a.N && !a.P {
+		if o := s.byVar[a.Param()]; o != nil && !o.fixed && o != tv {
+			for _, b := range o.v.Bounds {
+				if b = s.apply(b); !b.HasVars() && !b.N {
+					b = b.Nullable()
+					if !slices.Contains(tv.upper, b) {
+						tv.boundUp = append(tv.boundUp, b)
+					}
+					s.addUpper(tv, b)
+				}
 			}
 		}
 	}
