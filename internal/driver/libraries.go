@@ -29,8 +29,8 @@ import (
 // A configuration is shared only if its class path is the JDK and jars,
 // which are identified by their size and modification time: a
 // directory's classes can change without the directory's own time
-// changing. Compiles with Java sources, which are added to the class
-// path, aren't shared either. Directories after the jars, and the
+// changing. Java sources' classes are put over the shared class path
+// anew each compile. Directories after the jars, and the
 // entries Options.BuildClassPath names wherever they are, are read anew
 // each compile over the other entries' shared library.
 type Libraries struct {
@@ -115,6 +115,9 @@ func (ls *Libraries) get(opts Options) (cp *classpath.Path, lib *check.Library, 
 	return ls.getWithJava(opts, nil)
 }
 
+// getWithJava is get for a compile with Java sources, whose classes java,
+// if not nil, adds to the class path it is given: the compile's own, over
+// the shared one.
 func (ls *Libraries) getWithJava(opts Options, java func(*classpath.Path) error) (cp *classpath.Path, lib *check.Library, done func(), shared bool, err error) {
 	var base, layer []string
 	reordered := false

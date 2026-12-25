@@ -3,6 +3,7 @@ package driver
 import (
 	"archive/zip"
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -263,6 +264,39 @@ func TestLibrariesLayers(t *testing.T) {
 			t.Errorf("%s: %d shared libraries, want 1", mode, len(ls.list))
 		}
 		ls.Close()
+	}
+}
+
+// TestLibrariesJavaSources compiles modules of Java and Kotlin sources
+// with shared Libraries: a Java class that names a Kotlin class of the
+// module sees that module's, not the last one's or none, and the jars'
+// library is shared.
+func TestLibrariesJavaSources(t *testing.T) {
+	lib := stdlib()
+	if lib == "" {
+		t.Skip("kotlin-stdlib.jar not found: set KOTLIN_HOME")
+	}
+	ls := &Libraries{}
+	defer ls.Close()
+	for i, s := range []struct{ java, kotlin, err string }{
+		{"public class J extends K { public static <V> Mono<V> of(Mono<? extends V> m) { return null; } }",
+			"interface Mono<E>\nopen class K { open fun f(m: Mono<String>) = 1 }\nval x: Int = J().f(J.of<String>(null))\nfun g(m: Mono<Int>): Mono<Int> = J.of(m)\n", ""},
+		{"public class J extends K { }", "open class K { fun f() = \"s\" }\nval x: String = J().f()\n", ""},
+		{"public class J extends K { }", "open class K { fun f() = 1 }\nval x: String = J().f()\n", "mismatch"},
+		{"public class J { }", "class K\nval x = J().f()\n", "unresolved"},
+	} {
+		dir := t.TempDir()
+		java, kotlin := filepath.Join(dir, "J.java"), filepath.Join(dir, "k.kt")
+		if err := errors.Join(os.WriteFile(java, []byte(s.java), 0o644), os.WriteFile(kotlin, []byte(s.kotlin), 0o644)); err != nil {
+			t.Fatal(err)
+		}
+		err := Compile([]string{kotlin, java}, Options{OutDir: filepath.Join(dir, "out"), Jobs: 2, ClassPath: []string{lib}, Libraries: ls})
+		if (err == nil) != (s.err == "") || err != nil && !strings.Contains(err.Error(), s.err) {
+			t.Errorf("module %d: error %v, want %q", i, err, s.err)
+		}
+	}
+	if len(ls.list) != 1 {
+		t.Errorf("%d shared libraries, want 1", len(ls.list))
 	}
 }
 

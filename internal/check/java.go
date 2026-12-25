@@ -266,7 +266,15 @@ func (t *classTable) javaSource(cls *types.ClassSym) bool {
 // function interfaces are function types.
 func (t *classTable) class(name string) *types.ClassSym {
 	if o := t.ownerOf(name); o != t {
-		return o.class(name)
+		if c := o.class(name); c != nil {
+			return c
+		}
+		// The layer's Java sources name the program's classes, which the
+		// base, shared by other programs, never sees.
+		if src := t.sources.Load(); src != nil {
+			return (*src)(name)
+		}
+		return nil
 	}
 	if t.parent != nil {
 		if t.cp.IsSource(name) {
