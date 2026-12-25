@@ -2,11 +2,14 @@ package classpath
 
 import (
 	"archive/zip"
+	"hash/crc32"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 )
 
 // A jar is an opened jar, indexed: its classes, by internal name, and its
@@ -31,8 +34,13 @@ func (j *jar) cache() *caches { return &j.c }
 
 func (j *jar) read(e *entry) ([]byte, error) { return readZip(e.zf) }
 
-// readZip reads the bytes of the zip entry f.
+// readZip reads the bytes of the zip entry f. It decompresses the entry
+// at once (inflate), and leaves one that this can't read, or whose CRC
+// differs, to archive/zip, for its error.
 func readZip(f *zip.File) ([]byte, error) {
+	if data, ok := readDeflated(f); ok {
+		return data, nil
+	}
 	rc, err := f.Open()
 	if err != nil {
 		return nil, err
@@ -57,6 +65,30 @@ func readZip(f *zip.File) ([]byte, error) {
 	}
 	return data, nil
 }
+
+// readDeflated reads the bytes of f if it is compressed with DEFLATE, and
+// not so large that its sizes should not be trusted.
+func readDeflated(f *zip.File) ([]byte, bool) {
+	const most = 1 << 26
+	if f.Method != zip.Deflate || f.Flags&1 != 0 || f.CRC32 == 0 || f.CompressedSize64 > most || f.UncompressedSize64 > most {
+		return nil, false
+	}
+	raw, err := f.OpenRaw()
+	if err != nil {
+		return nil, false
+	}
+	b := compressed.Get().(*[]byte)
+	defer compressed.Put(b)
+	*b = slices.Grow((*b)[:0], int(f.CompressedSize64))[:f.CompressedSize64]
+	if _, err := io.ReadFull(raw, *b); err != nil {
+		return nil, false
+	}
+	data := make([]byte, f.UncompressedSize64)
+	return data, inflate(data, *b) && crc32.ChecksumIEEE(data) == f.CRC32
+}
+
+// compressed holds buffers for what readDeflated decompresses.
+var compressed = sync.Pool{New: func() any { return new([]byte) }}
 
 func (j *jar) close() error { return j.r.Close() }
 
