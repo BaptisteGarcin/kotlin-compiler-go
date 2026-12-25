@@ -393,6 +393,10 @@ func Compile(paths []string, opts Options) error {
 // or not the compile fails: those of the files checked, if they were.
 func CompileWarnings(paths []string, opts Options) (warnings []*syntax.Error, err error) {
 	err = compile(paths, opts, &warnings)
+	if errors.Is(err, errWhole) {
+		warnings = nil
+		err = compile(paths, opts, &warnings) // the last compile is forgotten
+	}
 	return warnings, err
 }
 
@@ -460,9 +464,17 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	// Kotlin classes are added once they are parsed, before checking reads
 	// any Java source's class.
 	java := &javaOutside{}
+	// Read before the class path is: a class path that changes later
+	// isn't the key's.
+	keyed := make(chan string, 1)
 	var prefetch time.Duration
 	prefetched := make(chan struct{})
 	go func() {
+		key := ""
+		if reusable(opts) {
+			key = compileKey(opts, paths, javaPaths)
+		}
+		keyed <- key
 		var r cpResult
 		mods, modErr := moduleOptions(opts, javaPaths)
 		if modErr != nil {
@@ -632,13 +644,44 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	if opts.MultiPlatform {
 		check.ExpectView(files)
 	}
+	// The last compile of the module, if this one reuses it.
+	key := <-keyed
+	var again *reuse
+	if key != "" && cp.HasKotlin() && len(multifile) == 0 {
+		if again = opts.Libraries.reuse(key, files, srcs); again != nil {
+			checkOpts.Only, checkOpts.LazyOperators = again.check, true
+			if opts.Timing != nil {
+				fmt.Fprintf(opts.Timing, "%-8s %d of %d files (the others' classes are the last compile's)\n", "again", len(again.check), len(files))
+			}
+		}
+	} else {
+		key = ""
+	}
 	checked, _ := check.CheckOptions(context.Background(), files, r.lib, opts.Jobs, nil, checkOpts)
 	checked = mergeViews(checked, views, commonPaths)
+	if again.failed(files, checked) {
+		opts.Libraries.forget(key)
+		return errWhole
+	}
 	for _, e := range checked {
 		if e.IsWarning() {
 			*warnings = append(*warnings, e)
 		} else {
 			diags = append(diags, e)
+		}
+	}
+	if again != nil {
+		*warnings = again.addWarnings(files, *warnings)
+	}
+	var made *compiled // this compile, for the next one
+	if by, ok := fileWarnings(files, *warnings); ok && key != "" {
+		made = &compiled{key: key, srcs: srcs, files: make([]compiledFile, len(files))}
+		for i := range files {
+			if again != nil && !again.changed[i] {
+				made.files[i] = again.last.files[i]
+			} else {
+				made.files[i].warnings = by[i]
+			}
 		}
 	}
 	if len(diags) > 0 {
@@ -721,6 +764,14 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	genOpts.EmitTypeAnnotations = opts.EmitTypeAnnotations
 	parts := make([]*cf.Class, len(files)) // the files' parts of multi-file classes
 	parallel(len(files), opts.Jobs, func(i int) {
+		if again != nil && !again.changed[i] {
+			f := again.last.files[i]
+			hasFacade[i] = f.facade
+			for _, c := range f.classes {
+				w.write(opts.OutDir, c.path, c.data)
+			}
+			return
+		}
 		classes, err := codegen.GenerateFile(files[i], genOpts)
 		if err != nil {
 			genErrs[i] = err
@@ -732,10 +783,20 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 			}
 			hasFacade[i] = hasFacade[i] || c.Name == files[i].Class()
 			w.write(opts.OutDir, c.Name, c.Bytes)
+			if made != nil {
+				made.files[i].classes = append(made.files[i].classes, classFile{c.Name, c.Bytes})
+			}
+		}
+		if made != nil {
+			made.files[i].facade = hasFacade[i]
 		}
 	})
 	if err := errors.Join(genErrs...); err != nil {
 		w.wait()
+		if again != nil {
+			opts.Libraries.forget(key)
+			return errWhole
+		}
 		return err
 	}
 	// The facades of multi-file classes, from all their parts.
@@ -761,6 +822,9 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 		return err
 	}
 	opts.Libraries.setOutputs(opts.OutDir, w.names)
+	if made != nil {
+		opts.Libraries.setCompiled(made)
+	}
 	phase("codegen")
 	if opts.Timing != nil {
 		fmt.Fprintf(opts.Timing, "%-8s %v (%d class files created ahead, concurrent with parse and check; %d more that weren't written, removed)\n", "create",

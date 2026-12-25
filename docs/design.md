@@ -306,6 +306,18 @@ parsed and checked, and the writers then only fill them:
 code generation waited for the writers, at their queue when it was full
 and at its end.
 
+A `kc -serve` process also keeps what the last compiles of up to four
+modules made (`driver.reuse`). A compile with the same options, files,
+Java sources and class path, whose changed files differ only in block
+bodies (`lower.SignatureHash`), checks and generates only those files and
+writes the others' classes and warnings as the last compile did. It
+checks the files that declare inline functions or annotation classes
+too, as code generation copies from them. A changed file that declares
+an inline function makes the compile whole, as the callers have its
+lines. Compose, Metro and multiplatform modules are always compiled
+whole. `TestReuseCorpus` compares such compiles with whole ones, byte
+for byte.
+
 ### The JVM ABI
 
 Codegen writes what `kotlinc` writes, so code compiled by `kotlinc`

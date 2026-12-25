@@ -42,6 +42,9 @@ type Libraries struct {
 	// directory, most recently written last: what the next compile to a
 	// directory creates ahead (see ahead). At most maxOutputs are kept.
 	outputs []outputClasses
+	// compiled are the last compiles of modules, most recent last: see
+	// reuse.
+	compiled []*compiled
 }
 
 // outputClasses are the classes a compile wrote to output directory dir:
@@ -304,6 +307,7 @@ func (ls *Libraries) Close() {
 	}
 	ls.list = nil
 	ls.outputs = nil
+	ls.compiled = nil
 }
 
 // configure sets the settings of lib that each check reads for itself,

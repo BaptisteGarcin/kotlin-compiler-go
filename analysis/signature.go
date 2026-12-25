@@ -1,75 +1,19 @@
 package analysis
 
 import (
-	"hash/fnv"
 	"slices"
-	"strconv"
 
 	"github.com/barteo/kotlin-compiler-go/internal/lower"
 	"github.com/barteo/kotlin-compiler-go/psi"
 )
 
-// signatureHash returns a hash of what s declares: its tokens but for
-// whitespace, comments and the block bodies isSkippedBody names, of
-// functions, accessors, initializers and secondary constructors, which
-// the checks of the other files don't read. A block body doesn't make a
-// declaration's type: a function with one and no written return type
-// returns Unit. An inline function's body and a body that starts with a
-// contract are hashed. Two parses with the same hash declare the same,
-// so the other files of a module don't need checking again when only
-// bodies change (an incremental update).
-func signatureHash(s *psi.Snapshot) uint64 {
-	return hashNodes(s, 1, psi.NodeID(s.NodeCount()+1))
-}
+// signatureHash returns a hash of what s declares: see
+// lower.SignatureHash.
+func signatureHash(s *psi.Snapshot) uint64 { return lower.SignatureHash(s) }
 
 // declarationHash returns signatureHash's hash of the subtree of n: two
 // parses of a declaration with the same hash declare the same.
-func declarationHash(n psi.NodeRef) uint64 {
-	return hashNodes(n.ContainingFile(), n.ID(), n.SubtreeEnd())
-}
-
-// hashNodes hashes the nodes of s from id to end, a run of subtrees.
-func hashNodes(s *psi.Snapshot, id, end psi.NodeID) uint64 {
-	h := fnv.New64a()
-	var buf []byte
-	// depth is the nodes' depths below the first's parent, which, written
-	// with each node, makes the tree's shape part of the hash.
-	depth := make([]uint16, int(end-id)+1)
-	first := id
-	for id < end {
-		n := s.Node(id)
-		if p := n.Parent(); p.Valid() && p.ID() >= first {
-			depth[id-first] = depth[p.ID()-first] + 1
-		}
-		d := uint64(depth[id-first])
-		if isSkippedBody(n) {
-			buf = strconv.AppendUint(buf[:0], d, 10)
-			buf = append(buf, "{}"...)
-			h.Write(buf)
-			id = n.SubtreeEnd()
-			continue
-		}
-		switch {
-		case n.IsTrivia():
-		case n.IsLeaf():
-			buf = strconv.AppendUint(buf[:0], d, 10)
-			buf = append(buf, ' ')
-			buf = strconv.AppendUint(buf, uint64(n.NumericKind()), 10)
-			buf = append(buf, ':')
-			buf = append(buf, n.Text()...)
-			buf = append(buf, 0)
-			h.Write(buf)
-		default:
-			buf = strconv.AppendUint(buf[:0], d, 10)
-			buf = append(buf, ' ')
-			buf = strconv.AppendUint(buf, uint64(n.NumericKind()), 10)
-			buf = append(buf, '(')
-			h.Write(buf)
-		}
-		id++
-	}
-	return h.Sum64()
-}
+func declarationHash(n psi.NodeRef) uint64 { return lower.DeclarationHash(n) }
 
 // isSkippedBody reports whether n is a block body the hashes leave out:
 // those lower.Signatures lowers empty, as a check of the other files
