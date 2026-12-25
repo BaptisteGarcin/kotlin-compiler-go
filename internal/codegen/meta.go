@@ -556,7 +556,7 @@ func (g *gen) funMeta(s *metaScope, fd *syntax.FunDecl, owner *types.ClassSym) *
 	switch {
 	case sym.Abstract:
 		mod = kmeta.Abstract
-	case owner != nil && (owner.Interface && fd.Visibility != syntax.Private || fd.Open || fd.Override && !fd.Final):
+	case owner != nil && (owner.Interface && fd.Visibility != syntax.Private || fd.Open || fd.OpenPrivate || fd.Override && !fd.Final):
 		mod = kmeta.Open // an override is open unless it is final
 	}
 	f := &kmeta.Function{
@@ -697,7 +697,7 @@ func (g *gen) propMeta(s *metaScope, p *types.VarSym, pd *syntax.PropDecl, cp *s
 	case owner != nil && owner.Annotation:
 	case p.Abstract:
 		mod = kmeta.Abstract
-	case owner != nil && (owner.Interface || mods.Open || mods.Override && !mods.Final):
+	case owner != nil && (owner.Interface || mods.Open || mods.OpenPrivate || mods.Override && !mods.Final):
 		mod = kmeta.Open
 	}
 	vis := visibility(mods.Visibility)
@@ -1402,6 +1402,9 @@ func (g *gen) ctorsMeta(s *metaScope, cd *syntax.ClassDecl) []*kmeta.Constructor
 			Requirements: requirements(sc.Annotations),
 			Annotations:  metaAnnotations(sc.Annotations, all),
 		})
+	}
+	if cd.NoArg != nil {
+		out = append(out, noArgMeta())
 	}
 	return out
 }

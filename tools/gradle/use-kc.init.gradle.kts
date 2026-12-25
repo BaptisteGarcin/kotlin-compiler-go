@@ -72,8 +72,8 @@
 //              Metro writes, kc's option generate-factories=true, so that the graphs of modules
 //              that kotlinc compiles, such as those kc fails on, can use their declarations.
 //
-// kc applies the Compose, kotlinx.serialization, Parcelize and Metro plugins, and passes kc the
-// Metro plugin's options. A module that uses any other
+// kc applies the Compose, kotlinx.serialization, Parcelize, all-open (kotlin-spring), no-arg
+// (kotlin-jpa) and Metro plugins, and passes kc the last three's options. A module that uses any other
 // compiler plugin, such as one that generates code its program needs, is left to kotlinc, with a
 // warning that names the plugin, or fails the build under KC_STRICT=1. kc compiles whole modules,
 // so the tasks are not incremental. Included builds (build-logic) keep kotlinc. The script reads the tasks through reflection, as their types
@@ -369,6 +369,9 @@ if (gradle.parent == null) {
         "serialization-compiler-plugin" to "-serialization",
         "parcelize-compiler" to "-parcelize",
         "dev.zacsweers.metro:compiler" to "-metro",
+        // Turned on by their options, below.
+        "allopen-compiler-plugin" to "",
+        "noarg-compiler-plugin" to "",
       )
       val ignored = (System.getenv("KC_IGNORE_PLUGINS") ?: "compose-stability-compiler")
         .split(',').map { it.trim() }.filter { it.isNotEmpty() } + "kotlin-scripting-compiler-embeddable"
@@ -530,11 +533,19 @@ if (gradle.parent == null) {
       if (friends.isNotEmpty()) args += listOf("-friend-paths", friends.joinToString(File.pathSeparator))
       for (jar in plugins) {
         val flag = known.entries.firstOrNull { jar.contains(it.key) }?.value
-        if (flag != null && flag !in args) args += flag
+        if (!flag.isNullOrEmpty() && flag !in args) args += flag
+      }
+      val configs = (call(task, "getPluginOptions") as org.gradle.api.provider.Provider<*>).get() as List<*>
+      // The all-open and no-arg plugins' (kotlin-spring's and kotlin-jpa's) presets and annotations.
+      for (id in listOf("org.jetbrains.kotlin.allopen", "org.jetbrains.kotlin.noarg")) {
+        for (config in configs) {
+          for (option in ((call(config!!, "allOptions") as Map<*, *>)[id] as List<*>?).orEmpty()) {
+            args += listOf("-P", "plugin:$id:${call(option!!, "getKey")}=${call(option, "getValue")}")
+          }
+        }
       }
       // Metro's options, as the Metro Gradle plugin passes them to kotlinc.
       if ("-metro" in args) {
-        val configs = (call(task, "getPluginOptions") as org.gradle.api.provider.Provider<*>).get() as List<*>
         for (config in configs) {
           val all = call(config!!, "allOptions") as Map<*, *>
           for (option in (all["dev.zacsweers.metro.compiler"] as List<*>?).orEmpty()) {

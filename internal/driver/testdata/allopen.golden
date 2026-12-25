@@ -1,0 +1,489 @@
+MainKt k=2 fun [public final declaration] main(): kotlin/Unit jvm=main()V
+MainKt k=2 package module=
+app/Abs k=1 class [annotations public abstract class]  name=app/Abs companion= module= jvmflags=0 {@org/springframework/stereotype/Component}
+app/Abs k=1 constructor [public]() jvm=<init>()V
+app/Abs k=1 fun [public abstract declaration] g(): kotlin/Unit jvm=g()V
+app/Abs k=1 fun [public open declaration] f(): kotlin/Int jvm=f()I
+app/Abs k=1 nested 
+app/Abs k=1 supers kotlin/Any
+app/Aliased k=1 class [annotations public open class]  name=app/Aliased companion= module= jvmflags=0 {@org/springframework/transaction/annotation/Transactional}
+app/Aliased k=1 constructor [public]() jvm=<init>()V
+app/Aliased k=1 fun [public open declaration] f(): kotlin/Int jvm=f()I
+app/Aliased k=1 nested 
+app/Aliased k=1 supers kotlin/Any
+app/AllDefaults k=1 class [annotations public final class]  name=app/AllDefaults companion= module= jvmflags=0 {@jakarta/persistence/Entity}
+app/AllDefaults k=1 constructor [public](id: kotlin/Long [annotations default] {@jakarta/persistence/Id}, n: kotlin/String [default]) jvm=<init>(JLjava/lang/String;)V
+app/AllDefaults k=1 nested 
+app/AllDefaults k=1 prop [annotations public final declaration var getter setter] id: kotlin/Long get=[public final] set=[public final] field=idJ getter=getId()J setter=setId(J)V annotations=getId$annotations()V {@jakarta/persistence/Id}
+app/AllDefaults k=1 prop [public final declaration var getter setter] n: kotlin/String get=[public final] set=[public final] field=nLjava/lang/String; getter=getN()Ljava/lang/String; setter=setN(Ljava/lang/String;)V
+app/AllDefaults k=1 supers kotlin/Any
+app/Base k=1 class [annotations public abstract class]  name=app/Base companion= module= jvmflags=0 {@jakarta/persistence/MappedSuperclass}
+app/Base k=1 constructor [annotations public secondary]() jvm=<init>()V {@kotlin/Deprecated(message="No-arg constructor is hidden from direct usage", level=kotlin/DeprecationLevel.HIDDEN) @java/lang/Deprecated}
+app/Base k=1 constructor [public](c: kotlin/Int) jvm=<init>(I)V
+app/Base k=1 nested 
+app/Base k=1 prop [public final declaration var getter setter] c: kotlin/Int get=[public final] set=[public final] field=cI getter=getC()I setter=setC(I)V
+app/Base k=1 supers kotlin/Any
+app/Child k=1 class [public final class]  name=app/Child companion= module= jvmflags=0
+app/Child k=1 constructor [annotations public secondary]() jvm=<init>()V {@kotlin/Deprecated(message="No-arg constructor is hidden from direct usage", level=kotlin/DeprecationLevel.HIDDEN) @java/lang/Deprecated}
+app/Child k=1 constructor [public](id: kotlin/Long) jvm=<init>(J)V
+app/Child k=1 nested 
+app/Child k=1 supers app/Parent
+app/Config k=1 class [annotations public open class]  name=app/Config companion= module= jvmflags=0 {@org/springframework/stereotype/Component}
+app/Config k=1 constructor [public]() jvm=<init>()V
+app/Config k=1 fun [public open declaration] a(): kotlin/String jvm=a()Ljava/lang/String;
+app/Config k=1 fun [public open declaration] b(): kotlin/Int jvm=b()I
+app/Config k=1 nested 
+app/Config k=1 supers kotlin/Any
+app/Data k=1 class [annotations public open class data]  name=app/Data companion= module= jvmflags=0 {@org/springframework/stereotype/Component}
+app/Data k=1 constructor [public](a: kotlin/Int, b: kotlin/String [default]) jvm=<init>(ILjava/lang/String;)V
+app/Data k=1 fun [public final synthesized operator] component1(): kotlin/Int jvm=component1()I
+app/Data k=1 fun [public final synthesized operator] component2(): kotlin/String jvm=component2()Ljava/lang/String;
+app/Data k=1 fun [public final synthesized] copy(a: kotlin/Int [default], b: kotlin/String [default]): app/Data jvm=copy(ILjava/lang/String;)Lapp/Data;
+app/Data k=1 fun [public open declaration] f(): kotlin/Int jvm=f()I
+app/Data k=1 fun [public open synthesized operator] equals(other: kotlin/Any?): kotlin/Boolean jvm=equals(Ljava/lang/Object;)Z
+app/Data k=1 fun [public open synthesized] hashCode(): kotlin/Int jvm=hashCode()I
+app/Data k=1 fun [public open synthesized] toString(): kotlin/String jvm=toString()Ljava/lang/String;
+app/Data k=1 nested 
+app/Data k=1 prop [public open declaration getter] a: kotlin/Int get=[public open] set=[public open] field=aI getter=getA()I
+app/Data k=1 prop [public open declaration getter] b: kotlin/String get=[public open] set=[public open] field=bLjava/lang/String; getter=getB()Ljava/lang/String;
+app/Data k=1 supers kotlin/Any
+app/Deep k=1 class [annotations public open class]  name=app/Deep companion= module= jvmflags=0 {@app/Deeper}
+app/Deep k=1 constructor [public]() jvm=<init>()V
+app/Deep k=1 fun [public open declaration] d(): kotlin/Int jvm=d()I
+app/Deep k=1 nested 
+app/Deep k=1 supers kotlin/Any
+app/Deeper k=1 class [annotations public final annotation_class]  name=app/Deeper companion= module= jvmflags=0 {@app/UseCase}
+app/Deeper k=1 constructor [public]() jvm=<init>()V
+app/Deeper k=1 nested 
+app/Deeper k=1 supers kotlin/Annotation
+app/Defaults k=1 class [public open class]  name=app/Defaults companion= module= jvmflags=0
+app/Defaults k=1 constructor [public](a: kotlin/Int [default], b: kotlin/String [default]) jvm=<init>(ILjava/lang/String;)V
+app/Defaults k=1 nested 
+app/Defaults k=1 prop [public final declaration getter] a: kotlin/Int get=[public final] set=[public final] field=aI getter=getA()I
+app/Defaults k=1 prop [public final declaration getter] b: kotlin/String get=[public final] set=[public final] field=bLjava/lang/String; getter=getB()Ljava/lang/String;
+app/Defaults k=1 supers kotlin/Any
+app/E1 k=1 class [annotations public final class]  name=app/E1 companion= module= jvmflags=0 {@jakarta/persistence/Entity}
+app/E1 k=1 constructor [annotations public secondary]() jvm=<init>()V {@kotlin/Deprecated(message="No-arg constructor is hidden from direct usage", level=kotlin/DeprecationLevel.HIDDEN) @java/lang/Deprecated}
+app/E1 k=1 constructor [public](id: kotlin/Long [annotations] {@jakarta/persistence/Id}, name: kotlin/String, o: kotlin/Int [default]) jvm=<init>(JLjava/lang/String;I)V
+app/E1 k=1 nested 
+app/E1 k=1 prop [annotations public final declaration var getter setter] id: kotlin/Long get=[public final] set=[public final] field=idJ getter=getId()J setter=setId(J)V annotations=getId$annotations()V {@jakarta/persistence/Id}
+app/E1 k=1 prop [public final declaration getter] k: kotlin/collections/MutableList<kotlin/String> get=[public final] set=[public final] field=kLjava/util/List; getter=getK()Ljava/util/List;
+app/E1 k=1 prop [public final declaration getter] name: kotlin/String get=[public final] set=[public final] field=nameLjava/lang/String; getter=getName()Ljava/lang/String;
+app/E1 k=1 prop [public final declaration var getter setter] o: kotlin/Int get=[public final] set=[public final] field=oI getter=getO()I setter=setO(I)V
+app/E1 k=1 prop [public final declaration var getter setter] w: kotlin/String get=[public final] set=[public final] field=wLjava/lang/String; getter=getW()Ljava/lang/String; setter=setW(Ljava/lang/String;)V
+app/E1 k=1 supers kotlin/Any
+app/E2 k=1 class [annotations public final class data]  name=app/E2 companion= module= jvmflags=0 {@jakarta/persistence/Entity}
+app/E2 k=1 constructor [annotations public secondary]() jvm=<init>()V {@kotlin/Deprecated(message="No-arg constructor is hidden from direct usage", level=kotlin/DeprecationLevel.HIDDEN) @java/lang/Deprecated}
+app/E2 k=1 constructor [public](id: kotlin/Long [annotations] {@jakarta/persistence/Id}, n: kotlin/String?) jvm=<init>(JLjava/lang/String;)V
+app/E2 k=1 fun [public final synthesized operator] component1(): kotlin/Long jvm=component1()J
+app/E2 k=1 fun [public final synthesized operator] component2(): kotlin/String? jvm=component2()Ljava/lang/String;
+app/E2 k=1 fun [public final synthesized] copy(id: kotlin/Long [annotations default] {@jakarta/persistence/Id}, n: kotlin/String? [default]): app/E2 jvm=copy(JLjava/lang/String;)Lapp/E2;
+app/E2 k=1 fun [public open synthesized operator] equals(other: kotlin/Any?): kotlin/Boolean jvm=equals(Ljava/lang/Object;)Z
+app/E2 k=1 fun [public open synthesized] hashCode(): kotlin/Int jvm=hashCode()I
+app/E2 k=1 fun [public open synthesized] toString(): kotlin/String jvm=toString()Ljava/lang/String;
+app/E2 k=1 nested 
+app/E2 k=1 prop [annotations public final declaration getter] id: kotlin/Long get=[public final] set=[annotations public final] field=idJ getter=getId()J annotations=getId$annotations()V {@jakarta/persistence/Id}
+app/E2 k=1 prop [public final declaration getter] n: kotlin/String? get=[public final] set=[public final] field=nLjava/lang/String; getter=getN()Ljava/lang/String;
+app/E2 k=1 supers kotlin/Any
+app/E4 k=1 class [annotations public final class]  name=app/E4 companion= module= jvmflags=0 {@jakarta/persistence/Entity}
+app/E4 k=1 constructor [annotations public secondary]() jvm=<init>()V {@kotlin/Deprecated(message="No-arg constructor is hidden from direct usage", level=kotlin/DeprecationLevel.HIDDEN) @java/lang/Deprecated}
+app/E4 k=1 constructor [public](id: kotlin/Long [annotations] {@jakarta/persistence/Id}, c: kotlin/Int) jvm=<init>(JI)V
+app/E4 k=1 nested 
+app/E4 k=1 prop [annotations public final declaration var getter setter] id: kotlin/Long get=[public final] set=[public final] field=idJ getter=getId()J setter=setId(J)V annotations=getId$annotations()V {@jakarta/persistence/Id}
+app/E4 k=1 prop [public final declaration getter] li: kotlin/collections/List<kotlin/Int> get=[public final] set=[public final] field=liLjava/util/List; getter=getLi()Ljava/util/List;
+app/E4 k=1 supers app/Base
+app/E5 k=1 class [annotations public final class]  name=app/E5 companion= module= jvmflags=0 {@jakarta/persistence/Entity}
+app/E5 k=1 constructor [annotations public secondary]() jvm=<init>()V {@kotlin/Deprecated(message="No-arg constructor is hidden from direct usage", level=kotlin/DeprecationLevel.HIDDEN) @java/lang/Deprecated}
+app/E5 k=1 constructor [public](id: kotlin/Long [annotations] {@jakarta/persistence/Id}) jvm=<init>(J)V
+app/E5 k=1 nested 
+app/E5 k=1 prop [annotations public final declaration var getter setter] id: kotlin/Long get=[public final] set=[public final] field=idJ getter=getId()J setter=setId(J)V annotations=getId$annotations()V {@jakarta/persistence/Id}
+app/E5 k=1 supers app/Defaults
+app/E7 k=1 class [annotations public final class]  name=app/E7 companion= module= jvmflags=0 {@jakarta/persistence/Entity}
+app/E7 k=1 constructor [annotations public secondary]() jvm=<init>()V {@kotlin/Deprecated(message="No-arg constructor is hidden from direct usage", level=kotlin/DeprecationLevel.HIDDEN) @java/lang/Deprecated}
+app/E7 k=1 constructor [public](id: kotlin/Long [annotations] {@jakarta/persistence/Id}) jvm=<init>(J)V
+app/E7 k=1 nested 
+app/E7 k=1 prop [annotations public final declaration var getter setter] id: kotlin/Long get=[public final] set=[public final] field=idJ getter=getId()J setter=setId(J)V annotations=getId$annotations()V {@jakarta/persistence/Id}
+app/E7 k=1 supers app/SealedBase
+app/Early k=1 class [annotations public open class]  name=app/Early companion= module= jvmflags=0 {@org/springframework/stereotype/Component}
+app/Early k=1 constructor [public]() jvm=<init>()V
+app/Early k=1 fun [public open declaration] f(): kotlin/Int jvm=f()I
+app/Early k=1 nested 
+app/Early k=1 supers app/Late
+app/Em k=1 class [annotations public final class]  name=app/Em companion= module= jvmflags=0 {@jakarta/persistence/Embeddable}
+app/Em k=1 constructor [annotations public secondary]() jvm=<init>()V {@kotlin/Deprecated(message="No-arg constructor is hidden from direct usage", level=kotlin/DeprecationLevel.HIDDEN) @java/lang/Deprecated}
+app/Em k=1 constructor [public](a: kotlin/Int, b: kotlin/Int) jvm=<init>(II)V
+app/Em k=1 nested 
+app/Em k=1 prop [public final declaration getter] a: kotlin/Int get=[public final] set=[public final] field=aI getter=getA()I
+app/Em k=1 prop [public final declaration getter] b: kotlin/Int get=[public final] set=[public final] field=bI getter=getB()I
+app/Em k=1 supers kotlin/Any
+app/En k=1 class [annotations public final enum_class enum_entries]  name=app/En companion= module= jvmflags=0 {@org/springframework/stereotype/Component}
+app/En k=1 constructor [private]() jvm=<init>(Ljava/lang/String;I)V
+app/En k=1 entries A
+app/En k=1 fun [public final declaration] o(): kotlin/Int jvm=o()I
+app/En k=1 nested 
+app/En k=1 supers kotlin/Enum<app/En>
+app/Final k=1 class [annotations public final class]  name=app/Final companion= module= jvmflags=0 {@org/springframework/stereotype/Component}
+app/Final k=1 constructor [public]() jvm=<init>()V
+app/Final k=1 fun [public open declaration] f(): kotlin/Int jvm=f()I
+app/Final k=1 nested 
+app/Final k=1 prop [public open declaration var getter setter] q: kotlin/Int get=[public open] set=[public open] field=qI getter=getQ()I setter=setQ(I)V
+app/Final k=1 supers kotlin/Any
+app/FromAbs k=1 class [public open class]  name=app/FromAbs companion= module= jvmflags=0
+app/FromAbs k=1 constructor [public]() jvm=<init>()V
+app/FromAbs k=1 fun [public final declaration] hashCode(): kotlin/Int jvm=hashCode()I
+app/FromAbs k=1 fun [public open declaration] g(): kotlin/Unit jvm=g()V
+app/FromAbs k=1 fun [public open declaration] own(): kotlin/Int jvm=own()I
+app/FromAbs k=1 nested 
+app/FromAbs k=1 supers app/Abs
+app/FromLibrary k=1 class [public open class]  name=app/FromLibrary companion= module= jvmflags=0
+app/FromLibrary k=1 constructor [public]() jvm=<init>()V
+app/FromLibrary k=1 fun [public open declaration] own(): kotlin/Int jvm=own()I
+app/FromLibrary k=1 nested 
+app/FromLibrary k=1 supers org/springframework/stereotype/LibraryService
+app/Gen k=1 class [annotations public open class] <T : kotlin/Any> name=app/Gen companion= module= jvmflags=0 {@org/springframework/stereotype/Component}
+app/Gen k=1 constructor [public](t: T) jvm=<init>(Ljava/lang/Object;)V
+app/Gen k=1 fun [public open declaration operator] compareTo(other: app/Gen<T>): kotlin/Int jvm=compareTo(Lapp/Gen;)I
+app/Gen k=1 nested 
+app/Gen k=1 prop [public open declaration getter] t: T get=[public open] set=[public open] field=tLjava/lang/Object; getter=getT()Ljava/lang/Object;
+app/Gen k=1 supers kotlin/Comparable<app/Gen<T>>
+app/Late k=1 class [annotations public open class]  name=app/Late companion= module= jvmflags=0 {@org/springframework/stereotype/Component}
+app/Late k=1 constructor [public]() jvm=<init>()V
+app/Late k=1 fun [public open declaration] g(): kotlin/Int jvm=g()I
+app/Late k=1 nested 
+app/Late k=1 supers kotlin/Any
+app/Marker k=1 class [public final annotation_class]  name=app/Marker companion= module= jvmflags=0
+app/Marker k=1 constructor [public]() jvm=<init>()V
+app/Marker k=1 nested 
+app/Marker k=1 supers kotlin/Annotation
+app/Members k=1 class [annotations public open class]  name=app/Members companion=Companion module= jvmflags=0 {@org/springframework/stereotype/Service}
+app/Members k=1 constructor [public](dep: app/Config, p: kotlin/Int, m: kotlin/String) jvm=<init>(Lapp/Config;ILjava/lang/String;)V
+app/Members k=1 fun [internal open declaration] i(): kotlin/Int jvm=i$main()I
+app/Members k=1 fun [private open declaration suspend] privSuspend(): kotlin/Int jvm=privSuspend(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+app/Members k=1 fun [private open declaration] priv(): kotlin/Int jvm=priv()I
+app/Members k=1 fun [protected open declaration] prot(): kotlin/Unit jvm=prot()V
+app/Members k=1 fun [public final declaration] fin(): kotlin/Int jvm=fin()I
+app/Members k=1 fun [public open declaration suspend] sus(): kotlin/Int jvm=sus(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+app/Members k=1 fun [public open declaration] dflt(a: kotlin/Int [default], b: kotlin/String [default]): kotlin/String jvm=dflt(ILjava/lang/String;)Ljava/lang/String;
+app/Members k=1 fun [public open declaration] kotlin/String.e(): kotlin/Int jvm=e(Ljava/lang/String;)I
+app/Members k=1 fun [public open declaration] toString(): kotlin/String jvm=toString()Ljava/lang/String;
+app/Members k=1 nested Companion, Nested, In, Annotated
+app/Members k=1 prop [private open declaration getter] g: kotlin/Int get=[private open not_default] set=[private open] getter=getG()I
+app/Members k=1 prop [private open declaration getter] p: kotlin/Int get=[private open] set=[private open] field=pI
+app/Members k=1 prop [private open declaration var getter setter] z: kotlin/Int get=[private open] set=[private open] field=zI
+app/Members k=1 prop [public open declaration getter constant] x: kotlin/Int get=[public open] set=[public open] field=xI getter=getX()I
+app/Members k=1 prop [public open declaration getter] dep: app/Config get=[public open] set=[public open] field=depLapp/Config; getter=getDep()Lapp/Config;
+app/Members k=1 prop [public open declaration getter] kotlin/String.ext: kotlin/Int get=[public open not_default] set=[public open] getter=getExt(Ljava/lang/String;)I
+app/Members k=1 prop [public open declaration var getter setter lateinit] late: kotlin/String get=[public open] set=[public open] field=lateLjava/lang/String; getter=getLate()Ljava/lang/String; setter=setLate(Ljava/lang/String;)V
+app/Members k=1 prop [public open declaration var getter setter] m: kotlin/String get=[public open] set=[public open] field=mLjava/lang/String; getter=getM()Ljava/lang/String; setter=setM(Ljava/lang/String;)V
+app/Members k=1 prop [public open declaration var getter setter] y: kotlin/Int get=[public open] set=[protected open not_default] setparam=value: kotlin/Int field=yI getter=getY()I setter=setY(I)V
+app/Members k=1 supers kotlin/Any
+app/Members$Annotated k=1 class [annotations public open class]  name=app/Members.Annotated companion= module= jvmflags=0 {@org/springframework/stereotype/Component}
+app/Members$Annotated k=1 constructor [public]() jvm=<init>()V
+app/Members$Annotated k=1 fun [public open declaration] n(): kotlin/Int jvm=n()I
+app/Members$Annotated k=1 nested 
+app/Members$Annotated k=1 supers kotlin/Any
+app/Members$Companion k=1 class [public final companion_object]  name=app/Members.Companion companion= module= jvmflags=0
+app/Members$Companion k=1 constructor [private]() jvm=<init>()V
+app/Members$Companion k=1 fun [public final declaration] c(): kotlin/Int jvm=c()I
+app/Members$Companion k=1 nested 
+app/Members$Companion k=1 prop [public final declaration getter const constant] K: kotlin/Int get=[public final] set=[public final] field=KI
+app/Members$Companion k=1 supers kotlin/Any
+app/Members$In k=1 class [public final class inner]  name=app/Members.In companion= module= jvmflags=0
+app/Members$In k=1 constructor [public]() jvm=<init>(Lapp/Members;)V
+app/Members$In k=1 fun [public final declaration] n(): kotlin/Int jvm=n()I
+app/Members$In k=1 nested 
+app/Members$In k=1 supers kotlin/Any
+app/Members$Nested k=1 class [public final class]  name=app/Members.Nested companion= module= jvmflags=0
+app/Members$Nested k=1 constructor [public]() jvm=<init>()V
+app/Members$Nested k=1 fun [public final declaration] n(): kotlin/Int jvm=n()I
+app/Members$Nested k=1 nested 
+app/Members$Nested k=1 supers kotlin/Any
+app/MembersOnly k=1 class [public final class]  name=app/MembersOnly companion= module= jvmflags=0
+app/MembersOnly k=1 constructor [public]() jvm=<init>()V
+app/MembersOnly k=1 fun [annotations public final declaration] a(): kotlin/Unit jvm=a()V {@app/Marker}
+app/MembersOnly k=1 nested 
+app/MembersOnly k=1 supers kotlin/Any
+app/Obj k=1 class [annotations public final object]  name=app/Obj companion= module= jvmflags=0 {@org/springframework/stereotype/Component}
+app/Obj k=1 constructor [private]() jvm=<init>()V
+app/Obj k=1 fun [public final declaration] o(): kotlin/Int jvm=o()I
+app/Obj k=1 nested 
+app/Obj k=1 supers kotlin/Any
+app/OpenKt k=2 fun [public final declaration] local(): kotlin/Any jvm=local()Ljava/lang/Object;
+app/OpenKt k=2 package module=
+app/OpenKt k=2 typealias [public final] Tr = org/springframework/transaction/annotation/Transactional expanded=org/springframework/transaction/annotation/Transactional
+app/OpenKt$local$L k=1 class [annotations local open class]  name=app/OpenKt$local$L companion= module= jvmflags=0 {@org/springframework/stereotype/Component}
+app/OpenKt$local$L k=1 constructor [public]() jvm=<init>()V
+app/OpenKt$local$L k=1 fun [public final declaration] l(): kotlin/Int jvm=l()I
+app/OpenKt$local$L k=1 nested 
+app/OpenKt$local$L k=1 supers kotlin/Any
+app/OpenKt$local$M k=1 class [local open class]  name=app/OpenKt$local$M companion= module= jvmflags=0
+app/OpenKt$local$M k=1 constructor [public]() jvm=<init>()V
+app/OpenKt$local$M k=1 fun [public final declaration] m(): kotlin/Int jvm=m()I
+app/OpenKt$local$M k=1 nested 
+app/OpenKt$local$M k=1 supers app/OpenKt$local$L
+app/Parent k=1 class [annotations public open class]  name=app/Parent companion= module= jvmflags=0 {@jakarta/persistence/Entity}
+app/Parent k=1 constructor [annotations public secondary]() jvm=<init>()V {@kotlin/Deprecated(message="No-arg constructor is hidden from direct usage", level=kotlin/DeprecationLevel.HIDDEN) @java/lang/Deprecated}
+app/Parent k=1 constructor [public](id: kotlin/Long [annotations] {@jakarta/persistence/Id}) jvm=<init>(J)V
+app/Parent k=1 nested 
+app/Parent k=1 prop [annotations public final declaration var getter setter] id: kotlin/Long get=[public final] set=[public final] field=idJ getter=getId()J setter=setId(J)V annotations=getId$annotations()V {@jakarta/persistence/Id}
+app/Parent k=1 supers kotlin/Any
+app/Plain k=1 class [public final class]  name=app/Plain companion= module= jvmflags=0
+app/Plain k=1 constructor [public]() jvm=<init>()V
+app/Plain k=1 fun [public final declaration] f(): kotlin/Int jvm=f()I
+app/Plain k=1 nested 
+app/Plain k=1 supers kotlin/Any
+app/Private k=1 class [annotations public open class]  name=app/Private companion= module= jvmflags=0 {@org/springframework/stereotype/Component}
+app/Private k=1 constructor [public](s: kotlin/String?) jvm=<init>(Ljava/lang/String;)V
+app/Private k=1 fun [private open declaration inline] inl(f: kotlin/Function0<kotlin/Int>): kotlin/Int jvm=inl(Lkotlin/jvm/functions/Function0;)I
+app/Private k=1 fun [public open declaration] f(): kotlin/Int jvm=f()I
+app/Private k=1 nested 
+app/Private k=1 prop [private open declaration getter] s: kotlin/String? get=[private open] set=[private open] field=sLjava/lang/String;
+app/Private k=1 supers kotlin/Any
+app/PrivateCtor k=1 class [annotations public final class]  name=app/PrivateCtor companion= module= jvmflags=0 {@jakarta/persistence/Entity}
+app/PrivateCtor k=1 constructor [annotations public secondary]() jvm=<init>()V {@kotlin/Deprecated(message="No-arg constructor is hidden from direct usage", level=kotlin/DeprecationLevel.HIDDEN) @java/lang/Deprecated}
+app/PrivateCtor k=1 constructor [private](id: kotlin/Long [annotations] {@jakarta/persistence/Id}) jvm=<init>(J)V
+app/PrivateCtor k=1 nested 
+app/PrivateCtor k=1 prop [annotations public final declaration var getter setter] id: kotlin/Long get=[public final] set=[public final] field=idJ getter=getId()J setter=setId(J)V annotations=getId$annotations()V {@jakarta/persistence/Id}
+app/PrivateCtor k=1 supers kotlin/Any
+app/Sealed k=1 class [annotations public sealed class]  name=app/Sealed companion= module= jvmflags=0 {@org/springframework/stereotype/Component}
+app/Sealed k=1 constructor [protected]() jvm=<init>()V
+app/Sealed k=1 fun [public open declaration] s(): kotlin/Int jvm=s()I
+app/Sealed k=1 nested One
+app/Sealed k=1 sealed app/Sealed.One
+app/Sealed k=1 supers kotlin/Any
+app/Sealed$One k=1 class [public open class]  name=app/Sealed.One companion= module= jvmflags=0
+app/Sealed$One k=1 constructor [public]() jvm=<init>()V
+app/Sealed$One k=1 fun [public open declaration] one(): kotlin/Int jvm=one()I
+app/Sealed$One k=1 nested 
+app/Sealed$One k=1 supers app/Sealed
+app/SealedBase k=1 class [public sealed class]  name=app/SealedBase companion= module= jvmflags=0
+app/SealedBase k=1 constructor [protected](q: kotlin/Int [default]) jvm=<init>(I)V
+app/SealedBase k=1 nested 
+app/SealedBase k=1 prop [public final declaration getter] q: kotlin/Int get=[public final] set=[public final] field=qI getter=getQ()I
+app/SealedBase k=1 sealed app/E7
+app/SealedBase k=1 supers kotlin/Any
+app/Secondary k=1 class [annotations public final class]  name=app/Secondary companion= module= jvmflags=0 {@jakarta/persistence/Entity}
+app/Secondary k=1 constructor [annotations public secondary]() jvm=<init>()V {@kotlin/Deprecated(message="No-arg constructor is hidden from direct usage", level=kotlin/DeprecationLevel.HIDDEN) @java/lang/Deprecated}
+app/Secondary k=1 constructor [public secondary](x: kotlin/Long) jvm=<init>(J)V
+app/Secondary k=1 nested 
+app/Secondary k=1 prop [annotations public final declaration var getter setter] id: kotlin/Long get=[public final] set=[public final] field=idJ getter=getId()J setter=setId(J)V annotations=getId$annotations()V {@jakarta/persistence/Id}
+app/Secondary k=1 supers kotlin/Any
+app/Tx k=1 class [public open class]  name=app/Tx companion= module= jvmflags=0
+app/Tx k=1 constructor [public]() jvm=<init>()V
+app/Tx k=1 fun [public open declaration] t(): kotlin/Unit jvm=t()V
+app/Tx k=1 fun [public open declaration] u(): kotlin/Unit jvm=u()V
+app/Tx k=1 nested 
+app/Tx k=1 supers org/springframework/transaction/annotation/LibraryTx
+app/UseCase k=1 class [annotations public final annotation_class]  name=app/UseCase companion= module= jvmflags=0 {@org/springframework/stereotype/Service}
+app/UseCase k=1 constructor [public]() jvm=<init>()V
+app/UseCase k=1 nested 
+app/UseCase k=1 supers kotlin/Annotation
+app/Vararg k=1 class [annotations public final class]  name=app/Vararg companion= module= jvmflags=0 {@jakarta/persistence/Entity}
+app/Vararg k=1 constructor [annotations public secondary]() jvm=<init>()V {@kotlin/Deprecated(message="No-arg constructor is hidden from direct usage", level=kotlin/DeprecationLevel.HIDDEN) @java/lang/Deprecated}
+app/Vararg k=1 constructor [public](vararg xs: kotlin/IntArray of kotlin/Int) jvm=<init>([I)V
+app/Vararg k=1 nested 
+app/Vararg k=1 prop [public final declaration getter] xs: kotlin/IntArray get=[public final] set=[public final] field=xs[I getter=getXs()[I
+app/Vararg k=1 supers kotlin/Any
+class MainKt final=true
+class app/Abs final=false
+class app/Aliased final=false
+class app/AllDefaults final=true
+class app/Base final=false
+class app/Child final=true
+class app/Config final=false
+class app/Data final=false
+class app/Deep final=false
+class app/Deeper final=false
+class app/Defaults final=false
+class app/E1 final=true
+class app/E2 final=true
+class app/E4 final=true
+class app/E5 final=true
+class app/E7 final=true
+class app/Early final=false
+class app/Em final=true
+class app/En final=true
+class app/Final final=true
+class app/FromAbs final=false
+class app/FromLibrary final=false
+class app/Gen final=false
+class app/Late final=false
+class app/Marker final=false
+class app/Members final=false
+class app/Members$Annotated final=false
+class app/Members$Companion final=true
+class app/Members$In final=true
+class app/Members$Nested final=true
+class app/MembersOnly final=true
+class app/Obj final=true
+class app/OpenKt final=true
+class app/OpenKt$local$L final=false
+class app/OpenKt$local$M final=false
+class app/Parent final=false
+class app/Plain final=true
+class app/Private final=false
+class app/PrivateCtor final=true
+class app/Sealed final=false
+class app/Sealed$One final=false
+class app/SealedBase final=false
+class app/Secondary final=true
+class app/Tx final=false
+class app/UseCase final=false
+class app/Vararg final=true
+method app/Abs.<init>()V final=false private=false
+method app/Abs.f()I final=false private=false
+method app/Abs.g()V final=false private=false
+method app/Aliased.<init>()V final=false private=false
+method app/Aliased.f()I final=false private=false
+method app/AllDefaults.<init>()V final=false private=false
+method app/AllDefaults.<init>(JLjava/lang/String;)V final=false private=false
+method app/AllDefaults.getId()J final=true private=false
+method app/AllDefaults.getN()Ljava/lang/String; final=true private=false
+method app/AllDefaults.setId(J)V final=true private=false
+method app/AllDefaults.setN(Ljava/lang/String;)V final=true private=false
+method app/Base.<init>()V final=false private=false
+method app/Base.<init>(I)V final=false private=false
+method app/Base.getC()I final=true private=false
+method app/Base.setC(I)V final=true private=false
+method app/Child.<init>()V final=false private=false
+method app/Child.<init>(J)V final=false private=false
+method app/Config.<init>()V final=false private=false
+method app/Config.a()Ljava/lang/String; final=false private=false
+method app/Config.b()I final=false private=false
+method app/Data.<init>(ILjava/lang/String;)V final=false private=false
+method app/Data.component1()I final=true private=false
+method app/Data.component2()Ljava/lang/String; final=true private=false
+method app/Data.copy(ILjava/lang/String;)Lapp/Data; final=true private=false
+method app/Data.equals(Ljava/lang/Object;)Z final=false private=false
+method app/Data.f()I final=false private=false
+method app/Data.getA()I final=false private=false
+method app/Data.getB()Ljava/lang/String; final=false private=false
+method app/Data.hashCode()I final=false private=false
+method app/Data.toString()Ljava/lang/String; final=false private=false
+method app/Deep.<init>()V final=false private=false
+method app/Deep.d()I final=false private=false
+method app/Defaults.<init>()V final=false private=false
+method app/Defaults.<init>(ILjava/lang/String;)V final=false private=false
+method app/Defaults.getA()I final=true private=false
+method app/Defaults.getB()Ljava/lang/String; final=true private=false
+method app/E1.<init>()V final=false private=false
+method app/E1.<init>(JLjava/lang/String;I)V final=false private=false
+method app/E1.getId()J final=true private=false
+method app/E1.getK()Ljava/util/List; final=true private=false
+method app/E1.getName()Ljava/lang/String; final=true private=false
+method app/E1.getO()I final=true private=false
+method app/E1.getW()Ljava/lang/String; final=true private=false
+method app/E1.setId(J)V final=true private=false
+method app/E1.setO(I)V final=true private=false
+method app/E1.setW(Ljava/lang/String;)V final=true private=false
+method app/E2.<init>()V final=false private=false
+method app/E2.<init>(JLjava/lang/String;)V final=false private=false
+method app/E2.component1()J final=true private=false
+method app/E2.component2()Ljava/lang/String; final=true private=false
+method app/E2.copy(JLjava/lang/String;)Lapp/E2; final=true private=false
+method app/E2.equals(Ljava/lang/Object;)Z final=false private=false
+method app/E2.getId()J final=true private=false
+method app/E2.getN()Ljava/lang/String; final=true private=false
+method app/E2.hashCode()I final=false private=false
+method app/E2.toString()Ljava/lang/String; final=false private=false
+method app/E4.<init>()V final=false private=false
+method app/E4.<init>(JI)V final=false private=false
+method app/E4.getId()J final=true private=false
+method app/E4.getLi()Ljava/util/List; final=true private=false
+method app/E4.setId(J)V final=true private=false
+method app/E5.<init>()V final=false private=false
+method app/E5.<init>(J)V final=false private=false
+method app/E5.getId()J final=true private=false
+method app/E5.setId(J)V final=true private=false
+method app/E7.<init>()V final=false private=false
+method app/E7.<init>(J)V final=false private=false
+method app/E7.getId()J final=true private=false
+method app/E7.setId(J)V final=true private=false
+method app/Early.<init>()V final=false private=false
+method app/Early.f()I final=false private=false
+method app/Em.<init>()V final=false private=false
+method app/Em.<init>(II)V final=false private=false
+method app/Em.getA()I final=true private=false
+method app/Em.getB()I final=true private=false
+method app/En.<init>(Ljava/lang/String;I)V final=false private=true
+method app/En.o()I final=true private=false
+method app/Final.<init>()V final=false private=false
+method app/Final.f()I final=false private=false
+method app/Final.getQ()I final=false private=false
+method app/Final.setQ(I)V final=false private=false
+method app/FromAbs.<init>()V final=false private=false
+method app/FromAbs.g()V final=false private=false
+method app/FromAbs.hashCode()I final=true private=false
+method app/FromAbs.own()I final=false private=false
+method app/FromLibrary.<init>()V final=false private=false
+method app/FromLibrary.own()I final=false private=false
+method app/Gen.<init>(Ljava/lang/Object;)V final=false private=false
+method app/Gen.compareTo(Lapp/Gen;)I final=false private=false
+method app/Gen.getT()Ljava/lang/Object; final=false private=false
+method app/Late.<init>()V final=false private=false
+method app/Late.g()I final=false private=false
+method app/Members$Annotated.<init>()V final=false private=false
+method app/Members$Annotated.n()I final=false private=false
+method app/Members$Companion.<init>()V final=false private=true
+method app/Members$Companion.c()I final=true private=false
+method app/Members$In.<init>(Lapp/Members;)V final=false private=false
+method app/Members$In.n()I final=true private=false
+method app/Members$Nested.<init>()V final=false private=false
+method app/Members$Nested.n()I final=true private=false
+method app/Members.<init>(Lapp/Config;ILjava/lang/String;)V final=false private=false
+method app/Members.dflt(ILjava/lang/String;)Ljava/lang/String; final=false private=false
+method app/Members.e(Ljava/lang/String;)I final=false private=false
+method app/Members.fin()I final=true private=false
+method app/Members.getDep()Lapp/Config; final=false private=false
+method app/Members.getExt(Ljava/lang/String;)I final=false private=false
+method app/Members.getG()I final=false private=true
+method app/Members.getLate()Ljava/lang/String; final=false private=false
+method app/Members.getM()Ljava/lang/String; final=false private=false
+method app/Members.getX()I final=false private=false
+method app/Members.getY()I final=false private=false
+method app/Members.i$main()I final=false private=false
+method app/Members.priv()I final=false private=true
+method app/Members.privSuspend(Lkotlin/coroutines/Continuation;)Ljava/lang/Object; final=false private=true
+method app/Members.prot()V final=false private=false
+method app/Members.setLate(Ljava/lang/String;)V final=false private=false
+method app/Members.setM(Ljava/lang/String;)V final=false private=false
+method app/Members.setY(I)V final=false private=false
+method app/Members.sus(Lkotlin/coroutines/Continuation;)Ljava/lang/Object; final=false private=false
+method app/Members.toString()Ljava/lang/String; final=false private=false
+method app/MembersOnly.<init>()V final=false private=false
+method app/MembersOnly.a()V final=true private=false
+method app/Obj.<init>()V final=false private=true
+method app/Obj.o()I final=true private=false
+method app/OpenKt$local$L.<init>()V final=false private=false
+method app/OpenKt$local$L.l()I final=true private=false
+method app/OpenKt$local$M.<init>()V final=false private=false
+method app/OpenKt$local$M.m()I final=true private=false
+method app/Parent.<init>()V final=false private=false
+method app/Parent.<init>(J)V final=false private=false
+method app/Parent.getId()J final=true private=false
+method app/Parent.setId(J)V final=true private=false
+method app/Plain.<init>()V final=false private=false
+method app/Plain.f()I final=true private=false
+method app/Private.<init>(Ljava/lang/String;)V final=false private=false
+method app/Private.f()I final=false private=false
+method app/Private.inl(Lkotlin/jvm/functions/Function0;)I final=false private=true
+method app/PrivateCtor.<init>()V final=false private=false
+method app/PrivateCtor.<init>(J)V final=false private=true
+method app/PrivateCtor.getId()J final=true private=false
+method app/PrivateCtor.setId(J)V final=true private=false
+method app/Sealed$One.<init>()V final=false private=false
+method app/Sealed$One.one()I final=false private=false
+method app/Sealed.<init>()V final=false private=true
+method app/Sealed.s()I final=false private=false
+method app/SealedBase.<init>(I)V final=false private=true
+method app/SealedBase.getQ()I final=true private=false
+method app/Secondary.<init>()V final=false private=false
+method app/Secondary.<init>(J)V final=false private=false
+method app/Secondary.getId()J final=true private=false
+method app/Secondary.setId(J)V final=true private=false
+method app/Tx.<init>()V final=false private=false
+method app/Tx.t()V final=false private=false
+method app/Tx.u()V final=false private=false
+method app/Vararg.<init>()V final=false private=false
+method app/Vararg.<init>([I)V final=false private=false
+method app/Vararg.getXs()[I final=true private=false

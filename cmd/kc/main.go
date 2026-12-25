@@ -1,6 +1,6 @@
 // Command kc compiles a subset of Kotlin to JVM class files.
 //
-//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-Xjdk-release=version] [-Xmodule-path=path] [-Xadd-modules=modules] [-Xstring-concat=mode] [-Xlambdas=mode] [-Xsam-conversions=mode] [-parcelize] [-serialization] [-compose] [-metro] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xrender-internal-diagnostic-names] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xescaping-functions=+fq,-fq] [-Xmulti-platform] [-Xfragments names -Xfragment-sources f:path,... -Xfragment-refines a:b,...] [-Xcommon-sources paths] [-XXlenient-mode] [-Xseparate-kmp-compilation] [-Xexpect-actual-classes] [-Xjvm-expose-boxed] [-Xemit-jvm-type-annotations] [-Xallow-kotlin-package] [-Xno-param-assertions] [-Xno-call-assertions] [-Xno-receiver-assertions] [-Xassertions=mode] [-XXLanguage:+Feature] [-Xname-based-destructuring=mode] [-Xexplicit-context-arguments] [-Xcontext-sensitive-resolution] [-Xcompanion-blocks] [-Xcompanion-blocks-and-extensions] [-Xcollection-literals] [-Xlocal-type-aliases] [-Xconsistent-data-class-copy-visibility] [-Xcallable-references-to-contextual] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] [-cpuprofile file] [-memprofile file] [-blockprofile file] [-features] files-or-dirs...
+//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-Xjdk-release=version] [-Xmodule-path=path] [-Xadd-modules=modules] [-Xstring-concat=mode] [-Xlambdas=mode] [-Xsam-conversions=mode] [-parcelize] [-serialization] [-compose] [-metro] [-P plugin:id:key=value] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xrender-internal-diagnostic-names] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xescaping-functions=+fq,-fq] [-Xmulti-platform] [-Xfragments names -Xfragment-sources f:path,... -Xfragment-refines a:b,...] [-Xcommon-sources paths] [-XXlenient-mode] [-Xseparate-kmp-compilation] [-Xexpect-actual-classes] [-Xjvm-expose-boxed] [-Xemit-jvm-type-annotations] [-Xallow-kotlin-package] [-Xno-param-assertions] [-Xno-call-assertions] [-Xno-receiver-assertions] [-Xassertions=mode] [-XXLanguage:+Feature] [-Xname-based-destructuring=mode] [-Xexplicit-context-arguments] [-Xcontext-sensitive-resolution] [-Xcompanion-blocks] [-Xcompanion-blocks-and-extensions] [-Xcollection-literals] [-Xlocal-type-aliases] [-Xconsistent-data-class-copy-visibility] [-Xcallable-references-to-contextual] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] [-cpuprofile file] [-memprofile file] [-blockprofile file] [-features] files-or-dirs...
 //	kc -serve [-libraries N]
 //	kc -version
 //
@@ -171,16 +171,8 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 		}
 		return nil
 	})
-	metroOptions := map[string]string{}
-	flags.Func("P", "a compiler plugin's option, as kotlinc's -P: plugin:dev.zacsweers.metro.compiler:key=value, for -metro; may be repeated", func(v string) error {
-		rest, ok := strings.CutPrefix(v, "plugin:"+driver.MetroPluginID+":")
-		key, value, ok2 := strings.Cut(rest, "=")
-		if !ok || !ok2 {
-			return fmt.Errorf("unsupported plugin option %s: only plugin:%s:key=value", v, driver.MetroPluginID)
-		}
-		metroOptions[key] = value
-		return nil
-	})
+	plugins := pluginOptions{metro: map[string]string{}}
+	flags.Func("P", "compiler plugins' options, as kotlinc's -P: plugin:<id>:key=value, or several separated by commas, of org.jetbrains.kotlin.allopen (annotation, preset: spring, quarkus, micronaut or jpa) and org.jetbrains.kotlin.noarg (annotation, preset: jpa, invokeInitializers), whose annotations turn them on, and of dev.zacsweers.metro.compiler, for -metro; may be repeated", plugins.set)
 	// (Keep -Werror and -nowarn above: the flags from here are another
 	// change's.)
 	jvmTarget := flags.String("jvm-target", "1.8", "the JVM version the class files are for, as kotlinc's -jvm-target: 1.8, or 9 to 28. Inline functions of class files built for a higher one can't be inlined")
@@ -287,7 +279,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	javaParameters := flags.Bool("java-parameters", false, "write methods' parameter names in the class files for Java reflection (java.lang.reflect.Parameter), as kotlinc's -java-parameters")
 	emitTypeAnnotations := flags.Bool("Xemit-jvm-type-annotations", false, "write the annotations of the types in signatures as JVM type annotations too, as kotlinc's -Xemit-jvm-type-annotations")
 	flags.Usage = func() {
-		fmt.Fprintln(stderr, "usage: kc -version | kc -kotlin-version | kc [-d outdir] [-cp path] [-module-name name] [-jvm-target version] [-Xjdk-release=version] [-java-parameters] [-parcelize] [-serialization] [-compose] [-metro] [-Werror] [-nowarn] [-Wextra] [-Xrender-internal-diagnostic-names] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xescaping-functions=+fq,-fq] [-Xmulti-platform] [-Xfragments names -Xfragment-sources f:path,... -Xfragment-refines a:b,...] [-Xcommon-sources paths] [-XXlenient-mode] [-Xseparate-kmp-compilation] [-Xexpect-actual-classes] [-Xjvm-expose-boxed] [-Xallow-kotlin-package] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] files-or-dirs...")
+		fmt.Fprintln(stderr, "usage: kc -version | kc -kotlin-version | kc [-d outdir] [-cp path] [-module-name name] [-jvm-target version] [-Xjdk-release=version] [-java-parameters] [-parcelize] [-serialization] [-compose] [-metro] [-P plugin:id:key=value] [-Werror] [-nowarn] [-Wextra] [-Xrender-internal-diagnostic-names] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xescaping-functions=+fq,-fq] [-Xmulti-platform] [-Xfragments names -Xfragment-sources f:path,... -Xfragment-refines a:b,...] [-Xcommon-sources paths] [-XXlenient-mode] [-Xseparate-kmp-compilation] [-Xexpect-actual-classes] [-Xjvm-expose-boxed] [-Xallow-kotlin-package] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] files-or-dirs...")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
@@ -427,7 +419,7 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 		return 2, nil
 	}
 	opts := driver.Options{OutDir: *outDir, JVMTarget: *jvmTarget, StringConcat: *stringConcat, Jobs: *jobs, JDKHome: *jdkHome, NoJDK: *noJDK, JDKRelease: releaseNum, ModuleName: *moduleName,
-		NoJVMDefault: *jvmDefault == "disable", JVMDefaultCompat: *jvmDefault == "enable", JavaParameters: *javaParameters, Parcelize: *parcelize, Serialization: *serialization, Compose: *compose, Metro: *metro, MetroOptions: metroOptions, Debug: *debug, OptIns: optIns,
+		NoJVMDefault: *jvmDefault == "disable", JVMDefaultCompat: *jvmDefault == "enable", JavaParameters: *javaParameters, Parcelize: *parcelize, AllOpen: plugins.allOpen, NoArg: plugins.noArg, NoArgInitializers: plugins.noArgInit, Serialization: *serialization, Compose: *compose, Metro: *metro, MetroOptions: plugins.metro, Debug: *debug, OptIns: optIns,
 		ExtraWarnings: *wextra, ExperimentalWarnings: *experimental, ExplicitAPI: apiMode, ExplicitReturnTypes: returnTypesMode, ReturnValues: returnValueMode, EscapingFunctions: escapingFunctions, MultiPlatform: languageFeatures.On(langfeat.MultiPlatformProjects), Lenient: *lenient, SeparateKmp: *separateKmp, ExpectActualClasses: *expectActualClasses, JvmExposeBoxed: *jvmExposeBoxed, AllowKotlinPackage: *allowKotlinPackage, APIVersion: *apiVersion, JSR305: jsr305Settings, JSpecify: jspecifyLevel, NullabilityAnnotations: nullabilityLevels,
 		Features: languageFeatures, NoWarn: *nowarn, Libraries: libs, JavaTypes: true}
 	opts.LambdasClass = *lambdas == "class"
