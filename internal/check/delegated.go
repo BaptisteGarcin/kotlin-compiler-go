@@ -306,6 +306,10 @@ func (c *Checker) propRefs() {
 func (c *Checker) declRefs(d syntax.Decl, k *kprops) {
 	switch d := d.(type) {
 	case *syntax.PropDecl:
+		refDelegate(d)
+		if d.RefDelegate != nil {
+			break // its accessors don't call getValue and setValue
+		}
 		if r := d.Ref; r != nil && d.Sym != nil {
 			r.Sig = types.GetterJVM(d.Sym) + "()" + descOf(d.Sym.Type)
 			if g := d.Getter.Sym; r.Ext && g != nil {

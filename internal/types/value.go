@@ -282,8 +282,8 @@ func Mangles(t Type) bool {
 // method that overrides a supertype's, without -impl.
 func InstanceJVM(f *FunSym) string {
 	name := f.JVM()
-	if f.Owner != nil && f.Owner.Value && name == f.Name+"-impl"+f.Module {
-		return f.Name + f.Module
+	if f.Owner != nil && f.Owner.Value && strings.HasSuffix(name, "-impl"+f.Module) {
+		return strings.TrimSuffix(name, "-impl"+f.Module) + f.Module
 	}
 	return name
 }

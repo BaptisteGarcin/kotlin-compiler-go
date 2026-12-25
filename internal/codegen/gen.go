@@ -335,6 +335,9 @@ type Options struct {
 	// does: classes get bridges to the default methods they inherit from
 	// Kotlin interfaces. See defaultBridges.
 	JVMDefaultCompat bool
+	// NoJVMDefault is set to compile as kotlinc's -jvm-default=disable
+	// does: the program's interfaces keep their bodies in DefaultImpls.
+	NoJVMDefault bool
 	// APIVersion is kotlinc's -api-version, or "" for the latest, which
 	// some of the code kotlinc generates depends on: see apiBelow.
 	APIVersion string
@@ -1040,7 +1043,12 @@ func (g *gen) facade() *cf.Class {
 				continue // as kotlinc, which keeps the empty initializer
 			}
 			g.line(p.P)
+			if refNoField(p) {
+				g.exprStmt(p.Init)
+				continue
+			}
 			ft := types.FieldType(p.Sym)
+			g.prefix = propLambdas(p.Name)
 			g.exprAs(p.Init, ft)
 			g.code.FieldInsn(cf.PUTSTATIC, g.file.Class(), p.Name, desc(ft))
 		}
@@ -1086,7 +1094,11 @@ func (g *gen) topProps(c *cf.Class, props []*syntax.PropDecl, methods uint16, fi
 		sym := p.Sym
 		ft := types.FieldType(sym)
 		d := desc(ft)
-		if p.Recv == nil && sym.HasField() {
+		if p.Recv == nil && sym.HasField() && refNoField(p) {
+			if p.Init != nil {
+				inits = append(inits, p) // the receiver's evaluation
+			}
+		} else if p.Recv == nil && sym.HasField() {
 			fc := c
 			if fields != nil && !sym.Const {
 				fc = fields(sym)
@@ -1155,6 +1167,9 @@ func (g *gen) topProps(c *cf.Class, props []*syntax.PropDecl, methods uint16, fi
 			g.code.FieldInsn(cf.PUTSTATIC, sym.FieldClass(), p.Name, d)
 			g.code.Op(cf.RETURN)
 			g.check()
+		}
+		if p.RefDelegate != nil && !sym.Private {
+			g.refDelegateMethod(p)
 		}
 	}
 	return inits
@@ -1514,6 +1529,8 @@ func (g *gen) functionBody(fd *syntax.FunDecl) {
 				g.ret(types.UnitType)
 			} // else the end of the restart group follows
 		}
+	} else if fd.RefDelegate != nil {
+		g.refAccessor(fd)
 	} else {
 		g.line(syntax.StartPos(fd.ExprBody))
 		g.exprAs(fd.ExprBody, types.JVMRet(sym))
@@ -1659,7 +1676,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 	}
 	inClinit := initsInOuter(cd)
 	for _, p := range cls.Props {
-		if !p.HasField() || p.Const || p.StaticField() && p.ConstOwner() != cls {
+		if !p.HasField() || p.Const || p.StaticField() && p.ConstOwner() != cls || refNoField(p.Decl) {
 			continue // a companion's @JvmField, which its outer class holds
 		}
 		g.propField(c, p, inClinit)
@@ -1849,6 +1866,9 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 				g.code.Op(cf.RETURN)
 				g.check()
 			}
+		}
+		if pd != nil && pd.RefDelegate != nil && !p.Private {
+			g.refDelegateMethod(pd)
 		}
 		if !p.Abstract && !p.Private {
 			g.exposedAccessor(p, true, acc)
@@ -2068,6 +2088,49 @@ func (g *gen) loadDelegate(st *syntax.SuperType) {
 	}
 }
 
+// subclassNamed reports whether class c is or extends the class named
+// name on the JVM: a Kotlin type's mapped Java class, CharSequence of
+// String, is another symbol.
+func subclassNamed(c *types.ClassSym, name string) bool {
+	found := false
+	c.Supertypes(func(s *types.ClassSym) bool {
+		found = s.Name == name
+		return !found
+	})
+	return found
+}
+
+// delegateClass returns the JVM name of the class of the delegate that
+// loadDelegate loads for st, or a value class's value, if it is another
+// than owner, the interface whose member is called, and extends it, and
+// whether it is an interface: the class of the property, where st names
+// one, or of the value; "" if it is owner, a field's of its own, which
+// has the interface's type, or a value class's, boxed.
+func (g *gen) delegateClass(st *syntax.SuperType, value bool, owner string) (string, bool) {
+	var t types.Type
+	switch {
+	case value:
+		t = g.owner.Underlying.Type
+	case st != nil && !strings.HasPrefix(st.Field, "$$"):
+		p := g.owner.Prop(st.Field)
+		if p == nil {
+			return "", false
+		}
+		t = p.Type
+	default:
+		return "", false
+	}
+	switch t = t.NonNull(); {
+	case t.K == types.String:
+		if owner == "java/lang/CharSequence" || owner == "java/lang/Comparable" {
+			return "java/lang/String", false
+		}
+	case t.K == types.Class && !types.Unboxed(t) && !t.IsParam() && t.C.Name != owner && subclassNamed(t.C, owner):
+		return t.C.Name, t.C.Interface
+	}
+	return "", false
+}
+
 // delegated generates a member that class delegation implements: it
 // calls the interface's member on the delegate, and has the bridges an
 // override would. A composable one is a function of the class (see
@@ -2100,7 +2163,13 @@ func (g *gen) delegated(dl *syntax.Delegated) {
 		md, first = "("+self+d[1:], 1
 		acc |= cf.AccStatic
 	}
-	g.code = g.cls.NewMethod(acc, f.JVM(), md)
+	name := f.JVM()
+	if g.owner.Value && !value {
+		// The instance method of a value class, which implements the
+		// interface's (see valueInherited).
+		name = types.InstanceJVM(f)
+	}
+	g.code = g.cls.NewMethod(acc, name, md)
 	if m := g.cls.LastMethod(); true {
 		if value {
 			g.nameFun(m, f, nil, f.Params, nil, valueParam)
@@ -2147,10 +2216,15 @@ func (g *gen) delegated(dl *syntax.Delegated) {
 		}
 		g.convertDesc(pd, to[i])
 	}
-	if dl.Impls != "" {
+	switch c, iface := g.delegateClass(st, value, target.Owner.Name); {
+	case dl.Impls != "":
 		// The body of a Kotlin interface's member, which takes this first.
 		g.code.Invoke(cf.INVOKESTATIC, dl.Impls, target.JVM(), "(L"+target.Owner.Name+";"+td[1:])
-	} else {
+	case c != "" && iface:
+		g.code.InvokeInterface(c, target.JVM(), td) // as kotlinc calls it, on the delegate's type
+	case c != "":
+		g.code.Invoke(cf.INVOKEVIRTUAL, c, target.JVM(), td) // String's charAt
+	default:
 		g.code.InvokeInterface(target.Owner.Name, target.JVM(), td)
 	}
 	ret, tret := cf.RetDesc(d), cf.RetDesc(td)
@@ -2174,6 +2248,9 @@ func (g *gen) delegated(dl *syntax.Delegated) {
 		return
 	}
 	for _, b := range f.Bridges {
+		if b == name+md {
+			continue // a value class's instance method, which is the method itself
+		}
 		if !g.cache().collectionBridge(g.owner, b) { // a collection's own bridge, as contains(Object)
 			g.bridge(b, f.JVM(), params, types.JVMRet(f), slices.Contains(f.BoxingBridges, b), f.BridgeOf[b], f)
 		}
@@ -2487,8 +2564,12 @@ func (g *gen) initializers(cd *syntax.ClassDecl) {
 				continue // the field's value already, as kotlinc skips it
 			}
 			g.line(m.P)
+			if refNoField(m) {
+				g.exprStmt(m.Init) // the receiver of a reference, evaluated once
+				continue
+			}
 			g.code.Local(cf.ALOAD, 0)
-			g.prefix = m.Name + "$lambda" // as kotlinc names its lambdas
+			g.prefix = propLambdas(m.Name)
 			g.exprAs(m.Init, types.FieldType(m.Sym))
 			g.code.FieldInsn(cf.PUTFIELD, cls.Name, m.Name, desc(types.FieldType(m.Sym)))
 		case *syntax.InitBlock:
@@ -2541,6 +2622,11 @@ func (g *gen) staticInits(od *syntax.ClassDecl) {
 			if m.Init == nil || m.Sym == nil || m.Sym.Const || defaultInit(m.Sym, m.Init) {
 				continue
 			}
+			if refNoField(m) {
+				g.line(m.P)
+				g.exprStmt(m.Init) // the receiver of a reference, evaluated once
+				continue
+			}
 			if !m.Sym.StaticField() {
 				if !m.Sym.HasField() {
 					continue
@@ -2549,13 +2635,13 @@ func (g *gen) staticInits(od *syntax.ClassDecl) {
 				// with the @JvmField ones.
 				g.line(m.P)
 				g.loadThis()
-				g.prefix = m.Name + "$lambda"
+				g.prefix = propLambdas(m.Name)
 				g.exprAs(m.Init, types.FieldType(m.Sym))
 				g.code.FieldInsn(cf.PUTFIELD, od.Sym.Name, m.Name, desc(types.FieldType(m.Sym)))
 				continue
 			}
 			g.line(m.P)
-			g.prefix = m.Name + "$lambda"
+			g.prefix = propLambdas(m.Name)
 			g.exprAs(m.Init, types.FieldType(m.Sym))
 			g.staticField(cf.PUTSTATIC, m.Sym)
 		case *syntax.InitBlock:
@@ -2699,7 +2785,7 @@ func companionFields(cd *syntax.ClassDecl) []*types.VarSym {
 	}
 	var out []*types.VarSym
 	for _, p := range ccd.Sym.Props {
-		if p.StaticField() && p.HasField() && p.ConstOwner() != p.Owner {
+		if p.StaticField() && p.HasField() && p.ConstOwner() != p.Owner && !refNoField(p.Decl) {
 			out = append(out, p)
 		}
 	}
@@ -3518,13 +3604,17 @@ func (g *gen) bridge(nameDesc, targetName string, params []*types.VarSym, result
 	access := uint16(cf.AccPublic | cf.AccSynthetic | cf.AccBridge)
 	if (nameDesc == "length()I" || nameDesc == "charAt(I)C") && g.owner.IsSubclassOf(charSequenceClass(g.owner)) {
 		// CharSequence's methods, which call length and get: as
-		// kotlinc's, ordinary final ones.
-		access = cf.AccPublic | cf.AccFinal
+		// kotlinc's, final bridges that aren't synthetic, except a value
+		// class's length.
+		if !g.owner.Value || nameDesc != "length()I" {
+			access = cf.AccPublic | cf.AccFinal | cf.AccBridge
+		}
 	}
 	if numberBridge[nameDesc] && numberClass(g.owner) != nil {
 		// java.lang.Number's intValue() and the others, which call toInt()
-		// and the others: as kotlinc's, ordinary final ones.
-		access = cf.AccPublic | cf.AccFinal
+		// and the others: as kotlinc's, final bridges that aren't
+		// synthetic.
+		access = cf.AccPublic | cf.AccFinal | cf.AccBridge
 	}
 	spread := d == types.VarArityDesc && len(params) > types.MaxArity
 	if spread {
@@ -4325,4 +4415,11 @@ func recvClass(t types.Type) *types.ClassSym {
 		t = types.Erase(t).NonNull()
 	}
 	return t.C
+}
+
+// propLambdas returns the prefix of the names of the methods of the
+// lambdas in the initializer of the field of property field name: as
+// kotlinc's, the name, with a delegate's x$delegate as x_delegate.
+func propLambdas(name string) string {
+	return strings.ReplaceAll(name, "$", "_") + "$lambda"
 }

@@ -798,7 +798,11 @@ type FunDecl struct {
 	Ret      *TypeRef // nil: Unit for block bodies, inferred for expression bodies
 	Body     *Block   // block body, or
 	ExprBody Expr     // expression body; neither for an abstract function
-	Sym      *types.FunSym
+	// RefDelegate is set by the checker on the accessors of a property
+	// delegated to a property reference (PropDecl.RefDelegate), whose
+	// code reads or writes the property instead of their ExprBody.
+	RefDelegate *PropDecl
+	Sym         *types.FunSym
 	// AccessorOf is set by the checker on a property's getter or setter:
 	// the property, whose backing field is field in the body.
 	AccessorOf *types.VarSym
@@ -935,6 +939,18 @@ type PropDecl struct {
 	Setter     *FunDecl
 	Ref        *PropRef
 	DelegateOf *PropDecl // set on the field, x$delegate
+
+	// RefDelegate is set by the checker on a property delegated to a
+	// property reference, val x by ::p, s::p or O::p, as kotlinc's
+	// PropertyReferenceDelegationLowering makes it: it has no delegate
+	// field, its accessors read and write p on the reference's receiver,
+	// and a static getX$delegate method makes the reference for
+	// reflection. Its Field then holds the receiver, as x$receiver, if
+	// the accessors can't read it again (KeepsRecv), or else stands for
+	// its evaluation, once, without a field.
+	RefDelegate *Lambda
+	// KeepsRecv is set on a RefDelegate property's Field, x$receiver.
+	KeepsRecv bool
 
 	// RecvAnnotations are the annotations on the receiver type with the
 	// use-site target receiver: val @receiver:A T.x.
@@ -2314,6 +2330,10 @@ type Lambda struct {
 	Ret      types.Type      // the body's result type, as the function type sees it
 	Captures []*types.VarSym // locals and parameters of enclosing functions it uses
 	This     bool            // it uses the enclosing class's this
+	// ThisAt is the number of the captures it used before it first used
+	// this: where the method of a lambda created with invokedynamic
+	// takes this among them, as kotlinc's, in the order of first use.
+	ThisAt int
 	// Outer is set on the frame of an object expression's class: the
 	// capture that stands for the enclosing class's this.
 	Outer   *types.VarSym

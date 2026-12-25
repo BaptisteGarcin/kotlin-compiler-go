@@ -188,9 +188,9 @@ func (p printer) property(pr *kmeta.Property) string {
 	if pr.SetterParam != nil {
 		setterParam = " setparam=" + q.params([]*kmeta.Param{pr.SetterParam})
 	}
-	return fmt.Sprintf("prop %s %s%s%s%s: %s get=%s set=%s%s%s%s%s%s", flags(pr.Flags, "prop"), ctx, q.typeParams(pr.TypeParams), recv, pr.Name,
+	return fmt.Sprintf("prop %s %s%s%s%s: %s get=%s set=%s%s%s%s%s%s%s", flags(pr.Flags, "prop"), ctx, q.typeParams(pr.TypeParams), recv, pr.Name,
 		q.typ(pr.Type), flags(pr.GetterFlags, "accessor"), flags(pr.SetterFlags, "accessor"), setterParam,
-		sig("field", pr.Field), sig("getter", pr.Getter), sig("setter", pr.Setter), sig("annotations", pr.Synthetic)) +
+		sig("field", pr.Field), sig("getter", pr.Getter), sig("setter", pr.Setter), sig("annotations", pr.Synthetic), sig("delegate", pr.DelegateMethod)) +
 		annotations("", pr.Annotations) + annotations("get", pr.GetterAnnotations) + annotations("set", pr.SetterAnnotations) +
 		annotations("receiver", pr.RecvAnnotations) + annotations("field", pr.FieldAnnotations) + annotations("delegate", pr.DelegateAnnotations)
 }

@@ -35,10 +35,20 @@ fun jtBuilderFun() = jtAppendable(StringBuilder("f"), StringBuffer("gh"))
 private fun jtPrivateFun() = jtId(JtP(), JtQ())
 private val jtPrivateVal = jtChars(StringBuilder("f"), StringBuffer("gh"))
 
+// Joins of builtin types, Comparable<*> & Serializable and
+// Number & Comparable<*>, are Any, private ones too.
+fun jtMix(b: Boolean) = if (b) 1 else ""
+fun jtNums(b: Boolean, i: Int, l: Long) = if (b) i else l
+private fun jtPrivateMix(b: Boolean) = if (b) 1 else ""
+private fun jtPrivateNums(b: Boolean) = if (b) 1 else 2.5
+private val jtPrivateMixVal = if (jtLists.hashCode() > 0) 'c' else "s"
+
 class JtHolder {
     val builders = jtChars(StringBuilder("f"), StringBuffer("gh"))
     var lists = jtId(ArrayList<Int>(), LinkedList<Int>())
     private val bounded = jtBase(JtP(), JtQ())
+    private val mixed = if (lists.hashCode() > 0) 1 else ""
+    private fun nums(b: Boolean) = if (b) 1 else 2L
 
-    fun use() = "" + jtPrivateFun() + jtPrivateVal + bounded
+    fun use() = "" + jtPrivateFun() + jtPrivateVal + bounded + jtPrivateMix(true) + jtPrivateNums(false) + jtPrivateMixVal + mixed + nums(true)
 }

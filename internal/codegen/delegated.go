@@ -1,6 +1,7 @@
 package codegen
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -484,4 +485,168 @@ func (g *gen) kfunOf(f *types.FunSym) (owner, sig string, flags int32) {
 		return f.Owner.Name, f.JVM() + funDesc(f), 0
 	}
 	return f.Facade, f.JVM() + funDesc(f), 1
+}
+
+// A property delegated to a property reference, val x by s::p, has no
+// delegate (see syntax.PropDecl.RefDelegate): its accessors read and
+// write p on the reference's receiver, which its field x$receiver keeps
+// if they can't evaluate it again, and getX$delegate makes the reference
+// for reflection.
+
+// refNoField reports whether decl is the field of a property delegated
+// to a property reference that keeps no receiver: no field, only the
+// receiver's evaluation where the property is initialized.
+func refNoField(decl any) bool {
+	pd, ok := decl.(*syntax.PropDecl)
+	return ok && pd.DelegateOf != nil && pd.DelegateOf.RefDelegate != nil && !pd.KeepsRecv
+}
+
+// refAccessor generates the code of accessor fd of a property delegated
+// to a property reference: the reference's lambda's, or its setter's,
+// with the receiver in a local.
+func (g *gen) refAccessor(fd *syntax.FunDecl) {
+	pd := fd.RefDelegate
+	l := pd.RefDelegate
+	sym := fd.Sym
+	g.line(fd.P)
+	if l.KProp.Bound {
+		b := l.Ref.Bound
+		g.loadRefRecv(pd)
+		k := g.code.AllocLocal(desc(b.Type))
+		g.code.Local(storeOp(b.Type), k)
+		g.setSlot(b, k)
+	}
+	if fd == pd.Getter {
+		g.exprAs(l.Body.Stmts[0].(*syntax.ExprStmt).X, types.JVMRet(sym))
+		g.ret(types.JVMRet(sym))
+		return
+	}
+	set := l.KProp.Set
+	ps := set.ParamSyms()
+	g.setSlot(ps[len(ps)-1], g.slot(sym.Params[0]))
+	g.block(set.Body, types.UnitType, false)
+	g.ret(types.UnitType)
+}
+
+// loadRefRecv pushes the receiver of the property reference that
+// property pd is delegated to: its field, x$receiver, or the receiver
+// evaluated again.
+func (g *gen) loadRefRecv(pd *syntax.PropDecl) {
+	f := pd.Field
+	if !f.KeepsRecv {
+		g.exprAs(pd.RefDelegate.Ref.BoundExpr, pd.RefDelegate.Ref.Bound.Type)
+		return
+	}
+	d := desc(types.FieldType(f.Sym))
+	switch {
+	case f.Sym.Kind == types.Global:
+		g.code.FieldInsn(cf.GETSTATIC, f.Sym.FieldClass(), f.Name, d)
+		return
+	case f.Sym.StaticField():
+		g.staticField(cf.GETSTATIC, f.Sym) // an object's
+		return
+	}
+	g.code.Local(cf.ALOAD, 0)
+	g.code.FieldInsn(cf.GETFIELD, g.owner.Name, f.Name, d)
+}
+
+// refDelegateName returns the name of the static method that makes the
+// property reference of property p delegated to one, getX$delegate.
+func refDelegateName(p *types.VarSym) string { return types.GetterJVM(p) + "$delegate" }
+
+// refDelegateDesc returns the descriptor of property p's getX$delegate:
+// it takes the instance of a class's property, but for a top-level one
+// and an object's @JvmStatic one, whose getter is static too.
+func refDelegateDesc(p *types.VarSym) string {
+	if p.Kind == types.Global || p.StaticGetter {
+		return "()" + objectDesc
+	}
+	return "(L" + p.Owner.Name + ";)" + objectDesc
+}
+
+// refDelegateMethod generates, for property pd delegated to a property
+// reference, the private static method getX$delegate that makes the
+// reference, as kotlinc does: it takes the instance of a class's
+// property.
+func (g *gen) refDelegateMethod(pd *syntax.PropDecl) {
+	l := pd.RefDelegate
+	p := pd.Sym
+	d := refDelegateDesc(p)
+	member := d != "()"+objectDesc
+	if p.Kind != types.Global && !member {
+		// An object's @JvmStatic property's: its this is the instance.
+		saved := g.objThis
+		g.objThis = true
+		defer func() { g.objThis = saved }()
+	}
+	g.code = g.cls.NewMethod(cf.AccPrivate|cf.AccStatic, refDelegateName(p), d)
+	if member {
+		g.code.NameLocal(g.code.AllocLocal("L"+g.owner.Name+";"), "<this>")
+		if len(g.owner.TypeParams) > 0 {
+			sig := methodSig(nil, []sigPart{typedPart(refDelegateRecv(g.owner), nil)}, typedPart(types.AnyType.Nullable(), nil), d, 0, inParam)
+			if sig != "" {
+				g.cls.LastMethod().SetSignature(sig)
+			}
+		}
+	}
+	if o := g.owner; member && (o.Anonymous || o.Inner || o.Local) {
+		if cd, ok := o.Decl.(*syntax.ClassDecl); ok {
+			g.loadCaptures(cd, 0) // this@Outer and the captured locals, from the instance
+		}
+	}
+	g.line(pd.P)
+	bound := -1
+	if l.KProp.Bound {
+		b := l.Ref.Bound
+		g.loadRefRecv(pd)
+		bound = g.code.AllocLocal(desc(b.Type))
+		g.code.Local(storeOp(b.Type), bound)
+		g.setSlot(b, bound)
+	}
+	super := kpropSuper(l)
+	g.code.New(super)
+	g.code.Op(cf.DUP)
+	g.kpropInit(g.code, l, super, bound, nil)
+	g.code.Op(cf.ARETURN)
+	g.check()
+}
+
+// refDelegateRecv returns the type of the parameter of class cls's
+// getX$delegate as its generic signature writes it, as kotlinc's: cls
+// with each type argument its parameter's first upper bound, in which
+// cls's type parameters are star projections, H<Number, List<?>> of
+// H<T : Number, U : List<T>>.
+func refDelegateRecv(cls *types.ClassSym) types.Type {
+	own := func(t types.Type) bool { return t.IsParam() && slices.Contains(cls.TypeParams, t.Param()) }
+	var star func(t types.Type) types.Type
+	star = func(t types.Type) types.Type {
+		if t.K != types.Class || t.A == nil || t.A.Len() == 0 {
+			return t
+		}
+		args := slices.Clone(t.A.List)
+		for i, a := range args {
+			switch {
+			case a.V == types.Star:
+			case own(a.T):
+				args[i] = types.Arg{V: types.Star}
+			default:
+				args[i].T = star(a.T)
+			}
+		}
+		t.A = types.MakeArgs(args)
+		return t
+	}
+	args := make([]types.Arg, len(cls.TypeParams))
+	for i, tp := range cls.TypeParams {
+		b := types.AnyType.Nullable()
+		if len(tp.Bounds) > 0 {
+			b = tp.Bounds[0]
+		}
+		if own(b) {
+			args[i] = types.Arg{V: types.Star}
+		} else {
+			args[i] = types.Arg{V: types.Inv, T: star(b)}
+		}
+	}
+	return types.GenericType(cls, args)
 }

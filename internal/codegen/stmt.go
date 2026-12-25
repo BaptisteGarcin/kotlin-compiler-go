@@ -336,6 +336,9 @@ func (g *gen) invokeOperatorMember(f *types.FunSym, rt types.Type) {
 		g.code.Invoke(cf.INVOKESTATIC, o.Name, f.JVM(), "("+desc(o.Underlying.Type)+funDesc(f)[1:])
 		return
 	}
+	if g.inheritedImplGet(f, rt) {
+		return
+	}
 	g.boxReceiver(rt)
 	g.invokeJava(f, rt)
 }
@@ -846,6 +849,17 @@ func (g *gen) lvalue(x syntax.Expr) lvalue {
 			return g.globalLvalue(sym)
 		case types.Prop:
 			recv := g.loadThis
+			if o := g.thisClass(); o != nil && !sym.Owner.Value {
+				this := func() {
+					g.loadThis()
+					if !g.thisUnboxed() {
+						g.unboxValue(o.This()) // the box, in a lambda's class
+					}
+				}
+				if lv, ok := g.implLvalue(sym, x.T, o.This(), this); ok {
+					return lv
+				}
+			}
 			if !sym.Owner.Value {
 				recv = func() { g.loadThis(); g.boxThis() } // a value class's, for an inherited property
 			}
@@ -1039,11 +1053,39 @@ func (g *gen) lvalue(x syntax.Expr) lvalue {
 			// A property of another bound than the first, as getMember's.
 			recv, cls = func() { g.expr(x.X); g.code.Checkcast(p.Owner.Name) }, p.Owner
 		} else if t := x.X.Type(); types.Unboxed(t) && p.Owner != nil && !p.Owner.Value {
+			if lv, ok := g.implLvalue(p, x.T, t, recv); ok {
+				return lv
+			}
 			recv = func() { g.expr(x.X); g.boxValue(t) } // an inherited property, of the box
 		}
 		return g.propLvalue(x.Prop, x.T, recv, cls, this)
 	}
 	panic("bad assignment target")
+}
+
+// implLvalue accesses property p of an interface, whose accessors have
+// bodies, on the value of value class vt, unboxed, that recv pushes,
+// through the class's static methods for them, as kotlinc does (see
+// inheritedImpl). It reports false if p isn't such a property.
+func (g *gen) implLvalue(p *types.VarSym, t, vt types.Type, recv func()) (lvalue, bool) {
+	if p.Getter == nil || p.Setter == nil || !types.Unboxed(vt) || len(p.Setter.Params) != 1 {
+		return lvalue{}, false
+	}
+	cls := vt.NonNull().C
+	gn, gd, ok := g.inheritedImpl(cls, p.Getter)
+	sn, sd, ok2 := g.inheritedImpl(cls, p.Setter)
+	if !ok || !ok2 {
+		return lvalue{}, false
+	}
+	return lvalue{t: t, prepare: recv, recv: size(cls.Underlying.Type), reread: true,
+		load: func() {
+			g.code.Invoke(cf.INVOKESTATIC, cls.Name, gn, gd)
+			g.coerce(types.JVMRet(p.Getter), t)
+		},
+		store: func() {
+			g.coerce(t, p.Setter.Params[0].Type)
+			g.code.Invoke(cf.INVOKESTATIC, cls.Name, sn, sd)
+		}}, true
 }
 
 // globalLvalue accesses top-level property p: its field, or with a

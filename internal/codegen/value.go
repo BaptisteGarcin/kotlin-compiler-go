@@ -189,6 +189,19 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 			g.valueOverride(f, fd.Plugin, fd)
 		}
 	}
+	// The bridges of the properties' getters to the overridden getters
+	// of other names: CharSequence's length() to getLength().
+	for _, m := range cd.Members {
+		if pd, ok := m.(*syntax.PropDecl); ok && pd.Sym != nil && pd.Getter != nil && pd.Getter.Sym != nil && pd.Getter.Override {
+			f := pd.Getter.Sym
+			for _, b := range pd.Sym.Bridges {
+				if !declared[b] && !g.cache().collectionBridge(cls, b) {
+					declared[b] = true
+					g.bridge(b, types.InstanceJVM(f), nil, types.JVMRet(f), false, nil, f)
+				}
+			}
+		}
+	}
 
 	// The members with bodies of the interfaces it implements that it
 	// doesn't override: an instance method that calls the interface's,
@@ -211,32 +224,34 @@ func (g *gen) valueClass(cd *syntax.ClassDecl) *cf.Class {
 			g.valueInherited(dl.Sym)
 		}
 	}
-	cls.Supertypes(func(s *types.ClassSym) bool {
-		sd, ok := s.Decl.(*syntax.ClassDecl)
-		if s == cls || !s.Interface || s.External || !ok {
-			return true
+	// The bodies of JVM default methods, of the program's interfaces and
+	// the class path's Kotlin ones, as kotlinc writes them: an instance
+	// method that calls the default method, and the static one.
+	for _, i := range cls.Interfaces {
+		if !g.forwardsDefaults(i) {
+			continue
 		}
-		for _, m := range sd.Members {
-			fd, ok := m.(*syntax.FunDecl)
-			if !ok || fd.Recv != nil || fd.Sym == nil || fd.Sym.Abstract || declared[fd.Sym.JVM()+funDesc(fd.Sym)] {
+		for _, m := range allBodies(i) {
+			if declared[m.name+m.desc] || m.fun == nil || inheritedElsewhere(cls, i, m) {
 				continue
 			}
-			f := fd.Sym
-			declared[f.JVM()+funDesc(f)] = true
-			g.code = c.NewMethod(cf.AccPublic, f.JVM(), funDesc(f))
-			g.nameFun(c.LastMethod(), f, fd, f.Params, nil)
+			declared[m.name+m.desc] = true
+			g.code = c.NewMethod(cf.AccPublic|cf.AccBridge|m.synthetic(), m.name, m.desc)
+			if !m.hidden {
+				fd, _ := m.fun.Decl.(*syntax.FunDecl)
+				g.nameFun(c.LastMethod(), m.fun, fd, m.fun.Params, nil)
+			}
 			g.code.AllocLocal(self)
 			g.code.Local(cf.ALOAD, 0)
-			for _, p := range f.Params {
-				g.code.Local(loadOp(p.Type), g.code.AllocLocal(desc(p.Type)))
+			for _, pd := range cf.DescParams(m.desc) {
+				g.code.Local(loadOpOf(pd), g.code.AllocLocal(pd))
 			}
-			g.code.InvokeSpecialInterface(directInterface(cls, s).Name, f.JVM(), funDesc(f))
-			g.code.Op(returnOp(f.Ret))
+			g.code.InvokeSpecialInterface(i.Name, m.name, m.desc)
+			g.code.Op(returnOpOf(cf.RetDesc(m.desc)))
 			g.check()
-			g.valueInherited(f)
+			g.valueInherited(m.fun)
 		}
-		return true
-	})
+	}
 
 	g.collectionMembers(cls)
 
@@ -533,21 +548,84 @@ func (g *gen) valueInherited(f *types.FunSym) {
 	cls := g.owner
 	ud := desc(cls.Underlying.Type)
 	fd := funDesc(f)
-	name := f.JVM()
-	if name == f.Name {
-		name += "-impl" // unless mangled
-	}
-	g.code = g.cls.NewMethod(cf.AccPublic|cf.AccStatic, name, "("+ud+fd[1:])
+	g.code = g.cls.NewMethod(cf.AccPublic|cf.AccStatic, inheritedImplName(f), "("+ud+fd[1:])
 	g.nameFun(g.cls.LastMethod(), f, nil, f.Params, nil, valueParam)
 	g.code.AllocLocal(ud)
 	g.code.Local(loadOp(cls.Underlying.Type), 0)
 	g.boxValue(cls.This())
-	for _, p := range f.Params {
-		g.code.Local(loadOp(p.Type), g.code.AllocLocal(desc(p.Type)))
+	// The parameters, an extension receiver among them, by the
+	// descriptor.
+	for _, pd := range cf.DescParams(fd) {
+		g.code.Local(loadOpOf(pd), g.code.AllocLocal(pd))
 	}
-	g.code.Invoke(cf.INVOKEVIRTUAL, cls.Name, f.JVM(), fd)
-	g.code.Op(returnOp(f.Ret))
+	g.code.Invoke(cf.INVOKEVIRTUAL, cls.Name, types.InstanceJVM(f), fd)
+	g.code.Op(returnOpOf(cf.RetDesc(fd)))
 	g.check()
+}
+
+// inheritedImplName returns the name of the static method of a value
+// class for member f that it inherits: its JVM name with -impl, unless
+// mangled.
+func inheritedImplName(f *types.FunSym) string {
+	name := f.JVM()
+	if !strings.Contains(name, "-") {
+		name += "-impl"
+	}
+	return name
+}
+
+// forwardsDefaults reports whether a value class has methods that call
+// the JVM default methods it inherits from Kotlin interface i, and static
+// ones for callers with the value, as kotlinc writes them unless in
+// -jvm-default=no-compatibility, where the class only inherits them.
+func (g *gen) forwardsDefaults(i *types.ClassSym) bool {
+	return i.JVMDefault && i.Java == nil && (g.shared.opts.JVMDefaultCompat || g.shared.opts.NoJVMDefault)
+}
+
+// inheritedElsewhere reports whether value class cls inherits body m of
+// its interface i from another of its interfaces, one that overrides it.
+func inheritedElsewhere(cls, i *types.ClassSym, m defaultBody) bool {
+	for _, j := range cls.Interfaces {
+		if j == i || !j.JVMDefault || j.Java != nil || !j.IsSubclassOf(m.owner) || j == m.owner {
+			continue
+		}
+		for _, o := range allBodies(j) {
+			if o.name == m.name && o.desc == m.desc && o.owner != m.owner && o.owner.IsSubclassOf(m.owner) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// inheritedImpl reports whether a call of member f on a value of program
+// value class cls, unboxed, calls a static method of cls, as kotlinc's
+// does: Any's toString and hashCode, and the members with bodies of
+// Kotlin interfaces that cls inherits, for which it has static methods
+// (see valueClass). It returns the method's name and descriptor.
+func (g *gen) inheritedImpl(cls *types.ClassSym, f *types.FunSym) (name, d string, ok bool) {
+	if cls == nil || !cls.Value || cls.External || cls.Underlying == nil || f == nil || f.Owner == nil || f.Owner == cls ||
+		f.Abstract || f.Inline != nil || f.Suspend || f.Static || len(f.Contexts) > 0 {
+		return "", "", false
+	}
+	ud := desc(cls.Underlying.Type)
+	if f.Owner.Name == "java/lang/Object" || f.Owner.KotlinName == "kotlin/Any" {
+		switch {
+		case f.Name == "toString" && len(f.Params) == 0:
+			return "toString-impl", "(" + ud + ")Ljava/lang/String;", true
+		case f.Name == "hashCode" && len(f.Params) == 0:
+			return "hashCode-impl", "(" + ud + ")I", true
+		}
+		return "", "", false
+	}
+	o := f.Owner
+	if !o.Interface || o.Java != nil || o.Annotation || o.External && o.KotlinName == "" || !cls.IsSubclassOf(o) {
+		return "", "", false
+	}
+	if o.JVMDefault && !g.forwardsDefaults(o) {
+		return "", "", false // the class inherits the default method
+	}
+	return inheritedImplName(f), "(" + ud + funDesc(f)[1:], true
 }
 
 // valueMember generates a member function of a value class, or a
@@ -758,4 +836,95 @@ func (g *gen) signImpl(cls *types.ClassSym, d string, more []types.Type, ret typ
 	if s := methodSig(declared, ps, r, d, 0, g.wildcards(nil, cls)); s != "" {
 		g.cls.LastMethod().SetSignature(s)
 	}
+}
+
+// inheritedImplCall calls member f of value class value rt, which is on
+// the stack unboxed, through the static method that inheritedImpl names,
+// with x's arguments, and reports whether it did.
+func (g *gen) inheritedImplCall(x *syntax.Call, f *types.FunSym, rt types.Type) bool {
+	if !types.Unboxed(rt) || omits(x, f) {
+		return false
+	}
+	name, d, ok := g.inheritedImpl(rt.NonNull().C, f)
+	if !ok {
+		return false
+	}
+	g.callArgs(x, f)
+	g.code.Invoke(cf.INVOKESTATIC, rt.NonNull().C.Name, name, d)
+	return true
+}
+
+// inheritedImplGet calls member f, a getter or an operator whose
+// arguments are on the stack after the receiver, on value class value
+// rt, unboxed, as inheritedImplCall does, and reports whether it did.
+func (g *gen) inheritedImplGet(f *types.FunSym, rt types.Type) bool {
+	if !types.Unboxed(rt) {
+		return false
+	}
+	name, d, ok := g.inheritedImpl(rt.NonNull().C, f)
+	if !ok {
+		return false
+	}
+	g.code.Invoke(cf.INVOKESTATIC, rt.NonNull().C.Name, name, d)
+	return true
+}
+
+// hashCodeOf computes x.hashCode() of f, Any's member or the built-in
+// extension Any?.hashCode(), whose receiver is on the stack as a non-null rt that
+// isn't held as an object, as kotlinc computes the member it calls: a
+// value class's hashCode-impl, or the primitive's box class's static
+// hashCode. It reports whether it did.
+func (g *gen) hashCodeOf(f *types.FunSym, rt types.Type) bool {
+	anys := f.Facade == "kotlin/HashCodeKt" || f.Owner != nil && (f.Owner.Name == "java/lang/Object" || f.Owner.KotlinName == "kotlin/Any")
+	if !anys || f.Name != "hashCode" || len(f.Params) > 0 || len(f.Contexts) > 0 || rt.N {
+		return false
+	}
+	switch {
+	case types.Unboxed(rt):
+		// A program's class has hashCode-impl, as a class-path one's
+		// (see valueClass).
+		g.code.Invoke(cf.INVOKESTATIC, rt.C.Name, "hashCode-impl", "("+desc(rt.C.Underlying.Type)+")I")
+	case rt.IsPrimitive():
+		g.code.Invoke(cf.INVOKESTATIC, boxClass(rt.K), "hashCode", "("+desc(rt)+")I")
+	default:
+		return false
+	}
+	return true
+}
+
+// implDispatch loads the dispatch receiver of member extension f, of
+// call or property read m, if it is a value of a value class that has a
+// static method for f, which inheritedImpl names, unboxed, and returns
+// the class; or else nil, having loaded nothing. A call that omits
+// arguments calls f's $default instead.
+func (g *gen) implDispatch(m *syntax.Member, f *types.FunSym, omitted bool) *types.ClassSym {
+	if omitted {
+		return nil
+	}
+	switch {
+	case m.DispatchThis != nil:
+		t := m.DispatchThis.Type()
+		if !types.Unboxed(t) {
+			return nil
+		}
+		if _, _, ok := g.inheritedImpl(t.NonNull().C, f); !ok {
+			return nil
+		}
+		g.expr(m.DispatchThis)
+		return t.NonNull().C
+	case m.Dispatch == nil:
+		o := g.thisClass()
+		if o == nil || !o.Value || !types.Unboxed(o.This()) {
+			return nil
+		}
+		if _, _, ok := g.inheritedImpl(o, f); !ok {
+			return nil
+		}
+		g.loadThis()
+		if !g.thisUnboxed() {
+			g.unboxValue(o.This()) // the box, in a lambda's class
+		}
+		return o
+	}
+	return nil
 }
