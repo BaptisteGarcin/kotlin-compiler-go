@@ -178,6 +178,9 @@ type Options struct {
 	// Features are the language features turned on or off: see
 	// check.Options.
 	Features langfeat.Set
+	// FirstTarget is kotlinc's -Xannotation-default-target=first-only: see
+	// codegen.Options.
+	FirstTarget bool
 	// APIVersion is kotlinc's -api-version, checked by
 	// classfile.ParseAPIVersion, or "" for its default: see
 	// check.Library.SetAPIVersion.
@@ -750,10 +753,11 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	w := newClassWriter(mkdir, major)
 	w.ahead = created
 	genOpts := codegen.Options{Stdlib: cp.HasKotlin(), Module: opts.ModuleName,
-		Spilling: cp.Has("kotlin/coroutines/jvm/internal/SpillingKt") && !opts.Debug, Compose: opts.Compose,
+		Spilling: cp.Has("kotlin/coroutines/jvm/internal/SpillingKt") && !opts.Debug, DropDead: !cp.Has("kotlin/coroutines/jvm/internal/SpillingKt") && !opts.Debug, Compose: opts.Compose,
 		JVMDefaultCompat: opts.JVMDefaultCompat, NoJVMDefault: opts.NoJVMDefault, JVMTarget: major, StringConcat: opts.StringConcat, JavaParameters: opts.JavaParameters, Cache: &codegen.Cache{},
 		APIVersion: opts.APIVersion, Program: codegen.ProgramClasses(files), ClassFile: cp.Load,
 		Inlines: codegen.InlineFiles(files), Lambdas: codegen.LambdaNames(files),
+		Language: opts.Features.Version(), FirstTarget: opts.FirstTarget,
 		PreRelease: opts.Features.PreRelease(), AreEqual: opts.Features.On(langfeat.FullValueClasses)}
 	genOpts.LambdasClass = opts.LambdasClass
 	genOpts.SAMClass = opts.SAMClass
@@ -869,7 +873,7 @@ func writeModule(opts Options, files []*syntax.File, hasFacade []bool, optional 
 	}
 	// As kotlinc names it: a Gradle module name, root:project, has a ':'.
 	file := strings.ReplaceAll(module, ":", "_") + ".kotlin_module"
-	return os.WriteFile(filepath.Join(dir, file), kmeta.WriteModule(facades, optional), 0o644)
+	return os.WriteFile(filepath.Join(dir, file), kmeta.WriteModule(facades, optional, opts.Features.Version()), 0o644)
 }
 
 // hasMethod reports whether class name on class path cp has method

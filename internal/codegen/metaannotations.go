@@ -96,10 +96,10 @@ func classAnnotationsMeta(c *kmeta.Class, cd *syntax.ClassDecl) {
 // propAnnotationsMeta sets the annotations of property kp, declared by pd,
 // or else by constructor parameter cp, with annotations as, placed as
 // class files have them.
-func propAnnotationsMeta(kp *kmeta.Property, as []syntax.Annotation, pd *syntax.PropDecl, cp *syntax.CtorParam) {
+func (g *gen) propAnnotationsMeta(kp *kmeta.Property, as []syntax.Annotation, pd *syntax.PropDecl, cp *syntax.CtorParam) {
 	prop, field := placement{"property", onProperty}, placement{"field", onField}
 	if pd == nil && cp != nil {
-		prop, field = placement{"property", onCtorProperty}, placement{"field", onCtorField}
+		prop, field = g.ctorPropPlacements()
 	}
 	kp.Annotations = metaAnnotations(as, prop)
 	kp.FieldAnnotations = metaAnnotations(as, field)

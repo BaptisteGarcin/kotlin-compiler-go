@@ -220,7 +220,7 @@ func (g *gen) copyObject(cd *syntax.ClassDecl) bool {
 	cg := &gen{file: g.file, shared: g.shared, copied: g.copyStack(), lambdaReified: g.reifiedSubst(), reifiedUse: &used}
 	out := cg.classes(cd, nil)
 	c := g.shared.classes[cd.Sym.Name]
-	h := kmeta.WriteClass(cg.classMeta(cd))
+	h := kmeta.WriteClass(cg.classMeta(cd), g.shared.opts.Language)
 	if g.publicInline && !g.inPrivateClass() || g.owner != nil && publicABI(g.owner.Decl) {
 		h.XI |= kmeta.XIPublicABI
 	}

@@ -4,6 +4,8 @@ import (
 	"encoding/binary"
 	"slices"
 	"sort"
+
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 )
 
 // ModulePart is a class with a package's top-level declarations: a file
@@ -22,11 +24,12 @@ type ModulePart struct {
 // module's annotation classes marked @OptionalExpectation that have no
 // actual class, which other modules' common code may still use: kotlinc
 // writes their metadata there (optional_annotation_class), the names they
-// refer to in the module's string and qualified name tables.
-func WriteModule(facades map[string][]ModulePart, optional []*Class) []byte {
+// refer to in the module's string and qualified name tables. lang is the
+// language version.
+func WriteModule(facades map[string][]ModulePart, optional []*Class, lang langfeat.Version) []byte {
 	var out []byte
-	out = binary.BigEndian.AppendUint32(out, uint32(len(Version)))
-	for _, v := range Version {
+	out = binary.BigEndian.AppendUint32(out, uint32(len(lang.Metadata())))
+	for _, v := range lang.Metadata() {
 		out = binary.BigEndian.AppendUint32(out, uint32(v))
 	}
 	out = binary.BigEndian.AppendUint32(out, 0) // no flags
@@ -68,7 +71,7 @@ func WriteModule(facades map[string][]ModulePart, optional []*Class) []byte {
 	}
 	// The string table and qualified name table, empty without optional
 	// annotation classes, as kotlinc writes them.
-	w := &writer{st: newStringTable()}
+	w := &writer{st: newStringTable(), lang: lang}
 	w.st.qualified, w.st.qindex = true, map[[2]int]int{}
 	var classes [][]byte
 	for _, c := range optional {

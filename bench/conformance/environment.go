@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"fmt"
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"io"
 	"os"
 	"path/filepath"
@@ -421,7 +422,7 @@ func minimalModule(f *zip.File, kept []string) ([]byte, error) {
 			parts[pkg] = append(parts[pkg], mp)
 		}
 	}
-	return kmeta.WriteModule(parts, m.OptionalAnnotations), nil
+	return kmeta.WriteModule(parts, m.OptionalAnnotations, langfeat.Latest), nil
 }
 
 // minimalFacade reports whether the file facade or multi-file part m

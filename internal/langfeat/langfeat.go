@@ -143,7 +143,7 @@ var names = [numFeatures]string{
 func (f Feature) String() string { return names[f] }
 
 // Default reports whether f is on by default in Kotlin 2.5.
-func (f Feature) Default() bool { return kotlin25[names[f]] }
+func (f Feature) Default() bool { return Latest.has(kotlin25[names[f]]) }
 
 // Supported returns the feature whose kotlinc name is name, if kc can turn
 // it on and off.
@@ -159,21 +159,44 @@ func Supported(name string) (Feature, bool) {
 // Known reports whether name is a language feature of Kotlin 2.5, and if
 // so whether it is on by default.
 func Known(name string) (on, ok bool) {
-	on, ok = kotlin25[name]
-	return on, ok
+	since, ok := kotlin25[name]
+	return Latest.has(since), ok
 }
 
 // Set is the state of the features kc can turn on or off: a bit is set for
-// each feature not in its default state. The zero Set is Kotlin 2.5's
-// defaults.
-type Set uint32
+// each feature not in its default state at the language version, which the
+// bits from versionShift on hold, 0 for Latest. The zero Set is Kotlin
+// 2.5's defaults.
+type Set uint64
+
+const versionShift = 48
+
+// Defaults returns the state of the features by default at language
+// version v.
+func Defaults(v Version) Set {
+	if v.or() == Latest {
+		return 0
+	}
+	return Set(v) << versionShift
+}
+
+// Version is the language version the features are of.
+func (s Set) Version() Version {
+	if v := Version(s >> versionShift); v != 0 {
+		return v
+	}
+	return Latest
+}
+
+// byDefault reports whether f is on by default at s's language version.
+func (s Set) byDefault(f Feature) bool { return s.Version().has(kotlin25[names[f]]) }
 
 // On reports whether f is on.
-func (s Set) On(f Feature) bool { return f.Default() != (s&(1<<f) != 0) }
+func (s Set) On(f Feature) bool { return s.byDefault(f) != (s&(1<<f) != 0) }
 
 // With returns s with f turned on or off.
 func (s Set) With(f Feature, on bool) Set {
-	if on == f.Default() {
+	if on == s.byDefault(f) {
 		return s &^ (1 << f)
 	}
 	return s | 1<<f
@@ -182,12 +205,52 @@ func (s Set) With(f Feature, on bool) Set {
 // Args collects the command line arguments that set language features,
 // in kotlinc's spellings, and the warnings and errors they give.
 type Args struct {
-	set Set
+	version Version
+	// set are the features the flags set, in order, before manual.
+	set changes
 	// manual are the -XXLanguage values, applied after the other flags as
 	// kotlinc applies them.
 	manual   []string
 	Warnings []string
 	Errors   []string
+}
+
+// LanguageVersion takes kotlinc's -language-version, v, or "" for the
+// default.
+func (a *Args) LanguageVersion(v string) {
+	if v == "" {
+		return
+	}
+	lv, warning, err := ParseVersion(v)
+	if err != nil {
+		a.Errors = append(a.Errors, err.Error())
+		return
+	}
+	if warning != "" {
+		a.Warnings = append(a.Warnings, warning)
+	}
+	a.version = lv
+}
+
+// changes are features set, in order.
+type changes []change
+
+type change struct {
+	f  Feature
+	on bool
+}
+
+// With returns cs with f turned on or off after them.
+func (cs changes) With(f Feature, on bool) changes { return append(cs, change{f, on}) }
+
+// Turn turns the feature kotlinc names name on or off, as the option
+// kotlinc has for it.
+func (a *Args) Turn(name string, on bool) {
+	if f, ok := Supported(name); ok {
+		a.set = a.set.With(f, on)
+	} else if def, _ := Known(name); def != on {
+		a.Errors = append(a.Errors, fmt.Sprintf("kc doesn't support turning the language feature %s %s", name, onOff(on)))
+	}
 }
 
 // XXLanguage takes the value of -XXLanguage:, +Name or -Name.
@@ -274,7 +337,10 @@ var preRelease = map[string]bool{"CompanionExtensions": true, "RichErrors": true
 // A feature of Kotlin 2.5 that kc can't turn on or off, set to what isn't
 // its default, is an error: kc would compile the program by other rules.
 func (a *Args) Set() Set {
-	s := a.set
+	s := Defaults(a.version)
+	for _, c := range a.set {
+		s = s.With(c.f, c.on)
+	}
 	var unsafe, forced []string
 	for _, v := range a.manual {
 		arg := "-XXLanguage:" + v
@@ -304,8 +370,6 @@ func (a *Args) Set() Set {
 	if len(forced) > 0 {
 		a.Warnings = append(a.Warnings, "following manually enabled features will force generation of pre-release binaries: "+strings.Join(forced, ", "))
 	}
-	a.manual = nil
-	a.set = s
 	return s
 }
 
@@ -329,6 +393,9 @@ func onOff(on bool) string {
 // passes kc's options on, such as to kotlinc.
 func (s Set) Flags() []string {
 	var out []string
+	if v := s.Version(); v != Latest {
+		out = append(out, "-language-version", v.String())
+	}
 	for f := Feature(0); f < numFeatures; f++ {
 		if s&(1<<f) != 0 {
 			sign := "+"

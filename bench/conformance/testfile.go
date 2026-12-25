@@ -273,7 +273,7 @@ func commonSkip(t *test) string {
 		if v == "LATEST" {
 			continue
 		}
-		if _, err := classfile.ParseAPIVersion(v); err != nil {
+		if _, err := classfile.ParseAPIVersion(v, classfile.DefaultAPIVersion); err != nil {
 			// 1.x and 2.0-2.1, which kotlinc 2.5 no longer supports, and
 			// those later than its language version.
 			return "API_VERSION"

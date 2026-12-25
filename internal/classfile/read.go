@@ -433,10 +433,11 @@ const (
 )
 
 // ParseAPIVersion checks v, the value of -api-version, as kotlinc does:
-// a major.minor version from FirstAPIVersion to DefaultAPIVersion, as kc
-// has no -language-version, which is DefaultAPIVersion. It returns a
-// warning for a deprecated version.
-func ParseAPIVersion(v string) (warning string, err error) {
+// a major.minor version from FirstAPIVersion to language, the language
+// version. It returns a warning for a deprecated version. An API version
+// before FirstAPIVersion is only for language versions before it, which
+// kotlinc 2.5 doesn't have.
+func ParseAPIVersion(v, language string) (warning string, err error) {
 	known := false
 	if major, minor, ok := strings.Cut(v, "."); ok {
 		a, err1 := strconv.Atoi(major)
@@ -452,9 +453,9 @@ func ParseAPIVersion(v string) (warning string, err error) {
 			supported = append(supported, "2."+strconv.Itoa(b))
 		}
 		return "", fmt.Errorf("Unknown API version: %s\nSupported API versions: %s", v, strings.Join(supported, ", "))
-	case laterThan(v, DefaultAPIVersion):
-		return "", fmt.Errorf("-api-version (%s) cannot be greater than -language-version (%s).", v, DefaultAPIVersion)
-	case laterThan(FirstAPIVersion, v):
+	case laterThan(v, language):
+		return "", fmt.Errorf("-api-version (%s) cannot be greater than -language-version (%s).", v, language)
+	case laterThan(FirstAPIVersion, v) && !laterThan(FirstAPIVersion, language):
 		return "", fmt.Errorf("API version %s is no longer supported; use version %s or greater instead.", v, FirstAPIVersion)
 	case laterThan(FirstNonDeprecatedAPIVersion, v):
 		return fmt.Sprintf("API version %s is deprecated and its support will be removed in a future version of Kotlin. Update the version to %s.", v, FirstNonDeprecatedAPIVersion), nil

@@ -14,7 +14,7 @@ import "github.com/barteo/kotlin-compiler-go/internal/syntax"
 // classLambda reports whether lambda x is an object of a class of its own
 // because of -Xlambdas=class.
 func (g *gen) classLambda(x *syntax.Lambda) bool {
-	return g.shared.opts.LambdasClass && x.SAM == nil && x.KFun == nil && x.KProp == nil && x.Ref == nil &&
+	return (g.shared.opts.LambdasClass || g.oldAnnotated(x)) && x.SAM == nil && x.KFun == nil && x.KProp == nil && x.Ref == nil &&
 		!x.Suspend && !x.Composable && !x.Inline && !varArity(x)
 }
 
@@ -22,8 +22,15 @@ func (g *gen) classLambda(x *syntax.Lambda) bool {
 // interface, is an object of a class of its own that implements it
 // because of -Xsam-conversions=class.
 func (g *gen) samClassLambda(x *syntax.Lambda) bool {
-	return g.shared.opts.SAMClass && x.SAM != nil && x.KFun == nil && x.KProp == nil && x.Ref == nil &&
+	return (g.shared.opts.SAMClass || g.oldAnnotated(x)) && x.SAM != nil && x.KFun == nil && x.KProp == nil && x.Ref == nil &&
 		!x.Suspend && !x.Composable && !x.Inline
+}
+
+// oldAnnotated reports whether lambda x is annotated and compiled at a
+// language version before 2.3, at which it has a class with its
+// annotations (JvmIndyAllowLambdasWithAnnotations).
+func (g *gen) oldAnnotated(x *syntax.Lambda) bool {
+	return !g.shared.opts.Language.Has("JvmIndyAllowLambdasWithAnnotations") && len(g.file.Annotated[x]) > 0
 }
 
 // classLambdaName returns the name of the class of lambda x, if

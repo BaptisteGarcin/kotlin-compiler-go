@@ -72,6 +72,7 @@ func main() {
 	missedWarnsBase := flag.String("missed-warnings-baseline", "", "diagnostics mode: a -missed-warnings file of an earlier run to compare with, read before -missed-warnings is written; with -baseline, the harness fails if an expected warning kc reported on its line is missed")
 	strayWarns := flag.String("warnings", "", "diagnostics mode: the TSV file to write kc's warnings on lines that don't expect them to (path, category, file:line, name, message)")
 	jvmTarget := flag.String("jvm-target", "", "the -jvm-target of the modules without a JVM_TARGET directive, if not the compiler's default")
+	language := flag.String("language-version", "", "the -language-version of the tests, if not the compiler's default: with -stdlib that version's standard library, to check that kc's code for it runs")
 	sample := flag.Int("sample", 0, "run this many tests, chosen at random among those not skipped")
 	seed := flag.Uint64("seed", 1, "the seed of -sample")
 	jobs := flag.Int("j", runtime.NumCPU(), "tests compiled at a time")
@@ -96,7 +97,7 @@ func main() {
 	if *kotlinTest != "" {
 		libs = append(libs, *kotlinTest)
 	}
-	comp := &compiler{kc: *kc, kotlinc: *kotlinc, javac: *javac, libs: libs, reflect: *reflectJar, annotations: *annotations, annotationsJVM: *annotationsJVM, jvmTarget: *jvmTarget, timeout: 2 * time.Minute,
+	comp := &compiler{kc: *kc, kotlinc: *kotlinc, javac: *javac, libs: libs, reflect: *reflectJar, annotations: *annotations, annotationsJVM: *annotationsJVM, jvmTarget: *jvmTarget, language: *language, timeout: 2 * time.Minute,
 		checkerSets: *mode == "diagnostics"}
 	if *serve && *kotlinc == "" {
 		comp.servers = newKcPool(*kc, *jobs)

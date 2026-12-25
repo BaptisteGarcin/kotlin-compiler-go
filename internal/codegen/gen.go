@@ -15,6 +15,7 @@ import (
 	"unicode/utf16"
 
 	cf "github.com/barteo/kotlin-compiler-go/internal/classfile"
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
 	"github.com/barteo/kotlin-compiler-go/internal/types"
 )
@@ -329,6 +330,9 @@ type Options struct {
 	// dead references, and not in debug mode (kotlinc's -Xdebug), where
 	// they are stored as they are.
 	Spilling bool
+	// DropDead is set when the standard library doesn't have that function:
+	// state machines store dead references as null.
+	DropDead bool
 	// Compose is set to compile as kotlinc does with the Compose compiler
 	// plugin: see compose.go. ShouldExecute is set if the Compose runtime's
 	// Composer has shouldExecute, which skippable composables ask whether
@@ -344,6 +348,15 @@ type Options struct {
 	// APIVersion is kotlinc's -api-version, or "" for the latest, which
 	// some of the code kotlinc generates depends on: see apiBelow.
 	APIVersion string
+	// Language is kotlinc's -language-version, 0 for the latest: the
+	// metadata's version, and the features code is generated with.
+	Language langfeat.Version
+	// FirstTarget has a constructor property's annotations without a
+	// use-site target go to the first of its parameter, the property and
+	// the field that their classes' targets allow, as before Kotlin 2.4,
+	// rather than to the parameter and to the property or else the field
+	// (PropertyParamAnnotationDefaultTargetMode).
+	FirstTarget bool
 	// Cache is shared by the files of a compilation, which compute what
 	// it holds once; if nil, each file has its own.
 	Cache *Cache
@@ -1704,7 +1717,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 		g.propField(c, p, false)
 	}
 	if isRecord(cls) {
-		recordComponents(c, cd)
+		g.recordComponents(c, cd)
 	}
 	g.constFields(c, cd)
 	g.stableField(c, cd)
@@ -1758,7 +1771,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 		if _, ok := p.Decl.(*syntax.Delegated); ok {
 			continue // with the delegated members, below
 		}
-		as, _, propSite := classPropAnnotations(p)
+		as, _, propSite := g.classPropAnnotations(p)
 		if name, md := g.propertyAnnotations(g.annotationsHolder(c, cls), types.GetterJVM(p), nil, as, propSite, propAnnotationsAccess(p), p.Composable); name != "" {
 			g.shared.annotated[p] = [2]string{name, md}
 		}
@@ -2742,7 +2755,7 @@ func (g *gen) propField(c *cf.Class, p *types.VarSym, inClinit bool) {
 			return
 		}
 	}
-	as, field, _ := classPropAnnotations(p)
+	as, field, _ := g.classPropAnnotations(p)
 	ft := types.FieldType(p)
 	c.AddField(acc|fieldModifiers(as), p.Name, desc(ft))
 	if pd, _ := p.Decl.(*syntax.PropDecl); pd == nil || pd.DelegateOf == nil || p.Owner != nil && p.Owner.CompanionOf != nil {
@@ -2763,7 +2776,7 @@ func isRecord(cls *types.ClassSym) bool {
 // its constructor's properties, as kotlinc writes them: with their
 // fields' generic signatures, and those of their fields' annotations
 // that Java applies to record components.
-func recordComponents(c *cf.Class, cd *syntax.ClassDecl) {
+func (g *gen) recordComponents(c *cf.Class, cd *syntax.ClassDecl) {
 	for _, cp := range cd.CtorParams {
 		p := cp.PropSym
 		if p == nil {
@@ -2773,7 +2786,7 @@ func recordComponents(c *cf.Class, cd *syntax.ClassDecl) {
 		if sig := c.FieldSignature(p.Name); sig != "" {
 			m.SetSignature(sig)
 		}
-		as, field, _ := classPropAnnotations(p)
+		as, field, _ := g.classPropAnnotations(p)
 		var component []syntax.Annotation
 		for _, a := range as {
 			if a.Class != nil && a.Class.RecordComponent {

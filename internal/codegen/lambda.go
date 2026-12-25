@@ -965,7 +965,7 @@ func (g *gen) lambdaClass(x *syntax.Lambda) {
 				f.AnnotationArgs = append(f.AnnotationArgs, annotationMeta(annotationOf(a)))
 			}
 		}
-		h = kmeta.WriteLambda(f)
+		h = kmeta.WriteLambda(f, g.shared.opts.Language)
 	}
 	if !g.inPrivateClass() {
 		h = g.inlineXI(h, kmeta.XIInlineLambda)

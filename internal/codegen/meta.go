@@ -30,7 +30,7 @@ func (g *gen) writeMetadata() {
 	defer func() { MetaTime.Add(int64(time.Since(start))) }()
 	g.signatureTypeAnnotations()
 	if c := g.shared.classes[g.file.Class()]; c != nil {
-		h := kmeta.WritePackage(g.packageMeta())
+		h := kmeta.WritePackage(g.packageMeta(), g.shared.opts.Language)
 		if g.file.Part != "" {
 			h.K, h.XS = kmeta.KindMultiFilePart, g.file.Facade
 		}
@@ -39,7 +39,7 @@ func (g *gen) writeMetadata() {
 	var visit func(cd *syntax.ClassDecl)
 	visit = func(cd *syntax.ClassDecl) {
 		if c := g.shared.classes[cd.Sym.Name]; c != nil {
-			g.annotateMeta(c, kmeta.WriteClass(g.classMeta(cd)))
+			g.annotateMeta(c, kmeta.WriteClass(g.classMeta(cd), g.shared.opts.Language))
 		}
 		for _, impls := range []string{"$DefaultImpls", "$ComposeDefaultImpls"} {
 			if di := g.shared.classes[cd.Sym.Name+impls]; di != nil {
@@ -64,7 +64,7 @@ func (g *gen) writeMetadata() {
 	for _, cd := range g.file.Anon {
 		// An object expression's class: local, as kotlinc writes it.
 		if c := g.shared.classes[cd.Sym.Name]; c != nil {
-			h := kmeta.WriteClass(g.classMeta(cd))
+			h := kmeta.WriteClass(g.classMeta(cd), g.shared.opts.Language)
 			if publicABI(cd) {
 				h.XI |= kmeta.XIPublicABI
 			}
@@ -110,6 +110,9 @@ func (g *gen) inlineXI(h kmeta.Header, xi int) kmeta.Header {
 func (g *gen) annotateMeta(c *cf.Class, h kmeta.Header) {
 	if g.shared != nil && g.shared.opts.PreRelease {
 		h.XI |= kmeta.XIPreRelease
+	}
+	if g.shared != nil {
+		h.MV = g.shared.opts.Language.Metadata()
 	}
 	ints := func(vs []int) cf.ElementValue {
 		ev := cf.ElementValue{Tag: '[', Elems: make([]cf.ElementValue, 0, len(vs))}
@@ -711,10 +714,14 @@ func (g *gen) propMeta(s *metaScope, p *types.VarSym, pd *syntax.PropDecl, cp *s
 	// @JvmField's on the field among them, but not its accessors' and
 	// parameters'.
 	ann := false
+	ctorProp, ctorField := g.ctorPropPlacements()
 	for i := range as {
 		switch as[i].Target {
 		case "get", "set", "setparam", "param":
 		default:
+			if c := as[i].Class; pd == nil && cp != nil && as[i].Target == "" && c != nil && !ctorProp.dflt(c) && !ctorField.dflt(c) {
+				continue // the parameter's alone
+			}
 			if as[i].Class != nil {
 				ann = true
 			}
@@ -871,7 +878,7 @@ func (g *gen) propMeta(s *metaScope, p *types.VarSym, pd *syntax.PropDecl, cp *s
 		}
 		kp.SetterParam = &kmeta.Param{Name: name, Type: s.typRef(p.Type, ref)}
 	}
-	propAnnotationsMeta(kp, as, pd, cp)
+	g.propAnnotationsMeta(kp, as, pd, cp)
 	if owner != nil && owner.Annotation {
 		// The annotation's method, which returns a KClass as a Class.
 		kp.Getter = &kmeta.JVMSig{Name: p.Name, Desc: "()" + annotationJVM(p.Type)}

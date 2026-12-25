@@ -326,11 +326,19 @@ func onField(c *types.ClassSym) bool {
 
 // A constructor's property parameter's annotations without a use-site
 // target go to the parameter, and to the property, or else to the field,
-// as far as their targets allow, as Kotlin 2.2 places them: one that
+// as far as their targets allow, as Kotlin 2.4 places them: one that
 // applies to parameters and fields goes to both.
-func onCtorParam(c *types.ClassSym) bool    { return c.Targets&types.TargetValueParameter != 0 }
-func onCtorProperty(c *types.ClassSym) bool { return onProperty(c) }
-func onCtorField(c *types.ClassSym) bool    { return onField(c) }
+func onCtorParam(c *types.ClassSym) bool { return c.Targets&types.TargetValueParameter != 0 }
+
+// ctorPropPlacements returns the placements of a constructor property's
+// annotations on its property and field (see Options.FirstTarget).
+func (g *gen) ctorPropPlacements() (prop, field placement) {
+	if !g.shared.opts.FirstTarget {
+		return placement{"property", onProperty}, placement{"field", onField}
+	}
+	return placement{"property", func(c *types.ClassSym) bool { return !onCtorParam(c) && onProperty(c) }},
+		placement{"field", func(c *types.ClassSym) bool { return !onCtorParam(c) && onField(c) }}
+}
 
 // propertyAnnotations writes the annotations of a property that go to its
 // property target on its synthetic method getter$annotations, named after
@@ -672,7 +680,7 @@ func stubAnnotations(m cf.MemberRef, fd *syntax.FunDecl, recv bool, params []*ty
 // classPropAnnotations returns the annotations of a class's property, and
 // their placements on its field and property targets: a constructor's
 // property parameter places those without a use-site target otherwise.
-func classPropAnnotations(p *types.VarSym) (as []syntax.Annotation, field, prop placement) {
+func (g *gen) classPropAnnotations(p *types.VarSym) (as []syntax.Annotation, field, prop placement) {
 	switch d := p.Decl.(type) {
 	case *syntax.PropDecl:
 		if d.DelegateOf != nil {
@@ -681,7 +689,8 @@ func classPropAnnotations(p *types.VarSym) (as []syntax.Annotation, field, prop 
 		}
 		return d.Annotations, placement{"field", onField}, placement{"property", onProperty}
 	case *syntax.CtorParam:
-		return d.Modifiers.Annotations, placement{"field", onCtorField}, placement{"property", onCtorProperty}
+		prop, field := g.ctorPropPlacements()
+		return d.Modifiers.Annotations, field, prop
 	}
 	return nil, site("field"), site("property")
 }
@@ -788,7 +797,7 @@ func unsignedConst(e syntax.Expr, depth int) (int64, bool) {
 // them: named after the annotation's methods, in a DefaultImpls class.
 func (g *gen) annotationPropAnnotations(c *cf.Class, cls *types.ClassSym) {
 	for _, p := range cls.Props {
-		as, _, prop := classPropAnnotations(p)
+		as, _, prop := g.classPropAnnotations(p)
 		impls := g.implsOf(cls, c)
 		if name, d := g.propertyAnnotations(impls, p.Name, nil, as, prop, cf.AccPublic, false); name != "" {
 			g.shared.annotated[p] = [2]string{name, d}
@@ -800,7 +809,7 @@ func (g *gen) annotationPropAnnotations(c *cf.Class, cls *types.ClassSym) {
 // underlyingAnnotations writes the $annotations method of value class
 // c's underlying property u, after its getter, as kotlinc writes it.
 func (g *gen) underlyingAnnotations(c *cf.Class, u *types.VarSym) {
-	as, _, prop := classPropAnnotations(u)
+	as, _, prop := g.classPropAnnotations(u)
 	if name, d := g.propertyAnnotations(c, types.GetterJVM(u), nil, as, prop, propAnnotationsAccess(u), false); name != "" {
 		g.shared.annotated[u] = [2]string{name, d}
 	}

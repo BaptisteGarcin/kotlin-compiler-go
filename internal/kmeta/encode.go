@@ -4,6 +4,8 @@ import (
 	"encoding/binary"
 	"math"
 	"strings"
+
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 )
 
 // Encoding @kotlin.Metadata: the inverse of the decoders, writing the
@@ -20,10 +22,10 @@ type Header struct {
 	XS string // a multi-file part's facade
 }
 
-// Version is the metadata version kc writes, the module file's too:
-// kotlinc 2.5's, which kotlinc 2.4 and later read (kotlinc reads one
-// version ahead of its own).
-var Version = []int{2, 5, 0}
+// Version is the metadata version kc writes by default, kotlinc 2.5's,
+// which kotlinc 2.4 and later read (kotlinc reads one version ahead of its
+// own). With a -language-version it is that version's.
+var Version = langfeat.Latest.Metadata()
 
 // XI is the extra flags kotlinc 2.x writes: 16 for code compiled by the
 // JVM IR backend, 32 for its stable ABI.
@@ -269,6 +271,8 @@ func encodeD1(b []byte) []string {
 // writer encodes messages, with the string table their indices refer to.
 type writer struct {
 	st *stringTable
+	// lang is the language version the metadata is written at.
+	lang langfeat.Version
 	// reqs are the encoded VersionRequirements of the class's or
 	// package's VersionRequirementTable, which its declarations' version
 	// requirements index, and reqIDs their indices.
@@ -333,18 +337,19 @@ func (w *writer) header(k int, msg []byte) Header {
 	if d2 == nil {
 		d2 = []string{}
 	}
-	return Header{K: k, MV: Version, XI: XI, D1: encodeD1(b), D2: d2}
+	return Header{K: k, MV: w.lang.Metadata(), XI: XI, D1: encodeD1(b), D2: d2}
 }
 
-// WriteClass encodes a class's metadata (kind 1).
-func WriteClass(c *Class) Header {
-	w := &writer{st: newStringTable()}
+// WriteClass encodes a class's metadata (kind 1) at language version lang.
+func WriteClass(c *Class, lang langfeat.Version) Header {
+	w := &writer{st: newStringTable(), lang: lang}
 	return w.header(KindClassFile, w.class(c))
 }
 
-// WritePackage encodes a file facade's metadata (kind 2).
-func WritePackage(p *PackageData) Header {
-	w := &writer{st: newStringTable()}
+// WritePackage encodes a file facade's metadata (kind 2) at language
+// version lang.
+func WritePackage(p *PackageData, lang langfeat.Version) Header {
+	w := &writer{st: newStringTable(), lang: lang}
 	var e enc
 	for _, f := range p.Funcs {
 		e.msg(3, w.function(f))
@@ -388,9 +393,9 @@ const XIInlineLambda = XI | XIPublicABI | 256 | XILocal
 
 // WriteLambda encodes the metadata of a lambda's class (kind 3): its
 // function, as kotlinc writes it, named <anonymous>, without a JVM
-// signature.
-func WriteLambda(f *Function) Header {
-	w := &writer{st: newStringTable()}
+// signature, at language version lang.
+func WriteLambda(f *Function, lang langfeat.Version) Header {
+	w := &writer{st: newStringTable(), lang: lang}
 	types := make([]*Type, 0, len(f.Params)+1)
 	if f.Recv != nil {
 		types = append(types, f.Recv)
@@ -537,9 +542,7 @@ func (w *writer) function(f *Function) []byte {
 		x.int(1, w.st.class(a))
 		e.msg(12, x.b)
 	}
-	for _, a := range f.AnnotationArgs {
-		e.msg(12, w.annotation(a))
-	}
+	w.annotations(&e, 12, f.AnnotationArgs)
 	for _, p := range f.ContextParams {
 		e.msg(13, w.param(p))
 	}
@@ -740,6 +743,9 @@ func (w *writer) param(p *Param) []byte {
 
 // annotations writes annotations as as field.
 func (w *writer) annotations(e *enc, field int, as []*Annotation) {
+	if !w.lang.Has("AnnotationsInMetadata") {
+		return
+	}
 	for _, a := range as {
 		e.msg(field, w.annotation(a))
 	}

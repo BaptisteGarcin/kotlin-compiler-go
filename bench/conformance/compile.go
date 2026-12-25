@@ -74,6 +74,9 @@ type compiler struct {
 	// jvmTarget is the -jvm-target of the modules without a JVM_TARGET
 	// directive, if set.
 	jvmTarget string
+	// language is the -language-version of the modules, if not the
+	// compiler's default.
+	language string
 	// foreign is the class path of the third-party annotations of each
 	// directory of foreignSuite, by its path (buildForeign).
 	foreign map[string][]string
@@ -336,6 +339,9 @@ func (c *compiler) compile(t *test, dir string, extra []*srcFile, libs libraries
 		}
 		if target != "" {
 			args = append(args, "-jvm-target", target)
+		}
+		if c.language != "" {
+			args = append(args, "-language-version", c.language)
 		}
 		// The Java sources are a source root, the module's directory, as
 		// the test infrastructure's java-sources directory: kotlinc finds

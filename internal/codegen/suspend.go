@@ -499,7 +499,11 @@ func (g *gen) endSuspend() {
 	for _, p := range sm.saved {
 		for _, n := range p.nullOuts {
 			if c.LiveAt(p.resumed, n.slot) {
-				c.Patch(n.pos, 3)
+				size := 3 // the call
+				if g.shared.opts.DropDead {
+					size = 2
+				}
+				c.Patch(n.pos, size)
 			}
 		}
 	}
@@ -1052,7 +1056,12 @@ func (g *gen) saveLocals(p *suspendPoint) {
 		sm.useField(s.field)
 		c.Local(cf.ALOAD, sm.cont)
 		c.Local(loadOpOf(s.desc), s.slot)
-		if k == 'L' && s.name != "" && g.shared.opts.Spilling {
+		if k == 'L' && s.name != "" && g.shared.opts.DropDead {
+			// Null in its place, unless it is live.
+			p.nullOuts = append(p.nullOuts, savedLocal{slot: s.slot, pos: c.Pos()})
+			c.Op(cf.POP)
+			c.Op(cf.ACONST_NULL)
+		} else if k == 'L' && s.name != "" && g.shared.opts.Spilling {
 			p.nullOuts = append(p.nullOuts, savedLocal{slot: s.slot, pos: c.Pos()})
 			c.Invoke(cf.INVOKESTATIC, "kotlin/coroutines/jvm/internal/SpillingKt", "nullOutSpilledVariable", "(Ljava/lang/Object;)Ljava/lang/Object;")
 		}

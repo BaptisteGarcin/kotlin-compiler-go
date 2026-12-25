@@ -1,6 +1,6 @@
 // Command kc compiles a subset of Kotlin to JVM class files.
 //
-//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-Xjdk-release=version] [-Xmodule-path=path] [-Xadd-modules=modules] [-Xstring-concat=mode] [-Xlambdas=mode] [-Xsam-conversions=mode] [-parcelize] [-serialization] [-compose] [-metro] [-P plugin:id:key=value] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xrender-internal-diagnostic-names] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xescaping-functions=+fq,-fq] [-Xmulti-platform] [-Xfragments names -Xfragment-sources f:path,... -Xfragment-refines a:b,...] [-Xcommon-sources paths] [-XXlenient-mode] [-Xseparate-kmp-compilation] [-Xexpect-actual-classes] [-Xjvm-expose-boxed] [-Xemit-jvm-type-annotations] [-Xallow-kotlin-package] [-Xno-param-assertions] [-Xno-call-assertions] [-Xno-receiver-assertions] [-Xassertions=mode] [-XXLanguage:+Feature] [-Xname-based-destructuring=mode] [-Xexplicit-context-arguments] [-Xcontext-sensitive-resolution] [-Xcompanion-blocks] [-Xcompanion-blocks-and-extensions] [-Xcollection-literals] [-Xlocal-type-aliases] [-Xconsistent-data-class-copy-visibility] [-Xcallable-references-to-contextual] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] [-cpuprofile file] [-memprofile file] [-blockprofile file] [-features] files-or-dirs...
+//	kc [@argfile] [-d outdir] [-cp path] [-build-cp path] [-module-name name] [-jvm-target version] [-Xjdk-release=version] [-Xmodule-path=path] [-Xadd-modules=modules] [-Xstring-concat=mode] [-Xlambdas=mode] [-Xsam-conversions=mode] [-parcelize] [-serialization] [-compose] [-metro] [-P plugin:id:key=value] [-Xdebug] [-Werror] [-nowarn] [-Wextra] [-Xrender-internal-diagnostic-names] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xescaping-functions=+fq,-fq] [-Xmulti-platform] [-Xfragments names -Xfragment-sources f:path,... -Xfragment-refines a:b,...] [-Xcommon-sources paths] [-XXlenient-mode] [-Xseparate-kmp-compilation] [-Xexpect-actual-classes] [-Xjvm-expose-boxed] [-Xemit-jvm-type-annotations] [-Xallow-kotlin-package] [-Xno-param-assertions] [-Xno-call-assertions] [-Xno-receiver-assertions] [-Xassertions=mode] [-XXLanguage:+Feature] [-Xname-based-destructuring=mode] [-Xexplicit-context-arguments] [-Xcontext-sensitive-resolution] [-Xcompanion-blocks] [-Xcompanion-blocks-and-extensions] [-Xcollection-literals] [-Xlocal-type-aliases] [-Xconsistent-data-class-copy-visibility] [-Xcallable-references-to-contextual] [-language-version version] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] [-cpuprofile file] [-memprofile file] [-blockprofile file] [-features] files-or-dirs...
 //	kc -serve [-libraries N]
 //	kc -version
 //
@@ -200,7 +200,8 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	flags.Func("Xfragment-sources", "the source files of the fragments, as kotlinc's -Xfragment-sources: fragment:path, separated by commas", fragmentArgs.Sources)
 	flags.Func("Xfragment-refines", "which fragments refine which, as kotlinc's -Xfragment-refines: fragment:refined, separated by commas", fragmentArgs.Refines)
 	flags.Func("Xcommon-sources", "the source files of the common fragment, as kotlinc's -Xcommon-sources: paths separated by commas; the others are the platform fragment's", fragmentArgs.Common)
-	apiVersion := flags.String("api-version", "", "the version of the Kotlin standard library's API the program may use, as kotlinc's -api-version: 2.2 to 2.5 (default 2.5, or the standard library's if older). Declarations of a later @SinceKotlin version are unavailable, and @DeprecatedSinceKotlin's versions are judged against it")
+	languageVersion := flags.String("language-version", "", "the version of the Kotlin language the program is in, as kotlinc's -language-version, and 2.0 and 2.1: 2.0 to 2.5 (the default). Compilers of that version and later read the classes; errors that a later version made of warnings are warnings; but features of later versions aren't refused")
+	apiVersion := flags.String("api-version", "", "the version of the Kotlin standard library's API the program may use, as kotlinc's -api-version: 2.2 to 2.5 (default the language version, or the standard library's if older). Declarations of a later @SinceKotlin version are unavailable, and @DeprecatedSinceKotlin's versions are judged against it")
 	var jsr305 []string
 	flags.Func("Xjsr305", "the report level of JSR-305's nicknames and defaults, as kotlinc's -Xjsr305: ignore, warn (the default) or strict; under-migration:level for those annotated @UnderMigration; @fq.Name:level for one annotation class; may be repeated, or a list separated by commas", func(v string) error {
 		jsr305 = append(jsr305, v)
@@ -279,11 +280,21 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	javaParameters := flags.Bool("java-parameters", false, "write methods' parameter names in the class files for Java reflection (java.lang.reflect.Parameter), as kotlinc's -java-parameters")
 	emitTypeAnnotations := flags.Bool("Xemit-jvm-type-annotations", false, "write the annotations of the types in signatures as JVM type annotations too, as kotlinc's -Xemit-jvm-type-annotations")
 	flags.Usage = func() {
-		fmt.Fprintln(stderr, "usage: kc -version | kc -kotlin-version | kc [-d outdir] [-cp path] [-module-name name] [-jvm-target version] [-Xjdk-release=version] [-java-parameters] [-parcelize] [-serialization] [-compose] [-metro] [-P plugin:id:key=value] [-Werror] [-nowarn] [-Wextra] [-Xrender-internal-diagnostic-names] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xescaping-functions=+fq,-fq] [-Xmulti-platform] [-Xfragments names -Xfragment-sources f:path,... -Xfragment-refines a:b,...] [-Xcommon-sources paths] [-XXlenient-mode] [-Xseparate-kmp-compilation] [-Xexpect-actual-classes] [-Xjvm-expose-boxed] [-Xallow-kotlin-package] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] files-or-dirs...")
+		fmt.Fprintln(stderr, "usage: kc -version | kc -kotlin-version | kc [-d outdir] [-cp path] [-module-name name] [-jvm-target version] [-Xjdk-release=version] [-java-parameters] [-parcelize] [-serialization] [-compose] [-metro] [-P plugin:id:key=value] [-Werror] [-nowarn] [-Wextra] [-Xrender-internal-diagnostic-names] [-Xexplicit-api=mode] [-Xreturn-value-checker=mode] [-Xescaping-functions=+fq,-fq] [-Xmulti-platform] [-Xfragments names -Xfragment-sources f:path,... -Xfragment-refines a:b,...] [-Xcommon-sources paths] [-XXlenient-mode] [-Xseparate-kmp-compilation] [-Xexpect-actual-classes] [-Xjvm-expose-boxed] [-Xallow-kotlin-package] [-language-version version] [-api-version version] [-Xjsr305=level] [-Xjspecify-annotations=level] [-Xnullability-annotations=@fq:level] [-j N] [-time] files-or-dirs...")
 		flags.PrintDefaults()
+	}
+	var more kotlincArgs
+	if args, err = more.translate(flags, args, &langArgs); err != nil {
+		fmt.Fprintln(stderr, "kc: error:", err)
+		return 2, nil
 	}
 	if err := flags.Parse(args); err != nil {
 		return 2, nil
+	}
+	if !*nowarn {
+		for _, w := range more.warnings {
+			fmt.Fprintln(stderr, "kc: warning:", w)
+		}
 	}
 	if flags.NArg() == 0 {
 		flags.Usage()
@@ -311,10 +322,6 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 		return 1, nil
 	}
 
-	if *jvmDefault != "no-compatibility" && *jvmDefault != "enable" && *jvmDefault != "disable" {
-		fmt.Fprintf(stderr, "kc: unsupported -jvm-default=%s: no-compatibility, enable or disable\n", *jvmDefault)
-		return 2, nil
-	}
 	apiMode, ok := check.ParseAPIMode(*explicitAPI)
 	if !ok {
 		fmt.Fprintf(stderr, "kc: unsupported -Xexplicit-api=%s: strict, warning or disable\n", *explicitAPI)
@@ -330,7 +337,9 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 		fmt.Fprintf(stderr, "kc: unsupported -Xreturn-value-checker=%s: check, full, disable or default\n", *returnValues)
 		return 2, nil
 	}
+	langArgs.LanguageVersion(*languageVersion)
 	languageFeatures := langArgs.Set()
+	language := languageFeatures.Version()
 	if len(langArgs.Errors) > 0 {
 		for _, e := range langArgs.Errors {
 			fmt.Fprintln(stderr, "kc: error:", e)
@@ -341,6 +350,13 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 		for _, w := range langArgs.Warnings {
 			fmt.Fprintln(stderr, "kc: warning:", w)
 		}
+	}
+	if !isSet(flags, "jvm-default") && !language.Has("JvmDefaultEnableByDefault") {
+		*jvmDefault = "disable"
+	}
+	if *jvmDefault != "no-compatibility" && *jvmDefault != "enable" && *jvmDefault != "disable" {
+		fmt.Fprintf(stderr, "kc: unsupported -jvm-default=%s: no-compatibility, enable or disable\n", *jvmDefault)
+		return 2, nil
 	}
 	jsr305Settings, jsr305Warnings, jsr305Errors := check.ParseJSR305(jsr305)
 	if len(jsr305Errors) > 0 {
@@ -373,8 +389,10 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 		// -Xnullability-annotations without -Xjspecify-annotations.
 		jspecifyLevel = nullabilityLevels.JSpecifyLevel()
 	}
-	if *apiVersion != "" {
-		warning, err := classfile.ParseAPIVersion(*apiVersion)
+	if *apiVersion == "" && language != langfeat.Latest {
+		*apiVersion = language.String()
+	} else if *apiVersion != "" {
+		warning, err := classfile.ParseAPIVersion(*apiVersion, language.String())
 		if err != nil {
 			fmt.Fprintln(stderr, "kc: error:", err)
 			return 2, nil
@@ -432,6 +450,21 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	}
 	if classPath != "" {
 		opts.ClassPath = filepath.SplitList(classPath)
+	}
+	opts.ClassPath = append(opts.ClassPath, more.libraries()...)
+	opts.FirstTarget = !language.Has("PropertyParamAnnotationDefaultTargetMode")
+	if more.targetsSet {
+		opts.FirstTarget = more.firstTarget
+	}
+	jar := ""
+	if strings.HasSuffix(*outDir, ".jar") {
+		// As kotlinc, a jar rather than a directory.
+		jar = *outDir
+		if opts.OutDir, err = os.MkdirTemp("", "kc-jar-"); err != nil {
+			fmt.Fprintln(stderr, "kc: error:", err)
+			return 1, nil
+		}
+		defer os.RemoveAll(opts.OutDir)
 	}
 	if *friendPaths != "" {
 		opts.FriendPaths = filepath.SplitList(*friendPaths)
@@ -502,6 +535,17 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 	if *nowarn {
 		warnings = nil
 	}
+	raised := false // a warning made an error
+	if more.levels != nil {
+		warnings = slices.DeleteFunc(warnings, func(w *syntax.Error) bool { return more.levels[w.Name] == "disabled" })
+		for i, w := range warnings {
+			if more.levels[w.Name] == "error" {
+				e := *w
+				e.Severity = syntax.SevError
+				warnings[i], raised = &e, true
+			}
+		}
+	}
 	for _, w := range warnings {
 		switch {
 		case *features:
@@ -523,9 +567,25 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 		}
 		return 1, err
 	}
-	if *werror && len(warnings) > 0 {
+	if raised {
+		return 1, nil
+	}
+	if *werror && slices.ContainsFunc(warnings, func(w *syntax.Error) bool { return more.levels[w.Name] != "warning" }) {
 		fmt.Fprintln(stderr, "kc: warnings found and -Werror specified")
 		return 1, nil
+	}
+	if jar != "" {
+		runtime := ""
+		if more.includeRuntime {
+			if runtime = findStdlib(opts.ClassPath); runtime == "" {
+				fmt.Fprintln(stderr, "kc: error: -include-runtime: no kotlin-stdlib jar on the class path")
+				return 1, nil
+			}
+		}
+		if err := writeJar(jar, opts.OutDir, runtime); err != nil {
+			fmt.Fprintln(stderr, "kc: error:", err)
+			return 1, nil
+		}
 	}
 	return 0, nil
 }

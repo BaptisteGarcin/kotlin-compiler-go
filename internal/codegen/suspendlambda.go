@@ -269,7 +269,7 @@ func (g *gen) suspendSAM(x *syntax.Lambda) bool {
 	}
 	h := kmeta.WriteSynthetic()
 	if h.XI = kmeta.XILambda; !ref {
-		h = kmeta.WriteLambda(g.lambdaMeta(x))
+		h = kmeta.WriteLambda(g.lambdaMeta(x), g.shared.opts.Language)
 	}
 	g.localClass(c, g.cls, g.code.Name(), g.code.Desc(), x.P.Line, g.inlineXI(h, kmeta.XIInlineLambda))
 	c.InnerClasses[len(c.InnerClasses)-1].Access |= access
@@ -751,7 +751,7 @@ func (g *gen) suspendLambdaClass(x *syntax.Lambda) bool {
 	code.Op(cf.ARETURN)
 	finishCode(code)
 
-	g.localClass(c, g.cls, g.code.Name(), g.code.Desc(), x.P.Line, g.inlineXI(kmeta.WriteLambda(g.lambdaMeta(x)), kmeta.XIInlineLambda))
+	g.localClass(c, g.cls, g.code.Name(), g.code.Desc(), x.P.Line, g.inlineXI(kmeta.WriteLambda(g.lambdaMeta(x), g.shared.opts.Language), kmeta.XIInlineLambda))
 	c.InnerClasses[len(c.InnerClasses)-1].Access |= access
 	g.cls.InnerClasses[len(g.cls.InnerClasses)-1].Access |= access
 	return reified

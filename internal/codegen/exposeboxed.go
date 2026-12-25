@@ -188,7 +188,7 @@ func (g *gen) exposedAccessorOf(p *types.VarSym, getter bool, access uint16, com
 	}
 	f, fd := accessorSym(p, getter)
 	recv, call := g.exposedCall(f, access, comp)
-	as, _, _ := classPropAnnotations(p)
+	as, _, _ := g.classPropAnnotations(p)
 	if pd, ok := p.Decl.(*syntax.PropDecl); ok {
 		as = pd.Annotations
 	}

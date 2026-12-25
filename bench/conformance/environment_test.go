@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"slices"
 	"testing"
 
@@ -45,7 +46,7 @@ func TestMinimalModule(t *testing.T) {
 	src := kmeta.WriteModule(map[string][]kmeta.ModulePart{
 		"kotlin":      {{Name: "StandardKt__StandardKt", Facade: "StandardKt"}, {Name: "PreconditionsKt__PreconditionsKt", Facade: "PreconditionsKt"}},
 		"kotlin.math": {{Name: "MathKt__MathJVMKt", Facade: "MathKt"}},
-	}, nil)
+	}, nil, langfeat.Latest)
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	w, _ := zw.Create("META-INF/a.kotlin_module")

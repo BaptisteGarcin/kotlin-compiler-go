@@ -532,6 +532,9 @@ func CheckOptions(ctx context.Context, files []*syntax.File, lib *Library, jobs 
 				c.deadCode()
 			}
 		}
+		if lang := opts.Features.Version(); lang != langfeat.Latest {
+			c.oldWarnings(lang)
+		}
 		// Without warnings, only errors are there to suppress.
 		if opts.Warnings || len(c.errs) > 0 {
 			c.suppressErrors()

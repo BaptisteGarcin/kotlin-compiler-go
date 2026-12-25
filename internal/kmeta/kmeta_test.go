@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"fmt"
+	"github.com/barteo/kotlin-compiler-go/internal/langfeat"
 	"io"
 	"reflect"
 	"regexp"
@@ -346,7 +347,7 @@ func TestModule(t *testing.T) {
 }
 
 func TestWriteModule(t *testing.T) {
-	data := WriteModule(map[string][]ModulePart{"a.b": {{Name: "FKt"}, {Name: "EKt"}, {Name: "G__HKt", Facade: "G"}}, "": {{Name: "MainKt"}}}, nil)
+	data := WriteModule(map[string][]ModulePart{"a.b": {{Name: "FKt"}, {Name: "EKt"}, {Name: "G__HKt", Facade: "G"}}, "": {{Name: "MainKt"}}}, nil, langfeat.Latest)
 	m, err := ReadModule(data)
 	if err != nil {
 		t.Fatal(err)
@@ -366,7 +367,7 @@ func TestModuleOptionalAnnotations(t *testing.T) {
 		Supers: []*Type{{Class: "kotlin/Annotation"}},
 		Ctors:  []*Constructor{{Flags: 6, Params: []*Param{{Name: "s", Type: str}}}}}
 	c := &Class{Flags: MakeClassFlags(false, Public, Final, KindAnnotation) | ClassExpect, Name: "a/b/B.C", Supers: []*Type{{Class: "kotlin/Annotation"}}}
-	data := WriteModule(map[string][]ModulePart{"a.b": {{Name: "FKt"}}}, []*Class{b, c})
+	data := WriteModule(map[string][]ModulePart{"a.b": {{Name: "FKt"}}}, []*Class{b, c}, langfeat.Latest)
 	m, err := ReadModule(data)
 	if err != nil {
 		t.Fatal(err)
@@ -491,7 +492,7 @@ func TestRoundTrip(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s: %v", name, err)
 			}
-			c2, err := ReadClass(meta(WriteClass(c)))
+			c2, err := ReadClass(meta(WriteClass(c, langfeat.Latest)))
 			if err != nil {
 				t.Fatalf("%s: encoded: %v", name, err)
 			}
@@ -508,7 +509,7 @@ func TestRoundTrip(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s: %v", name, err)
 			}
-			p2, err := ReadPackage(meta(WritePackage(d)))
+			p2, err := ReadPackage(meta(WritePackage(d, langfeat.Latest)))
 			if err != nil {
 				t.Fatalf("%s: encoded: %v", name, err)
 			}
@@ -599,7 +600,7 @@ func TestContractEffects(t *testing.T) {
 		{Returns: ReturnsAny, Param: 0, Is: &Type{Class: "kotlin/Int"}},
 		{Returns: ReturnsNull, Param: 1, Null: true},
 	}
-	h := WritePackage(&PackageData{Funcs: []*Function{f}})
+	h := WritePackage(&PackageData{Funcs: []*Function{f}}, langfeat.Latest)
 	p, err := ReadPackage(&classfile.KotlinMeta{K: h.K, MV: h.MV, XI: h.XI, D1: mutf8(h.D1), D2: h.D2})
 	if err != nil {
 		t.Fatal(err)
@@ -742,7 +743,7 @@ func TestTypeAliasAnnotations(t *testing.T) {
 	}}
 	a := &TypeAlias{Flags: MakeFlags(true, Public, Final, 0), Name: "S", Underlying: str, Expanded: str,
 		Annotations: []*Annotation{{Class: "a/Marker"}, dep}}
-	h := WritePackage(&PackageData{Aliases: []*TypeAlias{a}})
+	h := WritePackage(&PackageData{Aliases: []*TypeAlias{a}}, langfeat.Latest)
 	p, err := ReadPackage(&classfile.KotlinMeta{K: h.K, MV: h.MV, XI: h.XI, D1: mutf8(h.D1), D2: h.D2})
 	if err != nil {
 		t.Fatal(err)
@@ -762,7 +763,7 @@ func TestTypeAliasAnnotations(t *testing.T) {
 func TestTypeParamAnnotations(t *testing.T) {
 	tp := &TypeParam{ID: 0, Name: "T", Variance: Inv, OnlyInput: true, Annotations: []*Annotation{{Class: "a/TP"}}}
 	f := &Function{Name: "f", TypeParams: []*TypeParam{tp}, Ret: &Type{Class: "kotlin/Unit", Param: -1}}
-	h := WritePackage(&PackageData{Funcs: []*Function{f}})
+	h := WritePackage(&PackageData{Funcs: []*Function{f}}, langfeat.Latest)
 	p, err := ReadPackage(&classfile.KotlinMeta{K: h.K, MV: h.MV, XI: h.XI, D1: mutf8(h.D1), D2: h.D2})
 	if err != nil {
 		t.Fatal(err)
@@ -823,7 +824,7 @@ func TestConditionalContracts(t *testing.T) {
 	set := &Contract{Implies: []Implies{{Returns: ReturnsAny, Param: 0}}}
 	p := &Property{Name: "p", Flags: 518 | 1<<8 | 1<<10, Recv: strN, Type: strN, GetterContract: get, SetterContract: set,
 		Getter: &JVMSig{Name: "getP", Desc: "(Ljava/lang/String;)Ljava/lang/String;"}, Setter: &JVMSig{Name: "setP", Desc: "(Ljava/lang/String;Ljava/lang/String;)V"}}
-	h := WritePackage(&PackageData{Funcs: []*Function{f}, Props: []*Property{p}})
+	h := WritePackage(&PackageData{Funcs: []*Function{f}, Props: []*Property{p}}, langfeat.Latest)
 	pkg, err := ReadPackage(&classfile.KotlinMeta{K: h.K, MV: h.MV, XI: h.XI, D1: mutf8(h.D1), D2: h.D2})
 	if err != nil {
 		t.Fatal(err)
@@ -882,7 +883,7 @@ func TestConditionalContracts(t *testing.T) {
 // extension of a class, its serializable properties in order.
 func TestSerialProps(t *testing.T) {
 	c := &Class{Flags: 6, Name: "a/B", SerialProps: []string{"z", "a", "m"}}
-	h := WriteClass(c)
+	h := WriteClass(c, langfeat.Latest)
 	c2, err := ReadClass(&classfile.KotlinMeta{K: h.K, MV: h.MV, XI: h.XI, D1: mutf8(h.D1), D2: h.D2})
 	if err != nil {
 		t.Fatal(err)
@@ -907,7 +908,7 @@ func TestVersionRequirements(t *testing.T) {
 	f := &Function{Name: "f", Ret: unit, Requirements: reqs}
 	p := &Property{Name: "p", Type: &Type{Class: "kotlin/Int"}, Requirements: []VersionRequirement{warn}}
 	a := &TypeAlias{Name: "A", Underlying: unit, Expanded: unit, Requirements: []VersionRequirement{warn}}
-	h := WritePackage(&PackageData{Funcs: []*Function{f}, Props: []*Property{p}, Aliases: []*TypeAlias{a}})
+	h := WritePackage(&PackageData{Funcs: []*Function{f}, Props: []*Property{p}, Aliases: []*TypeAlias{a}}, langfeat.Latest)
 	pkg, err := ReadPackage(&classfile.KotlinMeta{K: h.K, MV: h.MV, XI: h.XI, D1: mutf8(h.D1), D2: h.D2})
 	if err != nil {
 		t.Fatal(err)
@@ -929,7 +930,7 @@ func TestVersionRequirements(t *testing.T) {
 	c := &Class{Name: "p/C", Requirements: []VersionRequirement{reqs[1]},
 		Ctors: []*Constructor{{Flags: 6, Requirements: []VersionRequirement{warn}}},
 		Funcs: []*Function{{Name: "m", Ret: unit, Requirements: reqs[2:]}}}
-	h = WriteClass(c)
+	h = WriteClass(c, langfeat.Latest)
 	got, err := ReadClass(&classfile.KotlinMeta{K: h.K, MV: h.MV, XI: h.XI, D1: mutf8(h.D1), D2: h.D2})
 	if err != nil {
 		t.Fatal(err)
@@ -952,7 +953,7 @@ func TestEqualityBound(t *testing.T) {
 	bound := &Type{Class: "p/Box", Args: []Arg{{Proj: Star}}}
 	f := &Function{Flags: MakeFlags(false, Public, Final, 0), Name: "f",
 		Params: []*Param{{Name: "other", Type: &Type{Class: "kotlin/Any", Nullable: true}, EqualityBound: bound}}, Ret: &Type{Class: "kotlin/Boolean"}}
-	h := WritePackage(&PackageData{Funcs: []*Function{f}})
+	h := WritePackage(&PackageData{Funcs: []*Function{f}}, langfeat.Latest)
 	p, err := ReadPackage(&classfile.KotlinMeta{K: h.K, MV: h.MV, XI: h.XI, D1: mutf8(h.D1), D2: h.D2})
 	if err != nil {
 		t.Fatal(err)
