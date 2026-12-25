@@ -539,6 +539,8 @@ func compile(args []string, stderr io.Writer, libs *driver.Libraries) (int, erro
 		rate := runtime.MemProfileRate
 		runtime.MemProfileRate = 4096
 		defer func() {
+			// The profile has what was allocated up to the last collection.
+			runtime.GC()
 			// Written at the rate it was sampled at, which pprof
 			// scales the samples by.
 			if f, err := os.Create(*memProfile); err == nil {

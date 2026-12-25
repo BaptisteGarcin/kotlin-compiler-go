@@ -234,10 +234,9 @@ func OpenRelease(jdkHome string, release int, entries []string, friends ...strin
 // openPath is OpenRelease, and OpenModules if mo isn't nil.
 func openPath(jdkHome string, release int, entries, friends []string, mo *ModuleOptions) (*Path, error) {
 	start := time.Now()
-	// The JDK has about 28,000 classes in 1,000 packages.
 	p := &Path{
-		classes:   make(map[string]entry, 1<<15),
-		packages:  make(map[string]bool, 1<<10),
+		classes:   make(map[string]entry),
+		packages:  make(map[string]bool),
 		resources: make(map[string][]entry),
 	}
 	p.byPackage = sync.OnceValue(p.indexPackages)
@@ -520,11 +519,24 @@ func (p *Path) Layer(entries []string, friends ...string) (*Path, error) {
 
 // addEntries indexes jars and directories, earlier ones winning.
 func (p *Path) addEntries(entries, friends []string) error {
-	for _, e := range entries {
+	infos := make([]os.FileInfo, len(entries))
+	var size int64
+	for i, e := range entries {
 		fi, err := os.Stat(e)
 		if err != nil {
 			return fmt.Errorf("class path: %w", err)
 		}
+		if infos[i] = fi; !fi.IsDir() {
+			size += fi.Size()
+		}
+	}
+	if len(p.classes) == 0 {
+		// A jar takes 1 to 2 KB per class.
+		p.classes = make(map[string]entry, min(size/2048, 1<<15))
+	}
+	for i, e := range entries {
+		fi := infos[i]
+		var err error
 		friend := false
 		for _, f := range friends {
 			friend = friend || filepath.Clean(f) == filepath.Clean(e)
