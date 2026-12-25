@@ -381,21 +381,25 @@ type Param struct {
 // Modifiers are the modifiers of a declaration that kc uses.
 type Modifiers struct {
 	Open, Abstract, Override, Final bool
-	Companion, Data, Enum, Sealed   bool
-	Operator, Infix                 bool // only on functions
-	Vararg                          bool // only on parameters
-	VarargP                         Pos
-	Expect, Actual                  bool
-	ExpectP, ActualP                Pos
-	Annotation                      bool // only on classes
-	Value                           bool // only on classes
-	Inline                          bool // on functions, and the deprecated inline classes
-	Noinline, Crossinline           bool // only on parameters
-	Suspend                         bool // only on functions
-	Tailrec                         bool // only on functions
-	Lateinit                        bool // only on properties
-	Inner                           bool // only on classes
-	Error                           bool // only on classes and objects: an error class (rich errors)
+	// OpenPrivate is set by the checker on a private member that the
+	// all-open plugin opens: Kotlin still takes it as final, for smart
+	// casts and inline functions, but it is written as open.
+	OpenPrivate                   bool
+	Companion, Data, Enum, Sealed bool
+	Operator, Infix               bool // only on functions
+	Vararg                        bool // only on parameters
+	VarargP                       Pos
+	Expect, Actual                bool
+	ExpectP, ActualP              Pos
+	Annotation                    bool // only on classes
+	Value                         bool // only on classes
+	Inline                        bool // on functions, and the deprecated inline classes
+	Noinline, Crossinline         bool // only on parameters
+	Suspend                       bool // only on functions
+	Tailrec                       bool // only on functions
+	Lateinit                      bool // only on properties
+	Inner                         bool // only on classes
+	Error                         bool // only on classes and objects: an error class (rich errors)
 	// External is set on an external function or accessor, a native
 	// method without a body, and on the declarations it is an error on.
 	External  bool
@@ -971,6 +975,15 @@ type TypeAliasDecl struct {
 }
 
 // CtorParam is a primary constructor parameter; Prop is set for val/var.
+// NoArg is the constructor without parameters that the no-arg compiler
+// plugin gives a class: Super is the call of the superclass's constructor,
+// without a Sym if that is Any's, and Initializers is set if it runs the
+// class's initializers.
+type NoArg struct {
+	Super        *Call
+	Initializers bool
+}
+
 type CtorParam struct {
 	Modifiers
 	Param
@@ -1086,6 +1099,9 @@ type ClassDecl struct {
 	// which it adds the parcelize plugin's members: its static field
 	// CREATOR holds an instance of its class Creator.
 	Parcelize bool
+	// NoArg is set by the checker on a class the no-arg plugin gives a
+	// constructor without parameters.
+	NoArg *NoArg
 	// Serial is set by the checker on a class annotated @Serializable, to
 	// which it adds the kotlinx.serialization plugin's members.
 	Serial *Serial

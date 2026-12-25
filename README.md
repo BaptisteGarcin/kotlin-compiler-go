@@ -1,5 +1,7 @@
 # kotlin-compiler-go: a Kotlin compiler in Go
 
+> This fork adds kotlinc's all-open and no-arg plugins (`kotlin("plugin.spring")` and `kotlin("plugin.jpa")`), so `kc` compiles Spring Boot and JPA applications: see [examples/spring-jpa](examples/spring-jpa). The rest is [barteo/kotlin-compiler-go](https://github.com/barteo/kotlin-compiler-go).
+
 `kc` is a Kotlin compiler for the JVM, written in Go. On real libraries
 it compiles 10x faster or more than `kotlinc` in a warm Gradle daemon, and
 uses a seventh to a tenth of the memory. The libraries it builds pass their own test
@@ -172,6 +174,8 @@ Arguments can be files or directories. Flags:
 | `-friend-paths` | class path entries whose internal declarations are visible (`kotlinc`'s `-Xfriend-paths`) |
 | `-opt-in` | opt in to a requirement marker by qualified name, as `kotlinc`'s `-opt-in`; may be repeated |
 | `-parcelize`, `-serialization`, `-compose`, `-metro` | apply the parcelize, kotlinx.serialization, Compose and Metro plugins |
+| `-P plugin:org.jetbrains.kotlin.allopen:preset=spring` | apply the all-open plugin, as `kotlin("plugin.spring")` does; also `preset=quarkus`, `micronaut` or `jpa`, and `annotation=<name>` |
+| `-P plugin:org.jetbrains.kotlin.noarg:preset=jpa` | apply the no-arg plugin, as `kotlin("plugin.jpa")` does; also `annotation=<name>` and `invokeInitializers=true` |
 | `-P` | a Metro option, as `kotlinc`'s `-P plugin:dev.zacsweers.metro.compiler:key=value`; may be repeated |
 | `-jvm-default` | how interface bodies compile, as in `kotlinc` (default `enable`, as `kotlinc`'s: default methods, and `DefaultImpls` classes too) |
 | `-jvm-target` | the JVM version the class files are for, as in `kotlinc`: `1.8` (the default), or `9` to `28`; a library's inline functions built for a higher one are errors |

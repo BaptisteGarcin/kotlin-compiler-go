@@ -1297,6 +1297,13 @@ func (g *gen) function(fd *syntax.FunDecl, access uint16) cf.MemberRef {
 		access = access&^(cf.AccPublic|cf.AccProtected) | cf.AccPrivate // an interface's methods can't be final
 	case sym.Private:
 		access = access&^(cf.AccPublic|cf.AccProtected) | cf.AccPrivate | cf.AccFinal
+		open := fd.OpenPrivate
+		if fd.AccessorOf != nil {
+			open = declMods(fd.AccessorOf.Decl).OpenPrivate
+		}
+		if open {
+			access &^= cf.AccFinal
+		}
 	case fd.Inline && fd.Find("", "InlineOnly") != nil && access&cf.AccStatic != 0:
 		// As kotlinc writes them: callers inline its body, and Java
 		// can't call it.
@@ -1712,6 +1719,9 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 				g.ctorVersionOverloads(&sc.Modifiers, sc.Sym, sc.Params, nil)
 			}
 		}
+		if cd.NoArg != nil {
+			g.noArgConstructor(cd)
+		}
 	}
 	g.staticInit(cd)
 	var bodies []*syntax.FunDecl // an interface's, for its DefaultImpls
@@ -1954,7 +1964,7 @@ func (g *gen) class(cd *syntax.ClassDecl) *cf.Class {
 			g.signFun(c.LastMethod(), f, fd, funDesc(f), types.InvalidType)
 			g.annotateFun(c.LastMethod(), fd, false)
 			c.Throws(f.Throws...)
-		case f.Final:
+		case f.Final && !fd.OpenPrivate:
 			access |= cf.AccFinal
 			g.function(fd, access)
 		default:
@@ -2477,6 +2487,13 @@ func (g *gen) initializers(cd *syntax.ClassDecl) {
 	if cls.Object && !cls.Anonymous {
 		return // in the static initializer: see staticInits
 	}
+	g.bodyInitializers(cd)
+}
+
+// bodyInitializers runs the property initializers and init blocks of a
+// class's body.
+func (g *gen) bodyInitializers(cd *syntax.ClassDecl) {
+	cls := cd.Sym
 	for _, m := range cd.Members {
 		switch m := m.(type) {
 		case *syntax.PropDecl:

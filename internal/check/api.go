@@ -42,6 +42,11 @@ type Library struct {
 	// Parcelize is set to compile as kotlinc does with the parcelize
 	// compiler plugin: see parcelize.go.
 	Parcelize bool
+	// AllOpen are the qualified names of the annotations of the all-open
+	// compiler plugin, and NoArg the no-arg one's, whose constructors run
+	// the class's initializers with NoArgInitializers: see allopen.go.
+	AllOpen, NoArg    []string
+	NoArgInitializers bool
 	// Serialization is set, by EnableSerialization, to compile as kotlinc
 	// does with the kotlinx.serialization compiler plugin: see
 	// serialization.go.

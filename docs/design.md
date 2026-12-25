@@ -610,6 +610,15 @@ With `-compose`, `-serialization`, `-parcelize` and `-metro`, `kc` compiles as `
   `serializer(...)` and `write$Self` take too, and the class keeps a
   static `$cachedDescriptor` for the deserialization constructor's
   missing-field exception.
+- **All-open and no-arg** (`check/allopen.go`, `codegen/noarg.go`): these
+  two, kotlin-spring's and kotlin-jpa's, are on with their options
+  (`-P plugin:org.jetbrains.kotlin.allopen:preset=spring`). A class counts
+  as annotated through its annotations' own annotations, and through its
+  supertypes, the class path's too, as in FIR. All-open sets the modality of
+  the class and its members where none is written, before supertypes are
+  checked; private members are open only in the class file, as smart casts
+  and inline functions still take them as final. No-arg adds a hidden
+  constructor after the constructors are resolved.
 - **Parcelize** (`check/parcelize.go`): `describeContents`,
   `writeToParcel`, a `C$Creator` class and `CREATOR`, which write and read
   each property as kotlinc's serializer for its type does: a generic

@@ -96,6 +96,9 @@ type Universe struct {
 	noReflection bool
 	// parcelSealed is parcelizeSealed's, with parcelize.
 	parcelSealed map[string]bool
+	// openMatch and noArgMatch match the classes of the all-open and
+	// no-arg plugins, or are nil without them.
+	openMatch, noArgMatch *pluginMatcher
 	// metaSerial is metaSerializable's, with serialization.
 	metaSerial map[string]bool
 	// serialInterfaces are the sealed interfaces annotated @Serializable,
@@ -210,6 +213,10 @@ type config struct {
 	// parcelize is Library.Parcelize, and serialization
 	// Library.Serialization, and compose Library.Compose.
 	parcelize, serialization, compose bool
+	// allOpen, noArg and noArgInit are Library.AllOpen, NoArg and
+	// NoArgInitializers.
+	allOpen, noArg []string
+	noArgInit      bool
 	// metro is Library.MetroPlan.
 	metro *MetroPlan
 	// module ends the JVM names of internal members: $ and the module's

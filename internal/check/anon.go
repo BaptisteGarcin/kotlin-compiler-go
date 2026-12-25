@@ -283,6 +283,9 @@ func (c *Checker) anonClass(d *syntax.ClassDecl, what string, name func() string
 		}
 	}
 	c.resolveSupertypes()
+	for _, d := range c.classes {
+		c.openLocal(d)
+	}
 	// The classes' type parameters' bounds, as resolveClassBounds
 	// resolves the file's: x.toDouble() for a local class's T : Number.
 	savedT, savedL, savedChecks := c.tparams, c.lookupCls, c.noBoundChecks
@@ -306,6 +309,11 @@ func (c *Checker) anonClass(d *syntax.ClassDecl, what string, name func() string
 		c.resolveClass(d)
 	}
 	c.lookupCls = nil
+	if m := c.localMatcher(c.u.noArgMatch); m != nil {
+		for _, d := range c.classes {
+			c.noArgConstructor(m, d)
+		}
+	}
 	c.inheritDefaults()
 	c.delegations()
 	c.defaultImpls()

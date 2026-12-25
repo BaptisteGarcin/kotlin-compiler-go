@@ -105,6 +105,13 @@ type Options struct {
 	// Parcelize compiles as kotlinc does with the parcelize compiler
 	// plugin: classes annotated @Parcelize get their Parcelable members.
 	Parcelize bool
+	// AllOpen are the annotations, by qualified name, of the all-open
+	// compiler plugin, which opens the classes that have them (and
+	// kotlin-spring's), and NoArg those of the no-arg one, which gives them
+	// a constructor without parameters (kotlin-jpa's): it runs the class's
+	// initializers with NoArgInitializers.
+	AllOpen, NoArg    []string
+	NoArgInitializers bool
 	// Serialization compiles as kotlinc does with the kotlinx.serialization
 	// compiler plugin: classes annotated @Serializable get their
 	// serializers.
@@ -354,6 +361,7 @@ func newLibrary(cp *classpath.Path, opts Options) *check.Library {
 	lib.NoJVMDefault = opts.NoJVMDefault
 	lib.JVMDefaultCompat = opts.JVMDefaultCompat
 	lib.Parcelize = opts.Parcelize
+	lib.AllOpen, lib.NoArg, lib.NoArgInitializers = opts.AllOpen, opts.NoArg, opts.NoArgInitializers
 	lib.Compose = opts.Compose
 	lib.OptIns = opts.OptIns
 	lib.SetAPIVersion(opts.APIVersion)
