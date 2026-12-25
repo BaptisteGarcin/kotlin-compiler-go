@@ -65,12 +65,14 @@ func main() {
 		// garble them.
 		out := os.Stdout
 		os.Stdout = os.Stderr
+		tuneGC(128 << 20) // several servers may stay
 		if err := serve(os.Stdin, out, *max); err != nil {
 			fmt.Fprintln(os.Stderr, "kc -serve:", err)
 			os.Exit(1)
 		}
 		return
 	}
+	tuneGC(256 << 20)
 	code, _ := compile(os.Args[1:], os.Stderr, nil)
 	os.Exit(code)
 }
