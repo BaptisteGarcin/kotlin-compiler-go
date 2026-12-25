@@ -152,7 +152,8 @@ func runProgram(t *testing.T, java, f, lib string, withLib bool) {
 	// -XX:-UsePerfData: without it, a JVM that finds its perf data file
 	// locked by another of the tests' JVMs warns on stdout, which reads
 	// as the program's output. So do the tests' other runs of java.
-	cmd := exec.Command(java, "-XX:-UsePerfData", "-Xverify:all", "-cp", cp, mainClass(t, main))
+	// In English, as the expected output is: "%.3f" depends on it.
+	cmd := exec.Command(java, "-XX:-UsePerfData", "-Xverify:all", "-Duser.language=en", "-Duser.country=US", "-cp", cp, mainClass(t, main))
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
