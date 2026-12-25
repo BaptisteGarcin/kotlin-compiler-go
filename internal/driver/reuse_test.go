@@ -100,8 +100,7 @@ func (m *reuseModule) same(what string, srcs map[string]string) bool {
 }
 
 // TestReuse edits a module's files one after another: each compile must
-// write and report what one alone does, and only an edit of bodies
-// reuses the last compile.
+// write and report what one alone does.
 func TestReuse(t *testing.T) {
 	lib := stdlib()
 	if lib == "" {
@@ -172,15 +171,21 @@ fun plain(): Int { return "abcd".half }
 	edit("a body with a warning", "a.kt", "println(log)", "val unused = 2; println(log)", true)
 	edit("an error", "a.kt", "return log.length + 1", "return log", true)
 	edit("the error's fix", "a.kt", "return log }", "return 3 }", true)
-	edit("an expression body", "a.kt", "l.map { it + 1 }", "l.map { it.toString() }", false)
-	edit("a constant", "a.kt", "40 + 2", "40 + 3", false)
-	edit("an inline function", "i.kt", "return a + f()", "return a - f()", false)
-	edit("a body in a file of inline functions", "i.kt", `return "abcd".half`, `return "ab".half`, false)
-	edit("an annotation class", "i.kt", "package i\n", "package i\nannotation class N(val names: Array<String> = [\"a\"])\n", false)
-	edit("an instance of it", "b.kt", "fun user() {", "fun n() = i.N()\nfun user() {", false)
+	edit("an expression body of the same type", "a.kt", "l.map { it + 1 }", "l.map { it + 2 }", true)
+	edit("an expression body of another type", "a.kt", "l.map { it + 2 }", "l.map { it.toString() }", true)
+	edit("a constant", "a.kt", "40 + 2", "40 + 3", true)
+	edit("an inline function", "i.kt", "return a + f()", "return a - f()", true)
+	edit("a body in a file of inline functions", "i.kt", `return "abcd".half`, `return "ab".half`, true)
+	edit("an annotation class, which moves inline functions", "i.kt", "package i\n", "package i\nannotation class N(val names: Array<String> = [\"a\"])\n", true)
+	edit("an instance of it", "b.kt", "fun user() {", "fun made() = i.N()\nfun user() {", true)
+	edit("its default value", "i.kt", `["a"]`, `["b"]`, true)
 	edit("a body in its file's other class", "b.kt", "val unused = 1", "val made = i.N(); val unused = 1", true)
-	edit("a signature", "b.kt", "fun user()", "fun user(x: Int = 1)", false)
+	edit("a signature", "b.kt", "fun user()", "fun user(x: Int = 1)", true)
 	edit("a body after it", "b.kt", "val unused = 1", "val unused = 2", true)
+	edit("a member an override doesn't override any more", "a.kt", "open fun f(x: Int): Int", "open fun f(x: Long): Int", false)
+	edit("its fix", "a.kt", "open fun f(x: Long): Int", "open fun f(x: Int): Int", true)
+	edit("an import", "b.kt", "import a.top\n", "import a.top\nimport kotlin.math.max\n", true)
+	edit("a convention", "a.kt", "fun top(", "operator fun A.plus(o: A) = o\nfun top(", false)
 
 	srcs["c.kt"] = "package c\nfun c() { b.user() }\n"
 	if m.same("an added file", srcs) {
@@ -196,7 +201,58 @@ fun plain(): Int { return "abcd".half }
 	}
 }
 
-// TestReuseCorpus edits a body of each Kotlin file of the tests of
+// TestAffected checks which files edits of declarations affect.
+func TestAffected(t *testing.T) {
+	base := []string{
+		"package p\nsealed class S\nclass A : S()\nopen class B(val x: Int) { open fun m() = 1; fun k(): Int = 2 }\n",
+		"package p\nfun make(): B = B(1)\nval s: S = A()\n",
+		"package p\nfun chain() = make()\n",
+		"package p\nfun end() { chain().let { println(it) } }\n",
+		"package p\nfun exhaustive() = when (s) { is A -> 1 }\n",
+		"package p\nclass C : B(2)\n",
+		"package p\nfun c() { C().k() }\n",
+		"package p\nimport p.make as other\nfun o() = other()\n",
+		"package p\nfun useO() { o() }\n",
+		"package p\nfun apart() {}\n",
+	}
+	for _, tc := range []struct {
+		what     string
+		file     int
+		old, new string
+		want     string // the files affected
+	}{
+		{"a class's header", 0, "B(val x: Int)", "B(val x: Long)", "0 1 2 3 5 6 7 8"},
+		{"a member", 0, "fun k(): Int", "fun k(): Long", "0 5 6"},
+		{"a member's typed value", 0, "Int = 2", "Int = 3", "0"},
+		{"a member's omitted type", 0, "m() = 1", "m() = 2L", "0 5"},
+		{"a subclass of a sealed class", 0, "class A : S()", "class A : S()\nclass Z : S()", "0 1 4"},
+		{"a function", 1, "fun make(): B", "fun make(): B?", "1 2 3 7 8"},
+		{"a function nobody calls", 9, "fun apart()", "fun apart(x: Int)", "9"},
+		{"comments", 0, "package p\n", "package p\n// some\n", "0"},
+	} {
+		srcs := slices.Clone(base)
+		if !strings.Contains(srcs[tc.file], tc.old) {
+			t.Fatalf("%s: no %q", tc.what, tc.old)
+		}
+		srcs[tc.file] = strings.Replace(srcs[tc.file], tc.old, tc.new, 1)
+		paths := make([]string, len(srcs))
+		for i := range paths {
+			paths[i] = fmt.Sprintf("f%d.kt", i)
+		}
+		dirty, _, ok := affected(paths, base, srcs, func() ([]string, error) { return nil, nil }, true, 1)
+		var got []string
+		for i, d := range dirty {
+			if d {
+				got = append(got, fmt.Sprint(i))
+			}
+		}
+		if g := strings.Join(got, " "); !ok || g != tc.want {
+			t.Errorf("%s: affects %q (%t), want %q", tc.what, g, ok, tc.want)
+		}
+	}
+}
+
+// TestReuseCorpus edits bodies and declarations of each Kotlin file of the tests of
 // several files under $KC_REUSE_CORPUS, as kotlinc's box tests, and
 // compares the compile that reuses the last one with one alone.
 func TestReuseCorpus(t *testing.T) {
@@ -216,8 +272,28 @@ func TestReuseCorpus(t *testing.T) {
 		}
 		return nil
 	})
+	// Edits of declarations: the first match of each is replaced.
+	declarations := []struct {
+		re  *regexp.Regexp
+		new string
+	}{
+		{regexp.MustCompile(`(?m)^((?:import|package|class|open|interface|abstract|fun|val|inline|data|object)\b)`), "\n$1"}, // moves lines
+		{regexp.MustCompile(`\bInt\b`), "Long"},
+		{regexp.MustCompile(`\bString\b`), "Any"},
+		{regexp.MustCompile(`\bfun (\w+)\(`), "fun $1(zz9: Int = 1"},
+		{regexp.MustCompile(`\bfun (\w+)\((\w)`), "fun $1(zz9: Int = 1, $2"},
+		{regexp.MustCompile(`(= *)(\d+|"\w*")`), "${1}2L"},
+		{regexp.MustCompile(`(= *)"\w*"`), `${1}"zz9"`},
+		{regexp.MustCompile(`\bval (\w+)`), "var $1"},
+		{regexp.MustCompile(`(?m)^(sealed )?(class|interface) (\w+)`), "open class Zz9\n$1$2 $3"},
+		{regexp.MustCompile(`\bopen `), ""},
+		{regexp.MustCompile(`\bclass (\w+)`), "class $1<Zz9>"},
+		{regexp.MustCompile(`(class \w+[^{\n]*\{)`), "$1\nfun zz9() = 1\nval zz8 = 2\n"},
+		{regexp.MustCompile(`\binline fun`), "fun"},
+		{regexp.MustCompile(`(?m)^fun`), "inline fun"},
+	}
 	var compiled, edits, reused atomic.Int64
-	parallel(len(tests), runtime.NumCPU()/2, func(i int) {
+	parallel(len(tests), runtime.GOMAXPROCS(0), func(i int) {
 		text, err := os.ReadFile(tests[i])
 		at := marker.FindAllSubmatchIndex(text, -1)
 		if err != nil || len(at) < 2 || bytes.Contains(text, []byte("// MODULE:")) {
@@ -257,15 +333,25 @@ func TestReuseCorpus(t *testing.T) {
 					bodies = append(bodies, n.FirstChild().Range().End)
 				}
 			}
-			if len(bodies) == 0 {
-				continue
-			}
-			for _, b := range slices.Compact([]int{bodies[0], bodies[len(bodies)-1]}) {
-				srcs[name] = src[:b] + "\nval zz9 = listOf(1).map { it + 1 }\n" + src[b:]
+			try := func(what, edited string) {
+				srcs[name] = edited
 				edits.Add(1)
-				if m.same(tests[i]+" "+name, srcs) {
+				if m.same(tests[i]+" "+name+", "+what, srcs) {
 					reused.Add(1)
 				}
+			}
+			for k, b := range bodies {
+				if k == 0 || k == len(bodies)-1 {
+					try("a body", src[:b]+"\nval zz9 = listOf(1).map { it + 1 }\n"+src[b:])
+				}
+			}
+			for _, d := range declarations {
+				at := d.re.FindStringSubmatchIndex(src)
+				if at == nil {
+					continue
+				}
+				new := string(d.re.ExpandString(nil, d.new, src, at))
+				try(fmt.Sprintf("%q to %q", src[at[0]:at[1]], new), src[:at[0]]+new+src[at[1]:])
 			}
 			srcs[name] = src
 		}

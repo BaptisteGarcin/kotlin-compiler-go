@@ -62,12 +62,12 @@ func TestParseAPIVersion(t *testing.T) {
 		{v: "2.6", fail: true}, {v: "2.7", fail: true}, // greater than the language version
 		{v: "2.8", fail: true}, {v: "9.9", fail: true}, {v: "2", fail: true}, {v: "2.5.0", fail: true}, {v: "02.5", fail: true}, {v: "", fail: true},
 	} {
-		warning, err := ParseAPIVersion(tc.v)
+		warning, err := ParseAPIVersion(tc.v, DefaultAPIVersion)
 		if (warning != "") != tc.warning || (err != nil) != tc.fail {
 			t.Errorf("ParseAPIVersion(%q) = %q, %v", tc.v, warning, err)
 		}
 	}
-	if _, err := ParseAPIVersion("9.9"); err == nil || err.Error() != "Unknown API version: 9.9\nSupported API versions: 2.2, 2.3, 2.4, 2.5, 2.6, 2.7" {
+	if _, err := ParseAPIVersion("9.9", DefaultAPIVersion); err == nil || err.Error() != "Unknown API version: 9.9\nSupported API versions: 2.2, 2.3, 2.4, 2.5, 2.6, 2.7" {
 		t.Errorf("ParseAPIVersion(9.9): %v", err)
 	}
 }

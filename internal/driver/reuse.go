@@ -10,19 +10,19 @@ import (
 	"strings"
 
 	"github.com/barteo/kotlin-compiler-go/internal/classpath"
-	"github.com/barteo/kotlin-compiler-go/internal/lower"
 	"github.com/barteo/kotlin-compiler-go/internal/syntax"
-	"github.com/barteo/kotlin-compiler-go/psi"
 )
 
-// Compiling a module again. Most compiles of a module follow an edit of
-// a function's body. What the class files of a file say depends on its
-// own text, on what the other files declare and on the bodies of their
-// inline functions, not on their other bodies. So a compile with the
-// last one's options, files, Java sources and class path, whose changed
-// files declare what they did (lower.SignatureHash) and no inline
-// function, checks and generates only those, and writes the other files'
-// classes as the last compile did, with their warnings.
+// Compiling a module again. A compile with the last one's options, files,
+// Java sources and class path checks and generates only the files that
+// changed and those that what they declare affects (see affected), and
+// writes the other files' classes as the last compile did, with their
+// warnings. An edit of a function's body, or of the expression that is
+// its value if its type is written, affects no other file.
+//
+// If a type isn't written, the compile first takes the edited expression
+// to have the type it had. If it hasn't, it is done again with the files
+// that affects.
 //
 // The files that declare inline functions or annotation classes are
 // checked besides, as code generation copies the bodies of the ones and
@@ -51,6 +51,7 @@ type compiledFile struct {
 	classes  []classFile // their paths are the classes' internal names
 	facade   bool        // its facade is among classes
 	warnings []*syntax.Error
+	types    []string // see declaredTypes; nil if not to compare
 }
 
 // reusable reports whether compiles with opts may reuse an earlier
@@ -69,7 +70,7 @@ func reusable(opts Options) bool {
 func compileKey(opts Options, paths, javaPaths []string) string {
 	var b strings.Builder
 	o := opts
-	o.OutDir, o.Jobs, o.Timing, o.Libraries = "", 0, nil, nil
+	o.OutDir, o.Jobs, o.Timing, o.Libraries, o.follow = "", 0, nil, nil, false
 	jdk := opts.JDKHome
 	if jdk == "" && !opts.NoJDK {
 		jdk, _ = classpath.FindJDK()
@@ -126,36 +127,61 @@ type reuse struct {
 	// check are the files to check: the changed ones and those that
 	// declare what code generation copies (see copied).
 	check map[*syntax.File]bool
+	// soft are the changed files whose omitted types are taken to be
+	// the last compile's.
+	soft []bool
 }
 
 // reuse returns how the compile of files, parsed from srcs, reuses the
-// last one with key, or nil if there is none or it must be whole.
-func (ls *Libraries) reuse(key string, files []*syntax.File, srcs []string) *reuse {
+// last one with key, or nil if there is none or it must be whole. follow
+// and jobs are as affected's, and javaPaths are the module's Java
+// sources.
+func (ls *Libraries) reuse(key string, files []*syntax.File, srcs, javaPaths []string, follow bool, jobs int) *reuse {
 	last := ls.compiledOf(key)
 	if last == nil || len(last.srcs) != len(srcs) {
 		return nil
 	}
-	r := &reuse{last: last, changed: make([]bool, len(files)), check: map[*syntax.File]bool{}}
+	paths := make([]string, len(files))
 	for i, f := range files {
-		inline, annotation := copied(f.Decls)
-		if srcs[i] != last.srcs[i] {
-			if inline || !sameDeclarations(f.Path, last.srcs[i], srcs[i]) {
-				return nil
+		paths[i] = f.Path
+	}
+	java := func() (texts []string, err error) {
+		for _, p := range javaPaths {
+			b, err := os.ReadFile(p)
+			if err != nil {
+				return nil, err
 			}
-			r.changed[i] = true
+			texts = append(texts, string(b))
 		}
-		if r.changed[i] || inline || annotation {
+		return texts, nil
+	}
+	r := &reuse{last: last, check: map[*syntax.File]bool{}}
+	var ok bool
+	if r.changed, r.soft, ok = affected(paths, last.srcs, srcs, java, follow, jobs); !ok {
+		return nil
+	}
+	for i, f := range files {
+		if inline, annotation := copied(f.Decls); r.changed[i] || inline || annotation {
 			r.check[f] = true
 		}
 	}
 	return r
 }
 
-// sameDeclarations reports whether two texts of a file differ only in
-// what the check of the other files doesn't read.
-func sameDeclarations(path, a, b string) bool {
-	x, y := psi.Parse(path, a), psi.Parse(path, b)
-	return len(x.Diagnostics()) == 0 && len(y.Diagnostics()) == 0 && lower.SignatureHash(x) == lower.SignatureHash(y)
+// retyped reports whether a type that r takes to be the last compile's
+// isn't, in the checked files. r may be nil.
+func (r *reuse) retyped(files []*syntax.File) bool {
+	if r == nil {
+		return false
+	}
+	for i, f := range files {
+		if r.soft[i] {
+			if ts, ok := declaredTypes(f); !ok || r.last.files[i].types == nil || !slices.Equal(ts, r.last.files[i].types) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // copied reports whether a declaration of ds, or of a class among them,
@@ -206,6 +232,10 @@ func (ls *Libraries) compiledOf(key string) *compiled {
 // errWhole is the error of a compile that reused the last one and must be
 // done again whole.
 var errWhole = errors.New("compile again whole")
+
+// errFollow is that of one that must be done again with the files that
+// the types an edit changed affect.
+var errFollow = errors.New("compile again following the types")
 
 // failed reports whether one of errs, a compile's, may come of reusing r:
 // it is in a file that didn't change. r may be nil.

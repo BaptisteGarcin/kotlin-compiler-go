@@ -308,13 +308,23 @@ and at its end.
 
 A `kc -serve` process also keeps what the last compiles of up to four
 modules made (`driver.reuse`). A compile with the same options, files,
-Java sources and class path, whose changed files differ only in block
-bodies (`lower.SignatureHash`), checks and generates only those files and
-writes the others' classes and warnings as the last compile did. It
-checks the files that declare inline functions or annotation classes
-too, as code generation copies from them. A changed file that declares
-an inline function makes the compile whole, as the callers have its
-lines. Compose, Metro and multiplatform modules are always compiled
+Java sources and class path checks and generates only the files that
+changed and those that the changes affect, and writes the others'
+classes and warnings as the last compile did. Which those are comes from
+the names of the declarations that changed (`driver.affected`): every
+declaration whose signature mentions one is taken to have changed too,
+and every file that writes one of the names is compiled again. A body
+isn't part of a signature, nor is the expression a function or property
+with a written type has for its value. One with an omitted type is first
+taken to have the type it had, and followed only if the check finds
+another. The code of an inline function is part of its signature, with
+the numbers of its lines, which its callers' classes have. A changed
+function that code calls without its name (`plus`, `iterator`,
+`getValue`), one that a Java source of the module names, a changed
+package or file annotation, or an edit that affects every file makes the
+compile whole. The files that declare inline functions or annotation
+classes are always checked, as code generation copies from them.
+Compose, Metro and multiplatform modules are always compiled
 whole. `TestReuseCorpus` compares such compiles with whole ones, byte
 for byte.
 

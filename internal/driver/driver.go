@@ -202,6 +202,8 @@ type Options struct {
 	// each file that has them, and so wasn't checked (syntax.Lost): all
 	// of each file, if a file can't be recovered.
 	Lost func(path string, lost *syntax.Lost)
+	// follow is set on a compile done again after errFollow.
+	follow bool
 }
 
 // parallel runs fn(i) for i in [0, n) on up to jobs goroutines.
@@ -396,6 +398,10 @@ func Compile(paths []string, opts Options) error {
 // or not the compile fails: those of the files checked, if they were.
 func CompileWarnings(paths []string, opts Options) (warnings []*syntax.Error, err error) {
 	err = compile(paths, opts, &warnings)
+	if errors.Is(err, errFollow) {
+		warnings, opts.follow = nil, true
+		err = compile(paths, opts, &warnings)
+	}
 	if errors.Is(err, errWhole) {
 		warnings = nil
 		err = compile(paths, opts, &warnings) // the last compile is forgotten
@@ -651,7 +657,7 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	key := <-keyed
 	var again *reuse
 	if key != "" && cp.HasKotlin() && len(multifile) == 0 {
-		if again = opts.Libraries.reuse(key, files, srcs); again != nil {
+		if again = opts.Libraries.reuse(key, files, srcs, javaPaths, opts.follow, opts.Jobs); again != nil {
 			checkOpts.Only, checkOpts.LazyOperators = again.check, true
 			if opts.Timing != nil {
 				fmt.Fprintf(opts.Timing, "%-8s %d of %d files (the others' classes are the last compile's)\n", "again", len(again.check), len(files))
@@ -662,6 +668,9 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 	}
 	checked, _ := check.CheckOptions(context.Background(), files, r.lib, opts.Jobs, nil, checkOpts)
 	checked = mergeViews(checked, views, commonPaths)
+	if again.retyped(files) {
+		return errFollow
+	}
 	if again.failed(files, checked) {
 		opts.Libraries.forget(key)
 		return errWhole
@@ -684,6 +693,9 @@ func compile(paths []string, opts Options, warnings *[]*syntax.Error) error {
 				made.files[i] = again.last.files[i]
 			} else {
 				made.files[i].warnings = by[i]
+				if ts, ok := declaredTypes(files[i]); ok {
+					made.files[i].types = ts
+				}
 			}
 		}
 	}
