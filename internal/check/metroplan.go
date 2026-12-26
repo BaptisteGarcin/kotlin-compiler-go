@@ -217,6 +217,39 @@ func (rs *mRoles) guice() {
 	rs.javax("jakarta/inject")
 }
 
+// kotlinInject adds kotlin-inject's annotations, as Metro's
+// includeKotlinInjectAnnotations: its @Component is a graph.
+func (rs *mRoles) kotlinInject() {
+	const k = "me/tatarka/inject/annotations/"
+	rs.add(rAssisted, k+"Assisted")
+	rs.add(rAssistedFactory, k+"AssistedFactory")
+	rs.add(rGraph, k+"Component")
+	rs.add(rInject, k+"Inject")
+	rs.add(rIntoMap, k+"IntoMap")
+	rs.add(rIntoSet, k+"IntoSet")
+	rs.add(rProvides, k+"Provides")
+	rs.add(rQualifier, k+"Qualifier")
+	rs.add(rScope, k+"Scope")
+}
+
+// kotlinInjectAnvil adds kotlin-inject-anvil's annotations, which Metro
+// reads as its own, and kotlin-inject's, as Metro's
+// includeKotlinInjectAnvilAnnotations: its contributions, whose
+// @ContributesBinding with multibinding = true contributes into a set,
+// @MergeComponent, a graph, @ContributesSubcomponent, a graph extension,
+// with its factory, and its @Origin. Unlike Anvil's, a contribution's rank
+// isn't its priority.
+func (rs *mRoles) kotlinInjectAnvil() {
+	const a = "software/amazon/lastmile/kotlin/inject/anvil/"
+	rs.add(rContributesBinding, a+"ContributesBinding")
+	rs.add(rContributesTo, a+"ContributesTo")
+	rs.add(rGraph, a+"MergeComponent")
+	rs.add(rGraphExtension, a+"ContributesSubcomponent")
+	rs.add(rGraphExtensionFactory, a+"ContributesSubcomponent.Factory")
+	rs.add(rOrigin, a+"internal/Origin")
+	rs.kotlinInject()
+}
+
 // packages returns the packages, dotted, of the classes of all roles
 // that aren't Metro's.
 func (rs *mRoles) packages() []string {
@@ -272,6 +305,20 @@ type metroAnalysis struct {
 	// functions with type parameters bind the types they return for each
 	// of their type arguments.
 	derivedBindings bool
+	// privateProviderProps is enable-private-provider-properties: @Provides
+	// properties may be private.
+	privateProviderProps bool
+	// optionalBehavior is optional-binding-behavior: "" (DEFAULT),
+	// DISABLED or REQUIRE_OPTIONAL_BINDING (see optionalDep).
+	optionalBehavior string
+	// kclassInterop is enable-kclass-to-class-interop: map multibindings
+	// keyed by java.lang.Class are keyed by KClass, and converted where a
+	// map keyed by Class is requested.
+	kclassInterop bool
+	// contributionProviders is generate-contribution-providers: a
+	// contributed binding is a @Provides function of an object nested
+	// in a class <Impl>Contributions, which constructs the class.
+	contributionProviders bool
 	// roles are the annotations and types of each role.
 	roles *mRoles
 
@@ -331,6 +378,7 @@ func (m *metroAnalysis) run() {
 			m.contributions(c, d)
 			m.memberInjectionSite(c, d)
 			m.multibindingSite(c, d)
+			m.optionalSites(c, d)
 			m.derivedSite(c, d)
 			if m.generateFactories {
 				m.factories(c, d)
@@ -482,6 +530,11 @@ func (m *metroAnalysis) annsOf(cls *types.ClassSym) []*mAnn {
 				cp.cls = metroRoleClass[r]
 				if r == rContributesIntoSet && m.mapKeyAnn(as) != nil {
 					cp.cls = mContributesIntoMap // as Anvil's @ContributesMultibinding with a map key
+				}
+				if mb, ok := a.args["multibinding"]; ok && r == rContributesBinding && mb.num != 0 {
+					// kotlin-inject-anvil's, into a set, with or
+					// without a map key, as Metro's isKiaIntoMultibinding.
+					cp.cls = mContributesIntoSet
 				}
 				as[i] = &cp
 			}
@@ -843,6 +896,95 @@ func (m *metroAnalysis) privateProviders(cls *types.ClassSym, cf *classfile.Anno
 		}
 		out = append(out, mm)
 	}
+	return append(out, m.privateProvidesProps(cls, cf)...)
+}
+
+// privateProvidesProps returns the private @Provides properties of class
+// cls of the class path (enable-private-provider-properties), as
+// privateProviders its functions: through the static function, named
+// after the property, of the factory that Metro wrote for each. A private
+// property's annotations are on its getter (@get:Provides) or on its
+// synthetic get...$annotations method, in DefaultImpls for an interface's;
+// a property with a default getter and a backing field has no getter.
+func (m *metroAnalysis) privateProvidesProps(cls *types.ClassSym, cf *classfile.Annotated) []*mMember {
+	anns := map[string][]*mAnn{}     // by getter name
+	recvAnns := map[string][]*mAnn{} // an extension's receiver's, by getter name
+	var order []string
+	for _, owner := range []*classfile.Annotated{cf, m.classfile(cls.Name + "$DefaultImpls")} {
+		if owner == nil {
+			continue
+		}
+		for i := range owner.Methods {
+			am := &owner.Methods[i]
+			getter, ok := strings.CutSuffix(am.Name, "$annotations")
+			if !ok {
+				if am.Access&classfile.AccPrivate == 0 || am.Access&(classfile.AccSynthetic|classfile.AccStatic) != 0 || !strings.HasPrefix(am.Name, "get") && !strings.HasPrefix(am.Name, "is") {
+					continue
+				}
+				getter = am.Name
+				if len(am.Params) > 0 {
+					recvAnns[getter] = convertAll(am.Params[0])
+				}
+			}
+			as := convertAll(am.Annots)
+			if len(as) == 0 {
+				continue
+			}
+			if _, seen := anns[getter]; !seen {
+				order = append(order, getter)
+			}
+			anns[getter] = append(anns[getter], as...)
+		}
+	}
+	var out []*mMember
+	for _, getter := range order {
+		as := expandContainers(anns[getter])
+		if m.findRole(as, rProvides) == nil {
+			continue
+		}
+		base := getter
+		if b, ok := strings.CutPrefix(getter, "get"); ok {
+			base = b
+		}
+		fname := cls.Name + "$" + capitalize(base) + "MetroFactory"
+		fcls := m.class(fname)
+		if fcls == nil {
+			continue
+		}
+		name := ""
+		if fa := m.classfile(fname); fa != nil {
+			for _, a := range convertAll(fa.Class) {
+				if a.cls == "dev/zacsweers/metro/internal/CallableMetadata" {
+					name = a.args["callableName"].str
+				}
+			}
+		}
+		if name == "" {
+			continue
+		}
+		if _, public := cls.KProps[name]; public {
+			continue // not private: declared reads it
+		}
+		via, f := m.factoryStatic(fcls, name)
+		instance := !cls.Object
+		if f == nil || len(f.TypeParams) > 0 || instance && (len(f.Params) == 0 || f.Params[0].Type.C != cls) {
+			continue
+		}
+		mm := &mMember{name: name, owner: cls, prop: true, ret: f.Ret, anns: as, via: via, viaInstance: instance}
+		ps := f.Params
+		if instance {
+			ps = ps[1:]
+		}
+		if len(ps) > 0 && ps[0].Name == "<this>" {
+			t := ps[0].Type
+			mm.recv, mm.recvAnns = &t, recvAnns[getter]
+			ps = ps[1:]
+		}
+		if len(ps) > 0 {
+			continue // a property takes nothing else
+		}
+		out = append(out, mm)
+	}
 	return out
 }
 
@@ -1079,11 +1221,23 @@ func (m *metroAnalysis) contributions(c *Checker, d *syntax.ClassDecl) {
 	scopes := map[string]bool{}
 	byScope := map[string][]string{}
 	var order []string
+	providers := m.usesProviderPath(cls)
+	if providers {
+		// MetroPrePlan wrote its contribution providers, or couldn't,
+		// which it reports here.
+		n := 0
+		if _, _, err := m.providerHolder(c, d, &n); err != nil {
+			m.unsupported(c, d.P, "%v", err)
+		}
+	}
 	for _, a := range anns {
 		switch a.cls {
 		case mContributesTo, mContributesBinding, mContributesIntoSet, mContributesIntoMap:
 		default:
 			continue
+		}
+		if providers && a.cls != mContributesTo {
+			continue // its contribution providers' (see metrocontribprov.go)
 		}
 		scope := a.args["scope"].class
 		if scope == "" {
@@ -1266,9 +1420,9 @@ func (m *metroAnalysis) multibindingSite(c *Checker, d *syntax.ClassDecl) {
 			continue
 		}
 		anns := c.fromSource(as, d.Sym)
-		if pd, ok := md.(*syntax.PropDecl); ok && pd.Visibility == syntax.Private && m.findRole(anns, rProvides) != nil {
-			// Metro's BindingContainerCallableChecker, but for its option
-			// enable-private-provider-properties, which kc refuses.
+		if pd, ok := md.(*syntax.PropDecl); ok && pd.Visibility == syntax.Private && m.findRole(anns, rProvides) != nil && !m.privateProviderProps {
+			// Metro's BindingContainerCallableChecker, without its option
+			// enable-private-provider-properties.
 			m.errorf(c, modPos(pd.Written, "private", pd.P), "", "`@Provides` properties cannot be private yet.")
 			continue
 		}
@@ -1277,6 +1431,62 @@ func (m *metroAnalysis) multibindingSite(c *Checker, d *syntax.ClassDecl) {
 			continue
 		}
 		m.errorf(c, p, "", "`@IntoSet`, `@IntoMap`, and `@ElementsIntoSet` must be used in conjunction with `@Provides` or `@Binds` annotations.")
+	}
+}
+
+// optionalDep reports whether a dependency is optional, as Metro's
+// computeMetroDefault: by default if its parameter has a default value;
+// with optional-binding-behavior DISABLED never; with
+// REQUIRE_OPTIONAL_BINDING only if it also is annotated @OptionalBinding.
+func (m *metroAnalysis) optionalDep(hasDefault bool, anns []*mAnn) bool {
+	switch m.optionalBehavior {
+	case "DISABLED":
+		return false
+	case "REQUIRE_OPTIONAL_BINDING":
+		return hasDefault && m.findRole(anns, rOptionalBinding) != nil
+	}
+	return hasDefault
+}
+
+// optionalSites reports Metro's errors for the parameters of a class's
+// injected constructor and @Provides functions annotated
+// @OptionalBinding (validateInjectionSiteType): such a parameter needs a
+// default value, and optional-binding-behavior DISABLED allows none.
+// Metro also warns that the annotation is redundant by default, which kc
+// doesn't.
+func (m *metroAnalysis) optionalSites(c *Checker, d *syntax.ClassDecl) {
+	check := func(p *syntax.Param, anns []*mAnn) {
+		if m.findRole(anns, rOptionalBinding) == nil || m.findRole(anns, rAssisted) != nil {
+			return
+		}
+		switch {
+		case m.optionalBehavior == "DISABLED":
+			m.errorf(c, p.P, "", "@OptionalBinding is disabled in this project.")
+		case p.Default == nil && p.Type != nil:
+			m.errorf(c, p.Type.P, "", "@OptionalBinding-annotated parameters must have a default value.")
+		}
+	}
+	cls := d.Sym
+	if ctor, _, _, _ := m.ctorOf(cls); ctor != nil {
+		if ctor == cls.Ctor && d.HasPrimary {
+			for _, p := range d.CtorParams {
+				check(&p.Param, c.fromSource(p.Modifiers.Annotations, cls))
+			}
+		}
+		for _, md := range d.Members {
+			if sc, ok := md.(*syntax.SecondaryCtor); ok && sc.Sym == ctor {
+				for _, p := range sc.Params {
+					check(p, c.fromSource(p.Annotations, cls))
+				}
+			}
+		}
+	}
+	for _, md := range d.Members {
+		if f, ok := md.(*syntax.FunDecl); ok && m.findRole(c.fromSource(f.Annotations, cls), rProvides) != nil {
+			for _, p := range f.Params {
+				check(p, c.fromSource(p.Annotations, cls))
+			}
+		}
 	}
 }
 

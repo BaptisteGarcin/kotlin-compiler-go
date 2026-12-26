@@ -65,6 +65,11 @@ type MetroPlan struct {
 	// factoryDefaults are, by the internal name of a class whose
 	// factories copy default values, where the class declares them.
 	factoryDefaults map[string][]mDefaultSite
+	// topLevel are the Kotlin declarations to add to files, by path: the
+	// holders of contribution providers (see metrocontribprov.go), with
+	// topDefaults, the default values they copy.
+	topLevel    map[string][]string
+	topDefaults map[string][]mDefaultSite
 	// blockDefaults are, by the internal name of a graph whose static
 	// creator copies default values of its factory function, the internal
 	// names of the classes that declare them, by parameter, or "" (see
@@ -130,6 +135,29 @@ func PlanMetro(files []*syntax.File, lib *Library, features langfeat.Set) (*Metr
 	if err := m.options(lib.MetroOptions); err != nil {
 		return nil, []*syntax.Error{{Msg: "kc: " + err.Error(), Feature: "metro"}}
 	}
+	if pre := lib.MetroPlan; pre != nil {
+		// MetroPrePlan's, which the files declare already, and
+		// the checked files need too.
+		for name, srcs := range pre.members {
+			m.plan.members[name] = append(m.plan.members[name], srcs...)
+		}
+		for name, sites := range pre.factoryDefaults {
+			for _, st := range sites {
+				m.plan.factoryDefaults = appendSite(m.plan.factoryDefaults, name, st)
+			}
+		}
+		for path, srcs := range pre.topLevel {
+			if m.plan.topLevel == nil {
+				m.plan.topLevel = map[string][]string{}
+			}
+			m.plan.topLevel[path] = append(m.plan.topLevel[path], srcs...)
+		}
+		for path, sites := range pre.topDefaults {
+			for _, st := range sites {
+				m.plan.topDefaults = appendSite(m.plan.topDefaults, path, st)
+			}
+		}
+	}
 	m.run()
 	if m.generateFactories {
 		m.plan.pluginData = m.facts.encode()
@@ -141,33 +169,16 @@ func PlanMetro(files []*syntax.File, lib *Library, features langfeat.Set) (*Metr
 	return m.plan, m.errs
 }
 
-// metroOptions are the Metro plugin's options that change the code it
-// writes, with their defaults. kc refuses the others but those that only
-// tune Metro's own code generation, reports or diagnostics.
-var metroOptions = map[string]string{
-	"contributes-as-inject":                           "true",
-	"enable-function-providers":                       "true",
-	"optional-binding-behavior":                       "DEFAULT",
-	"generate-contribution-providers":                 "false",
-	"enable-top-level-function-injection":             "false",
-	"generate-assisted-factories":                     "false",
-	"enable-dagger-runtime-interop":                   "false",
-	"enable-guice-runtime-interop":                    "false",
-	"enable-dagger-anvil-interop":                     "false",
-	"enable-kclass-to-class-interop":                  "false",
-	"enable-suspend-providers":                        "false",
-	"interop-include-javax-annotations":               "false",
-	"interop-include-jakarta-annotations":             "false",
-	"interop-include-dagger-annotations":              "false",
-	"interop-include-kotlin-inject-annotations":       "false",
-	"interop-include-anvil-annotations":               "false",
-	"interop-include-kotlin-inject-anvil-annotations": "false",
-	"interop-include-hilt-annotations":                "false",
-	"interop-include-guice-annotations":               "false",
-	"enable-circuit-codegen":                          "false",
-	"enable-derived-bindings":                         "false",
-	"companion-mode":                                  "COMPANION_OBJECT",
-	"enable-private-provider-properties":              "false",
+// metroExperimentalOptions are the options that Metro 1.6.0 marks
+// experimental, with their defaults, which kc refuses other values of.
+// kc implements Metro's other options that change the code it writes,
+// and ignores those that only tune Metro's own code generation, reports
+// or diagnostics.
+var metroExperimentalOptions = map[string]string{
+	"enable-top-level-function-injection": "false",
+	"enable-suspend-providers":            "false",
+	"interop-include-hilt-annotations":    "false",
+	"enable-circuit-codegen":              "false",
 }
 
 // options reads the plugin's options.
@@ -186,7 +197,7 @@ func (m *metroAnalysis) options(opts map[string]string) error {
 	m.guiceInterop = strings.TrimSpace(opts["interop-include-guice-annotations"]) == "true" ||
 		strings.TrimSpace(opts["enable-guice-runtime-interop"]) == "true"
 	for key, v := range opts {
-		def, known := metroOptions[key]
+		def, experimental := metroExperimentalOptions[key]
 		switch {
 		case key == "contributes-as-inject":
 			m.contributesAsInject = v != "false"
@@ -194,6 +205,23 @@ func (m *metroAnalysis) options(opts map[string]string) error {
 			m.functionProviders = v != "false"
 		case key == "enable-derived-bindings":
 			m.derivedBindings = strings.TrimSpace(v) == "true"
+		case key == "enable-private-provider-properties":
+			// Metro's Gradle plugin turns it on for Kotlin 2.4.20 and later.
+			m.privateProviderProps = strings.TrimSpace(v) == "true"
+		case key == "optional-binding-behavior":
+			switch b := strings.ToUpper(strings.TrimSpace(v)); b {
+			case "", "DEFAULT":
+			case "DISABLED", "REQUIRE_OPTIONAL_BINDING":
+				m.optionalBehavior = b
+			default:
+				return fmt.Errorf("Metro option %s=%s is not one of DEFAULT, DISABLED and REQUIRE_OPTIONAL_BINDING", key, v)
+			}
+		case key == "enable-kclass-to-class-interop":
+			m.kclassInterop = strings.TrimSpace(v) == "true"
+		case key == "generate-contribution-providers":
+			m.contributionProviders = strings.TrimSpace(v) == "true"
+		case key == "generate-assisted-factories":
+			// Read by MetroPrePlan.
 		case key == "generate-factories":
 			// kc's own option.
 			switch strings.TrimSpace(v) {
@@ -203,14 +231,10 @@ func (m *metroAnalysis) options(opts map[string]string) error {
 			default:
 				return fmt.Errorf("option generate-factories=%s is not true or false", v)
 			}
-		case key == "optional-binding-behavior":
-			if v != "DEFAULT" && v != "" {
-				return fmt.Errorf("Metro option %s=%s is not supported", key, v)
-			}
 		case key == "companion-mode":
 			// Metro reads companion-object and COMPANION_OBJECT alike.
 			switch mode := strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(v), "-", "_")); mode {
-			case def, "":
+			case "COMPANION_OBJECT", "":
 			case "NONE":
 				m.plan.noCompanions = true
 			case "COMPANION_BLOCK", "COMPATIBILITY":
@@ -229,17 +253,17 @@ func (m *metroAnalysis) options(opts map[string]string) error {
 			}
 		case metroInteropOptions[key]:
 			// Read by metroRoles.
-		case known:
-			if v != def && v != "" {
-				return fmt.Errorf("Metro option %s=%s is not supported", key, v)
+		case experimental:
+			if strings.TrimSpace(v) != def && strings.TrimSpace(v) != "" {
+				return fmt.Errorf("Metro option %s=%s is not supported: it is experimental in Metro 1.6.0", key, v)
 			}
 		}
 	}
 	return nil
 }
 
-// metroInteropOptions are the options of Metro's interop with javax,
-// Jakarta and Dagger that kc implements.
+// metroInteropOptions are the options of Metro's interop with other
+// frameworks that kc implements.
 var metroInteropOptions = map[string]bool{
 	"interop-include-javax-annotations":   true,
 	"interop-include-jakarta-annotations": true,
@@ -248,9 +272,11 @@ var metroInteropOptions = map[string]bool{
 	"enable-dagger-anvil-interop":         true,
 	// Metro then calls the factories that Dagger generated for the class
 	// path's declarations, and kc calls the declarations themselves.
-	"enable-dagger-runtime-interop":     true,
-	"interop-include-guice-annotations": true,
-	"enable-guice-runtime-interop":      true,
+	"enable-dagger-runtime-interop":                   true,
+	"interop-include-guice-annotations":               true,
+	"enable-guice-runtime-interop":                    true,
+	"interop-include-kotlin-inject-annotations":       true,
+	"interop-include-kotlin-inject-anvil-annotations": true,
 }
 
 // metroRoles returns the annotations and types of each role that the
@@ -267,6 +293,12 @@ func metroRoles(opts map[string]string) (*mRoles, error) {
 	}
 	if on("interop-include-guice-annotations") {
 		rs.guice()
+	}
+	if on("interop-include-kotlin-inject-annotations") {
+		rs.kotlinInject()
+	}
+	if on("interop-include-kotlin-inject-anvil-annotations") {
+		rs.kotlinInjectAnvil()
 	}
 	if on("interop-include-javax-annotations") {
 		rs.javax("javax/inject")
@@ -363,6 +395,31 @@ func (c *Checker) metroInsert() {
 	if c.file.Package != "" {
 		prefix = strings.ReplaceAll(c.file.Package, ".", "/") + "/"
 	}
+	// The file's classes, by internal name, whose default values the
+	// plan's declarations copy.
+	classes := map[string]*syntax.ClassDecl{}
+	var index func(decls []syntax.Decl, outer string)
+	index = func(decls []syntax.Decl, outer string) {
+		for _, d := range decls {
+			if cd, ok := d.(*syntax.ClassDecl); ok {
+				classes[outer+cd.Name] = cd
+				index(cd.Members, outer+cd.Name+"$")
+			}
+		}
+	}
+	index(c.file.Decls, prefix)
+	if srcs := plan.topLevel[c.file.Path]; len(srcs) > 0 {
+		decls, err := parseMembers(c.file.Path, syntax.Pos{Line: 1, Col: 1}, strings.Join(srcs, "\n"))
+		if err != nil {
+			c.errorf(syntax.Pos{Line: 1, Col: 1}, "", "metro: %v\n%s", err, strings.Join(srcs, "\n"))
+		} else {
+			if sites := plan.topDefaults[c.file.Path]; sites != nil {
+				metroFactoryDefaults(nil, decls, sites, classes)
+			}
+			seesPrivate(decls)
+			c.file.Decls = append(c.file.Decls, decls...)
+		}
+	}
 	var visit func(decls []syntax.Decl, outer string)
 	visit = func(decls []syntax.Decl, outer string) {
 		for _, d := range decls {
@@ -371,7 +428,6 @@ func (c *Checker) metroInsert() {
 				continue
 			}
 			name := outer + cd.Name
-			visit(cd.Members, name+"$")
 			for _, src := range plan.supers[name] {
 				ref, err := parseType(c.file.Path, cd.P, src)
 				if err != nil {
@@ -390,11 +446,14 @@ func (c *Checker) metroInsert() {
 					c.metroBlockDefaults(members, owners, prefix)
 				}
 				if sites := plan.factoryDefaults[name]; sites != nil {
-					metroFactoryDefaults(cd, members, sites)
+					metroFactoryDefaults(cd, members, sites, classes)
 				}
 				seesPrivate(members)
 				cd.Members = append(cd.Members, members...)
 			}
+			// After the class's own, whose classes, as a generated
+			// assisted factory, may get members too.
+			visit(cd.Members, name+"$")
 		}
 	}
 	visit(c.file.Decls, prefix)

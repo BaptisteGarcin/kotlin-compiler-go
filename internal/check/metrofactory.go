@@ -166,6 +166,9 @@ type mDefaultSite struct {
 	n    int
 	idx  int
 	ph   string // the placeholder that the default value replaces
+	// of is the internal name of the class whose constructor, p or s,
+	// declares the default value, if not the class that gets the members.
+	of string
 }
 
 // factoryParam returns the factory parameter of a declared parameter
@@ -184,6 +187,15 @@ func (m *metroAnalysis) factoryParam(name string, t types.Type, as []*mAnn) (mPa
 			return mParam{}, false
 		}
 		p.anns = src + " "
+	}
+	if ob := m.findRole(as, rOptionalBinding); ob != nil {
+		// Which Metro reads from the mirror with
+		// optional-binding-behavior REQUIRE_OPTIONAL_BINDING.
+		src, err := m.kotlinAnnSrc(ob)
+		if err != nil {
+			return mParam{}, false
+		}
+		p.anns += src + " "
 	}
 	x := backtick(name)
 	w := m.wrapperOf(t)
@@ -528,7 +540,8 @@ func (m *metroAnalysis) hasInjectedMembers(s *types.ClassSym) bool {
 func (m *metroAnalysis) injectedFactory(c *Checker, d *syntax.ClassDecl, injected []mInjected) {
 	cls := d.Sym
 	ctor, pa, _, assistedCtor := m.ctorOf(cls)
-	if ctor == nil || cls.Abstract || cls.Interface || cls.Object {
+	if ctor == nil || cls.Abstract || cls.Interface || cls.Object || m.usesProviderPath(cls) {
+		// A class behind contribution providers has none, as Metro's.
 		return
 	}
 	var ps []mParam
@@ -695,25 +708,38 @@ func (m *metroAnalysis) isFactoryContainer(cls *types.ClassSym) bool {
 	return m.isContainer(cls) || find(as, mContributesTo) != nil
 }
 
-// providerFactories writes the factories of the @Provides of a binding
-// container or of its companion object, with the metadata that names
-// them.
+// providerFactories writes the factories of the @Provides of a class,
+// with the metadata that names them. A binding container, or its
+// companion object, always gets the metadata; as Metro's
+// BindingContainerTransformer, any other class that is not a graph gets
+// it when it has providers, private ones included, so that graphs in
+// other modules can call them.
 func (m *metroAnalysis) providerFactories(d *syntax.ClassDecl) {
 	cls := d.Sym
 	owner := cls
+	container := true
 	if cls.CompanionOf != nil && m.isFactoryContainer(cls.CompanionOf) {
 		owner = cls.CompanionOf
 	} else if !m.isFactoryContainer(cls) {
-		return
+		as := m.annsOf(cls)
+		if m.findRole(as, rGraph) != nil || m.findRole(as, rGraphExtension) != nil {
+			return
+		}
+		container = false
 	}
 	if len(owner.TypeParams) > 0 {
 		return
 	}
-	m.facts.of(owner.Name)
-	m.facts.container[owner.Name] = true
-	if owner != cls {
-		m.facts.of(cls.Name)
-		m.facts.container[cls.Name] = true
+	mark := func() {
+		m.facts.of(owner.Name)
+		m.facts.container[owner.Name] = true
+		if owner != cls {
+			m.facts.of(cls.Name)
+			m.facts.container[cls.Name] = true
+		}
+	}
+	if container {
+		mark()
 	}
 	for _, mm := range m.declared(cls) {
 		if m.findRole(mm.anns, rProvides) == nil || mm.abstract || mm.recv != nil || len(mm.typeParams) > 0 || mm.suspend ||
@@ -723,6 +749,10 @@ func (m *metroAnalysis) providerFactories(d *syntax.ClassDecl) {
 		entry, src, ok := m.providerFactory(cls, mm)
 		if !ok {
 			continue
+		}
+		if !container {
+			container = true
+			mark()
 		}
 		m.plan.members[cls.Name] = append(m.plan.members[cls.Name], src)
 		m.facts.of(cls.Name).providers = append(m.facts.of(cls.Name).providers, entry)
@@ -826,6 +856,16 @@ func (m *metroAnalysis) providerFactory(k *types.ClassSym, mm *mMember) ([]byte,
 		params(all, func(p mParam) string { return p.anns + backtick(p.name) + ": " + p.typ + p.defaultSrc(defRecv) }), ret, call)
 	mirror := fmt.Sprintf("%s fun declarationMirror(%s): %s = %s\n", strings.Join(anns, " "),
 		params(ps, func(p mParam) string { return p.anns + backtick(p.name) + ": " + p.typ + p.mirrorDefault() }), ret, mNeverCalled)
+	if pd, ok := mm.decl.(*syntax.PropDecl); ok && pd.Visibility == syntax.Private && m.privateProviderProps && len(ps) == 0 {
+		// As Metro with enable-private-provider-properties: the mirror
+		// of a private property is a property, whose getter carries the
+		// qualifier.
+		var get []string
+		for _, a := range anns {
+			get = append(get, strings.Replace(a, "@", "@get:", 1))
+		}
+		mirror = fmt.Sprintf("%s val declarationMirror: %s get() = %s\n", strings.Join(get, " "), ret, mNeverCalled)
+	}
 	invoke := fmt.Sprintf("final override fun invoke(): %s = %s(%s)\n", ret, backtick(mm.name), params(all, func(p mParam) string { return p.value }))
 	object := len(all) == 0
 	if object {
@@ -869,6 +909,11 @@ func capitalize(s string) string {
 func (m *metroAnalysis) withDefaults(owner string, ps []mParam, decls []*syntax.Param, site mDefaultSite) {
 	for i := range ps {
 		if i >= len(decls) || decls[i].Default == nil {
+			continue
+		}
+		if m.optionalBehavior == "DISABLED" && ps[i].assisted == "" {
+			// As Metro's factories, which then copy only assisted
+			// parameters' default values.
 			continue
 		}
 		ps[i].def = decls[i].Default
@@ -934,25 +979,36 @@ func (p mParam) providerDefaultSrc(recv string, before []mParam) string {
 // metroFactoryDefaults puts in the place of the placeholders of default
 // values in a class's members, which its factories are, the default
 // values that the class, cd, declares at sites.
-func metroFactoryDefaults(cd *syntax.ClassDecl, members []syntax.Decl, sites []mDefaultSite) {
+func metroFactoryDefaults(cd *syntax.ClassDecl, members []syntax.Decl, sites []mDefaultSite, classes map[string]*syntax.ClassDecl) {
 	var funs []*syntax.FunDecl
-	var ctors []*syntax.SecondaryCtor
 	collect := func(md syntax.Decl) {
-		switch md := md.(type) {
-		case *syntax.FunDecl:
+		if md, ok := md.(*syntax.FunDecl); ok {
 			funs = append(funs, md)
-		case *syntax.SecondaryCtor:
-			ctors = append(ctors, md)
 		}
 	}
-	for _, md := range cd.Members {
-		collect(md)
-	}
-	for _, b := range companionBlocks(cd) {
-		blockMembers(b, collect)
+	if cd != nil {
+		for _, md := range cd.Members {
+			collect(md)
+		}
+		for _, b := range companionBlocks(cd) {
+			blockMembers(b, collect)
+		}
 	}
 	byPH := map[string]syntax.Expr{}
 	for _, st := range sites {
+		cd := cd
+		if st.of != "" {
+			cd = classes[st.of]
+		}
+		if cd == nil {
+			continue
+		}
+		var ctors []*syntax.SecondaryCtor
+		for _, md := range cd.Members {
+			if sc, ok := md.(*syntax.SecondaryCtor); ok {
+				ctors = append(ctors, sc)
+			}
+		}
 		var ps []*syntax.Param
 		switch st.kind {
 		case 'p':

@@ -20,11 +20,12 @@ For a module compiled with Metro 1.6.0, where `lib` is the package:
 | a class with `@Inject` members | `lib/Svc$MetroMembersInjector` | `: MembersInjector<Svc>`, with a `Provider` for each member, `injectMembers(Svc)`, a `Companion` with `create(...)`, and static `injectX(Svc, T)` for each member, named after the property or function (`injectSetY` for `setY`) |
 | `@Provides fun s(): String` in object `Mod` | `lib/Mod$SMetroFactory` | an `object` (`INSTANCE`) `: Factory<String>`, with static `create()` and static `s()`, which calls the function |
 | `@Provides fun l(): Long` in graph `G` | `lib/G$LMetroFactory` | a class with the receiver as `instance`, and static `create(G)` and `l(G)` |
+| `@Provides @Named("s") private val s: String` in interface `I`, with `enable-private-provider-properties` | `lib/I$SMetroFactory` | as a function's, but `declarationMirror` is a property, whose getter `getDeclarationMirror()` carries the qualifier, and the static `s(I)` calls the synthetic accessor `I.access$getS` |
 | `@AssistedInject class Foo(@Assisted x: Int, d: Dep)` | `lib/Foo$MetroFactory` | as an `@Inject` class's, annotated `@AssistedMarker`, but no `Factory`: `invoke(x: Int): Foo` takes the assisted parameters, and `create` only the others' `Provider`s; `declarationMirror` keeps their `@Assisted` |
 | `@AssistedFactory interface F { fun create(x: Int): Foo }` | `lib/F$Impl` | `: F`, with a private constructor that takes the target's `MetroFactory` as `delegateFactory`, whose `invoke` its function calls, and a `Companion` with `create(delegateFactory): Provider<F>` (also static) |
 
-A `@Provides` factory is named with the function's name, capitalized,
-followed by `MetroFactory`: `s` gives `SMetroFactory`. Parameters become
+A `@Provides` factory is named with the function's or property's name,
+capitalized, followed by `MetroFactory`: `s` gives `SMetroFactory`. Parameters become
 `Provider` fields and `create` parameters, in declaration order. A
 class's factory has one field for each qualified type that its
 constructor's and injected members' parameters request, whether as `T`,
@@ -36,8 +37,9 @@ entry, and the outer class's Kotlin metadata lists it as nested.
 
 Metro also keeps a protobuf message in the Kotlin metadata of each class
 it reads from other modules: `DependencyGraphProto` for graphs,
-`InjectedClassProto` for injected classes, and binding containers'
-too, and `AssistedFactoryImplProto`, the function's name and `Impl`,
+`InjectedClassProto` for injected classes, binding containers' too,
+and the same as a graph's for any other class that has `@Provides`,
+private ones included, and `AssistedFactoryImplProto`, the function's name and `Impl`,
 for an `@AssistedFactory`. The message sits in the class's
 compiler-plugin data, under the
 plugin id `dev.zacsweers.metro.compiler`. It names the factories, for
@@ -70,13 +72,27 @@ Metro's compiler jar, under `dev/zacsweers/metro/compiler/proto`.
    only what Metro reads: the version; for an injected class, its
    `InjectedClassProto`, the factory's and members injector's names and
    the injector's functions; for a binding container, its companion
-   object and a contributing class's nested interface, a
-   `DependencyGraphProto` with the provider factories' class ids,
-   function names and whether each is an object.
+   object, a contributing class's nested interface, and any other class
+   but a graph that has `@Provides`, a `DependencyGraphProto` with the
+   provider factories' class ids, function names and whether each is an
+   object. With `enable-private-provider-properties`, the factory of a
+   private `@Provides` property declares `declarationMirror` as a
+   property, as Metro's does; it is nested in the property's class, so
+   it reads the property directly. Metro also annotates that getter
+   `@ComptimeOnly`, whose targets don't include getters in source, so
+   `kc` leaves it out: Metro doesn't read it.
 3. **Contributions.** A `@ContributesTo` interface also gets the nested
    interface that Metro writes, `@MetroContribution(scope = ...)
    interface MetroContributionTo... : Contributed`, which Metro's graphs
    extend to get its `@Provides`.
+   With `generate-contribution-providers`, a contributed class's
+   holder, `<Class>Contributions` with an object `To<Scope>` per scope,
+   is a binding container like any other: its `@Provides` get factories,
+   `Provide<Class>As<Type>MetroFactory`, and the object gets the nested
+   interface, which Metro's graphs extend, with `@Origin` of the class
+   for `replaces` and `excludes`. The class itself gets no factory, as
+   in Metro, so a `kotlinc` graph that requests it reports
+   `[Metro/MissingBinding]`.
 4. **The graph's own code stays as it is.** `Impl` keeps calling
    declarations directly. Factories are only for Metro's graphs in other
    modules, so `kc`'s output is unchanged apart from the extra classes.
@@ -96,7 +112,8 @@ Metro's compiler jar, under `dev/zacsweers/metro/compiler/proto`.
    for the declarations in the table. `TestMetroAssistedFactories` does
    the same for assisted injection, and compares the public methods,
    fields and the annotations Metro reads of the classes that kc and
-   Metro write.
+   Metro write. `TestMetroContributionProviders` runs contribution
+   providers in a module and across modules, in both directions.
 
 What `kc` doesn't write a factory for, and so what a `kotlinc` graph
 can't use from a `kc` module, is listed in

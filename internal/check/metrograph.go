@@ -301,11 +301,52 @@ func (gr *mGraph) add(b *mBinding) {
 // addElem adds an element to a multibinding of the graph.
 func (gr *mGraph) addElem(mu *mMulti, e *mElem) {
 	e.b.owner = gr
+	if c := gr.contributor; c != nil && e.mapKeyID != "" && e.b.from == "" {
+		// A contribution provider's map entry, with its class's
+		// @ContributesIntoMap's priority.
+		e.b.from, e.b.priority = c.Name, math.MinInt32
+		if a := find(gr.m.annsOf(c), mContributesIntoMap); a != nil {
+			e.b.priority = gr.m.contributionPriority(a)
+		}
+	}
 	mu.elems = append(mu.elems, e)
+}
+
+// prioritized returns a map multibinding's entries without the contributed
+// ones of a key that another contributed entry of the key has a higher
+// priority than, as Metro's computeLowerPriorityContributions: only where
+// a contribution has a priority.
+func prioritized(elems []*mElem) []*mElem {
+	explicit := false
+	high := map[string]int64{}
+	for _, e := range elems {
+		if e.b.from == "" {
+			continue
+		}
+		explicit = explicit || e.b.priority != math.MinInt32
+		if p, ok := high[e.mapKeyID]; !ok || e.b.priority > p {
+			high[e.mapKeyID] = e.b.priority
+		}
+	}
+	if !explicit {
+		return elems
+	}
+	var out []*mElem
+	for _, e := range elems {
+		if e.b.from == "" || e.b.priority >= high[e.mapKeyID] {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // multi returns the multibinding of a key, which it creates.
 func (gr *mGraph) multi(t types.Type, q string) *mMulti {
+	if gr.m.kclassInterop && isMapType(t) && isClassType(t.A.List[0].T) {
+		args := slices.Clone(t.A.List)
+		args[0].T = gr.kclassOf(args[0].T)
+		t = types.GenericType(t.C, args)
+	}
 	key := gr.multiKey(t, q)
 	mu := gr.multis[key]
 	if mu == nil {
@@ -472,6 +513,24 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn mRole, factoryName string) bool {
 						replaced[r] = true
 					}
 					contribs = append(contribs, contrib{cc, ca})
+					if o := m.findRole(m.annsOf(cc), rOrigin); o != nil && o.args["context"].str == providerOrigin {
+						// A contribution provider, which replaces what the
+						// contributions of its class do, as Metro's.
+						var oas []*mAnn
+						if oc := m.class(o.args["value"].class); oc != nil {
+							oas = m.annsOf(oc)
+						}
+						for _, oa := range oas {
+							switch oa.cls {
+							case mContributesBinding, mContributesIntoSet, mContributesIntoMap:
+								if oa.args["scope"].class == scope {
+									for _, r := range oa.args["replaces"].classes() {
+										replaced[r] = true
+									}
+								}
+							}
+						}
+					}
 				}
 			}
 		}
@@ -495,6 +554,9 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn mRole, factoryName string) bool {
 				supers = append(supers, ct.cls)
 			}
 		default:
+			if isSource(ct.cls) && m.usesProviderPath(ct.cls) {
+				continue // its contribution providers'
+			}
 			if err := gr.contributedBinding(ct.cls, ct.ann); err != nil {
 				gr.unsupported("%v", err)
 				return false
@@ -580,7 +642,13 @@ func (gr *mGraph) setup(a *mAnn, factoryAnn mRole, factoryName string) bool {
 		for _, inc := range m.findRole(m.annsOf(k), rBindingContainer).argClasses("includes") {
 			addContainer(m.class(inc), "")
 		}
+		if o := m.findRole(m.annsOf(k), rOrigin); o != nil && o.args["context"].str == providerOrigin {
+			// A contribution provider's bindings are its class's
+			// contributions, with their priorities.
+			gr.contributor = m.class(o.args["value"].class)
+		}
 		gr.container(k)
+		gr.contributor = nil
 	}
 	gr.addDynamic()
 	gr.factory, gr.create, gr.accessors, gr.optionals = factory, create, accessors, optionals
@@ -677,7 +745,7 @@ func (gr *mGraph) lifecycle() {
 					return nil
 				}
 				r.name = p.Name
-				r.optional = i < len(mm.defaults) && mm.defaults[i]
+				r.optional = gr.m.optionalDep(i < len(mm.defaults) && mm.defaults[i], pa)
 				x := gr.expr(r, mm.owner.DisplayName()+"."+mm.name)
 				if x == "" && !r.optional {
 					return nil
@@ -953,8 +1021,12 @@ func (gr *mGraph) mapElem(key *mAnn, v types.Type, q string, b *mBinding) error 
 	if err != nil {
 		return err
 	}
-	if val.tag == 'c' && kt.K == types.Class && kt.C.Name == "java/lang/Class" {
-		src += ".java" // a Java annotation's key, as Dagger's @ClassKey
+	if val.tag == 'c' && isClassType(kt) {
+		if m.kclassInterop {
+			kt = gr.kclassOf(kt) // as Metro's keys, which convert back
+		} else {
+			src += ".java" // a Java annotation's key, as Dagger's @ClassKey
+		}
 	}
 	mapCls := gr.c.u.ext.kclass("kotlin/collections/Map")
 	mt := types.GenericType(mapCls, []types.Arg{{V: types.Inv, T: kt}, {V: types.Inv, T: v}})
@@ -976,6 +1048,9 @@ func (gr *mGraph) multiKey(t types.Type, q string) string {
 		kc := "?"
 		if kt.K == types.Class {
 			kc = kt.C.Name
+			if gr.m.kclassInterop && isClassType(kt) {
+				kc = "kotlin/reflect/KClass"
+			}
 		} else {
 			kc, _ = kotlinTypeSrc(kt)
 		}
@@ -1158,7 +1233,7 @@ func (gr *mGraph) providesBinding(mm *mMember, recv string) *mBinding {
 			return nil
 		}
 		r.name = p.Name
-		r.optional = i < len(mm.defaults) && mm.defaults[i]
+		r.optional = m.optionalDep(i < len(mm.defaults) && mm.defaults[i], pa)
 		deps = append(deps, r)
 	}
 	name := backtick(mm.name) + mm.typeArgs
@@ -1988,6 +2063,10 @@ func (gr *mGraph) resolve(r *mReq) *mBinding {
 			}
 		}
 	}
+	if m.hiddenImpl(cls) {
+		// generate-contribution-providers binds only what it contributes.
+		return nil
+	}
 	ctor, pa, defs, assisted := m.ctorOf(cls)
 	if ctor == nil {
 		if cls.Object && m.findRole(anns, rInject) != nil {
@@ -2128,7 +2207,7 @@ func (gr *mGraph) ctorBinding(r *mReq, cls *types.ClassSym, ctor *types.FunSym, 
 			return nil, false
 		}
 		dr.name = p.Name
-		dr.optional = i < len(defs) && defs[i]
+		dr.optional = m.optionalDep(i < len(defs) && defs[i], as)
 		deps = append(deps, dr)
 	}
 	ts, ok := kotlinTypeSrc(r.t)
@@ -2290,10 +2369,44 @@ func (gr *mGraph) expr(r *mReq, site string) string {
 		return ""
 	}
 	x := fn + "()"
+	if b.multi != nil && b.multi.isMap && isMapType(r.t) && isClassType(r.t.A.List[0].T) && !isClassType(b.multi.t.A.List[0].T) {
+		// enable-kclass-to-class-interop: a map keyed by KClass, as
+		// Metro's, that the request keys by Class.
+		if x = gr.javaKeys(b.multi, r, x); x == "" {
+			return ""
+		}
+	}
 	if len(r.wrap) == 0 {
 		return x
 	}
 	return gr.wrapped(r, x)
+}
+
+// isClassType reports whether t is java.lang.Class.
+func isClassType(t types.Type) bool {
+	return t.K == types.Class && t.C.Name == "java/lang/Class" && t.A != nil && len(t.A.List) == 1
+}
+
+// kclassOf returns the KClass type of Class type t, with its argument.
+func (gr *mGraph) kclassOf(t types.Type) types.Type {
+	return types.GenericType(gr.c.u.ext.kclass("kotlin/reflect/KClass"), slices.Clone(t.A.List))
+}
+
+// javaKeys converts map x, of multibinding mu, keyed by KClass, to the
+// map keyed by Class that request r asks for, as Metro's
+// enable-kclass-to-class-interop.
+func (gr *mGraph) javaKeys(mu *mMulti, r *mReq, x string) string {
+	kt, ok1 := kotlinTypeSrc(mu.t.A.List[0].T)
+	vt, ok2 := kotlinTypeSrc(mu.t.A.List[1].T)
+	rt, ok3 := kotlinTypeSrc(r.t.A.List[0].T)
+	if !ok1 || !ok2 || !ok3 {
+		gr.unsupported("kc can't name %s", r.t)
+		return ""
+	}
+	for i := len(r.vwrap) - 1; i >= 0; i-- {
+		vt = wrapTypeSrc(r.vwrap[i], vt)
+	}
+	return fmt.Sprintf("%s.mapKeys<%s, %s, %s> { it.key.java }", x, kt, vt, rt)
 }
 
 // wrapped returns a call of the function that returns value x wrapped as
@@ -2428,7 +2541,7 @@ func (gr *mGraph) multiFun(mu *mMulti, vwrap []mWrap) string {
 		}
 		seen := map[string]bool{}
 		var entries []string
-		for _, e := range mu.elems {
+		for _, e := range prioritized(mu.elems) {
 			if seen[e.mapKeyID] {
 				gr.errorf("[Metro/DuplicateMapKeys] multibinding %s has more than one entry for key %s", mu.key, e.mapKey)
 				return ""

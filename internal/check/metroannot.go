@@ -379,6 +379,13 @@ func metroConstant(c any) mVal {
 func typeClassName(t types.Type) string {
 	switch t.K {
 	case types.Class:
+		if t.IsArray() {
+			// Its descriptor, as a class file's, which keeps the
+			// elements' class: [Ljava/lang/String; for Array<String>.
+			if d, ok := types.Desc(t.NonNull()); ok {
+				return d
+			}
+		}
 		return t.C.Name
 	case types.Nothing:
 		return "kotlin/Nothing"
@@ -414,10 +421,52 @@ func (m *metroAnalysis) kotlinAnnSrc(a *mAnn) (string, error) {
 	return "@" + metroClassName(cls) + "(" + strings.Join(args, ", ") + ")", nil
 }
 
+// arrayDescSrc writes the array type of descriptor d as Kotlin:
+// kotlin.IntArray for [I, kotlin.Array<kotlin.Int> for
+// [Ljava/lang/Integer;.
+func (m *metroAnalysis) arrayDescSrc(d string) (string, error) {
+	elem := d[1:]
+	if strings.HasPrefix(elem, "[") {
+		e, err := m.arrayDescSrc(elem)
+		if err != nil {
+			return "", err
+		}
+		return "kotlin.Array<" + e + ">", nil
+	}
+	if p, ok := primArrayOfDesc[elem]; ok {
+		return "kotlin." + p, nil
+	}
+	name := descClass(elem)
+	if k, ok := kotlinOfBox[name]; ok {
+		return "kotlin.Array<kotlin." + k + ">", nil
+	}
+	cls := m.class(name)
+	if cls == nil {
+		return "", fmt.Errorf("unknown class %s", name)
+	}
+	return "kotlin.Array<" + metroClassName(cls) + ">", nil
+}
+
+var primArrayOfDesc = map[string]string{"Z": "BooleanArray", "B": "ByteArray", "C": "CharArray", "S": "ShortArray",
+	"I": "IntArray", "J": "LongArray", "F": "FloatArray", "D": "DoubleArray"}
+
+// kotlinOfBox maps the Java classes that Kotlin's builtin types are to
+// their Kotlin names.
+var kotlinOfBox = map[string]string{"java/lang/Boolean": "Boolean", "java/lang/Byte": "Byte", "java/lang/Character": "Char",
+	"java/lang/Short": "Short", "java/lang/Integer": "Int", "java/lang/Long": "Long", "java/lang/Float": "Float",
+	"java/lang/Double": "Double", "java/lang/String": "String", "java/lang/Object": "Any"}
+
 // kotlinValSrc writes an annotation's argument as Kotlin.
 func (m *metroAnalysis) kotlinValSrc(v mVal) (string, error) {
 	switch v.tag {
 	case 'c':
+		if strings.HasPrefix(v.class, "[") {
+			t, err := m.arrayDescSrc(v.class)
+			if err != nil {
+				return "", err
+			}
+			return t + "::class", nil
+		}
 		cls := m.class(v.class)
 		switch {
 		case v.class == "kotlin/Nothing":

@@ -61,7 +61,7 @@ type Library struct {
 	// see metro.go.
 	MetroPlan *MetroPlan
 	// MetroOptions are the Metro plugin's options, by key: see
-	// metroOptions.
+	// metroAnalysis.options.
 	MetroOptions map[string]string
 }
 

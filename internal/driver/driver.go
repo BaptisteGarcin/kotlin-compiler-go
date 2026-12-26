@@ -1238,7 +1238,21 @@ const MetroPluginID = "dev.zacsweers.metro.compiler"
 // planMetro returns the files, parsed again from srcs, to check with what
 // the Metro plugin adds to them, in lib, and the files of Kotlin it adds.
 func planMetro(files []*syntax.File, srcs []string, frontend string, lib *check.Library, jobs int, features langfeat.Set) ([]*syntax.File, error) {
+	reparse := func() []*syntax.File {
+		again := make([]*syntax.File, len(files))
+		parallel(len(files), jobs, func(i int) {
+			again[i], _, _ = parse(frontend, files[i].Path, srcs[i])
+		})
+		return again
+	}
+	if pre := check.MetroPrePlan(files, lib, features); pre != nil {
+		// The declarations that Metro generates and the program may
+		// name are declared before it is planned.
+		files = reparse()
+		lib.MetroPlan = pre
+	}
 	plan, errs := check.PlanMetro(files, lib, features)
+	lib.MetroPlan = nil
 	if len(errs) > 0 {
 		diags := make([]error, len(errs))
 		for i, e := range errs {
@@ -1246,10 +1260,7 @@ func planMetro(files []*syntax.File, srcs []string, frontend string, lib *check.
 		}
 		return nil, errors.Join(diags...)
 	}
-	again := make([]*syntax.File, len(files), len(files)+len(plan.Files))
-	parallel(len(files), jobs, func(i int) {
-		again[i], _, _ = parse(frontend, files[i].Path, srcs[i])
-	})
+	again := reparse()
 	for _, f := range plan.Files {
 		pf, perrs := syntax.Parse(f.Path, f.Src)
 		if len(perrs) > 0 {

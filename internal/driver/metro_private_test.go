@@ -143,9 +143,45 @@ fun main() { val g = createGraph<G>(); println(g.child.all()); val b = Base(); g
 		if want := "4:13: `@Provides` properties cannot be private yet."; err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("got %v, want %s", err, want)
 		}
-		err = Compile([]string{file}, Options{OutDir: t.TempDir(), Jobs: 1, ClassPath: []string{lib, rt}, Metro: true, MetroOptions: map[string]string{"enable-private-provider-properties": "true"}})
-		if want := "Metro option enable-private-provider-properties=true is not supported"; err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("got %v, want %s", err, want)
+	})
+	t.Run("private provider properties", func(t *testing.T) {
+		// Metro's option enable-private-provider-properties, which its
+		// Gradle plugin turns on for Kotlin 2.4.20 and later, as in its box
+		// test PrivateProvidesProperties: in interfaces, through getters
+		// and their annotations, abstract classes, with backing fields,
+		// objects, classes, companion objects, and extensions.
+		const src = `@Qualifier annotation class StringValue
+@Qualifier annotation class IntValue
+@Qualifier annotation class LongValue
+@Qualifier annotation class Ext
+interface Providers {
+  @Provides @StringValue private val providedString: String get() = "Hello"
+  @get:Provides @get:IntValue private val providedInt: Int get() = 42
+  @Provides @Ext private val String.len: Int get() = length }
+abstract class FieldProviders { @Provides @LongValue private val providedLong: Long = 3L }
+@BindingContainer object Obj { @Provides private val d: Double = 1.5 }
+@BindingContainer class Cls(private val base: Int) { @Provides private val f: Float get() = base + 0.5f }
+@BindingContainer interface Comp { companion object { @Provides private val c: Char get() = 'c' } }
+@DependencyGraph(bindingContainers = [Obj::class, Comp::class])
+abstract class AppGraph : FieldProviders(), Providers {
+  @StringValue abstract val string: String
+  @IntValue abstract val int: Int
+  @LongValue abstract val long: Long
+  @Ext abstract val ext: Int
+  abstract val d: Double
+  abstract val f: Float
+  abstract val c: Char
+  @Provides fun plain(): String = "abcd"
+  @DependencyGraph.Factory interface F { fun create(@Includes cls: Cls): AppGraph } }
+fun main() {
+  val g = createGraphFactory<AppGraph.F>().create(Cls(2))
+  println("${g.string} ${g.int} ${g.long} ${g.ext} ${g.d} ${g.f} ${g.c}") }
+`
+		for _, compiler := range []string{"kc", "kotlinc"} {
+			t.Run(compiler, func(t *testing.T) {
+				out := metroCompile(t, compiler, "app", header+src, map[string]string{"enable-private-provider-properties": "true"}, []string{lib, rt})
+				runMetroMain(t, java, "app.AppKt", []string{out, rt, lib}, "Hello 42 3 4 1.5 2.5 c\n")
+			})
 		}
 	})
 }
@@ -216,6 +252,63 @@ fun main() {
 			}
 		})
 	}
+	t.Run("private provider properties", func(t *testing.T) {
+		// Metro's box test PrivateProvidesPropertiesInOtherModule, with a
+		// binding container's and a public one: kc's generate-factories
+		// writes the factories, and the metadata that names them, of
+		// classes that aren't binding containers too, as Metro.
+		options := map[string]string{"enable-private-provider-properties": "true"}
+		const libSrc = `@Qualifier annotation class StringValue
+@Qualifier annotation class IntValue
+@Qualifier annotation class LongValue
+interface Providers {
+  @Provides @StringValue private val providedString: String get() = "Hello"
+  @get:Provides @get:IntValue private val providedInt: Int get() = 42
+  @Provides @Named("pub") val pub: String get() = "pub" }
+abstract class FieldProviders { @Provides @LongValue private val providedLong: Long = 3L }
+@BindingContainer object Obj { @Provides private val d: Double = 1.5 }
+`
+		const appSrc = `@DependencyGraph(bindingContainers = [Obj::class])
+abstract class AppGraph : FieldProviders(), Providers {
+  @StringValue abstract val string: String
+  @IntValue abstract val int: Int
+  @LongValue abstract val long: Long
+  abstract val d: Double
+  @Named("pub") abstract val p: String }
+fun main() { val g = createGraph<AppGraph>(); println("${g.string} ${g.int} ${g.long} ${g.d} ${g.p}") }
+`
+		for _, libCompiler := range []string{"kotlinc", "kc"} {
+			t.Run("lib by "+libCompiler, func(t *testing.T) {
+				libOptions := options
+				if libCompiler == "kc" {
+					libOptions = map[string]string{"enable-private-provider-properties": "true", "generate-factories": "true"}
+				}
+				libOut := metroCompile(t, libCompiler, "lib", "package lib\n"+header+libSrc, libOptions, []string{lib, rt})
+				for _, appCompiler := range []string{"kc", "kotlinc"} {
+					t.Run("app by "+appCompiler, func(t *testing.T) {
+						appOut := metroCompile(t, appCompiler, "app", "package app\n"+header+"import lib.*\n"+appSrc, options, []string{lib, rt, libOut})
+						runMetroMain(t, java, "app.AppKt", []string{appOut, libOut, rt, lib}, "Hello 42 3 1.5 pub\n")
+					})
+				}
+			})
+		}
+	})
+	t.Run("private extension provider property", func(t *testing.T) {
+		// One with a receiver, whose qualifier is its getter's parameter's,
+		// as in Metro's box test PrivateExtensionPropertyProvidersInOtherModule
+		// without its context parameter. kc's generate-factories writes no
+		// factory for it.
+		options := map[string]string{"enable-private-provider-properties": "true"}
+		libOut := metroCompile(t, "kotlinc", "lib", "package lib\n"+header+`interface Providers {
+  @Provides @Named("ext") private val @receiver:Named("name") String.ext: String get() = "<$this>" }
+`, options, []string{lib, rt})
+		appOut := metroCompile(t, "kc", "app", "package app\n"+header+`import lib.*
+@DependencyGraph interface AppGraph : Providers { @Named("ext") val ext: String
+  @Provides @Named("name") fun name(): String = "name" }
+fun main() { println(createGraph<AppGraph>().ext) }
+`, options, []string{lib, rt, libOut})
+		runMetroMain(t, java, "app.AppKt", []string{appOut, libOut, rt, lib}, "<name>\n")
+	})
 	t.Run("interface and extension providers", func(t *testing.T) {
 		// Private @Provides that kc's generate-factories writes no factory
 		// for: an extension, and one of an interface that a graph extends,
