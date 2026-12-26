@@ -1,0 +1,31 @@
+# Methods whose boxing differs from kotlinc's in
+# testdata/run/stdlibSourceInlineBoxing.kt (see TestSourceInlineBoxing), each with why.
+
+# The argument is a cast's value: kc unboxes it (Integer.intValue) where it
+# enters the web, kotlinc passes the box on and unboxes it (Number.intValue)
+# in the lambda. Both unbox once.
+StdlibSourceInlineBoxingKt.boxedArg(Ljava/lang/Object;)I
+
+# The value is captured by a lambda that isn't inlined, so its web escapes
+# and stays boxed; kotlinc boxes once for the capture.
+StdlibSourceInlineBoxingKt.captured()I
+
+# A parameter with a default value isn't part of a web.
+StdlibSourceInlineBoxingKt.defaulted()I
+
+# A value passed on to another inline function escapes its web.
+StdlibSourceInlineBoxingKt.nestedCall()I
+
+# The lambda takes Int?: kotlinc sees through its null checks, kc keeps the
+# box.
+StdlibSourceInlineBoxingKt.nullableLambda()I
+
+# A value compared with == escapes its web; kotlinc removes the boxes
+# around areEqual.
+StdlibSourceInlineBoxingKt.sameBig()Z
+
+# In a state machine, a web with a local of its own stays boxed, as for
+# library bodies; kotlinc keeps it unboxed when no suspension point falls
+# while the local is live.
+StdlibSourceInlineBoxingKt.suspendedFold(Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+StdlibSourceInlineBoxingKt.suspendedTimed(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

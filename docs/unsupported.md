@@ -1525,11 +1525,21 @@ yet done. [Design](design.md) describes how `kc` compiles it.
   is `Boxing.boxInt` and the others. Their arguments always go through
   locals, with a cast after each reference load, and their `$default`
   bodies' masks are tested at run time rather than folded.
-- The program's own inline functions, copied from their AST, box a
-  primitive passed to a generic parameter and unbox it where the body
-  passes it to a lambda or returns it (`inline fun <T, R> f(x: T, g: (T)
-  -> R) = g(x)` called with an `Int`); `kotlinc`'s inliner leaves both
-  out.
+- The program's own inline functions, copied from their AST, leave out
+  the boxing of a primitive of a generic type that only goes between the
+  caller, their parameters and extension receiver, their locals, the
+  arguments and results of their inlined lambdas, an `if`'s branches and
+  their result, as `kotlinc`'s inliner does (`inline fun <T, R> f(x: T,
+  g: (T) -> R) = g(x)` called with an `Int`, a `timed { … }` that keeps
+  the block's result in a local, a `fold` with a `var` accumulator).
+  Other boxing stays, where `kotlinc` leaves some of it out: a value that
+  a `when` joins, that is compared (`==`, `compareTo`), passed to another
+  call or inline function, captured by a lambda or object that isn't
+  inlined, or that a lambda taking a nullable type (`Int?`) gets; a
+  parameter with a default value; and, in a suspend function's state
+  machine, a value that goes through a local of the body's own. There,
+  as with `kotlinc`, a value that goes from the caller straight to the
+  result stays boxed too.
 - A lambda passed for a crossinline parameter that a library's inline
   function keeps in a lambda or object of its own, a template
   (`ComparisonsKt__ComparisonsKt$thenBy$1`, `sortedBy`'s and `Iterable { }`'s

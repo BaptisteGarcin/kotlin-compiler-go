@@ -68,6 +68,8 @@ type srcInline struct {
 	// lambdaParams are the crossinline parameters that the call passes a
 	// lambda, which the objects that capture them copy: see lambdaArgParams.
 	lambdaParams map[*types.VarSym]bool
+	// webs are the webs of the body that the copy keeps as primitives.
+	webs srcWebPrims
 }
 
 // inlining reports whether a copy of d is being generated: an inline
@@ -271,18 +273,26 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 	// The copy's named locals end with it, so that a later suspension
 	// point zeroes them rather than saving them.
 	nameScope := c.Scope()
+	// The webs of the body kept as primitives (see srcWeb): their values
+	// that enter go to their locals as the primitives.
+	webs := g.keptWebs(x, d)
+	storeRecv := func() {
+		if p, ok := webs.vars[d.RecvSym]; ok {
+			g.storeEntering(d.RecvSym, p)
+		} else {
+			g.setSlot(d.RecvSym, c.AllocLocal(desc(f.Recv)))
+			c.Local(storeOp(f.Recv), g.slot(d.RecvSym))
+		}
+		name(g.slot(d.RecvSym), "$this$"+d.Name)
+	}
 	self := -1
 	switch {
 	case f.Ext && f.Owner != nil:
 		self = g.storeSelf(f.Owner)
 		name(self, "this_")
-		g.setSlot(d.RecvSym, c.AllocLocal(desc(f.Recv)))
-		c.Local(storeOp(f.Recv), g.slot(d.RecvSym))
-		name(g.slot(d.RecvSym), "$this$"+d.Name)
+		storeRecv()
 	case f.Ext:
-		g.setSlot(d.RecvSym, c.AllocLocal(desc(f.Recv)))
-		c.Local(storeOp(f.Recv), g.slot(d.RecvSym))
-		name(g.slot(d.RecvSym), "$this$"+d.Name)
+		storeRecv()
 	case f.Owner != nil:
 		self = g.storeSelf(f.Owner)
 		name(self, "this_")
@@ -363,6 +373,11 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 			lambdas[p] = l
 			continue
 		}
+		if prim, ok := webs.vars[p]; ok {
+			g.storeEntering(p, prim)
+			name(g.slot(p), p.Name)
+			continue
+		}
 		g.setSlot(p, c.AllocLocal(desc(p.Type)))
 		switch {
 		case size(p.Type) > 0:
@@ -421,9 +436,13 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 	if !ok && hasTry(d) {
 		panic("an inline function with a try can't be an argument of a constructor call")
 	}
-	ctx := &srcInline{d: d, end: join(f.Ret), depth: c.Depth(), tries: len(g.tries), lambdas: lambdas, owners: owners, outer: g.srcInl,
+	ret := f.Ret
+	if webs.ret.K != types.Invalid {
+		ret = webs.ret // the web's primitive, which the call leaves
+	}
+	ctx := &srcInline{d: d, end: join(ret), depth: c.Depth(), tries: len(g.tries), lambdas: lambdas, owners: owners, outer: g.srcInl,
 		reified: g.reifiedArgs(x, f), callerReified: callerReified, noLines: g.noLines, lines: callerLines, fn: fn, self: self, groups: g.groupDepth(), inl: len(g.inl), scope: scope,
-		lambdaParams: lambdaParams}
+		lambdaParams: lambdaParams, webs: webs}
 	g.srcInl = append(g.srcInl, ctx)
 	endMark := func() {}
 	if mapped {
@@ -447,6 +466,8 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 			g.line(d.Body.End)
 			c.Op(cf.NOP)
 		}
+	} else if webs.ret.K != types.Invalid {
+		g.webExpr(d.ExprBody, webs.ret)
 	} else {
 		g.exprAs(d.ExprBody, f.Ret)
 	}
@@ -461,7 +482,10 @@ func (g *gen) inlineBody(x *syntax.Call, d *syntax.FunDecl) {
 	endMark()
 	c.EndScope(nameScope)
 	g.line(x.Pos())
-	g.unspill(spilled, retDesc(f.Ret))
+	g.unspill(spilled, retDesc(ret))
+	if webs.ret.K != types.Invalid && c.Reachable() {
+		g.inlinedPrim = &webs.ret // the call's coercion takes it: see coerce
+	}
 }
 
 // copyScope returns the flag scope of the copy of composable inline
@@ -896,6 +920,9 @@ func (g *gen) srcReturn(x *syntax.Jump, ctx *srcInline) {
 	c := g.code
 	ret := ctx.d.Sym.Ret
 	switch {
+	case ctx.webs.ret.K != types.Invalid:
+		ret = ctx.webs.ret
+		g.webExpr(x.X, ret)
 	case ret.K == types.Unit:
 		if x.X != nil {
 			g.exprAs(x.X, types.UnitType)
@@ -959,6 +986,13 @@ func (g *gen) copyStack() []*srcInline {
 // to the lambda's parameters, and its body is generated there, as the
 // caller's code. It leaves the result, of the invoke's type.
 func (g *gen) invokeInlined(x *syntax.Call, l *syntax.Lambda, ctx *srcInline) {
+	g.invokeInlinedAs(x, l, ctx, x.T)
+}
+
+// invokeInlinedAs is invokeInlined, leaving the result as type t: a web's
+// primitive (see srcWeb). The arguments that are a web's values are
+// passed as its primitive.
+func (g *gen) invokeInlinedAs(x *syntax.Call, l *syntax.Lambda, ctx *srcInline, t types.Type) {
 	c := g.code
 	scope := c.Scope()
 	defer c.EndScope(scope)
@@ -977,7 +1011,12 @@ func (g *gen) invokeInlined(x *syntax.Call, l *syntax.Lambda, ctx *srcInline) {
 	params := l.ParamSyms()
 	for i, a := range x.Args {
 		p := params[i]
-		g.exprAs(a, p.Type)
+		if prim, ok := g.webNode(a); ok {
+			g.webExpr(a, prim)
+			g.coerce(prim, p.Type)
+		} else {
+			g.exprAs(a, p.Type)
+		}
 		g.setSlot(p, c.AllocLocal(desc(p.Type)))
 		if size(p.Type) > 0 {
 			c.Local(storeOp(p.Type), g.slot(p))
@@ -1041,7 +1080,7 @@ func (g *gen) invokeInlined(x *syntax.Call, l *syntax.Lambda, ctx *srcInline) {
 	g.srcInl = saved
 	c.Place(lc.end)
 	g.unspill(spilled, retDesc(l.Ret))
-	g.coerce(l.Ret, x.T)
+	g.coerce(l.Ret, t)
 }
 
 // inlineMu guards the names of the classes of the object expressions in

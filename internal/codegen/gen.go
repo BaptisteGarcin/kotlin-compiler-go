@@ -249,6 +249,9 @@ type fileState struct {
 	// lambdasIn are the lambdas of the inline functions the file copies,
 	// by function: see declaredInCopy.
 	lambdasIn map[*syntax.FunDecl]map[*syntax.Lambda]bool
+	// srcWebs are the webs of the inline functions the file copies, by
+	// function: see srcWeb.
+	srcWebs map[*syntax.FunDecl][]*srcWeb
 	// lambdaCopies are the names of the classes of suspend lambdas in
 	// the copies that reify: see nameCopy.
 	lambdaCopies map[lambdaCopy]string

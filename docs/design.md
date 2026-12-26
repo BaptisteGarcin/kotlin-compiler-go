@@ -532,6 +532,23 @@ body's own, a `compareTo` or a join, and not both an argument and the
 result, is kept as `P`, as `kotlinc`'s inliner does there: its spills
 are `kotlinc`'s (`testdata/spillcleanup`).
 
+The program's own inline functions, copied from their AST rather than
+their bytecode, have webs of their own (`codegen/srcwebs.go`), found
+once for each function from its tree: the parameters, extension receiver
+and locals of a type parameter's type, the invokes of its function-typed
+parameters and the `if`s that join their values, joined where one is
+another's initializer, assigned value, invoke argument, branch or result
+(`return`, or the expression body). Any other use, a mention in a nested
+lambda, object, local function or class, or a parameter with a default
+value, leaves the web out. At a call the copy keeps a web as `P` on the
+same terms as a library body's (`keptWebs`): its locals are `P`'s
+(`VarStmt`, `assign`), its values are generated as `P` (`webExpr`), each
+entering argument is unboxed, or its box removed, as it is stored
+(`storeEntering`), and the copy leaves its result as `P`
+(`gen.inlinedPrim`). A load of one of its locals anywhere else boxes it
+again (`loadStorage`). `Code.RemoveBox` moves the ranges of the local
+variable table that start or end after the box it removes.
+
 **Debug information** of inlined code is `kotlinc`'s (`codegen/smap.go`,
 `classfile/smap.go`), so debuggers step into inline functions and stack
 traces name their lines:

@@ -1455,9 +1455,9 @@ func (c *Code) boxAt(idx int) (boxMark, bool) {
 // RemoveBox removes the box that MarkBox marked of the value on top of
 // the stack, which becomes the primitive again, if the code after the box
 // is only instructions that load values and store them in locals, and
-// boxes that MarkBox marked, without a label, a line, a local's range, a
-// handler or a liveness trace after it: removing the box moves them. It
-// reports whether it did.
+// boxes that MarkBox marked, without a label, a line, a handler or a
+// liveness trace after it: removing the box moves them. The ranges of
+// named locals after it move with the code. It reports whether it did.
 func (c *Code) RemoveBox() bool {
 	m, ok := c.boxAt(len(c.stack) - 1)
 	if !ok || !c.reachable || c.lastLabel > m.pos {
@@ -1468,11 +1468,6 @@ func (c *Code) RemoveBox() bool {
 	}
 	if n := len(c.traces); n > 0 && c.traces[n-1].pos > m.pos {
 		return false
-	}
-	for _, v := range c.vars {
-		if v.start > m.pos || v.end > m.pos {
-			return false
-		}
 	}
 	for _, h := range c.handlers {
 		if h.start > m.pos || h.end > m.pos {
@@ -1487,6 +1482,16 @@ func (c *Code) RemoveBox() bool {
 		pos += n
 	}
 	c.buf = append(c.buf[:m.pos], c.buf[m.pos+3:]...)
+	for i := range c.vars {
+		// The ranges of the locals named since, stored by the code after
+		// the box, move with it.
+		if v := &c.vars[i]; v.start > m.pos {
+			v.start -= 3
+		}
+		if v := &c.vars[i]; v.end > m.pos {
+			v.end -= 3
+		}
+	}
 	kept := c.boxes[:0]
 	for _, b := range c.boxes {
 		switch {

@@ -114,6 +114,16 @@ func (g *gen) stmt(s syntax.Stmt) {
 			g.declareBox(s)
 			break
 		}
+		if p, ok := g.webPrim(s.Sym); ok {
+			// A web's, kept as the primitive (see srcWeb).
+			g.setSlot(s.Sym, g.code.AllocLocal(desc(p)))
+			g.named(s.Sym)
+			if s.Init != nil {
+				g.webExpr(s.Init, p)
+				g.code.Local(storeOp(p), g.slot(s.Sym))
+			}
+			break
+		}
 		g.setSlot(s.Sym, g.code.AllocLocal(desc(s.Sym.Type)))
 		g.named(s.Sym)
 		if s.Lateinit {
@@ -1201,6 +1211,14 @@ func (g *gen) assign(s *syntax.Assign) {
 		g.call(call) // a property with context parameters: x.setP(v)
 		g.pop(call.T)
 		return
+	}
+	if id, ok := s.Target.(*syntax.Ident); ok && id.Sym != nil && s.Op == syntax.ASSIGN {
+		if p, ok := g.webPrim(id.Sym); ok {
+			// A web's, kept as the primitive (see srcWeb).
+			g.webExpr(s.Value, p)
+			g.code.Local(storeOp(p), g.slot(id.Sym))
+			return
+		}
 	}
 	if id, ok := s.Target.(*syntax.Ident); ok && id.Sym != nil && id.Sym.UnitLocal() {
 		g.exprAs(s.Value, types.UnitType)

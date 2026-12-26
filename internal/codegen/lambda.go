@@ -234,6 +234,10 @@ func (g *gen) loadStorage(v *types.VarSym) {
 		g.code.FieldInsn(cf.GETFIELD, p.Owner.Name, p.Name, desc(p.Type))
 		return
 	}
+	if p, ok := g.webPrim(v); ok {
+		g.loadWebBoxed(v, p) // see srcWeb
+		return
+	}
 	slot := g.slot(v)
 	if g.lam != nil {
 		if s, ok := g.lam.slots[v]; ok {
